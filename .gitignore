@@ -22,8 +22,3 @@ GoogleService-Info.plist
 *.p12
 *.pem
 keystore.properties
-
-# Client documents: confidential, and this repository is public
-docs/*.pdf
-docs/*.docx
-docs/modules/

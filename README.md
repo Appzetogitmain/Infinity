@@ -14,3 +14,6 @@ One platform for many services: three mobile apps, two web panels and one API.
 1. [Setup](docs/SETUP.md): run everything on your PC
 2. [Team rules](docs/TEAM_RULES.md): required for every pull request
 3. [Architecture](docs/ARCHITECTURE.md): how the parts fit and who owns what
+4. [Module specs](docs/modules/): features, notes and open questions for each of the 12 modules
+
+The original client scope and developer brief are also in `docs/`.

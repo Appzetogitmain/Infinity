@@ -4,3 +4,5 @@
 *.keystore binary
 *.png binary
 *.jks binary
+*.pdf binary
+*.docx binary

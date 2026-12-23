@@ -1,0 +1,67 @@
+# Open questions
+
+Each question must be answered before work on that module starts. Write the answer and date under it.
+
+## M01: Mobility & Transport
+
+- [ ] Who owns fare/pricing rules (base fare, surge, outstation per-km)?
+- [ ] Driver KYC, licence and vehicle document verification: in-house or vendor?
+- [ ] Which mobility sub-categories are in MVP (suggest Mini Cab + Bike + Auto first)?
+
+## M02: Food & Dining
+
+- [ ] Is cloud kitchen a separate brand entity under one restaurant?
+- [ ] Delivery: own fleet or aggregator partners?
+- [ ] Refund and cancellation policy by order stage?
+
+## M03: Grocery & Daily Needs
+
+- [ ] Quick commerce promise: 10-min or scheduled slots? This drives architecture.
+- [ ] Owned inventory (margin) vs marketplace merchants: both in MVP?
+- [ ] Catalog source: vendor CSV upload, API sync or manual entry?
+
+## M04: Home Service
+
+- [ ] Are professionals employees or independent partners (affects payouts and onboarding)?
+- [ ] Quote-based services (painting, shifting): is there an estimate flow?
+
+## M05: Repairs & Maintenance
+
+- [ ] Is the diagnostic/inspection charge refundable on approval of repair?
+- [ ] Do we track the customer device by IMEI/serial number?
+
+## M06: Healthcare & Medical
+
+- [ ] Are prescriptions and records stored by us or only linked from partner systems?
+- [ ] Which medical features are in scope for MVP? (Suggest discovery + appointment booking only)
+- [ ] Compliance sign-off owner and timeline?
+
+## M07: Fitness & Sports
+
+- [ ] Are gym memberships sold by us (payments) or only listed?
+- [ ] Who owns progress/assessment data and is it shared with trainers?
+
+## M08: Pet Care & Animal Services
+
+- [ ] Is pet food a marketplace (multi-seller) or single-brand inventory?
+- [ ] Insurance: referral link only or a licensed distribution flow?
+
+## M09: Warehousing & Fulfilment
+
+- [ ] Is WMS functionality needed in MVP or only order-level tracking?
+- [ ] Warehouse operator (our own staff vs partner warehouses) affects roles and permissions.
+
+## M10: B2B Procurement
+
+- [ ] Is payment handled on platform (escrow/credit terms) or off-platform?
+- [ ] Enterprise contract pricing: custom per buyer or tiered list?
+
+## M11: Beauty, Salon & Spa
+
+- [ ] Are packages prepaid with refund rules?
+- [ ] Home beauty: is travel charge part of the service price?
+
+## M12: Laundry & Lifestyle
+
+- [ ] Is pricing per item, per kg or both?
+- [ ] Lifestyle concierge: scope and who fulfils non-laundry errands?

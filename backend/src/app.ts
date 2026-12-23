@@ -5,7 +5,10 @@ import helmet from 'helmet'
 import { pinoHttp } from 'pino-http'
 import { env } from './config/env'
 import { logger } from './config/logger'
+import { adminRoutes } from './core/admin/admin.routes'
+import { developerRoutes } from './core/developer/developer.routes'
 import { healthRoutes } from './core/health/health.routes'
+import { requireModuleEnabled } from './core/settings/module-flags'
 import { errorHandler, notFound } from './middleware/errorHandler'
 import { apiLimiter } from './middleware/rateLimiter'
 import { modules } from './modules'
@@ -24,7 +27,11 @@ const api = Router()
 api.use('/health', healthRoutes)
 api.use(apiLimiter)
 api.use(express.json({ limit: '100kb' }))
-for (const module of modules) api.use(`/${module.id}`, module.routes)
+api.use('/admin', adminRoutes)
+api.use('/developer', developerRoutes)
+for (const module of modules) {
+  api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)
+}
 
 app.use('/api/v1', api)
 app.use(notFound)

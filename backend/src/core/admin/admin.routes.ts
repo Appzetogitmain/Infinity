@@ -1,0 +1,18 @@
+import { Router } from 'express'
+import { db } from '../../config/database'
+import { authRoutes, requireStaff } from '../auth/auth.routes'
+import { categoryRoutes } from '../catalog/categories.routes'
+import { getModuleFlags } from '../settings/module-flags'
+
+export const adminRoutes = Router()
+  .use(authRoutes('admin'))
+  .use('/categories', requireStaff('admin'), categoryRoutes)
+  .get('/overview', requireStaff('admin'), async (_req, res) => {
+    const [orders, categories, staff, modules] = await Promise.all([
+      db.order.count(),
+      db.category.count(),
+      db.adminUser.count({ where: { isActive: true } }),
+      getModuleFlags(),
+    ])
+    res.json({ success: true, data: { orders, categories, staff, modules } })
+  })

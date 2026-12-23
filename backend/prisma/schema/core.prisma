@@ -58,3 +58,58 @@ model OrderEvent {
   @@index([orderId, createdAt])
   @@map("order_events")
 }
+
+/// Staff who sign in to the web panels. Customer and partner accounts are separate.
+model AdminUser {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  email        String         @unique
+  name         String
+  passwordHash String         @map("password_hash")
+  isActive     Boolean        @default(true) @map("is_active")
+  isAdmin      Boolean        @default(true) @map("is_admin")
+  isDeveloper  Boolean        @default(false) @map("is_developer")
+  lastLoginAt  DateTime?      @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions     AdminSession[]
+
+  @@map("admin_users")
+}
+
+/// One signed-in browser. Only a hash of the token is stored.
+model AdminSession {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  /// "admin" or "developer". A session works on its own panel only.
+  panel     String
+  userId    String    @map("user_id") @db.Uuid
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("admin_sessions")
+}
+
+/// Who did what in the panels. Rows are never edited.
+model AuditLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+/// Module on/off switches. A module without a row is on.
+model ModuleSetting {
+  moduleId  String   @id @map("module_id")
+  isEnabled Boolean  @map("is_enabled")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("module_settings")
+}

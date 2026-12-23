@@ -27,7 +27,15 @@ npm install
 npm run dev
 ```
 
-Admin opens on http://localhost:5173 and Vendor on http://localhost:5174. The home page shows the server status.
+Admin opens on http://localhost:5173/admin and Vendor on http://localhost:5174. The developer panel is at http://localhost:5173/developer.
+
+Both admin and developer panels need an account. Create one from `backend/` with a password of 10 characters or more (leave out `--developer` for admin only):
+
+```bash
+ADMIN_PASSWORD='choose-a-password' npm run admin:create -- you@example.com --developer
+```
+
+In PowerShell, set `$env:ADMIN_PASSWORD = 'choose-a-password'` first, then run the `npm run` part. Running it again for the same email resets the password.
 
 ## 3. Apps
 

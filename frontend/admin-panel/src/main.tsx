@@ -1,12 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { applyTheme } from '@shared/web-ui'
-import { HomePage } from './HomePage'
+import { AdminPanel } from './admin/AdminPanel'
+import { DeveloperPanel } from './developer/DeveloperPanel'
+import '@fontsource/poppins/400.css'
+import '@fontsource/poppins/500.css'
+import '@fontsource/poppins/600.css'
+import '@fontsource/poppins/700.css'
 import './index.css'
 
 applyTheme()
-const router = createBrowserRouter([{ path: '/', element: <HomePage /> }])
+const router = createBrowserRouter([
+  { path: '/developer/*', element: <DeveloperPanel /> },
+  { path: '/admin/*', element: <AdminPanel /> },
+  { path: '*', element: <Navigate to="/admin" replace /> },
+])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

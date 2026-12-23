@@ -2,6 +2,25 @@
 @import '../../../shared/web-ui/theme.css';
 @source '../../../shared/web-ui';
 
+/* The Aodo panel design uses Tailwind's full palette, so it is put back after the shared theme. */
+@import 'tailwindcss/theme.css' layer(theme);
+
 body {
   @apply bg-background text-text;
+}
+
+/* Smaller admin type, as in the Aodo panel. On <html> only while the admin panel is open. */
+html.admin-compact {
+  --text-xs: 0.675rem;
+  --text-sm: 0.7875rem;
+  --text-base: 0.9rem;
+  --text-lg: 1.0125rem;
+  --text-xl: 1.125rem;
+  --text-2xl: 1.35rem;
+}
+
+html.admin-compact body {
+  font-family: Poppins, ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9rem;
+  scrollbar-width: thin;
 }

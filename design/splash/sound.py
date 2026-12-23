@@ -1,6 +1,6 @@
 """Creates the splash sound from scratch (no samples, no licence needed), locked to the picture.
-Usage: python sound.py <output .ogg file>   Needs logo.json (trace.py, ends.py) and ffmpeg."""
-import json, os, subprocess, sys, tempfile
+Usage: python sound.py <output .wav file>   Needs logo.json (trace.py, ends.py)."""
+import json, sys
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, fftconvolve, sosfilt
@@ -59,6 +59,4 @@ m = int(SR * 2); ir = rng.standard_normal((2, m)) * np.exp(-np.arange(m) / SR / 
 mix = filt(mix, 32, 'high') + .20 * np.stack([fftconvolve(mix[c], ir[c])[:n] for c in (0, 1)])
 mix = np.tanh(mix / np.abs(mix).max() * 1.7); mix *= (1 - ease((t - LEN + 1.1) / 1.1)) * 10 ** (-3 / 20) / np.abs(mix).max()
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as d:
-        w = os.path.join(d, 's.wav'); wavfile.write(w, SR, (mix.T * 32767).astype(np.int16))
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', w, '-c:a', 'libvorbis', '-q:a', '6', sys.argv[1]], check=True)
+    wavfile.write(sys.argv[1], SR, (mix.T * 32767).astype(np.int16))

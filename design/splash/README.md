@@ -25,7 +25,7 @@ mkdir -p frames
 blender -b --factory-startup -P scene.py -- "<full path of this folder>" 900 32 2:65
 python encode.py ../../apps/customer-app/src/assets
 python icon.py ../..
-python sound.py ../../apps/customer-app/android/app/src/main/res/raw/splash.ogg
+python sound.py ../../apps/customer-app/android/app/src/main/res/raw/splash.wav
 ```
 
 `CROSS` and `CLOSE` in `comp.py` set the two moments where light and sound hit together.

@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
@@ -16,7 +17,8 @@ import com.facebook.react.uimanager.ViewManager
  * Plays the splash sound as a system sound: it stays quiet when the phone is on silent or
  * vibrate, and it never pauses the user's music.
  *
- * SoundPool keeps the decoded sound in memory, so it starts in time with the animation.
+ * SoundPool keeps the sound in memory, so it starts in time with the animation. The file is an
+ * uncompressed WAV on purpose: decoding a compressed one took about half a second.
  * The module holds the pool until the sound has ended; otherwise Android stops it early.
  */
 class SplashSoundModule(private val context: ReactApplicationContext) :
@@ -26,7 +28,7 @@ class SplashSoundModule(private val context: ReactApplicationContext) :
   private var pool: SoundPool? = null
   private var soundId = 0
   private var loaded = false
-  private var wanted = false
+  private var requestedAt = 0L
 
   init {
     // The sound is optional. A failure here must never stop the app from opening.
@@ -41,7 +43,8 @@ class SplashSoundModule(private val context: ReactApplicationContext) :
       created.setOnLoadCompleteListener { _, _, status ->
         main.post {
           loaded = status == 0
-          if (loaded && wanted) start()
+          // Slightly late is fine. Later than that, silence is better than sound out of sync.
+          if (requestedAt > 0 && SystemClock.uptimeMillis() - requestedAt < MAX_LATE_MS) start()
         }
       }
       soundId = created.load(context, R.raw.splash, 1)
@@ -55,18 +58,18 @@ class SplashSoundModule(private val context: ReactApplicationContext) :
   @ReactMethod
   fun play() {
     main.post {
-      wanted = true
+      requestedAt = SystemClock.uptimeMillis()
       if (loaded) start()
+      main.postDelayed({ release() }, RELEASE_AFTER_MS)
     }
   }
 
   private fun start() {
-    wanted = false
+    if (!loaded) return
     val audio = context.getSystemService(AudioManager::class.java)
     if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
       pool?.play(soundId, 1f, 1f, 1, 0, 1f)
     }
-    main.postDelayed({ release() }, RELEASE_AFTER_MS)
   }
 
   private fun release() {
@@ -80,6 +83,7 @@ class SplashSoundModule(private val context: ReactApplicationContext) :
   }
 
   private companion object {
+    const val MAX_LATE_MS = 80L
     const val RELEASE_AFTER_MS = 5000L // the sound is 3.8 seconds long
   }
 }

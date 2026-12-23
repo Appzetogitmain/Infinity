@@ -14,8 +14,9 @@ One platform for many services: three mobile apps, one web app and one API.
 **New here?** Read these in order:
 1. [Setup](docs/SETUP.md): run everything on your PC
 2. [Team rules](docs/TEAM_RULES.md): required for every pull request
-3. [Architecture](docs/ARCHITECTURE.md): how the parts fit and who owns what
-4. [Module specs](docs/modules/): features, notes and open questions for each of the 12 modules
+3. [Database rules](docs/DATABASE.md): which database to use and what needs permission
+4. [Architecture](docs/ARCHITECTURE.md): how the parts fit and who owns what
+5. [Module specs](docs/modules/): features, notes and open questions for each of the 12 modules
 
 To put it on a server, see [Deployment](docs/DEPLOYMENT.md).
 

@@ -14,8 +14,8 @@ import {
 const SECTIONS = [
   {
     id: "server", title: "Server (.env file)", icon: Server, source: "server",
-    subtitle: "Startup settings kept in the server's .env file. Needed before the database connects.",
-    keys: ["NODE_ENV", "PORT", "DATABASE_URL", "JWT_ACCESS_SECRET", "JWT_ACCESS_EXPIRES", "JWT_REFRESH_SECRET", "JWT_REFRESH_EXPIRES", "CORS_ALLOWED_ORIGINS", "REDIS_ENABLED", "REDIS_URL", "ENCRYPTION_KEY"],
+    subtitle: "Startup settings from backend/.env, shown read only. Passwords and keys stay hidden.",
+    keys: ["NODE_ENV", "PORT", "CLIENT_URLS", "TRUST_PROXY", "DATABASE_URL", "REDIS_URL", "DB_TUNNEL", "DB_TUNNEL_HOST_KEY", "DB_TUNNEL_KEY", "ENCRYPTION_KEY"],
   },
   {
     id: "payments", title: "Payments", icon: CreditCard, source: "db",
@@ -232,6 +232,11 @@ const FIELDS = {
   AUTH_RATE_LIMIT_MAX: { label: "Login requests per window", type: "number", ph: "30", hint: "Default 30 (at least 100 in development). Applies at once." },
   BCRYPT_SALT_ROUNDS: { label: "Password hash rounds", type: "number", ph: "10", hint: "10–12 recommended. Higher is slower." },
   // Server (.env)
+  CLIENT_URLS: { label: "Website URL(s)", wide: true },
+  TRUST_PROXY: { label: "Proxies in front of the API", type: "number" },
+  DB_TUNNEL: { label: "Database tunnel", wide: true },
+  DB_TUNNEL_HOST_KEY: { label: "Tunnel host fingerprint", wide: true },
+  DB_TUNNEL_KEY: { label: "Tunnel private key", type: "secret" },
   NODE_ENV: { label: "Environment", type: "select", options: ["development", "production", "test"] },
   PORT: { label: "API port", type: "number", ph: "5000" },
   DATABASE_URL: { label: "PostgreSQL URL", type: "secret", wide: true, ph: "postgresql://user:pass@host:5432/db" },
@@ -844,8 +849,9 @@ export default function Keys() {
     .filter((s) => s.visibleKeys.length);
 
   // Server block in the .env text only for SUPER_ADMIN
+  const canEditServer = canManageServer && Object.values(server).some((v) => !v.readOnly);
   const serverTextSource = (values, secrets = serverSecrets) =>
-    (canManageServer ? { values, meta: server, secrets } : null);
+    (canEditServer ? { values, meta: server, secrets } : null);
 
   /**
    * Read the .env text back into the drafts. Database keys: a missing line clears the key.
@@ -854,7 +860,7 @@ export default function Keys() {
    * Returns { db, server } or null when the text has errors.
    */
   const applyEnvText = () => {
-    const { values, serverValues, readOnly, unknown, invalid } = parseEnvText(envText, canManageServer);
+    const { values, serverValues, readOnly, unknown, invalid } = parseEnvText(envText, canEditServer);
     if (invalid.length) {
       toast.error(`Invalid line(s): ${invalid.join(", ")}. Use KEY=value format.`);
       return null;
@@ -868,7 +874,7 @@ export default function Keys() {
     setDbDraft(nextDb);
 
     let nextServer = serverDraft;
-    if (canManageServer) {
+    if (canEditServer) {
       nextServer = { ...serverDraft };
       SERVER_TEXT_KEYS.forEach((k) => {
         if (!(k in serverValues)) return;
@@ -886,7 +892,7 @@ export default function Keys() {
     if (mode === viewMode) return;
     if (mode === "env") {
       let secrets = serverSecrets;
-      if (canManageServer) {
+      if (canEditServer) {
         try {
           const res = await developerEnvAPI.getServerEnv(true);
           secrets = {};
@@ -923,7 +929,7 @@ export default function Keys() {
       sDraft = parsed.server;
     }
     const dbKeys = DB_KEYS.filter((k) => (draft[k] ?? "") !== (dbOriginal[k] ?? ""));
-    const srvKeys = canManageServer ? Object.keys(sDraft).filter((k) => (sDraft[k] ?? "") !== (serverOriginal[k] ?? "")) : [];
+    const srvKeys = canEditServer ? Object.keys(sDraft).filter((k) => (sDraft[k] ?? "") !== (serverOriginal[k] ?? "")) : [];
     if (!dbKeys.length && !srvKeys.length) {
       toast.info("No changes to save");
       return;
@@ -950,8 +956,7 @@ export default function Keys() {
         srvKeys.forEach((k) => { payload[k] = sDraft[k] ?? ""; });
         await developerEnvAPI.updateServerEnv(payload);
       }
-      toast.success(`Saved ${dbKeys.length + srvKeys.length} change(s). Reload servers to apply everywhere.`);
-      setNeedsReload(true);
+      toast.success(`Saved ${dbKeys.length + srvKeys.length} change(s) to the database.`);
       setViewMode("form");
       setServerSecrets({});
       await fetchAll();
@@ -1003,7 +1008,7 @@ export default function Keys() {
     <div className="space-y-6 pb-28">
       {!canSave && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Screen only: not connected to a backend yet, so nothing here is saved.
+          Keys cannot be saved yet: add ENCRYPTION_KEY to backend/.env and restart the backend.
         </p>
       )}
       {/* Header */}
@@ -1176,8 +1181,7 @@ export default function Keys() {
                   <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
                     <span>
-                      Secret values are never shown. Leave a secret empty to keep it; type a new value to replace it.
-                      A wrong database URI or JWT secret can stop the server or log everyone out, so double-check before saving.
+                      Read only. To change a setting, edit backend/.env and restart the backend. Secret values are never shown.
                     </span>
                   </div>
                 )}
@@ -1190,7 +1194,7 @@ export default function Keys() {
                     {
                       id: "in-env",
                       title: "Already in .env",
-                      hint: "Present in backend/.env. Edit only if you need to change them.",
+                      hint: "Present in backend/.env.",
                       tone: "bg-emerald-100 text-emerald-700",
                       keys: s.visibleKeys.filter((k) => server[k]?.isSet),
                     },

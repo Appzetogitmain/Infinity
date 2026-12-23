@@ -1,12 +1,13 @@
 import { Router } from 'express'
-import { updateModuleFlagsSchema } from '@contracts/admin'
+import { updateEnvSettingsSchema, updateModuleFlagsSchema } from '@contracts/admin'
 import packageJson from '../../../package.json'
 import { db } from '../../config/database'
-import { env } from '../../config/env'
+import { env, serverSettings } from '../../config/env'
 import { parse } from '../../utils/parse'
 import { recordAudit } from '../audit/audit'
 import { authRoutes, requireStaff, staffOf } from '../auth/auth.routes'
 import { checkServices } from '../health/services'
+import { getAppSettings, saveAppSettings } from '../settings/app-settings'
 import { getModuleFlags, setModuleFlags } from '../settings/module-flags'
 
 const developer = requireStaff('developer')
@@ -36,6 +37,22 @@ export const developerRoutes = Router()
     const data = await setModuleFlags(changes)
     await recordAudit(staffOf(res).id, 'feature-flags.update', 'module_settings', undefined, changes)
     res.json({ success: true, data })
+  })
+  .get('/env-settings', developer, async (_req, res) => {
+    res.set('Cache-Control', 'no-store')
+    res.json({ success: true, data: await getAppSettings() })
+  })
+  .patch('/env-settings', developer, async (req, res) => {
+    const changes = parse(updateEnvSettingsSchema, req.body)
+    await saveAppSettings(changes, staffOf(res).id)
+    // Names only: the values never go into the audit log.
+    const names = { keys: Object.keys(changes) }
+    await recordAudit(staffOf(res).id, 'env-settings.update', 'app_settings', undefined, names)
+    res.set('Cache-Control', 'no-store')
+    res.json({ success: true, data: await getAppSettings() })
+  })
+  .get('/server-env', developer, (_req, res) => {
+    res.json({ success: true, data: serverSettings() })
   })
   .get('/accounts', developer, async (_req, res) => {
     const data = await db.adminUser.findMany({

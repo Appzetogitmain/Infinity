@@ -35,6 +35,22 @@ afterAll(async () => {
 })
 
 describe('admin and developer panels', () => {
+  it('saves developer keys encrypted and refuses start-up settings', async () => {
+    const { auth } = await signIn('developer', developer)
+    const name = `TEST_${run.toUpperCase()}`
+    const patch = (body: object) =>
+      request(app).patch('/api/v1/developer/env-settings').set(auth).send(body)
+
+    const saved = await patch({ [name]: 'plain-secret' }).expect(200)
+    expect(saved.body.data.keys[name].value).toBe('plain-secret')
+    const row = await db.appSetting.findUniqueOrThrow({ where: { key: name } })
+    expect(row.value).not.toContain('plain-secret')
+
+    await patch({ DATABASE_URL: 'x' }).expect(422)
+    await patch({ [name]: '' }).expect(200)
+    expect(await db.appSetting.count({ where: { key: name } })).toBe(0)
+  })
+
   it('keeps each panel session to its own panel', async () => {
     const { auth } = await signIn('admin', admin)
     await request(app).get('/api/v1/admin/me').set(auth).expect(200)

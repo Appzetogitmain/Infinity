@@ -72,3 +72,31 @@ export const developerOverviewSchema = z.object({
 export const developerAccountsSchema = z.array(
   staffSchema.extend({ isActive: z.boolean(), lastLoginAt: z.iso.datetime().nullable() })
 )
+
+/** Settings the server needs before it can read the database. They stay in backend/.env. */
+const startupKeys = /^(DATABASE_URL|ENCRYPTION_KEY|DB_TUNNEL.*|REDIS_URL|PORT|NODE_ENV)$/
+
+export const envSettingsSchema = z.object({
+  canSave: z.boolean(),
+  keys: z.record(z.string(), z.object({ value: z.string() })),
+})
+
+/** Key to new value. An empty value removes the key. */
+export const updateEnvSettingsSchema = z.record(
+  z
+    .string()
+    .regex(/^[A-Z][A-Z0-9_]{1,63}$/, 'Use capital letters, numbers and _ in key names.')
+    .refine((name) => !startupKeys.test(name), 'This setting stays in backend/.env.'),
+  z.string().max(20000)
+)
+
+export const serverSettingsSchema = z.record(
+  z.string(),
+  z.object({
+    value: z.string(),
+    masked: z.string(),
+    isSet: z.boolean(),
+    isSecret: z.boolean(),
+    readOnly: z.boolean(),
+  })
+)

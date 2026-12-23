@@ -1,6 +1,6 @@
 import { rateLimit } from 'express-rate-limit'
 
-/** General limit per IP address. */
+/** General limit per IP address. Milestone 1 adds stricter limits for OTP and login. */
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
   limit: 120,
@@ -18,18 +18,3 @@ export const loginLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Too many attempts. Try again later.', code: 'RATE_LIMITED' },
 })
-
-// Many people share one address on Indian mobile networks, so these two are not too strict.
-// Each mobile number also has its own limits in core/auth/customers.ts.
-const otpLimit = {
-  windowMs: 15 * 60_000,
-  limit: 30,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many attempts. Try again later.', code: 'RATE_LIMITED' },
-} as const
-
-export const otpLimiter = rateLimit(otpLimit)
-
-/** Slows down OTP guessing. Only failed attempts count. */
-export const otpVerifyLimiter = rateLimit({ ...otpLimit, skipSuccessfulRequests: true })

@@ -5,7 +5,7 @@ import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { findSessionUser, login, logout, type Panel } from './sessions'
 
-export const tokenOf = (req: Request) => req.headers.authorization?.replace(/^Bearer /, '') ?? ''
+const tokenOf = (req: Request) => req.headers.authorization?.replace(/^Bearer /, '') ?? ''
 
 /** Lets a request through only with a valid session for this panel. */
 export const requireStaff =

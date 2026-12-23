@@ -6,7 +6,6 @@ import { pinoHttp } from 'pino-http'
 import { env } from './config/env'
 import { logger } from './config/logger'
 import { adminRoutes } from './core/admin/admin.routes'
-import { customerRoutes } from './core/auth/customer.routes'
 import { developerRoutes } from './core/developer/developer.routes'
 import { healthRoutes } from './core/health/health.routes'
 import { requireModuleEnabled } from './core/settings/module-flags'
@@ -30,7 +29,6 @@ api.use(apiLimiter)
 api.use(express.json({ limit: '100kb' }))
 api.use('/admin', adminRoutes)
 api.use('/developer', developerRoutes)
-api.use('/customer', customerRoutes)
 for (const module of modules) {
   api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)
 }

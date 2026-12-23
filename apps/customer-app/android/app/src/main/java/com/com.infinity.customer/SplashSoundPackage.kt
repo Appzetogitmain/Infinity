@@ -2,7 +2,9 @@ package com.infinity.customer
 
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
+import android.media.SoundPool
+import android.os.Handler
+import android.os.Looper
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
@@ -13,47 +15,72 @@ import com.facebook.react.uimanager.ViewManager
 /**
  * Plays the splash sound as a system sound: it stays quiet when the phone is on silent or
  * vibrate, and it never pauses the user's music.
+ *
+ * SoundPool keeps the decoded sound in memory, so it starts in time with the animation.
+ * The module holds the pool until the sound has ended; otherwise Android stops it early.
  */
 class SplashSoundModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context) {
 
-  // Loaded as soon as the app's code starts, so play() is in time with the animation.
-  private var player: MediaPlayer? =
-      try {
-        val attributes =
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-        MediaPlayer.create(
-            context, R.raw.splash, attributes, AudioManager.AUDIO_SESSION_ID_GENERATE)
-      } catch (_: RuntimeException) {
-        null // The sound is optional. It must never stop the app from opening.
+  private val main = Handler(Looper.getMainLooper())
+  private var pool: SoundPool? = null
+  private var soundId = 0
+  private var loaded = false
+  private var wanted = false
+
+  init {
+    // The sound is optional. A failure here must never stop the app from opening.
+    try {
+      val attributes =
+          AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+              .build()
+      val created = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build()
+      pool = created
+      created.setOnLoadCompleteListener { _, _, status ->
+        main.post {
+          loaded = status == 0
+          if (loaded && wanted) start()
+        }
       }
+      soundId = created.load(context, R.raw.splash, 1)
+    } catch (_: RuntimeException) {
+      release()
+    }
+  }
 
   override fun getName(): String = "SplashSound"
 
   @ReactMethod
   fun play() {
-    val ready = player ?: return
-    player = null
-    try {
-      val audio = context.getSystemService(AudioManager::class.java)
-      if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
-        ready.setOnCompletionListener { it.release() }
-        ready.start()
-      } else {
-        ready.release()
-      }
-    } catch (_: RuntimeException) {
-      ready.release()
+    main.post {
+      wanted = true
+      if (loaded) start()
     }
   }
 
+  private fun start() {
+    wanted = false
+    val audio = context.getSystemService(AudioManager::class.java)
+    if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+      pool?.play(soundId, 1f, 1f, 1, 0, 1f)
+    }
+    main.postDelayed({ release() }, RELEASE_AFTER_MS)
+  }
+
+  private fun release() {
+    pool?.release()
+    pool = null
+  }
+
   override fun invalidate() {
-    player?.release()
-    player = null
+    main.post { release() }
     super.invalidate()
+  }
+
+  private companion object {
+    const val RELEASE_AFTER_MS = 5000L // the sound is 3.8 seconds long
   }
 }
 

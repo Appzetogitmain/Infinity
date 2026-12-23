@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Route, useParams } from 'react-router-dom'
+import { Route } from 'react-router-dom'
 import { adminOverviewSchema } from '@shared/contracts/admin'
 import modules from '@shared/contracts/modules.json'
 import { PanelApp } from '../shell/PanelApp'
@@ -10,6 +10,7 @@ import { AdminComingSoon } from './ComingSoon'
 import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
+import { ModulePage } from './ModulePage'
 
 /** All modules until the server says which are switched off. */
 function useEnabledModules(signedIn: boolean) {
@@ -24,12 +25,6 @@ function useEnabledModules(signedIn: boolean) {
   return enabled
 }
 
-function ModulePage() {
-  const { id } = useParams()
-  const name = modules.find((module) => module.id === id)?.name ?? 'Module'
-  return <AdminComingSoon eyebrow="Module" title={name} />
-}
-
 export function AdminPanel() {
   const enabled = useEnabledModules(Boolean(adminSession.useUser()))
 
@@ -42,7 +37,7 @@ export function AdminPanel() {
     >
       <Route index element={<Dashboard />} />
       <Route path="categories" element={<Categories />} />
-      <Route path="modules/:id" element={<ModulePage />} />
+      <Route path="modules/:id/*" element={<ModulePage />} />
       {pending.map(({ to, label }) => (
         <Route
           key={to}

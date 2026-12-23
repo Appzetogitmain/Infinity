@@ -2,6 +2,7 @@ import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } fr
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { groups, links, moduleTabs, type AdminLink } from './menu'
+import { moduleAdmins, pathOf } from './modules'
 
 type Props = {
   modules: { id: string; name: string }[]
@@ -20,14 +21,24 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const narrow = collapsed && !open
-  const activeModule = modules.find((m) => pathname === `/admin/modules/${m.id}`)
+  const activeModule = modules.find((m) => `${pathname}/`.startsWith(`${pathOf(m.id, '')}/`))
   const text = narrow ? '' : query.trim().toLowerCase()
   const matches = (label: string) => label.toLowerCase().includes(text)
 
-  const moduleLinks: AdminLink[] = activeModule
-    ? [{ to: `/admin/modules/${activeModule.id}`, label: activeModule.name, icon: Boxes }]
-    : links
-  const shownGroups = (activeModule ? [] : groups)
+  const admin = activeModule && moduleAdmins[activeModule.id]
+  const moduleLinks: AdminLink[] = !activeModule
+    ? links
+    : admin
+      ? admin.links.map((l) => ({ to: pathOf(admin.id, l.slug), label: l.label, icon: l.icon }))
+      : [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }]
+  const menuGroups = !activeModule
+    ? groups
+    : (admin?.groups ?? []).map(({ label, icon, pages }) => ({
+        label,
+        icon,
+        items: pages.map((p) => ({ to: pathOf(activeModule.id, p.slug), label: p.label })),
+      }))
+  const shownGroups = menuGroups
     .map((group) => ({
       ...group,
       items: matches(group.label) ? group.items : group.items.filter((i) => matches(i.label)),
@@ -130,7 +141,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
 
         {shownGroups.length > 0 && (
           <div className="mt-4 space-y-0.5 border-t border-neutral-800/60 pt-4">
-            {!narrow && <p className="mb-2 px-3 py-2 text-base font-semibold text-neutral-300">Management</p>}
+            {!narrow && <p className="mb-2 px-3 py-2 text-base font-semibold text-neutral-300">{activeModule?.name ?? 'Management'}</p>}
             {shownGroups.map(({ label, icon: Icon, items }) => {
               const current = items.some((item) => item.to === pathname)
               const isOpen = !narrow && (Boolean(text) || (expanded[label] ?? current))

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Staff } from '@shared/contracts/admin'
 import { adminSession } from '../shell/session'
 import { allPages } from './menu'
+import { moduleAdmins, modulePages, pathOf } from './modules'
 
 type Props = {
   user: Staff
@@ -37,7 +38,14 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
 
-  const pages = [...allPages, ...modules.map((m) => ({ to: `/admin/modules/${m.id}`, label: m.name }))]
+  const pages = [
+    ...allPages,
+    ...modules.flatMap((m) => {
+      const admin = moduleAdmins[m.id]
+      if (!admin) return [{ to: pathOf(m.id, ''), label: m.name }]
+      return modulePages(admin).map((p) => ({ to: p.to, label: `${m.name}: ${p.label}` }))
+    }),
+  ]
   const results = pages.filter((p) => p.label.toLowerCase().includes(query.trim().toLowerCase()))
   const current = pages.find((p) => p.to === pathname)?.label ?? 'Dashboard'
   const initials = user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()

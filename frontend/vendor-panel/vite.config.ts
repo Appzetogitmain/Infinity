@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 const shared = fileURLToPath(new URL('../../shared', import.meta.url))
 
 export default defineConfig({
+  base: '/vendor/', // the panel lives at DOMAIN/vendor
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: { '@shared': shared },

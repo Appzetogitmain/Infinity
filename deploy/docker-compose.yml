@@ -11,7 +11,7 @@ x-backend-env: &backend-env
   NODE_ENV: production
   PORT: 5000
   TRUST_PROXY: 1 # Caddy
-  CLIENT_URLS: https://admin.${DOMAIN:?Set DOMAIN in deploy/.env},https://vendor.${DOMAIN}
+  CLIENT_URLS: https://${DOMAIN:?Set DOMAIN in deploy/.env}
   DATABASE_URL: postgresql://infinity:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/infinity
   REDIS_URL: redis://redis:6379
 

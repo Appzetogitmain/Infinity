@@ -6,7 +6,9 @@ import { HomePage } from './HomePage'
 import './index.css'
 
 applyTheme()
-const router = createBrowserRouter([{ path: '/', element: <HomePage /> }])
+const router = createBrowserRouter([{ path: '/', element: <HomePage /> }], {
+  basename: import.meta.env.BASE_URL,
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

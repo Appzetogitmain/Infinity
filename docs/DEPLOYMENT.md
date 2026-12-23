@@ -4,21 +4,24 @@ Everything runs in Docker on one server. The files are in `deploy/`.
 
 | Address | What it serves |
 |---|---|
-| `https://admin.DOMAIN` | Admin panel, with the API under `/api` |
-| `https://vendor.DOMAIN` | Vendor panel, with the API under `/api` |
-| `https://api.DOMAIN` | API for the mobile apps |
+| `https://DOMAIN/admin` | Admin panel |
+| `https://DOMAIN/developer` | Developer panel |
+| `https://DOMAIN/vendor` | Vendor panel |
+| `https://DOMAIN/api/v1` | API for the panels and mobile apps |
+
+The main page `/` opens the admin panel for now. `www` redirects to the main domain.
 
 PostgreSQL, Redis and the API are reachable only inside Docker.
 
 Our server is a Hostinger KVM 4 and the domain is `infinitysuperaap.com`.
 
-**This server also runs Nginx for another live site. Do not remove or stop Nginx.** Docker listens only on the local port 8090, and Nginx passes our three addresses to it.
+**This server also runs Nginx for another live site. Do not remove or stop Nginx.** Docker listens only on the local port 8090, and Nginx passes our domain to it.
 
 ## 1. First deployment
 
 You need an Intel/AMD Ubuntu or Debian VPS with at least 4 GB RAM.
 
-**DNS:** in the Hostinger DNS panel add three A records, `admin`, `vendor` and `api`, all pointing to the server IP.
+**DNS:** in the Hostinger DNS panel add two A records, `@` and `www`, both pointing to the server IP.
 
 **Check the server:** port 8090 must be free. This should print nothing:
 
@@ -59,12 +62,12 @@ unset ADMIN_PASSWORD
 sudo cp nginx-infinity.conf /etc/nginx/sites-available/infinity.conf
 sudo ln -s /etc/nginx/sites-available/infinity.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx --redirect -d admin.infinitysuperaap.com -d vendor.infinitysuperaap.com -d api.infinitysuperaap.com
+sudo certbot --nginx --redirect -d infinitysuperaap.com -d www.infinitysuperaap.com
 ```
 
 If `nginx -t` shows an error, do not reload. Remove the link in `sites-enabled` and fix it first.
 
-Check `https://api.infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"`. Then sign in at `https://admin.infinitysuperaap.com/admin`, and check that the other site still opens.
+Check `https://infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"`. Then sign in at `https://infinitysuperaap.com/admin`, and check that the other site still opens.
 
 **A server used only for Infinity:** remove the `COMPOSE_FILE` line from `.env` and skip the Nginx and HTTPS step. Docker then uses ports 80 and 443 itself and gets the certificates.
 
@@ -76,7 +79,7 @@ Check `https://api.infinitysuperaap.com/api/v1/health`. It should say `"status":
 
 These backups are on the same disk as the database. Also copy `deploy/backups/` to another place, or losing the server loses both.
 
-**Try it on your own PC:** set `DOMAIN=localhost` in `.env`, remove the `COMPOSE_FILE` line, run `./deploy.sh`, then open `https://admin.localhost`. The browser warns about the certificate, which is normal on a PC.
+**Try it on your own PC:** set `DOMAIN=localhost` in `.env`, remove the `COMPOSE_FILE` line, run `./deploy.sh`, then open `https://localhost/admin`. The browser warns about the certificate, which is normal on a PC.
 
 ## 2. Deploy new code
 
@@ -99,7 +102,7 @@ To go back to an older version: `git checkout <commit>`, then `./deploy.sh --no-
    docker compose stop web api worker && ./backup.sh move
    ```
 4. Copy the `move-....dump` file to the new server and run `./restore.sh <file>`.
-5. Point the three DNS records to the new server, then get certificates there: the Nginx and HTTPS step, or `docker compose restart web` on a server without Nginx.
+5. Point the two DNS records to the new server, then get certificates there: the Nginx and HTTPS step, or `docker compose restart web` on a server without Nginx.
 6. Check the health address. Keep the old server for a few days.
 
 Redis is not moved. Let waiting background jobs finish before step 3.

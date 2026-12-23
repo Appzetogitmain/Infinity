@@ -27,7 +27,7 @@ npm install
 npm run dev
 ```
 
-Admin opens on http://localhost:5173/admin and Vendor on http://localhost:5174. The developer panel is at http://localhost:5173/developer.
+Admin opens on http://localhost:5173/admin and Vendor on http://localhost:5174/vendor/. The developer panel is at http://localhost:5173/developer.
 
 Both admin and developer panels need an account. Create one from `backend/` with a password of 10 characters or more (leave out `--developer` for admin only):
 

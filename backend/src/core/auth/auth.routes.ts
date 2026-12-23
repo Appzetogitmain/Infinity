@@ -1,11 +1,10 @@
-import { Router, type Request, type RequestHandler, type Response } from 'express'
+import { Router, type RequestHandler, type Response } from 'express'
 import { loginSchema, type Staff } from '@contracts/admin'
 import { loginLimiter } from '../../middleware/rateLimiter'
 import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { findSessionUser, login, logout, type Panel } from './sessions'
-
-const tokenOf = (req: Request) => req.headers.authorization?.replace(/^Bearer /, '') ?? ''
+import { tokenOf } from './tokens'
 
 /** Lets a request through only with a valid session for this panel. */
 export const requireStaff =

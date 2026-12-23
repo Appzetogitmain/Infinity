@@ -1,0 +1,396 @@
+import { randomInt } from 'node:crypto'
+import type { z } from 'zod'
+import {
+  cancelPolicySchema,
+  type Address,
+  type Bill,
+  type ChangeFoodStatus,
+  type FoodOrderDto,
+  type FoodState,
+  type FoodSummary,
+  type listOrdersSchema,
+  type PlaceFoodOrder,
+  type SoldLine,
+} from '@contracts/food'
+import { db } from '@/config/database'
+import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
+import { readyDriver } from '@/core/partners-kyc/drivers'
+import type { Account, Prisma } from '@/generated/prisma/client'
+import { ApiError } from '@/utils/ApiError'
+import { share } from './bill'
+import { cancelledStates, cancelProblem, finalStates, foodFlow as flow, isCancelled, mayMove, nextStates, waitingForDriver } from './food.flow'
+import type { Actor } from './food.flow'
+import { distanceKm, judgeCoupon } from './pricing'
+import { couponHistory, priceCart } from './quote.service'
+import { getSettings } from './settings.service'
+
+const module = 'food'
+const OTP_TRIES = 5
+const OTP_LOCK = 10 * 60_000
+/** A driver is offered orders from restaurants this near. */
+const OFFER_KM = 10
+/** An older position no longer says where the driver is. */
+const FRESH_LOCATION = 10 * 60_000
+
+const parts = {
+  order: { include: { events: { orderBy: { createdAt: 'asc' } } } },
+  restaurant: true,
+  items: { orderBy: { sortOrder: 'asc' } },
+} satisfies Prisma.FoodOrderInclude
+type Row = Prisma.FoodOrderGetPayload<{ include: typeof parts }>
+type Driver = { name: string; phone: string; vehicleNumber: string }
+
+/** Each person sees only what they need. */
+function toDto(row: Row, viewer: Actor, driver: Driver | null): FoodOrderDto {
+  const status = row.order.status as FoodState
+  const isAdmin = viewer === 'admin'
+  return {
+    id: row.orderId,
+    number: row.number,
+    status,
+    restaurant: {
+      id: row.restaurantId,
+      name: row.restaurant.name,
+      address: [row.restaurant.addressLine, row.restaurant.area, row.restaurant.city].filter(Boolean).join(', '),
+      phone: row.restaurant.phone,
+      location: { latitude: row.restaurant.latitude, longitude: row.restaurant.longitude },
+    },
+    customer: { name: row.customerName, phone: viewer === 'restaurant' ? null : row.customerPhone },
+    address: row.address as Address,
+    distanceKm: row.distanceKm,
+    lines: row.items.map(({ itemId, name, variantName, foodType, pricePaise, quantity, addons }) => ({
+      itemId,
+      name,
+      variantName,
+      foodType,
+      pricePaise,
+      quantity,
+      addons: addons as SoldLine['addons'],
+    })),
+    bill: row.bill as Bill,
+    note: row.note,
+    sendCutlery: row.sendCutlery,
+    paymentMethod: row.paymentMethod,
+    paymentStatus: row.paymentStatus,
+    driver,
+    deliveryOtp: viewer === 'customer' && !finalStates.includes(status) ? row.deliveryOtp : null,
+    riderPayPaise: isAdmin || viewer === 'driver' ? row.riderPayPaise : null,
+    restaurantPaise: isAdmin || viewer === 'restaurant' ? row.restaurantPaise : null,
+    next: viewer === 'customer' && cancelProblem(cancelPolicySchema.parse(row.cancelPolicy), status, row.acceptedAt)
+      ? []
+      : nextStates(viewer, status),
+    events: row.order.events.map((event) => ({
+      status: event.toStatus,
+      reason: event.reason,
+      at: event.createdAt.toISOString(),
+    })),
+    createdAt: row.createdAt.toISOString(),
+  }
+}
+
+async function toDtos(rows: Row[], viewer: Actor) {
+  const ids = [...new Set(rows.flatMap((row) => row.driverId ?? []))]
+  const drivers = await db.driver.findMany({ where: { accountId: { in: ids } }, include: { account: true } })
+  const byId = new Map(
+    drivers.map((d) => [d.accountId, { name: d.account.name, phone: d.account.phone, vehicleNumber: d.vehicleNumber }])
+  )
+  return rows.map((row) => toDto(row, viewer, (row.driverId && byId.get(row.driverId)) || null))
+}
+
+/** Limits every read and change to the orders of the person asking. */
+export type Scope = { viewer: Actor; where: Prisma.FoodOrderWhereInput; actorId?: string }
+export const customerScope = (id: string): Scope => ({ viewer: 'customer', where: { order: { customerId: id } }, actorId: id })
+export const restaurantScope = (restaurantId: string, actorId: string): Scope => ({
+  viewer: 'restaurant',
+  where: { restaurantId },
+  actorId,
+})
+export const driverScope = (id: string): Scope => ({ viewer: 'driver', where: { driverId: id }, actorId: id })
+export const adminScope = (id: string): Scope => ({ viewer: 'admin', where: {}, actorId: id })
+
+async function find({ where }: Scope, orderId: string) {
+  const row = await db.foodOrder.findFirst({ where: { AND: [where, { orderId }] }, include: parts })
+  if (!row) throw ApiError.notFound('Order')
+  return row
+}
+
+export const get = async (scope: Scope, id: string) => (await toDtos([await find(scope, id)], scope.viewer))[0]!
+
+export async function list({ viewer, where }: Scope, { status, before, limit }: z.infer<typeof listOrdersSchema>) {
+  const rows = await db.foodOrder.findMany({
+    where: {
+      AND: [where, status ? { order: { status } } : {}, before ? { createdAt: { lt: new Date(before) } } : {}],
+    },
+    include: parts,
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  })
+  return toDtos(rows, viewer)
+}
+
+/* ---------- Placing ---------- */
+
+/** No 0/O or 1/I, so the number can be read out on the phone. */
+const letters = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+const newNumber = () => `F${Array.from({ length: 7 }, () => letters[randomInt(letters.length)]).join('')}`
+
+/**
+ * Counts one use of the coupon. The update locks the coupon row, so the limits checked after it
+ * hold even when many orders arrive together. If a limit is passed the whole order is undone.
+ */
+async function useCoupon(
+  tx: Prisma.TransactionClient,
+  couponId: string,
+  use: { customerId: string; restaurantId: string; itemsPaise: number }
+) {
+  const coupon = await tx.foodCoupon.update({ where: { id: couponId }, data: { usedCount: { increment: 1 } } })
+  const { previousOrders, timesUsed } = await couponHistory(tx, use.customerId, coupon)
+  const { message } = judgeCoupon(
+    { ...coupon, usedCount: coupon.usedCount - 1 },
+    // The order being placed is already saved, so it is not a previous one.
+    { ...use, previousOrders: previousOrders - 1, timesUsed }
+  )
+  if (message) throw ApiError.conflict(message, 'COUPON_REFUSED')
+}
+
+export async function place(customer: Account, input: PlaceFoodOrder, idempotencyKey: string) {
+  // A repeat gets the first order back, even when the menu or the prices changed in between.
+  const earlier = await db.order.findUnique({
+    where: { customerId_idempotencyKey: { customerId: customer.id, idempotencyKey } },
+    include: { food: true },
+  })
+  if (earlier) {
+    if (earlier.food?.restaurantId !== input.restaurantId) {
+      throw ApiError.conflict('This request key was already used for a different order.', 'IDEMPOTENCY_MISMATCH')
+    }
+    return get(customerScope(customer.id), earlier.id)
+  }
+
+  const priced = await priceCart(customer.id, { ...input, location: input.address.location })
+  const { quote, settings, restaurant, coupon, itemsPaise } = priced
+  if (quote.problem) throw ApiError.conflict(quote.problem, 'CANNOT_DELIVER')
+  if (quote.coupon && !quote.coupon.isApplied) throw ApiError.conflict(quote.coupon.message, 'COUPON_REFUSED')
+  const { totalPaise } = quote.bill
+  if (totalPaise !== input.expectedTotalPaise) {
+    throw ApiError.conflict('Prices changed since you opened your cart. Please check the new total.', 'PRICE_CHANGED')
+  }
+  if (settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
+    throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')
+  }
+
+  const { id } = await createOrder({
+    module,
+    flow,
+    customerId: customer.id,
+    totalPaise,
+    idempotencyKey,
+    alsoSave: async (tx, order) => {
+      if (coupon) await useCoupon(tx, coupon.id, { customerId: customer.id, restaurantId: restaurant.id, itemsPaise })
+      await tx.foodOrder.create({
+        data: {
+          orderId: order.id,
+          number: newNumber(),
+          restaurantId: restaurant.id,
+          customerName: input.customerName,
+          customerPhone: customer.phone,
+          address: input.address,
+          distanceKm: quote.distanceKm,
+          note: input.note,
+          sendCutlery: input.sendCutlery,
+          bill: quote.bill,
+          couponId: coupon?.id,
+          paymentMethod: input.paymentMethod,
+          paymentStatus: 'due',
+          deliveryOtp: String(randomInt(10_000)).padStart(4, '0'),
+          commissionBps: restaurant.commissionBps,
+          cancelPolicy: settings.cancelPolicy,
+          riderPayPaise: priced.riderPayPaise,
+          ...split(priced, restaurant.commissionBps, settings.packaging.mode === 'restaurant'),
+          items: {
+            create: quote.lines.map(({ addons, ...line }, sortOrder) => ({ ...line, addons, sortOrder })),
+          },
+        },
+      })
+    },
+  })
+  return get(customerScope(customer.id), id)
+}
+
+/**
+ * Who gets what when the order is delivered. The restaurant gets its food and GST (and its own
+ * packaging) less commission; the driver gets the trip pay; the platform keeps the rest. That is
+ * below zero when the platform paid for a coupon or free delivery.
+ */
+function split(
+  priced: Awaited<ReturnType<typeof priceCart>>,
+  commissionBps: number,
+  isRestaurantPackaging: boolean
+) {
+  const commissionPaise = share(priced.commissionBasePaise, commissionBps)
+  const restaurantPaise =
+    priced.foodValuePaise + (isRestaurantPackaging ? priced.packagingValuePaise : 0) - commissionPaise
+  return {
+    commissionPaise,
+    restaurantPaise,
+    platformPaise: priced.bill.totalPaise - restaurantPaise - priced.riderPayPaise,
+  }
+}
+
+/* ---------- Changing ---------- */
+
+/** Counts a wrong code. After five the driver waits ten minutes, so nobody can try all 10,000. */
+async function checkDeliveryCode(row: Row, otp?: string) {
+  if (row.otpLockedUntil && row.otpLockedUntil > new Date()) {
+    throw new ApiError(429, 'Too many wrong codes. Try again in a few minutes.', 'OTP_LOCKED')
+  }
+  if (!otp) throw ApiError.validation({ otp: "Enter the customer's 4-digit code." })
+  const counted = await db.foodOrder.update({
+    where: { orderId: row.orderId },
+    data: { otpAttempts: { increment: 1 } },
+  })
+  if (otp === row.deliveryOtp && counted.otpAttempts <= OTP_TRIES) return
+  if (counted.otpAttempts >= OTP_TRIES) {
+    await db.foodOrder.update({
+      where: { orderId: row.orderId },
+      data: { otpAttempts: 0, otpLockedUntil: new Date(Date.now() + OTP_LOCK) },
+    })
+  }
+  throw new ApiError(400, 'This code is wrong. Ask the customer for the code in their app.', 'OTP_WRONG')
+}
+
+export async function changeStatus(scope: Scope, id: string, { to, reason, otp }: ChangeFoodStatus) {
+  const row = await find(scope, id)
+  if (!mayMove(scope.viewer, to)) throw new ApiError(403, 'You cannot make this change.', 'NOT_ALLOWED')
+  if (to === 'delivered') await checkDeliveryCode(row, otp)
+
+  await changeOrderStatus({
+    module,
+    flow,
+    id,
+    to,
+    actorId: scope.actorId,
+    reason,
+    // Checked again here, on the status the change really starts from.
+    alsoSave: async (tx, order) => {
+      const from = order.status as FoodState
+      if (scope.viewer === 'customer') {
+        const problem = cancelProblem(cancelPolicySchema.parse(row.cancelPolicy), from, row.acceptedAt)
+        if (problem) throw ApiError.conflict(problem, 'CANNOT_CANCEL')
+      }
+      const now = new Date()
+      if (from === 'created' && !isCancelled(to)) {
+        await tx.foodOrder.update({ where: { orderId: id }, data: { acceptedAt: now } })
+      }
+      if (to === 'delivered') {
+        await tx.foodOrder.update({ where: { orderId: id }, data: { deliveredAt: now, paymentStatus: 'paid' } })
+      }
+      if (isCancelled(to)) {
+        await tx.foodOrder.update({ where: { orderId: id }, data: { paymentStatus: 'not_needed' } })
+        if (row.couponId) {
+          await tx.foodCoupon.update({ where: { id: row.couponId }, data: { usedCount: { decrement: 1 } } })
+        }
+      }
+    },
+  })
+  return get(scope, id)
+}
+
+/* ---------- Drivers ---------- */
+
+/** Accepted orders near the driver that nobody has taken, nearest first. */
+export async function offers(accountId: string) {
+  const { latitude, longitude, locatedAt } = await readyDriver(accountId)
+  if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
+    throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
+  }
+  const rows = await db.foodOrder.findMany({
+    where: { driverId: null, order: { status: { in: waitingForDriver } } },
+    include: parts,
+    orderBy: { createdAt: 'asc' },
+    take: 500,
+  })
+  const near = rows
+    .map((row) => ({ row, km: distanceKm(row.restaurant, { latitude, longitude }) }))
+    .filter(({ km }) => km <= OFFER_KM)
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 20)
+  // Someone who has not taken the order does not need the customer's number.
+  return (await toDtos(near.map(({ row }) => row), 'driver')).map((order) => ({
+    ...order,
+    customer: { ...order.customer, phone: null },
+    next: [],
+  }))
+}
+
+/** Only one driver gets the order, even when several tap at the same moment. */
+export async function accept(accountId: string, id: string) {
+  await readyDriver(accountId)
+  const { count } = await db.foodOrder.updateMany({
+    where: { orderId: id, driverId: null, order: { status: { in: waitingForDriver } } },
+    data: { driverId: accountId },
+  })
+  if (!count) throw ApiError.conflict('This order is no longer available.', 'ORDER_TAKEN')
+  return get(driverScope(accountId), id)
+}
+
+/* ---------- System and admin ---------- */
+
+/** Cancels orders the restaurant never answered. Runs every minute in the worker. */
+export async function cancelUnanswered() {
+  const { unansweredMinutes } = await getSettings()
+  const rows = await db.foodOrder.findMany({
+    where: { order: { status: 'created' }, createdAt: { lt: new Date(Date.now() - unansweredMinutes * 60_000) } },
+    select: { orderId: true },
+    take: 100,
+  })
+  let cancelled = 0
+  for (const { orderId } of rows) {
+    try {
+      const reason = 'The restaurant did not answer in time.'
+      await changeStatus({ viewer: 'system', where: {} }, orderId, { to: 'cancelled_by_admin', reason })
+      cancelled++
+    } catch (error) {
+      // The restaurant or the customer was faster. Anything else is a real failure.
+      if (!(error instanceof ApiError)) throw error
+    }
+  }
+  return cancelled
+}
+
+export async function summary(): Promise<FoodSummary> {
+  const module = 'food'
+  const shown = { isDeleted: false }
+  const [orders, live, delivered, cancelled, revenue, commission, restaurants, restaurantRequests, drivers, driverRequests, items, itemRequests, addons, customers] =
+    await Promise.all([
+      db.order.count({ where: { module } }),
+      db.order.count({ where: { module, status: { notIn: finalStates } } }),
+      db.order.count({ where: { module, status: 'delivered' } }),
+      db.order.count({ where: { module, status: { in: cancelledStates } } }),
+      db.order.aggregate({ where: { module, status: 'delivered' }, _sum: { totalPaise: true } }),
+      db.foodOrder.aggregate({ where: { order: { status: 'delivered' } }, _sum: { commissionPaise: true } }),
+      db.foodRestaurant.count({ where: { status: 'approved' } }),
+      db.foodRestaurant.count({ where: { status: 'pending' } }),
+      db.driver.count({ where: { status: 'approved' } }),
+      db.driver.count({ where: { status: 'pending' } }),
+      db.foodItem.count({ where: { ...shown, approvalStatus: 'approved' } }),
+      db.foodItem.count({ where: { ...shown, approvalStatus: 'pending' } }),
+      db.foodAddon.count({ where: { ...shown, approvalStatus: 'approved' } }),
+      db.account.count({ where: { role: 'customer' } }),
+    ])
+  return {
+    orders,
+    live,
+    delivered,
+    cancelled,
+    revenuePaise: Number(revenue._sum.totalPaise ?? 0),
+    commissionPaise: commission._sum.commissionPaise ?? 0,
+    restaurants,
+    restaurantRequests,
+    drivers,
+    driverRequests,
+    items,
+    itemRequests,
+    addons,
+    customers,
+  }
+}

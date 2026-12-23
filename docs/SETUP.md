@@ -21,6 +21,10 @@ For daily work, use the team's shared database instead of a local one: see [Shar
 Open http://localhost:5000/api/v1/health. It should say `"status":"ok"`.
 Run the background worker in a second terminal with `npm run dev:worker`.
 
+Phone login and saved keys need `ENCRYPTION_KEY` in `backend/.env`. With a local database, create one with the command in `.env.example`. On the shared database everyone needs the same value, so ask Aman.
+
+While no SMS keys are saved in the developer panel, every phone number logs in to a development server with the code `123456`.
+
 ## 2. Web
 
 ```bash
@@ -29,7 +33,7 @@ npm install
 npm run dev
 ```
 
-One server serves all three panels: http://localhost:5173/admin, http://localhost:5173/vendor and http://localhost:5173/developer. Its settings are in `frontend/.env`.
+One server serves all three panels: http://localhost:5173/admin, http://localhost:5173/vendor and http://localhost:5173/developer. Copy `frontend/.env.example` to `frontend/.env` to change the API address.
 
 Both admin and developer panels need an account. Create one from `backend/` with a password of 10 characters or more (leave out `--developer` for admin only):
 

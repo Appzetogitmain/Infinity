@@ -1,0 +1,190 @@
+import { Router, type Request, type RequestHandler, type Response } from 'express'
+import { z } from 'zod'
+import { decisionSchema } from '@contracts/accounts'
+import * as c from '@contracts/food'
+import { accountOf, requireAccount } from '@/core/auth/accounts'
+import { requireStaff, staffOf } from '@/core/auth/auth.routes'
+import { parse } from '@/utils/parse'
+import * as coupons from './coupons.service'
+import * as menu from './menu.service'
+import * as orders from './orders.service'
+import { priceCart } from './quote.service'
+import * as restaurants from './restaurants.service'
+import { getSettings, saveSettings } from './settings.service'
+
+/** Sends what the function returns. */
+const send =
+  (run: (req: Request, res: Response) => Promise<unknown>, status = 200): RequestHandler =>
+  async (req, res) => {
+    const data = (await run(req, res)) ?? null
+    res.status(status).json({ success: true, data })
+  }
+
+const param = (req: Request, name: string) => parse(z.object({ [name]: z.uuid() }), req.params)[name] as string
+const keySchema = z.object({ 'idempotency-key': z.string().min(8).max(100) })
+const statusFilter = z.object({ status: z.enum(c.approvalStatuses).optional() })
+const waitingFilter = z.object({ waiting: z.stringbool().default(false) })
+
+/* ---------- Customer: browsing needs no login ---------- */
+
+const customer = (_req: Request, res: Response) => orders.customerScope(accountOf(res).id)
+
+const customerRoutes = Router()
+  .get('/restaurants', send((req) => restaurants.browse(parse(c.browseRestaurantsSchema, req.query))))
+  .get('/restaurants/:id', send((req) => menu.customerMenu(param(req, 'id'))))
+  .use(['/quote', '/orders'], requireAccount('customer'))
+  .post('/quote', send(async (req, res) => (await priceCart(accountOf(res).id, parse(c.cartSchema, req.body))).quote))
+  .post(
+    '/orders',
+    send((req, res) => {
+      const { 'idempotency-key': key } = parse(keySchema, req.headers)
+      return orders.place(accountOf(res), parse(c.placeFoodOrderSchema, req.body), key)
+    }, 201)
+  )
+  .get('/orders', send((req, res) => orders.list(customer(req, res), parse(c.listOrdersSchema, req.query))))
+  .get('/orders/:id', send((req, res) => orders.get(customer(req, res), param(req, 'id'))))
+  .post(
+    '/orders/:id/cancel',
+    send((req, res) => {
+      const { reason } = parse(c.cancelOrderSchema, req.body ?? {})
+      return orders.changeStatus(customer(req, res), param(req, 'id'), { to: 'cancelled_by_customer', reason })
+    })
+  )
+
+/* ---------- Restaurant owner ---------- */
+
+/** Everything under one restaurant is only for its owner. */
+const ownsRestaurant: RequestHandler = async (req, res, next) => {
+  await restaurants.ownRestaurant(accountOf(res).id, param(req, 'restaurantId'))
+  next()
+}
+const shop = (req: Request) => param(req, 'restaurantId')
+const kitchen = (req: Request, res: Response) => orders.restaurantScope(shop(req), accountOf(res).id)
+
+const partnerRoutes = Router()
+  .use(requireAccount('partner'))
+  .get('/restaurants', send((_req, res) => restaurants.listOwn(accountOf(res).id)))
+  .post(
+    '/restaurants',
+    send((req, res) => restaurants.register(accountOf(res).id, parse(c.createRestaurantSchema, req.body)), 201)
+  )
+  .use('/restaurants/:restaurantId', ownsRestaurant)
+  .put(
+    '/restaurants/:restaurantId',
+    send((req, res) => restaurants.resubmit(accountOf(res).id, shop(req), parse(c.createRestaurantSchema, req.body)))
+  )
+  .patch(
+    '/restaurants/:restaurantId',
+    send((req, res) => restaurants.updateOwn(accountOf(res).id, shop(req), parse(c.updateRestaurantSchema, req.body)))
+  )
+  .get('/restaurants/:restaurantId/menu', send((req) => menu.ownerMenu(shop(req))))
+  .post(
+    '/restaurants/:restaurantId/categories',
+    send((req) => menu.createCategory(shop(req), parse(c.categoryInputSchema, req.body)), 201)
+  )
+  .put(
+    '/restaurants/:restaurantId/categories/:id',
+    send((req) => menu.updateCategory(shop(req), param(req, 'id'), parse(c.categoryInputSchema, req.body)))
+  )
+  .post(
+    '/restaurants/:restaurantId/items',
+    send((req) => menu.createItem(shop(req), parse(c.itemInputSchema, req.body)), 201)
+  )
+  .put(
+    '/restaurants/:restaurantId/items/:id',
+    send((req) => menu.updateItem(shop(req), param(req, 'id'), parse(c.itemInputSchema, req.body)))
+  )
+  .patch(
+    '/restaurants/:restaurantId/items/:id',
+    send((req) => menu.setItemAvailable(shop(req), param(req, 'id'), parse(c.availabilitySchema, req.body).isAvailable))
+  )
+  .delete('/restaurants/:restaurantId/items/:id', send((req) => menu.removeItem(shop(req), param(req, 'id'))))
+  .post(
+    '/restaurants/:restaurantId/addons',
+    send((req) => menu.createAddon(shop(req), parse(c.addonInputSchema, req.body)), 201)
+  )
+  .put(
+    '/restaurants/:restaurantId/addons/:id',
+    send((req) => menu.updateAddon(shop(req), param(req, 'id'), parse(c.addonInputSchema, req.body)))
+  )
+  .patch(
+    '/restaurants/:restaurantId/addons/:id',
+    send((req) => menu.setAddonAvailable(shop(req), param(req, 'id'), parse(c.availabilitySchema, req.body).isAvailable))
+  )
+  .delete('/restaurants/:restaurantId/addons/:id', send((req) => menu.removeAddon(shop(req), param(req, 'id'))))
+  .get(
+    '/restaurants/:restaurantId/orders',
+    send((req, res) => orders.list(kitchen(req, res), parse(c.listOrdersSchema, req.query)))
+  )
+  .get('/restaurants/:restaurantId/orders/:id', send((req, res) => orders.get(kitchen(req, res), param(req, 'id'))))
+  .post(
+    '/restaurants/:restaurantId/orders/:id/status',
+    send((req, res) => orders.changeStatus(kitchen(req, res), param(req, 'id'), parse(c.changeFoodStatusSchema, req.body)))
+  )
+
+/* ---------- Driver ---------- */
+
+const driver = (res: Response) => orders.driverScope(accountOf(res).id)
+
+const driverRoutes = Router()
+  .use(requireAccount('driver'))
+  .get('/offers', send((_req, res) => orders.offers(accountOf(res).id)))
+  .post('/orders/:id/accept', send((req, res) => orders.accept(accountOf(res).id, param(req, 'id'))))
+  .get('/orders', send((req, res) => orders.list(driver(res), parse(c.listOrdersSchema, req.query))))
+  .get('/orders/:id', send((req, res) => orders.get(driver(res), param(req, 'id'))))
+  .post(
+    '/orders/:id/status',
+    send((req, res) => orders.changeStatus(driver(res), param(req, 'id'), parse(c.changeFoodStatusSchema, req.body)))
+  )
+
+/* ---------- Admin ---------- */
+
+const staff = (res: Response) => staffOf(res).id
+const admin = (res: Response) => orders.adminScope(staff(res))
+
+const adminRoutes = Router()
+  .use(requireStaff('admin'))
+  .get('/summary', send(() => orders.summary()))
+  .get('/settings', send(() => getSettings()))
+  .put('/settings', send((req, res) => saveSettings(parse(c.foodSettingsSchema, req.body), staff(res))))
+  .get('/restaurants', send((req) => restaurants.listAll(parse(statusFilter, req.query).status)))
+  .patch(
+    '/restaurants/:id',
+    send((req, res) => restaurants.updateAsAdmin(param(req, 'id'), staff(res), parse(c.adminUpdateRestaurantSchema, req.body)))
+  )
+  .post(
+    '/restaurants/:id/decision',
+    send((req, res) => restaurants.decide(param(req, 'id'), staff(res), parse(decisionSchema, req.body)))
+  )
+  .get('/categories', send(() => menu.listSharedCategories()))
+  .post('/categories', send((req) => menu.createCategory(null, parse(c.categoryInputSchema, req.body)), 201))
+  .put(
+    '/categories/:id',
+    send((req) => menu.updateCategory(null, param(req, 'id'), parse(c.categoryInputSchema, req.body)))
+  )
+  .get('/items', send((req) => menu.listItems(parse(waitingFilter, req.query).waiting)))
+  .patch(
+    '/items/:id',
+    send((req, res) => menu.setFreeDelivery(param(req, 'id'), staff(res), parse(c.freeDeliverySchema, req.body).isFreeDelivery))
+  )
+  .post('/items/:id/decision', send((req, res) => menu.decideItem(param(req, 'id'), staff(res), parse(decisionSchema, req.body))))
+  .get('/addons', send((req) => menu.listAddons(parse(waitingFilter, req.query).waiting)))
+  .post(
+    '/addons/:id/decision',
+    send((req, res) => menu.decideAddon(param(req, 'id'), staff(res), parse(decisionSchema, req.body)))
+  )
+  .get('/coupons', send(() => coupons.list()))
+  .post('/coupons', send((req, res) => coupons.save(null, staff(res), parse(c.couponInputSchema, req.body)), 201))
+  .put('/coupons/:id', send((req, res) => coupons.save(param(req, 'id'), staff(res), parse(c.couponInputSchema, req.body))))
+  .get('/orders', send((req, res) => orders.list(admin(res), parse(c.listOrdersSchema, req.query))))
+  .get('/orders/:id', send((req, res) => orders.get(admin(res), param(req, 'id'))))
+  .post(
+    '/orders/:id/status',
+    send((req, res) => orders.changeStatus(admin(res), param(req, 'id'), parse(c.changeFoodStatusSchema, req.body)))
+  )
+
+export const foodRoutes = Router()
+  .use('/admin', adminRoutes)
+  .use('/partner', partnerRoutes)
+  .use('/driver', driverRoutes)
+  .use(customerRoutes)

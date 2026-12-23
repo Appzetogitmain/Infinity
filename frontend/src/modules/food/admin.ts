@@ -3,13 +3,21 @@ import {
   Megaphone, Settings, ShoppingBag, Store, Users, Utensils, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
+import { CouponsPage } from './admin/Coupons'
+import { DriversPage, DriverRequestsPage } from './admin/Drivers'
+import { AddonsPage, CategoriesPage, FoodApprovalsPage, ItemsPage, StockPage, VariantsPage } from './admin/Menu'
+import { AllOrdersPage, DeliveredOrdersPage, OrderReportPage, PendingOrdersPage } from './admin/Orders'
+import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
+import { CancellationPage, FeeSettingsPage } from './admin/Settings'
+import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 
-/* Pages, columns and fields copied from the Aodo Food admin. */
-const orders = (slug: string, label: string): ModulePageSpec => ({
+/* Pages, columns and fields copied from the Aodo Food admin. A page with `Content` is connected to the API. */
+const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']): ModulePageSpec => ({
   slug,
   label,
   columns: 'SI;Order ID;Order Date;Order OTP;Customer;Restaurant;Food Items;Total Amount;Payment Type;Payment Status;Order Status;Actions',
   action: 'Export',
+  Content,
 })
 const payments = (slug: string, label: string): ModulePageSpec => ({
   slug,
@@ -22,11 +30,25 @@ const text = (slug: string, label: string): ModulePageSpec => ({ slug: `cms/${sl
 
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
+  headings: [
+    ['', ['Dashboard', 'Live Operations']],
+    ['ORDER MANAGEMENT', ['Orders']],
+    ['FOOD MANAGEMENT', ['Menu & Food']],
+    ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
+    ['DELIVERYMAN MANAGEMENT', ['Delivery Partners']],
+    ['CUSTOMER MANAGEMENT', ['Customers']],
+    ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
+    ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
+    ['REPORT MANAGEMENT', ['Reports & Analytics']],
+    ['HELP & SUPPORT', ['Help & Support', 'Notifications']],
+    ['SYSTEM SETTINGS', ['CMS Pages', 'Settings & Configuration']],
+  ],
   links: [
     {
       slug: '',
       label: 'Dashboard',
       icon: LayoutDashboard,
+      Content: DashboardPage,
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, cards: 'Live orders;Preparing;Out for delivery;Riders online;Restaurants open;Delayed orders' },
@@ -37,10 +59,10 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Orders',
       icon: ShoppingBag,
       pages: [
-        overview('orders/overview', 'Overview', 'Total orders;Pending;Delivered;Cancelled'),
-        orders('orders/all', 'All Orders'),
-        orders('orders/pending', 'Pending Orders'),
-        orders('orders/delivered', 'Delivered Orders'),
+        { slug: 'orders/overview', label: 'Overview', Content: OrdersOverviewPage },
+        orders('orders/all', 'All Orders', AllOrdersPage),
+        orders('orders/pending', 'Pending Orders', PendingOrdersPage),
+        orders('orders/delivered', 'Delivered Orders', DeliveredOrdersPage),
         orders('orders/bulk', 'Bulk Orders'),
         orders('orders/bulk-waiting', 'Bulk: Waiting for Store'),
         orders('orders/bulk-no-rider', 'Bulk: No Rider Found'),
@@ -50,34 +72,34 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Restaurants',
       icon: Store,
       pages: [
-        { slug: 'restaurants', label: 'All Restaurants', columns: 'SL;Restaurant;Owner;Zone;Rating;Status;Action', action: 'Add Restaurant' },
-        { slug: 'restaurants/joining-request', label: 'Joining Requests', tabs: 'Pending;Rejected', columns: 'SL;Restaurant;Owner;Zone;Requested;Status;Action' },
+        { slug: 'restaurants', label: 'All Restaurants', Content: RestaurantsPage },
+        { slug: 'restaurants/joining-request', label: 'Joining Requests', Content: RestaurantRequestsPage },
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', columns: 'Restaurant;Document;Requested;Action' },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', columns: 'Document;Required;Status;Action', action: 'Add Document' },
-        { slug: 'restaurants/commission', label: 'Commission Rates', columns: 'SL;Restaurant;Commission;Type;Status;Action', action: 'Add Commission' },
+        { slug: 'restaurants/commission', label: 'Commission Rates', Content: CommissionPage },
       ],
     },
     {
       label: 'Menu & Food',
       icon: Utensils,
       pages: [
-        { slug: 'categories', label: 'Categories', columns: 'Category;Owner;Zone;Diet;Status;Approval;Actions', action: 'Add Category' },
-        { slug: 'foods', label: 'Food Items', columns: 'SL;Image;Title;Restaurant;Category;Action', action: 'Add Food' },
-        { slug: 'foods/variants', label: 'Food Variants', columns: 'Dish;Variant;Restaurant;Price;Status;Action', action: 'Add Variant' },
+        { slug: 'categories', label: 'Categories', Content: CategoriesPage },
+        { slug: 'foods', label: 'Food Items', Content: ItemsPage },
+        { slug: 'foods/variants', label: 'Food Variants', Content: VariantsPage },
         { slug: 'item-brands', label: 'Item Brands', columns: 'Brand;Dishes;Order;Active;Actions', action: 'Add Brand' },
-        { slug: 'addons', label: 'Add-ons', columns: 'SL;Image;Name;Restaurant;Price;Status;Action', action: 'Add Add-on' },
+        { slug: 'addons', label: 'Add-ons', Content: AddonsPage },
         { slug: 'combos', label: 'Combo Offers', columns: 'Combo;Restaurant;Includes;Price;Status;Created;Actions', action: 'Add Combo' },
         { slug: 'store-99', label: 'Store 99', columns: 'Photo;Dish;Restaurant;Normal price;Special price;Shelf price;Status;Action', action: 'Add Dish' },
-        { slug: 'stock', label: 'Dish Availability', columns: 'Dish;Restaurant;Category;Price;Available' },
-        { slug: 'food-approval', label: 'Food Approvals', columns: 'S.No;Restaurant;Category;Item Name;Type;Status;Price;Packaging;Requested Date;Action' },
+        { slug: 'stock', label: 'Dish Availability', Content: StockPage },
+        { slug: 'food-approval', label: 'Food Approvals', Content: FoodApprovalsPage },
       ],
     },
     {
       label: 'Delivery Partners',
       icon: Bike,
       pages: [
-        { slug: 'delivery-partners', label: 'All Delivery Partners', columns: 'SI;Name;Contact;Zone;Total Orders;Pocket Balance;Cash In Hand;Remaining Cash Limit;Availability;Action', action: 'Add Partner' },
-        { slug: 'delivery-partners/join-request', label: 'Joining Requests', tabs: 'Pending;Rejected', columns: 'SI;Name;Contact;Zone;Job Type;Vehicle Type;Availability;Action' },
+        { slug: 'delivery-partners', label: 'All Delivery Partners', Content: DriversPage },
+        { slug: 'delivery-partners/join-request', label: 'Joining Requests', Content: DriverRequestsPage },
         { slug: 'delivery-partners/documents', label: 'Partner Documents', columns: 'Partner;Document;Requested;Status;Action' },
         { slug: 'zone-setup/delivery-boy-view', label: 'Live Map' },
         { slug: 'delivery-partners/assignments', label: 'Order Assignments', columns: 'Order ID;Restaurant;Partner;Assigned at;Status;Action' },
@@ -118,7 +140,7 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', columns: 'Partner;Collected;Deposited;Difference;Date' },
         { slug: 'finance/commissions', label: 'Commission Reports', columns: 'Restaurant;Orders;Order Amount;Commission;Date' },
         { slug: 'finance/tax', label: 'Tax & GST', columns: 'SI;Income Source;Total Income;Total Tax;Action' },
-        { slug: 'transaction-report', label: 'Transaction History', columns: 'SI;Order Id;Restaurant;Customer Name;Total Item Amount;Coupon Discount;Vat/Tax;Delivery Charge;Platform Fee;Order Amount', action: 'Export' },
+        { slug: 'transaction-report', label: 'Transaction History', Content: OrderReportPage },
       ],
     },
     {
@@ -126,7 +148,7 @@ export const foodAdmin: ModuleAdmin = {
       icon: Megaphone,
       pages: [
         { slug: 'banners', label: 'Banners & Sliders', columns: 'SI;Banner Info;Zone;Banner Type;Status;Action', action: 'Add Banner' },
-        { slug: 'coupons', label: 'Coupons & Discounts', columns: 'SI;Restaurant;Dish;Coupon Code;Customer Scope;Discount;Price;Min Order;Usage;Status', action: 'Add Coupon' },
+        { slug: 'coupons', label: 'Coupons & Discounts', Content: CouponsPage },
         { slug: 'cashback', label: 'Cashback Offers', fields: 'Title;Cashback type;Times per customer;Start date;End date', action: 'Save' },
         { slug: 'referral-settings', label: 'Refer & Earn', fields: 'Max credits per referrer;Restaurant referral limit', action: 'Save' },
       ],
@@ -136,7 +158,7 @@ export const foodAdmin: ModuleAdmin = {
       icon: Map,
       pages: [
         { slug: 'zone-setup', label: 'Delivery Zones', tabs: 'All;Active;Inactive', columns: 'SL;Zone name;Country;Unit;Status;Action', action: 'Add Zone' },
-        { slug: 'fee-settings', label: 'Delivery & Platform Fees', columns: 'Min Distance (km);Max Distance (km);Fee;Actions', action: 'Add Rule' },
+        { slug: 'fee-settings', label: 'Delivery & Platform Fees', Content: FeeSettingsPage },
       ],
     },
     {
@@ -144,7 +166,7 @@ export const foodAdmin: ModuleAdmin = {
       icon: ChartNoAxesCombined,
       pages: [
         overview('reports/overview', 'Business Overview', 'Total orders;Gross revenue;Commission;Customers'),
-        { slug: 'order-report/regular', label: 'Order Reports', columns: 'SI;Order Id;Restaurant;Customer Name;Total Item Amount;Coupon Discount;Vat/Tax;Delivery Charge;Platform Fee;Order Amount', action: 'Export' },
+        { slug: 'order-report/regular', label: 'Order Reports', Content: OrderReportPage },
         { slug: 'restaurant-report', label: 'Restaurant Sales', columns: 'SL;Restaurant Name;Total Food;Total Order;Total Order Amount;Total Discount Given;Total Admin Commission;Total VAT/TAX;Average Ratings', action: 'Export' },
         overview('reports/revenue', 'Revenue & Commission', 'Gross revenue;Commission;Platform fee;Delivery fee'),
         overview('reports/delivery', 'Delivery Performance', 'Delivered;Average time;Late orders;Active riders'),
@@ -186,9 +208,11 @@ export const foodAdmin: ModuleAdmin = {
       pages: [
         { slug: 'business-setup', label: 'Business Setup', fields: 'Company name;Email;Region;Phone;Address*;State;Pincode', action: 'Save' },
         { slug: 'platform-settings/brand', label: 'Brand & Contact', fields: 'Brand name;Logo URL;Support email;Support phone;Address*', action: 'Save' },
-        { slug: 'order-cancellation', label: 'Cancellation Policies', fields: 'For how long', action: 'Save' },
+        { slug: 'fee-settings', label: 'Order Configuration' },
+        { slug: 'order-cancellation', label: 'Cancellation Policies', Content: CancellationPage },
         { slug: 'push-messages', label: 'Push Messages', fields: 'Order placed*;Order accepted*;Out for delivery*;Delivered*', action: 'Save' },
         { slug: 'notification-channels', label: 'Notification Templates', tabs: 'Customer;Restaurant;Delivery partner', columns: 'Event;Push;SMS;Email' },
+        { slug: 'cms/about-us', label: 'Legal & Policy Pages' },
         { slug: 'management/admins', label: 'Admin Users & Roles', columns: 'Account Profile;Security Level;Panels;Assigned Zones;Access Rights;Actions', action: 'Add Admin' },
       ],
     },

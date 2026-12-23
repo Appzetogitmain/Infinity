@@ -12,6 +12,8 @@ Each question must be answered before work on that module starts. Write the answ
 
 ## M02: Food & Dining
 
+The first version is built with temporary answers. See [M02](M02-food.md#open-questions). They still need a decision.
+
 - [ ] Is cloud kitchen a separate brand entity under one restaurant?
 - [ ] Delivery: own fleet or aggregator partners?
 - [ ] Refund and cancellation policy by order stage?

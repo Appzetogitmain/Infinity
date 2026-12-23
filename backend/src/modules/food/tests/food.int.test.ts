@@ -1,0 +1,254 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { foodOrderSchema, foodSettingsSchema, menuSchema, quoteSchema } from '@contracts/food'
+import { app } from '@/app'
+import { db } from '@/config/database'
+import { redis } from '@/config/redis'
+import { hashToken, newToken } from '@/core/auth/tokens'
+import { cancelUnanswered } from '../orders.service'
+
+type Auth = { Authorization: string }
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
+const call = (method: Method, path: string, auth?: Auth, body?: object) => {
+  const sent = request(app)[method](`/api/v1/food${path}`).set(auth ?? {})
+  return body ? sent.send(body) : sent
+}
+const expiresAt = new Date(Date.now() + 3_600_000)
+
+async function signIn(role: string): Promise<Auth & { id: string }> {
+  const token = newToken()
+  const { id } = await db.account.create({
+    data: {
+      phone: `8${String(randomInt(1e9)).padStart(9, '0')}`,
+      role,
+      name: `Test ${role}`,
+      sessions: { create: { tokenHash: hashToken(token), expiresAt } },
+      ...(role === 'driver'
+        ? {
+            driver: {
+              create: {
+                vehicleType: 'scooter', vehicleNumber: 'MP09AB1234', status: 'approved', isOnline: true,
+                latitude: 22.72, longitude: 75.86, locatedAt: new Date(),
+              },
+            },
+          }
+        : {}),
+    },
+  })
+  return { Authorization: `Bearer ${token}`, id }
+}
+const only = ({ Authorization }: Auth) => ({ Authorization })
+
+const here = { latitude: 22.72, longitude: 75.86 }
+const near = { latitude: 22.725, longitude: 75.865 }
+const far = { latitude: 23.26, longitude: 77.41 }
+const settings = foodSettingsSchema.parse({
+  gstBps: 500,
+  platformFeePaise: 1_000,
+  delivery: {
+    customer: { basePaise: 2_500, includedKm: 3, perKmPaise: 500 },
+    rider: { basePaise: 3_000, includedKm: 3, perKmPaise: 600 },
+  },
+})
+const newRestaurant = {
+  name: 'Test Kitchen', ownerName: 'Test Owner', phone: '9000000001', addressLine: '1 Test Road', city: 'Indore',
+  state: 'Madhya Pradesh', pincode: '452001', location: here, fssaiNumber: '12345678901234',
+}
+
+let admin: Auth
+let owner: Auth
+let customer: Auth
+let driver: Auth & { id: string }
+let restaurantId: string
+let itemId: string
+let sizedId: string
+let addonId: string
+let shop: string
+
+beforeAll(async () => {
+  const token = newToken()
+  await db.adminUser.create({
+    data: {
+      email: `food-${randomUUID()}@example.com`, name: 'Admin', passwordHash: 'x',
+      sessions: { create: { tokenHash: hashToken(token), panel: 'admin', expiresAt } },
+    },
+  })
+  admin = { Authorization: `Bearer ${token}` }
+  owner = only(await signIn('partner'))
+  customer = only(await signIn('customer'))
+  driver = await signIn('driver')
+
+  await call('put', '/admin/settings', admin, settings).expect(200)
+  const category = await call('post', '/admin/categories', admin, { name: 'Main course' }).expect(201)
+  const made = await call('post', '/partner/restaurants', owner, newRestaurant).expect(201)
+  restaurantId = made.body.data.id
+  shop = `/partner/restaurants/${restaurantId}`
+  const addon = await call('post', `${shop}/addons`, owner, { name: 'Extra cheese', pricePaise: 2_000 }).expect(201)
+  addonId = addon.body.data.id
+  const item = { categoryId: category.body.data.id, name: 'Paneer', pricePaise: 20_000, foodType: 'veg', addonIds: [addonId] }
+  itemId = (await call('post', `${shop}/items`, owner, item).expect(201)).body.data.id
+  const sized = { ...item, name: 'Pizza', addonIds: [], variants: [{ name: 'Large', pricePaise: 40_000, maxQuantity: 2 }] }
+  sizedId = (await call('post', `${shop}/items`, owner, sized).expect(201)).body.data.id
+})
+
+afterAll(async () => {
+  await db.$disconnect()
+  redis.disconnect()
+})
+
+const cart = (extra: object = {}) => ({ restaurantId, location: near, lines: [{ itemId, quantity: 1 }], ...extra })
+const quote = async (extra: object = {}) =>
+  quoteSchema.parse((await call('post', '/quote', customer, cart(extra)).expect(200)).body.data)
+const place = async (auth: Auth, extra: object = {}, key: string = randomUUID()) => {
+  const total = (await call('post', '/quote', auth, cart(extra))).body.data?.bill.totalPaise ?? 0
+  return call('post', '/orders', auth, {
+    ...cart(extra),
+    address: { line: '5 Home Street', city: 'Indore', pincode: '452001', location: near },
+    customerName: 'Asha',
+    paymentMethod: 'cash',
+    expectedTotalPaise: total,
+    ...extra,
+  }).set('Idempotency-Key', key)
+}
+const kitchen = (id: string, to: string, auth = owner) => call('post', `${shop}/orders/${id}/status`, auth, { to })
+const ride = (id: string, body: object) => call('post', `/driver/orders/${id}/status`, only(driver), body)
+
+describe('food', () => {
+  it('shows nothing until an admin approves the restaurant and its menu', async () => {
+    const list = async () =>
+      (await call('get', `/restaurants?latitude=${near.latitude}&longitude=${near.longitude}`).expect(200)).body.data as { id: string }[]
+    expect((await list()).some((r) => r.id === restaurantId)).toBe(false)
+    await call('get', `/restaurants/${restaurantId}`).expect(404)
+
+    await call('post', `/admin/restaurants/${restaurantId}/decision`, admin, { decision: 'approve' }).expect(200)
+    expect((await list()).some((r) => r.id === restaurantId)).toBe(true)
+    expect((await call('get', `/restaurants/${restaurantId}`).expect(200)).body.data.categories).toEqual([])
+
+    for (const id of [itemId, sizedId]) {
+      await call('post', `/admin/items/${id}/decision`, admin, { decision: 'approve' }).expect(200)
+    }
+    await call('post', `/admin/addons/${addonId}/decision`, admin, { decision: 'approve' }).expect(200)
+    await call('patch', `/admin/restaurants/${restaurantId}`, admin, { commissionBps: 1_000 }).expect(200)
+    const menu = menuSchema.parse((await call('get', `/restaurants/${restaurantId}`).expect(200)).body.data)
+    expect(menu.categories[0]!.items.map((i) => i.name)).toEqual(['Paneer', 'Pizza'])
+  })
+
+  it('keeps each person to their own part', async () => {
+    const stranger = only(await signIn('partner'))
+    await call('get', `${shop}/menu`, stranger).expect(404)
+    await call('get', `${shop}/menu`, customer).expect(403)
+    await call('get', '/admin/orders', owner).expect(401)
+    await call('post', '/quote', undefined, cart()).expect(401)
+  })
+
+  it('prices the cart from the menu and explains what is wrong', async () => {
+    const priced = await quote({ lines: [{ itemId, quantity: 2, addons: [{ id: addonId }], pricePaise: 1 }] })
+    expect(priced.bill).toMatchObject({ itemsPaise: 44_000, gstPaise: 2_200, deliveryPaise: 2_500, platformFeePaise: 1_000 })
+    expect(priced.bill.totalPaise).toBe(49_900)
+    expect((await quote({ location: far })).problem).toContain('delivers up to')
+
+    const bad = async (lines: object[], code: string) =>
+      expect((await call('post', '/quote', customer, cart({ lines }))).body.code).toBe(code)
+    await bad([{ itemId: sizedId, quantity: 1 }], 'SIZE_NEEDED')
+    await bad([{ itemId: randomUUID(), quantity: 1 }], 'ITEM_UNAVAILABLE')
+    const menu = (await call('get', `/restaurants/${restaurantId}`)).body.data
+    const variantId = menu.categories[0].items[1].variants[0].id
+    await bad([{ itemId: sizedId, variantId, quantity: 3 }], 'MAX_QUANTITY')
+    await bad([{ itemId: sizedId, variantId, quantity: 1, addons: [{ id: addonId }] }], 'ITEM_UNAVAILABLE')
+  })
+
+  it('sells the approved price while a change waits for the admin', async () => {
+    const { body } = await call('get', `${shop}/menu`, owner).expect(200)
+    const item = body.data.items.find((i: { id: string }) => i.id === itemId)
+    await call('put', `${shop}/items/${itemId}`, owner, { ...item, pricePaise: 30_000 }).expect(200)
+    expect((await quote()).lines[0]!.pricePaise).toBe(20_000)
+    await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(200)
+    expect((await quote()).lines[0]!.pricePaise).toBe(30_000)
+    await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(409)
+  })
+
+  it('delivers an order from the cart to the door and splits the money', async () => {
+    const key = randomUUID()
+    const placed = await place(customer, { tipPaise: 1_000 }, key)
+    expect(placed.status).toBe(201)
+    const order = foodOrderSchema.parse(placed.body.data)
+    // 300 + 15 GST + 25 delivery + 10 fee + 1.80 GST + 10 tip = 361.80
+    expect(order).toMatchObject({ status: 'created', bill: { totalPaise: 36_200 }, next: ['cancelled_by_customer'] })
+    expect((await place(customer, { tipPaise: 1_000 }, key)).body.data.id).toBe(order.id)
+
+    const seen = (await call('get', `${shop}/orders/${order.id}`, owner).expect(200)).body.data
+    expect(seen).toMatchObject({ deliveryOtp: null, customer: { phone: null }, riderPayPaise: null })
+    await kitchen(order.id, 'delivered').expect(403)
+    await kitchen(order.id, 'confirmed').expect(200)
+
+    const other = only(await signIn('driver'))
+    const offered = (await call('get', '/driver/offers', other).expect(200)).body.data as { id: string }[]
+    expect(offered.some((o) => o.id === order.id)).toBe(true)
+    const taken = await Promise.all([driver, other].map((d) => call('post', `/driver/orders/${order.id}/accept`, only(d))))
+    expect(taken.map((r) => r.status).sort()).toEqual([200, 409])
+    await db.foodOrder.update({ where: { orderId: order.id }, data: { driverId: driver.id } })
+    await call('get', `/driver/orders/${order.id}`, other).expect(404)
+
+    await kitchen(order.id, 'ready_for_pickup').expect(200)
+    await ride(order.id, { to: 'picked_up' }).expect(200)
+    await call('post', `/orders/${order.id}/cancel`, customer, {}).expect(409)
+    await call('post', `/admin/orders/${order.id}/status`, admin, { to: 'cancelled_by_admin' }).expect(409)
+
+    const wrong = order.deliveryOtp === '0000' ? '1111' : '0000'
+    await ride(order.id, { to: 'delivered' }).expect(422)
+    await ride(order.id, { to: 'delivered', otp: wrong }).expect(400)
+    await ride(order.id, { to: 'delivered', otp: order.deliveryOtp }).expect(200)
+
+    const row = await db.foodOrder.findUniqueOrThrow({ where: { orderId: order.id } })
+    // Restaurant 300 + 15 GST - 30 commission. Driver 30 + 10 tip. The platform keeps the rest.
+    expect(row).toMatchObject({
+      paymentStatus: 'paid', restaurantPaise: 28_500, commissionPaise: 3_000, riderPayPaise: 4_000, platformPaise: 3_700,
+    })
+  })
+
+  it('locks the delivery code after five wrong tries', async () => {
+    const { body } = await place(customer)
+    const { id, deliveryOtp } = body.data
+    await kitchen(id, 'ready_for_pickup').expect(409)
+    await kitchen(id, 'confirmed').expect(200)
+    await kitchen(id, 'ready_for_pickup').expect(200)
+    await call('post', `/driver/orders/${id}/accept`, only(driver)).expect(200)
+    await ride(id, { to: 'picked_up' }).expect(200)
+    const wrong = deliveryOtp === '0000' ? '1111' : '0000'
+    for (let i = 0; i < 5; i++) await ride(id, { to: 'delivered', otp: wrong }).expect(400)
+    await ride(id, { to: 'delivered', otp: deliveryOtp }).expect(429)
+  })
+
+  it('never lets a coupon pass its limit, and gives a cancelled use back', async () => {
+    const code = `T${randomInt(1e6)}`
+    const coupon = { code, discountType: 'flat', flatPaise: 5_000, usageLimit: 1 }
+    await call('post', '/admin/coupons', admin, coupon).expect(201)
+    const second = only(await signIn('customer'))
+    const both = await Promise.all([customer, second].map((who) => place(who, { couponCode: code })))
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+    const winner = both.findIndex((r) => r.status === 201)
+    expect(await db.foodCoupon.findUnique({ where: { code } })).toMatchObject({ usedCount: 1 })
+
+    await call('post', `/orders/${both[winner]!.body.data.id}/cancel`, [customer, second][winner], {}).expect(200)
+    expect(await db.foodCoupon.findUnique({ where: { code } })).toMatchObject({ usedCount: 0 })
+    expect((await quote({ couponCode: code })).coupon).toMatchObject({ isApplied: true })
+  })
+
+  it('refuses an old price and a closed restaurant', async () => {
+    const stale = await place(customer, { expectedTotalPaise: 1 })
+    expect(stale.body.code).toBe('PRICE_CHANGED')
+    await call('patch', shop, owner, { isAcceptingOrders: false }).expect(200)
+    expect((await place(customer)).body.code).toBe('CANNOT_DELIVER')
+    await call('patch', shop, owner, { isAcceptingOrders: true }).expect(200)
+  })
+
+  it('cancels an order the restaurant never answered', async () => {
+    const { id } = (await place(customer)).body.data
+    await db.foodOrder.update({ where: { orderId: id }, data: { createdAt: new Date(Date.now() - 16 * 60_000) } })
+    expect(await cancelUnanswered()).toBeGreaterThan(0)
+    const order = (await call('get', `/orders/${id}`, customer).expect(200)).body.data
+    expect(order).toMatchObject({ status: 'cancelled_by_admin', paymentStatus: 'not_needed' })
+    expect((await call('get', '/admin/summary', admin).expect(200)).body.data.delivered).toBeGreaterThan(0)
+  })
+})

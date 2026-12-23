@@ -1,0 +1,72 @@
+import type { CancelPolicy, FoodState } from '@contracts/food'
+
+/** Who is asking. The system cancels orders nobody answered. */
+export type Actor = 'customer' | 'restaurant' | 'driver' | 'admin' | 'system'
+
+export const foodFlow = {
+  initial: 'created',
+  transitions: {
+    created: ['confirmed', 'cancelled_by_customer', 'cancelled_by_restaurant', 'cancelled_by_admin'],
+    confirmed: [
+      'preparing',
+      'ready_for_pickup',
+      'reached_pickup',
+      'cancelled_by_customer',
+      'cancelled_by_restaurant',
+      'cancelled_by_admin',
+    ],
+    preparing: [
+      'ready_for_pickup',
+      'reached_pickup',
+      'picked_up',
+      'cancelled_by_customer',
+      'cancelled_by_restaurant',
+      'cancelled_by_admin',
+    ],
+    ready_for_pickup: ['reached_pickup', 'picked_up', 'cancelled_by_restaurant', 'cancelled_by_admin'],
+    reached_pickup: ['picked_up', 'cancelled_by_restaurant', 'cancelled_by_admin'],
+    // Nobody cancels once the driver has the food.
+    picked_up: ['reached_drop', 'delivered'],
+    reached_drop: ['delivered'],
+    delivered: [],
+    cancelled_by_customer: [],
+    cancelled_by_restaurant: [],
+    cancelled_by_admin: [],
+  },
+} as const satisfies { initial: FoodState; transitions: Record<FoodState, readonly FoodState[]> }
+
+/** The changes each person may make. An admin cannot mark a delivery: that needs the customer's code. */
+const kitchen: FoodState[] = ['confirmed', 'preparing', 'ready_for_pickup']
+const mayChoose: Record<Actor, readonly FoodState[]> = {
+  customer: ['cancelled_by_customer'],
+  restaurant: [...kitchen, 'cancelled_by_restaurant'],
+  driver: ['reached_pickup', 'picked_up', 'reached_drop', 'delivered'],
+  admin: [...kitchen, 'cancelled_by_restaurant', 'cancelled_by_admin'],
+  system: ['cancelled_by_admin'],
+}
+
+export const nextStates = (actor: Actor, from: FoodState): FoodState[] =>
+  foodFlow.transitions[from].filter((to) => mayChoose[actor].includes(to))
+
+export const mayMove = (actor: Actor, to: FoodState) => mayChoose[actor].includes(to)
+
+export const cancelledStates: FoodState[] = ['cancelled_by_customer', 'cancelled_by_restaurant', 'cancelled_by_admin']
+export const finalStates: FoodState[] = ['delivered', ...cancelledStates]
+export const isCancelled = (state: string) => cancelledStates.includes(state as FoodState)
+/** A driver can take the order in these. */
+export const waitingForDriver: FoodState[] = ['confirmed', 'preparing', 'ready_for_pickup']
+
+/** Why the customer cannot cancel now. Empty when they can. */
+export function cancelProblem(policy: CancelPolicy, from: FoodState, acceptedAt: Date | null, now = new Date()) {
+  if (from === 'created') return ''
+  if (!nextStates('customer', from).length) return 'This order can no longer be cancelled.'
+  if (!policy.allowAfterAccept) return 'The restaurant has accepted your order, so it can no longer be cancelled.'
+  if (policy.stopWhenPreparing && from === 'preparing') {
+    return 'The kitchen has started preparing your order, so it can no longer be cancelled.'
+  }
+  const minutes = policy.afterAcceptMinutes
+  if (minutes && acceptedAt && now.getTime() > acceptedAt.getTime() + minutes * 60_000) {
+    return `The ${minutes}-minute window to cancel after the restaurant accepted has ended.`
+  }
+  return ''
+}

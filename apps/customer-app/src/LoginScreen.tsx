@@ -19,7 +19,7 @@ import {
 import type { GestureResponderEvent, TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoginHero } from './LoginHero'
-import { TEST_CODE, checkOtp, sendOtp, showPhone, toPhone } from './auth'
+import { messageOf, saveName, sendOtp, showPhone, toPhone, verifyOtp } from './auth'
 import type { User } from './auth'
 import { Appear, Button, Icon, Label, Reveal, color } from './ui'
 
@@ -27,7 +27,6 @@ const PHONE = 0
 const OTP = 1
 const NAME = 2
 const OTP_LENGTH = 6
-const RESEND_SECONDS = 30
 
 /** Mobile number, then OTP, then the name of a first-time user. */
 export function LoginScreen({
@@ -43,7 +42,8 @@ export function LoginScreen({
   const [phone, setPhone] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [code, setCode] = useState('')
-  const [verified, setVerified] = useState(false)
+  const [token, setToken] = useState('') // set once the OTP is correct
+  const [smsSent, setSmsSent] = useState(true)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -121,12 +121,13 @@ export function LoginScreen({
   const requestCode = async () => {
     setBusy(true)
     try {
-      await sendOtp(phone)
+      const sent = await sendOtp(phone)
       setCode('')
-      setWait(RESEND_SECONDS)
+      setWait(sent.resendAfterSeconds)
+      setSmsSent(sent.smsSent)
       goTo(OTP)
     } catch (e) {
-      fail(e instanceof Error ? e.message : 'Could not send the OTP. Please try again.')
+      fail(messageOf(e))
     }
     setBusy(false)
   }
@@ -137,29 +138,45 @@ export function LoginScreen({
     setError('')
     if (next.length < OTP_LENGTH || busy || verified) return
     setBusy(true)
-    const correct = await checkOtp(phone, next).catch(() => false)
-    setBusy(false)
-    if (correct) {
-      setVerified(true)
-      setTimeout(() => goTo(NAME), 750) // time to see the boxes turn green
-    } else {
+    try {
+      const { token: newToken, customer } = await verifyOtp(phone, next)
+      setToken(newToken)
+      setName(customer.name ?? '')
+      setTimeout(() => {
+        if (customer.name) enter({ phone, name: customer.name, token: newToken })
+        else goTo(NAME)
+      }, 750) // time to see the boxes turn green
+    } catch (e) {
       setCode('')
-      fail('Wrong OTP. Please try again.')
+      fail(messageOf(e))
     }
+    setBusy(false)
   }
 
-  const finish = (event?: GestureResponderEvent) => {
-    if (!nameValid || welcome.shown) return
+  const finish = async (event?: GestureResponderEvent) => {
+    if (!nameValid || busy || welcome.shown) return
+    const { pageX, pageY } = event?.nativeEvent ?? {}
+    setBusy(true)
+    try {
+      const customer = await saveName(token, name.trim())
+      enter({ phone, name: customer.name ?? name.trim(), token }, pageX, pageY)
+    } catch (e) {
+      fail(messageOf(e))
+    }
+    setBusy(false)
+  }
+
+  /** The welcome spreads from this point, then the home page takes over. */
+  const enter = (user: User, x = width / 2, y = height * 0.6) => {
     Keyboard.dismiss()
-    const { pageX = width / 2, pageY = height * 0.6 } = event?.nativeEvent ?? {}
-    setWelcome({ x: pageX, y: pageY, shown: true })
+    setWelcome({ x, y, shown: true })
     Animated.timing(reveal, {
       duration: 620,
       easing: Easing.inOut(Easing.cubic),
       toValue: 1,
       useNativeDriver: true,
     }).start(() => {
-      onLogin({ phone, name: name.trim() })
+      onLogin(user)
       Animated.timing(fade, {
         delay: 1300,
         duration: 420,
@@ -169,6 +186,7 @@ export function LoginScreen({
     })
   }
 
+  const verified = token !== ''
   const phoneValid = /^[6-9]\d{9}$/.test(phone)
   const nameValid = name.trim().length >= 2
   const firstName = name.trim().split(/\s+/)[0]
@@ -357,7 +375,7 @@ export function LoginScreen({
                   <Label style={styles.link}>Resend OTP</Label>
                 </Pressable>
               )}
-              {__DEV__ && <Label style={styles.test}>Test build: use {TEST_CODE}</Label>}
+              {!smsSent && <Label style={styles.test}>Test server: no SMS sent</Label>}
             </View>
           </Step>
 
@@ -376,7 +394,7 @@ export function LoginScreen({
                     maxFontSizeMultiplier={1.2}
                     maxLength={40}
                     onChangeText={setName}
-                    onSubmitEditing={() => finish()}
+                    onSubmitEditing={() => void finish()}
                     placeholder="Full name"
                     placeholderTextColor="#A9A4C9"
                     ref={nameInput}
@@ -410,7 +428,7 @@ export function LoginScreen({
 
         <Animated.View style={[styles.action, rise(3)]}>
           {step === NAME ? (
-            <Button disabled={!nameValid} label="Start Exploring" onPress={finish} />
+            <Button busy={busy} disabled={!nameValid} label="Start Exploring" onPress={finish} />
           ) : step === OTP ? (
             <Button
               busy={busy}

@@ -12,8 +12,8 @@ export default defineConfig({
     ],
   },
   test: {
-    // A test-only value, so tests never depend on a real key.
-    env: { ENCRYPTION_KEY: '0'.repeat(64) },
+    // A test-only value, so tests never depend on your .env.
+    env: { ENCRYPTION_KEY: '0'.repeat(64), OTP_TEST_CODE: '123456' },
     projects: [
       {
         extends: true,

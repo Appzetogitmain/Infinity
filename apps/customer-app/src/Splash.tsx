@@ -11,7 +11,7 @@ import animation from './assets/splash.webp'
 import still from './assets/splash-still.png'
 
 const PLAY_MS = 2500 // length of splash.webp
-const HOLD_MS = 500
+const HOLD_MS = 700 // lets the sound ring out
 const STILL_MS = 900
 const FADE_MS = 300
 const MAX_WAIT_MS = 6000 // never block the app if the image cannot load

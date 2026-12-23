@@ -17,25 +17,43 @@ import com.facebook.react.uimanager.ViewManager
 class SplashSoundModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context) {
 
+  // Loaded as soon as the app's code starts, so play() is in time with the animation.
+  private var player: MediaPlayer? =
+      try {
+        val attributes =
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        MediaPlayer.create(
+            context, R.raw.splash, attributes, AudioManager.AUDIO_SESSION_ID_GENERATE)
+      } catch (_: RuntimeException) {
+        null // The sound is optional. It must never stop the app from opening.
+      }
+
   override fun getName(): String = "SplashSound"
 
   @ReactMethod
   fun play() {
+    val ready = player ?: return
+    player = null
     try {
       val audio = context.getSystemService(AudioManager::class.java)
-      if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-      val attributes =
-          AudioAttributes.Builder()
-              .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-              .build()
-      MediaPlayer.create(context, R.raw.splash, attributes, audio.generateAudioSessionId())?.apply {
-        setOnCompletionListener { it.release() }
-        start()
+      if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+        ready.setOnCompletionListener { it.release() }
+        ready.start()
+      } else {
+        ready.release()
       }
     } catch (_: RuntimeException) {
-      // The sound is optional. It must never stop the app from opening.
+      ready.release()
     }
+  }
+
+  override fun invalidate() {
+    player?.release()
+    player = null
+    super.invalidate()
   }
 }
 

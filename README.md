@@ -1,12 +1,12 @@
 # Infinity
 
-One platform for many services: three mobile apps, two web panels and one API.
+One platform for many services: three mobile apps, one web app and one API.
 
 | Folder | What it is |
 |---|---|
 | `backend/` | API and background worker (Node, Express, PostgreSQL, Redis) |
-| `frontend/customer-app`, `vendor-app`, `driver-app` | React Native apps |
-| `frontend/admin-panel`, `vendor-panel` | React panels |
+| `apps/customer-app`, `vendor-app`, `driver-app` | React Native apps |
+| `frontend/` | Web app: `/admin`, `/vendor` and `/developer` |
 | `shared/` | API contracts and design system used by all of them |
 | `docs/` | Architecture, rules and setup |
 

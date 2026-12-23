@@ -1,6 +1,6 @@
 @import 'tailwindcss';
-@import '../../../shared/web-ui/theme.css';
-@source '../../../shared/web-ui';
+@import '../../shared/web-ui/theme.css';
+@source '../../shared/web-ui';
 
 /* The Aodo panel design uses Tailwind's full palette, so it is put back after the shared theme. */
 @import 'tailwindcss/theme.css' layer(theme);

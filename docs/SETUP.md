@@ -19,15 +19,15 @@ npm run dev
 Open http://localhost:5000/api/v1/health. It should say `"status":"ok"`.
 Run the background worker in a second terminal with `npm run dev:worker`.
 
-## 2. Panels
+## 2. Web
 
 ```bash
-cd frontend/admin-panel     # or vendor-panel
+cd frontend
 npm install
 npm run dev
 ```
 
-Admin opens on http://localhost:5173/admin and Vendor on http://localhost:5174. The developer panel is at http://localhost:5173/developer.
+One server serves all three panels: http://localhost:5173/admin, http://localhost:5173/vendor and http://localhost:5173/developer. Its settings are in `frontend/.env`.
 
 Both admin and developer panels need an account. Create one from `backend/` with a password of 10 characters or more (leave out `--developer` for admin only):
 
@@ -40,7 +40,7 @@ In PowerShell, set `$env:ADMIN_PASSWORD = 'choose-a-password'` first, then run t
 ## 3. Apps
 
 ```bash
-cd frontend/customer-app    # or vendor-app, driver-app
+cd apps/customer-app        # or vendor-app, driver-app
 npm install
 npm start
 ```
@@ -52,7 +52,7 @@ adb reverse tcp:5000 tcp:5000
 npm run android
 ```
 
-**App Builder:** add the app as a **Git** project with app folder `frontend/customer-app`. Folder upload does not work, because it leaves out `shared/`.
+**App Builder:** add the app as a **Git** project with app folder `apps/customer-app`. Folder upload does not work, because it leaves out `shared/`.
 
 ## Checks before a pull request
 
@@ -60,6 +60,6 @@ npm run android
 |---|---|
 | `npm run typecheck` and `npm run lint` | every project you changed |
 | `npm test` | `backend` (needs Docker running) |
-| `npm run build:check` | the apps and panels you changed |
+| `npm run build:check` | the apps and the web app, if you changed them |
 
 If you change `shared/`, check every project that uses it. CI runs all of them.

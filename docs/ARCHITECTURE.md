@@ -9,7 +9,7 @@ The same module name is used in every project. The owner of `food` works in:
 - `backend/src/modules/food`
 - `backend/prisma/schema/food.prisma`
 - `shared/contracts/food`
-- `src/modules/food` in each app and panel
+- `src/modules/food` in each app and in `frontend/`
 
 ## Orders
 

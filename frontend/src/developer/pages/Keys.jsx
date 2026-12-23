@@ -284,7 +284,7 @@ const formatEnvValue = (value) => {
 // Server keys that can be written from the .env text view (ENCRYPTION_KEY is read-only)
 const SERVER_TEXT_KEYS = SECTIONS.find((s) => s.source === "server").keys.filter((k) => k !== "ENCRYPTION_KEY");
 
-// frontend/admin-panel/.env keys: ignored if pasted here (they belong in frontend/admin-panel/.env)
+// frontend/.env keys: ignored if pasted here (they belong in frontend/.env)
 const FRONTEND_TEXT_KEYS = ["VITE_API_URL"];
 
 const banner = (title) => `# ─────────────── ${title} ───────────────`;
@@ -336,7 +336,7 @@ const parseEnvText = (text, allowServer = false) => {
     if (DB_KEYS.includes(key)) values[key] = value;
     else if (allowServer && SERVER_TEXT_KEYS.includes(key)) serverValues[key] = value;
     else if (key === "ENCRYPTION_KEY") readOnly[key] = value;
-    else if (FRONTEND_TEXT_KEYS.includes(key)) return; // frontend/admin-panel/.env key: not saved from here
+    else if (FRONTEND_TEXT_KEYS.includes(key)) return; // frontend/.env key: not saved from here
     else unknown.push(key);
   });
   return { values, serverValues, readOnly, unknown, invalid };
@@ -520,7 +520,7 @@ function Field({ envKey, value, original, isSet, masked, readOnly, usingDefault,
 }
 
 /* ───────────────────────────── Page ───────────────────────────── */
-/* frontend/admin-panel/.env template for a new developer (example values) */
+/* frontend/.env template for a new developer (example values) */
 const FRONTEND_TEMPLATE = "VITE_API_URL=http://localhost:5000/api/v1";
 
 function FrontendEnvSection() {
@@ -544,9 +544,9 @@ function FrontendEnvSection() {
           <div className="min-w-0">
             <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-900">
               Frontend (.env file)
-              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700">frontend/admin-panel/.env</span>
+              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700">frontend/.env</span>
             </h2>
-            <p className="text-sm text-slate-500">Add this in frontend/admin-panel/.env to start the frontend.</p>
+            <p className="text-sm text-slate-500">Add this in frontend/.env to start the frontend.</p>
           </div>
         </div>
         <button
@@ -555,20 +555,20 @@ function FrontendEnvSection() {
           className="inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
         >
           <FileText className="h-4 w-4" />
-          {open ? "Hide template" : "Show frontend/admin-panel/.env template"}
+          {open ? "Hide template" : "Show frontend/.env template"}
         </button>
       </div>
 
       {open && (
         <div className="overflow-hidden rounded-xl border border-indigo-200">
           <div className="border-b border-indigo-800 bg-indigo-950 px-4 py-2 text-xs text-indigo-200">
-            Add this env to <code className="font-semibold text-white">frontend/admin-panel/.env</code> to start the frontend.
+            Add this env to <code className="font-semibold text-white">frontend/.env</code> to start the frontend.
           </div>
           <div className="flex items-start justify-between gap-3 bg-slate-950 px-4 py-3">
             <pre className="overflow-x-auto font-mono text-[13px] leading-6 text-indigo-50">{FRONTEND_TEMPLATE}</pre>
             <button
               type="button"
-              onClick={() => copyText(FRONTEND_TEMPLATE, "Template copied. Paste it into frontend/admin-panel/.env")}
+              onClick={() => copyText(FRONTEND_TEMPLATE, "Template copied. Paste it into frontend/.env")}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-indigo-700 px-2.5 py-1.5 text-xs font-medium text-indigo-100 hover:bg-indigo-900"
             >
               <Copy className="h-3.5 w-3.5" />

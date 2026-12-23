@@ -1,5 +1,5 @@
 import cv2, numpy as np, os, sys
-R=sys.argv[1]; res=R+'/frontend/customer-app/android/app/src/main/res'
+R=sys.argv[1]; res=R+'/apps/customer-app/android/app/src/main/res'
 im=cv2.imread('logo.png').astype(np.float32); ink=cv2.resize(cv2.imread('ink.png'),(1254,1254),interpolation=cv2.INTER_CUBIC).astype(np.float32)
 al=np.clip(np.linalg.norm(255-im,axis=2)/np.maximum(np.linalg.norm(255-ink,axis=2),1),0,1); al[752:]=0; al=np.clip((al-.06)/.88,0,1)
 rgb=np.where(al[...,None]>.97,im,ink); x0,x1,y0,y1=174,1080,271,734
@@ -22,7 +22,7 @@ for d,k in dict(mdpi=1,hdpi=1.5,xhdpi=2,xxhdpi=3,xxxhdpi=4).items():
     c=int(48*k); cv2.imwrite(p+'ic_launcher.png',on_white(c,c*.66,'sq')); cv2.imwrite(p+'ic_launcher_round.png',on_white(c,c*.68,'circle'))
 cv2.imwrite(R+'/design/logo/play-store-icon-512.png',on_white(512,512*.72))
 cv2.imwrite(R+'/design/logo/symbol-transparent.png',straight(place(1024,960)))
-ios=R+'/frontend/customer-app/ios/InfinityCustomer/Images.xcassets/AppIcon.appiconset/'; assert os.path.isdir(ios); cv2.imwrite(ios+'icon-1024.png',on_white(1024,1024*.72))
+ios=R+'/apps/customer-app/ios/InfinityCustomer/Images.xcassets/AppIcon.appiconset/'; assert os.path.isdir(ios); cv2.imwrite(ios+'icon-1024.png',on_white(1024,1024*.72))
 open(ios+'Contents.json','w',newline='\n').write('{\n  "images": [\n    { "filename": "icon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }\n  ],\n  "info": { "author": "xcode", "version": 1 }\n}\n')
 f=place(432,432*.56); P=[]
 for r in (216,): 

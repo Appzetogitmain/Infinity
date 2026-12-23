@@ -22,8 +22,8 @@ python trace.py
 python ends.py
 mkdir -p frames
 blender -b --factory-startup -P scene.py -- "<full path of this folder>" 900 32 2:65
-python encode.py ../../frontend/customer-app/src/assets
+python encode.py ../../apps/customer-app/src/assets
 python icon.py ../..
 ```
 
-If the length changes, update `PLAY_MS` in `frontend/customer-app/src/Splash.tsx`.
+If the length changes, update `PLAY_MS` in `apps/customer-app/src/Splash.tsx`.

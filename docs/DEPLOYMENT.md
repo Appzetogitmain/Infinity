@@ -43,7 +43,8 @@ git clone https://github.com/Appzetogitmain/Infinity.git ~/infinity
 cd ~/infinity/deploy
 cp .env.example .env && chmod 600 .env
 openssl rand -hex 24    # use as POSTGRES_PASSWORD
-nano .env               # fill in ACME_EMAIL and POSTGRES_PASSWORD
+openssl rand -hex 32    # use as ENCRYPTION_KEY
+nano .env               # fill in ACME_EMAIL, POSTGRES_PASSWORD and ENCRYPTION_KEY
 ./deploy.sh
 docker compose run --rm migrate npm run db:seed    # first time only
 ```
@@ -82,6 +83,15 @@ These backups are on the same disk as the database. Also copy `deploy/backups/` 
 **Try it on your own PC:** set `DOMAIN=localhost` in `.env`, remove the `COMPOSE_FILE` line, run `./deploy.sh`, then open `https://localhost/admin`. The browser warns about the certificate, which is normal on a PC.
 
 ## 2. Deploy new code
+
+**Once, on a server set up before `ENCRYPTION_KEY` existed:** add the key before deploying. This does nothing if the key is already there:
+
+```bash
+cd ~/infinity/deploy
+grep -q '^ENCRYPTION_KEY=.' .env || printf '\nENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
+```
+
+Keep a private copy of the key outside the server. Database backups do not contain it, and without it the keys saved in the developer panel cannot be read.
 
 After merging to `main`:
 
@@ -125,6 +135,7 @@ Run these in `deploy/`.
 | Problem | Check |
 |---|---|
 | No HTTPS | DNS points to this server, then run the `certbot` command again. Without Nginx: `docker compose logs web` |
+| `Set ENCRYPTION_KEY in deploy/.env` | Add the key as shown in section 2. Until then every `docker compose` command and the daily backup stop with this message. The running site is not affected. |
 | 502 error | `docker compose logs api` |
 | Migration failed, next deploy says P3009 | Fix the migration, then `docker compose run --rm migrate npx prisma migrate resolve --rolled-back <migration name>` and deploy again |
 | Build stops with "Killed" | Not enough memory. Add swap or RAM. |

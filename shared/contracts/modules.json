@@ -1,0 +1,14 @@
+[
+  { "id": "mobility", "code": "M01", "category": "CAT-001", "name": "Mobility & Transport", "owner": "Dev 2" },
+  { "id": "food", "code": "M02", "category": "CAT-002", "name": "Food & Dining", "owner": "Dev 3" },
+  { "id": "grocery", "code": "M03", "category": "CAT-003", "name": "Grocery & Daily Needs", "owner": "Dev 3" },
+  { "id": "home-services", "code": "M04", "category": "CAT-005", "name": "Home Service", "owner": "Head" },
+  { "id": "repairs", "code": "M05", "category": "CAT-006", "name": "Repairs & Maintenance", "owner": "Head" },
+  { "id": "healthcare", "code": "M06", "category": "CAT-014", "name": "Healthcare & Medical", "owner": "Dev 4" },
+  { "id": "fitness", "code": "M07", "category": "CAT-015", "name": "Fitness & Sports", "owner": "Dev 4" },
+  { "id": "pet-care", "code": "M08", "category": "CAT-025", "name": "Pet Care & Animal Services", "owner": "Dev 2" },
+  { "id": "warehousing", "code": "M09", "category": "CAT-008", "name": "Warehousing & Fulfilment", "owner": "Dev 3" },
+  { "id": "b2b", "code": "M10", "category": "CAT-009", "name": "B2B Procurement", "owner": "Head" },
+  { "id": "beauty", "code": "M11", "category": "CAT-016", "name": "Beauty, Salon & Spa", "owner": "Dev 4" },
+  { "id": "laundry", "code": "M12", "category": "CAT-020", "name": "Laundry & Lifestyle", "owner": "Dev 2" }
+]

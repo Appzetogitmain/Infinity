@@ -1,0 +1,7 @@
+# Replace HEAD_USERNAME with the head's GitHub username and remove the leading "# ".
+# These rules also need branch protection with "Require review from Code Owners".
+# /backend/src/core/   @HEAD_USERNAME
+# /backend/prisma/     @HEAD_USERNAME
+# /shared/             @HEAD_USERNAME
+# /tooling/            @HEAD_USERNAME
+# /.github/            @HEAD_USERNAME

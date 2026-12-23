@@ -1,0 +1,16 @@
+# Infinity
+
+One platform for many services: three mobile apps, two web panels and one API.
+
+| Folder | What it is |
+|---|---|
+| `backend/` | API and background worker (Node, Express, PostgreSQL, Redis) |
+| `frontend/customer-app`, `vendor-app`, `driver-app` | React Native apps |
+| `frontend/admin-panel`, `vendor-panel` | React panels |
+| `shared/` | API contracts and design system used by all of them |
+| `docs/` | Architecture, rules and setup |
+
+**New here?** Read these in order:
+1. [Setup](docs/SETUP.md): run everything on your PC
+2. [Team rules](docs/TEAM_RULES.md): required for every pull request
+3. [Architecture](docs/ARCHITECTURE.md): how the parts fit and who owns what

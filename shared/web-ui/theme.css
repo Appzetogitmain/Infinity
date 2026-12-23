@@ -1,0 +1,14 @@
+/* Values come from shared/tokens through applyTheme(). Do not write colours here. */
+@theme inline {
+  --color-*: initial;
+  --color-primary: var(--infinity-primary);
+  --color-primary-pressed: var(--infinity-primaryPressed);
+  --color-on-primary: var(--infinity-onPrimary);
+  --color-background: var(--infinity-background);
+  --color-surface: var(--infinity-surface);
+  --color-text: var(--infinity-text);
+  --color-text-muted: var(--infinity-textMuted);
+  --color-border: var(--infinity-border);
+  --color-danger: var(--infinity-danger);
+  --color-success: var(--infinity-success);
+}

@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Main modules and their subcategories. The admin panel edits these.
+model Category {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  slug      String     @unique
+  name      String
+  module    String
+  isActive  Boolean    @default(true) @map("is_active")
+  sortOrder Int        @default(0) @map("sort_order")
+  parentId  String?    @map("parent_id") @db.Uuid
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Category[] @relation("CategoryTree")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+/// One row for every ride, order, booking or job in any module.
+/// A module keeps its extra fields in its own table, linked by order id.
+model Order {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  module         String
+  status         String
+  customerId     String       @map("customer_id") @db.Uuid
+  totalPaise     BigInt       @map("total_paise")
+  idempotencyKey String       @map("idempotency_key")
+  version        Int          @default(0)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  events         OrderEvent[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([module, status, createdAt])
+  @@map("orders")
+}
+
+/// History of every status change. Rows are never edited.
+model OrderEvent {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  fromStatus String?  @map("from_status")
+  toStatus   String   @map("to_status")
+  actorId    String?  @map("actor_id") @db.Uuid
+  reason     String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}

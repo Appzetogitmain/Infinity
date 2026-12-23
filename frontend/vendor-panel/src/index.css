@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+@import '../../../shared/web-ui/theme.css';
+@source '../../../shared/web-ui';
+
+body {
+  @apply bg-background text-text;
+}

@@ -1,0 +1,31 @@
+import compression from 'compression'
+import cors from 'cors'
+import express, { Router } from 'express'
+import helmet from 'helmet'
+import { pinoHttp } from 'pino-http'
+import { env } from './config/env'
+import { logger } from './config/logger'
+import { healthRoutes } from './core/health/health.routes'
+import { errorHandler, notFound } from './middleware/errorHandler'
+import { apiLimiter } from './middleware/rateLimiter'
+import { modules } from './modules'
+
+export const app = express()
+
+app.set('trust proxy', env.TRUST_PROXY)
+app.disable('x-powered-by')
+
+app.use(pinoHttp({ logger }))
+app.use(helmet())
+app.use(cors({ origin: env.CLIENT_URLS, credentials: true }))
+app.use(compression())
+
+const api = Router()
+api.use('/health', healthRoutes)
+api.use(apiLimiter)
+api.use(express.json({ limit: '100kb' }))
+for (const module of modules) api.use(`/${module.id}`, module.routes)
+
+app.use('/api/v1', api)
+app.use(notFound)
+app.use(errorHandler)

@@ -1,0 +1,7 @@
+logo.png
+logo.json
+ink.png
+icons.png
+frames/
+*.blend*
+__pycache__/

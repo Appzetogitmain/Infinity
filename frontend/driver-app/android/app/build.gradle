@@ -72,6 +72,10 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// See signing/README.md
+def signingDir = file('../../../../signing')
+def uploadKeyProperties = new File(signingDir, 'keystore.properties')
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -92,15 +96,24 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (uploadKeyProperties.exists()) {
+            release {
+                def properties = new Properties()
+                uploadKeyProperties.withInputStream { properties.load(it) }
+                storeFile file("$signingDir/driver-upload.jks")
+                storePassword properties['storePassword']
+                keyAlias 'driver-upload'
+                keyPassword properties['storePassword']
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Without the private password file, the build uses the debug key. Google Play rejects that.
+            signingConfig uploadKeyProperties.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }

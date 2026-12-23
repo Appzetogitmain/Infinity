@@ -7,7 +7,7 @@
 5. **Small pull requests.** One teammate reviews module code. The head reviews shared code.
 6. **One database migration at a time.** Pull `develop`, run `npm run db:migrate`, and merge quickly. Never edit a merged migration.
 7. **Money is whole paise** (Rs 499.50 = `49950`) and times are UTC. Every request that creates an order or payment carries an `Idempotency-Key`.
-8. **No secrets in Git.** This repository is public. Client documents stay out too. Access to medical, KYC and payment data must be audit-logged.
+8. **No secrets in Git.** This repository is public. Client documents stay out too. The Play Store key files are shared in `signing/`, but their password never goes into Git. Access to medical, KYC and payment data must be audit-logged.
 9. **Use the design system.** Colours, spacing and buttons come from `shared/`.
 10. **Order status changes only through `changeOrderStatus`.** Never update `orders.status` directly.
 

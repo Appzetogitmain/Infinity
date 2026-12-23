@@ -17,6 +17,8 @@ GoogleService-Info.plist
 *.jks
 *.keystore
 !debug.keystore
+# Shared upload keys. Their password (signing/keystore.properties) stays private.
+!signing/*-upload.jks
 *.p12
 *.pem
 keystore.properties

@@ -39,7 +39,9 @@ Match User $user
     ForceCommand /usr/sbin/nologin
 CONF
   # Undo if anything is wrong, so normal SSH login is never affected.
-  if ! sshd -t || ! sshd -T -C "user=$user,host=localhost,addr=127.0.0.1" | grep -qi "^permitopen 127.0.0.1:$port$"; then
+  local result
+  result="$(sshd -t && sshd -T -C "user=$user,host=localhost,addr=127.0.0.1")" || result=
+  if ! grep -qi "^permitopen 127.0.0.1:$port$" <<< "$result"; then
     rm -f "$config"
     echo "The SSH settings were not accepted. Nothing was changed." >&2
     exit 1
@@ -57,11 +59,12 @@ case "$action" in
       echo "$name already has access. Remove it first to make a new key." >&2
       exit 1
     fi
+    settings="$(sshd -T)"
+    ssh_port="$(awk '$1 == "port" && !n++ { print $2 }' <<< "$settings")"
     folder="$(mktemp -d)"
     trap 'rm -rf "$folder"' EXIT
     ssh-keygen -q -t ed25519 -N '' -C "infinity-dev:$name" -f "$folder/key"
     echo "restrict,port-forwarding,permitopen=\"127.0.0.1:$port\" $(cat "$folder/key.pub")" >> "$keys"
-    ssh_port="$(sshd -T | awk '$1 == "port" { print $2; exit }')"
     cat <<OUT
 
 Access added for $name. Send these lines to them privately, for backend/.env:

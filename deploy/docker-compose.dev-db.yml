@@ -1,0 +1,32 @@
+# The team's shared development database. It has its own container and network,
+# so nobody can reach the live database through it. Turned on by COMPOSE_FILE in deploy/.env.
+services:
+  postgres-dev:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+    environment:
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in deploy/.env}
+      DEV_DB_PASSWORD: ${DEV_DB_PASSWORD}
+    # Only on the server itself. The team reaches it through the SSH tunnel.
+    ports: ['127.0.0.1:5434:5432']
+    networks: [dev-db]
+    volumes:
+      - postgres-dev-data:/var/lib/postgresql/data
+      - ./dev-db/create.sh:/docker-entrypoint-initdb.d/20-create.sh:ro
+    # Keeps heavy development queries away from the live system.
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'infinity_dev', '-d', 'infinity_dev']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  dev-db:
+
+volumes:
+  postgres-dev-data:

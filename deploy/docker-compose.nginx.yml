@@ -1,0 +1,11 @@
+# Extra settings for a server where Nginx already serves other sites.
+# Turned on by COMPOSE_FILE in deploy/.env. Nginx handles HTTPS and passes requests to this port.
+services:
+  web:
+    environment:
+      SCHEME: http://
+      TRUSTED_PROXIES: private_ranges
+    ports: !override ['127.0.0.1:${WEB_PORT:-8090}:80']
+  api:
+    environment:
+      TRUST_PROXY: 2 # Nginx and Caddy

@@ -10,22 +10,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend:
+  clients:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        project: [customer-app, vendor-app, driver-app, admin-panel, vendor-panel]
+        project: [apps/customer-app, apps/vendor-app, apps/driver-app, frontend]
     defaults:
       run:
-        working-directory: frontend/${{ matrix.project }}
+        working-directory: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/${{ matrix.project }}/package-lock.json
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint

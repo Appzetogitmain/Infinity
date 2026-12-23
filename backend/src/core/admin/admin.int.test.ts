@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { app } from '@/app'
+import { db } from '@/config/database'
+import { redis } from '@/config/redis'
+import { hashPassword } from '../auth/password'
+
+const run = randomUUID().slice(0, 8)
+const password = 'test-password-123'
+const admin = `admin-${run}@example.com`
+const developer = `dev-${run}@example.com`
+
+const signIn = async (panel: string, email: string) => {
+  const response = await request(app).post(`/api/v1/${panel}/auth/login`).send({ email, password })
+  return { response, auth: { Authorization: `Bearer ${response.body.data?.token}` } }
+}
+
+beforeAll(async () => {
+  const passwordHash = await hashPassword(password)
+  await db.adminUser.createMany({
+    data: [
+      { email: admin, name: 'Admin', passwordHash },
+      { email: developer, name: 'Developer', passwordHash, isDeveloper: true },
+    ],
+  })
+})
+
+afterAll(async () => {
+  await db.moduleSetting.deleteMany()
+  await db.category.deleteMany({ where: { slug: { endsWith: run } } })
+  await db.adminUser.deleteMany({ where: { email: { in: [admin, developer] } } })
+  await db.$disconnect()
+  redis.disconnect()
+})
+
+describe('admin and developer panels', () => {
+  it('keeps each panel session to its own panel', async () => {
+    const { auth } = await signIn('admin', admin)
+    await request(app).get('/api/v1/admin/me').set(auth).expect(200)
+    await request(app).get('/api/v1/developer/me').set(auth).expect(401)
+    await request(app).get('/api/v1/admin/overview').expect(401)
+
+    const refused = await signIn('developer', admin)
+    expect(refused.response.status).toBe(401)
+  })
+
+  it('ends the session on sign-out', async () => {
+    const { auth } = await signIn('admin', admin)
+    await request(app).post('/api/v1/admin/auth/logout').set(auth).expect(200)
+    await request(app).get('/api/v1/admin/me').set(auth).expect(401)
+  })
+
+  it('manages categories and rejects a repeated slug', async () => {
+    const { auth } = await signIn('admin', admin)
+    const url = '/api/v1/admin/categories'
+    const top = { name: 'Travel', slug: `travel-${run}` }
+
+    const created = await request(app).post(url).set(auth).send(top).expect(201)
+    const child = await request(app)
+      .post(url)
+      .set(auth)
+      .send({ name: 'Flights', slug: `flights-${run}`, parentId: created.body.data.id })
+      .expect(201)
+    expect(child.body.data.module).toBe(top.slug)
+
+    await request(app).post(url).set(auth).send(top).expect(422)
+    const off = await request(app)
+      .patch(`${url}/${created.body.data.id}`)
+      .set(auth)
+      .send({ isActive: false })
+      .expect(200)
+    expect(off.body.data.isActive).toBe(false)
+  })
+
+  it('lets a developer switch a module off', async () => {
+    const { auth } = await signIn('developer', developer)
+    const url = '/api/v1/developer/feature-flags'
+    const changed = await request(app).patch(url).set(auth).send({ food: false }).expect(200)
+    expect(changed.body.data).toContainEqual(expect.objectContaining({ id: 'food', enabled: false }))
+    await request(app).patch(url).set(auth).send({ nothing: true }).expect(422)
+  })
+})

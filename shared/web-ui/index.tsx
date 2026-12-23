@@ -68,3 +68,29 @@ const textStyles = { body: 'text-text', muted: 'text-text-muted', danger: 'text-
 export function Text({ tone = 'body', children }: { tone?: keyof typeof textStyles; children: ReactNode }) {
   return <p className={textStyles[tone]}>{children}</p>
 }
+
+export function Switch({
+  label,
+  checked,
+  onChange,
+  disabled,
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`inline-flex h-7 w-12 shrink-0 items-center rounded-full p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 ${checked ? 'justify-end bg-primary' : 'justify-start bg-border'}`}
+    >
+      <span className="size-5 rounded-full bg-surface" />
+    </button>
+  )
+}

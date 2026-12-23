@@ -8,9 +8,20 @@
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "test": "node --test src/search.test.mjs",
     "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets"
   },
+  "codegenConfig": {
+    "name": "AppSpecs",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.infinity.customer"
+    }
+  },
   "dependencies": {
+    "@react-native-async-storage/async-storage": "3.2.1",
+    "@react-native-community/netinfo": "12.1.2",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-safe-area-context": "5.10.1",

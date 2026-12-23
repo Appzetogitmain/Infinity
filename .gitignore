@@ -22,3 +22,7 @@ GoogleService-Info.plist
 *.p12
 *.pem
 keystore.properties
+
+# Database backups contain customer data
+deploy/backups/
+*.dump

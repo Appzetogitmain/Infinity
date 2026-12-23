@@ -1,0 +1,127 @@
+# Deployment
+
+Everything runs in Docker on one server. The files are in `deploy/`.
+
+| Address | What it serves |
+|---|---|
+| `https://admin.DOMAIN` | Admin panel, with the API under `/api` |
+| `https://vendor.DOMAIN` | Vendor panel, with the API under `/api` |
+| `https://api.DOMAIN` | API for the mobile apps |
+
+PostgreSQL, Redis and the API are reachable only inside Docker.
+
+Our server is a Hostinger KVM 4 and the domain is `infinitysuperaap.com`.
+
+**This server also runs Nginx for another live site. Do not remove or stop Nginx.** Docker listens only on the local port 8090, and Nginx passes our three addresses to it.
+
+## 1. First deployment
+
+You need an Intel/AMD Ubuntu or Debian VPS with at least 4 GB RAM.
+
+**DNS:** in the Hostinger DNS panel add three A records, `admin`, `vendor` and `api`, all pointing to the server IP.
+
+**Check the server:** port 8090 must be free. This should print nothing:
+
+```bash
+sudo ss -ltnp | grep ':8090 '
+```
+
+**Docker** (skip if `docker compose version` already works):
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER    # then log out and back in
+```
+
+**Project:**
+
+```bash
+git clone https://github.com/Appzetogitmain/Infinity.git ~/infinity
+cd ~/infinity/deploy
+cp .env.example .env && chmod 600 .env
+openssl rand -hex 24    # use as POSTGRES_PASSWORD
+nano .env               # fill in ACME_EMAIL and POSTGRES_PASSWORD
+./deploy.sh
+docker compose run --rm migrate npm run db:seed    # first time only
+```
+
+**First admin account** (10 characters or more; the password is not shown while you type):
+
+```bash
+read -rsp 'Admin password: ' ADMIN_PASSWORD && export ADMIN_PASSWORD
+docker compose run --rm -e ADMIN_PASSWORD migrate npm run admin:create -- you@example.com --developer
+unset ADMIN_PASSWORD
+```
+
+**Nginx and HTTPS:**
+
+```bash
+sudo cp nginx-infinity.conf /etc/nginx/sites-available/infinity.conf
+sudo ln -s /etc/nginx/sites-available/infinity.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx --redirect -d admin.infinitysuperaap.com -d vendor.infinitysuperaap.com -d api.infinitysuperaap.com
+```
+
+If `nginx -t` shows an error, do not reload. Remove the link in `sites-enabled` and fix it first.
+
+Check `https://api.infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"`. Then sign in at `https://admin.infinitysuperaap.com/admin`, and check that the other site still opens.
+
+**A server used only for Infinity:** remove the `COMPOSE_FILE` line from `.env` and skip the Nginx and HTTPS step. Docker then uses ports 80 and 443 itself and gets the certificates.
+
+**Daily backup:** run `crontab -e` and add:
+
+```
+0 2 * * * $HOME/infinity/deploy/backup.sh >> $HOME/infinity-backup.log 2>&1
+```
+
+These backups are on the same disk as the database. Also copy `deploy/backups/` to another place, or losing the server loses both.
+
+**Try it on your own PC:** set `DOMAIN=localhost` in `.env`, remove the `COMPOSE_FILE` line, run `./deploy.sh`, then open `https://admin.localhost`. The browser warns about the certificate, which is normal on a PC.
+
+## 2. Deploy new code
+
+After merging to `main`:
+
+```bash
+cd ~/infinity/deploy && ./deploy.sh
+```
+
+It pulls the code, builds, backs up the database, runs migrations and restarts. If the build or a migration fails, the old version keeps running.
+
+To go back to an older version: `git checkout <commit>`, then `./deploy.sh --no-pull`. Return with `git checkout main`. This does not undo database migrations.
+
+## 3. Move to a new server
+
+1. A day before, lower the DNS TTL to 300 seconds.
+2. New server: do the Docker and Project steps above, but copy `deploy/.env` from the old server and skip the seed. Keep or remove the `COMPOSE_FILE` line, as explained above.
+3. Old server: stop the app so no orders are lost, then take the last backup.
+   ```bash
+   docker compose stop web api worker && ./backup.sh move
+   ```
+4. Copy the `move-....dump` file to the new server and run `./restore.sh <file>`.
+5. Point the three DNS records to the new server, then get certificates there: the Nginx and HTTPS step, or `docker compose restart web` on a server without Nginx.
+6. Check the health address. Keep the old server for a few days.
+
+Redis is not moved. Let waiting background jobs finish before step 3.
+
+## 4. Daily commands
+
+Run these in `deploy/`.
+
+| Task | Command |
+|---|---|
+| Status | `docker compose ps` |
+| Logs | `docker compose logs -f --tail 100 api` (or `worker`, `web`, `postgres`) |
+| Restart | `docker compose restart api worker` |
+| Open the database | `docker compose exec postgres psql -U infinity` |
+| Backup now | `./backup.sh` |
+| Restore | `./restore.sh backups/<file>` |
+
+**Never run `docker compose down -v`.** The `-v` deletes the database.
+
+| Problem | Check |
+|---|---|
+| No HTTPS | DNS points to this server, then run the `certbot` command again. Without Nginx: `docker compose logs web` |
+| 502 error | `docker compose logs api` |
+| Migration failed, next deploy says P3009 | Fix the migration, then `docker compose run --rm migrate npx prisma migrate resolve --rolled-back <migration name>` and deploy again |
+| Build stops with "Killed" | Not enough memory. Add swap or RAM. |

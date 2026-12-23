@@ -1,0 +1,99 @@
+# Production. For local development use docker-compose.yml in the project root.
+name: infinity-production
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  PORT: 5000
+  TRUST_PROXY: 1 # Caddy
+  CLIENT_URLS: https://admin.${DOMAIN:?Set DOMAIN in deploy/.env},https://vendor.${DOMAIN}
+  DATABASE_URL: postgresql://infinity:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/infinity
+  REDIS_URL: redis://redis:6379
+
+x-needs-data: &needs-data
+  postgres: { condition: service_healthy }
+  redis: { condition: service_healthy }
+
+services:
+  # The only service open to the internet.
+  web:
+    <<: *common
+    build: { context: .., dockerfile: deploy/web.Dockerfile }
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in deploy/.env}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes: ['caddy-data:/data', 'caddy-config:/config']
+    depends_on: [api]
+
+  api:
+    <<: *common
+    build: { context: .., dockerfile: backend/Dockerfile, target: runtime }
+    image: infinity-backend
+    environment: *backend-env
+    depends_on: *needs-data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *common
+    image: infinity-backend
+    pull_policy: never # built by "api"
+    command: ['node', 'dist/worker.js']
+    environment: *backend-env
+    depends_on: *needs-data
+
+  # Runs once per deploy: docker compose run --rm migrate
+  migrate:
+    build: { context: .., dockerfile: backend/Dockerfile, target: tools }
+    profiles: [tools]
+    environment: *backend-env
+    depends_on: *needs-data
+
+  postgres:
+    <<: *common
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: infinity
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: infinity
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    shm_size: 256mb
+    stop_grace_period: 1m
+    healthcheck:
+      # TCP, because the first start runs a temporary server without it.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'infinity', '-d', 'infinity']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    <<: *common
+    image: redis:7-alpine
+    # Saved to disk and never evicted, because it holds the job queue.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes: ['redis-data:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

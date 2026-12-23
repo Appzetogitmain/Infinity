@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "dev:worker": "tsx watch src/worker.ts",
+    "dev": "node scripts/with-db.mjs tsx watch src/server.ts",
+    "dev:worker": "node scripts/with-db.mjs tsx watch src/worker.ts",
     "build": "node scripts/build.mjs",
     "start": "node dist/server.js",
     "start:worker": "node dist/worker.js",
@@ -15,10 +15,10 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
-    "db:seed": "tsx src/scripts/seed.ts",
-    "admin:create": "tsx src/scripts/create-admin.ts",
+    "db:migrate": "node scripts/with-db.mjs prisma migrate dev",
+    "db:deploy": "node scripts/with-db.mjs prisma migrate deploy",
+    "db:seed": "node scripts/with-db.mjs tsx src/scripts/seed.ts",
+    "admin:create": "node scripts/with-db.mjs tsx src/scripts/create-admin.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -48,6 +48,7 @@
     "@types/supertest": "^6.0.3",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
+    "ssh2": "2.0.0",
     "supertest": "7.3.2",
     "tsx": "4.23.16",
     "typescript": "6.0.3",

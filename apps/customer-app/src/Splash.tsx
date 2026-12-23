@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { AccessibilityInfo, Animated, Image, StyleSheet, useWindowDimensions } from 'react-native'
+import {
+  AccessibilityInfo,
+  Animated,
+  Image,
+  NativeModules,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native'
 import animation from './assets/splash.webp'
 import still from './assets/splash-still.png'
 
@@ -8,6 +15,9 @@ const HOLD_MS = 500
 const STILL_MS = 900
 const FADE_MS = 300
 const MAX_WAIT_MS = 6000 // never block the app if the image cannot load
+
+// Android only for now (SplashSoundPackage.kt); on iOS the splash is silent.
+const sound = NativeModules.SplashSound as { play: () => void } | undefined
 
 /** Animated logo shown over the app at start. Source files: design/splash. */
 export function Splash({ onDone }: { onDone: () => void }) {
@@ -38,7 +48,10 @@ export function Splash({ onDone }: { onDone: () => void }) {
           style={{ width: size, height: size }}
           fadeDuration={0}
           accessibilityLabel="Infinity"
-          onLoad={() => setVisibleFor(reduceMotion ? STILL_MS : PLAY_MS + HOLD_MS)}
+          onLoad={() => {
+            setVisibleFor(reduceMotion ? STILL_MS : PLAY_MS + HOLD_MS)
+            if (!reduceMotion) sound?.play()
+          }}
           onError={() => setVisibleFor(0)}
         />
       )}

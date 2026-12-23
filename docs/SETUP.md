@@ -16,6 +16,8 @@ npm run db:seed
 npm run dev
 ```
 
+To use the team's shared database instead of a local one, see [Shared development database](DEV_DATABASE.md).
+
 Open http://localhost:5000/api/v1/health. It should say `"status":"ok"`.
 Run the background worker in a second terminal with `npm run dev:worker`.
 

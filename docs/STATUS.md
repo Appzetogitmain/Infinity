@@ -35,7 +35,8 @@ Last updated: 2026-12-23. Update this page in the same change as the code it des
 | App | State |
 |---|---|
 | Customer | Splash, login, home, profile and offline screens. Login uses the API. The Food card opens Food & Dining: find a restaurant, order and follow the order. The other cards do not open yet. Tested on an Android emulator, not on iOS. |
-| Vendor, Driver | Start screen only |
+| Vendor | Login, choice of business type, and the restaurant side of Food. Seller and service provider are "Coming soon". |
+| Driver | Ankit's screens for rides. Not connected to the backend. |
 
 ## Waiting
 

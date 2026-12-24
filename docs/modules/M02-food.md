@@ -44,7 +44,7 @@ Restaurant commission, delivery charges, sponsored listings, advertising, subscr
 
 ## What is built
 
-The API works and is tested. Customers can order in the Customer app. The restaurant and driver apps are not connected yet: until they are, an admin can accept an order and mark it ready, but only a driver can deliver it.
+The API works and is tested. Customers can order in the Customer app. Restaurants register and run their orders and menu in the Vendor app (`apps/vendor-app/src/modules/food`). The driver app is not connected yet: until it is, an order can be marked ready but not delivered.
 
 **Customer app** (`apps/customer-app/src/modules/food`). The Food card on the home page opens it.
 

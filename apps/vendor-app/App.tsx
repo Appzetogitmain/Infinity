@@ -1,22 +1,58 @@
-import { StatusBar, StyleSheet } from 'react-native'
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
-import { Screen, Text } from '@shared/mobile-ui'
-import { HealthCard } from '@shared/mobile-ui/HealthCard'
-import { colors } from '@shared/tokens'
-import { api } from './src/api'
+import { useEffect, useState } from 'react'
+import { Alert, StatusBar } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { HomeScreen } from './src/HomeScreen'
+import { LoginScreen } from './src/LoginScreen'
+import { PartnerTypeScreen } from './src/PartnerTypeScreen'
+import type { PartnerType } from './src/PartnerTypeScreen'
+import { onSessionExpired } from './src/api'
+import { clearUser, loadUser } from './src/auth'
+import type { User } from './src/auth'
+import { readSaved, storage } from './src/storage'
+import { Loading } from './src/ui'
 
 export default function App() {
+  const [user, setUser] = useState<User | null>() // undefined until the saved login is read
+
+  const [type, setType] = useState<PartnerType>()
+
+  useEffect(() => {
+    void Promise.all([loadUser().catch(() => null), readSaved<PartnerType>('partnerType').catch(() => undefined)]).then(
+      ([saved, savedType]) => {
+        setType(savedType)
+        setUser(saved)
+      }
+    )
+  }, [])
+
+  const chooseType = (next: PartnerType | undefined) => {
+    setType(next)
+    void (next ? storage.setItem('partnerType', JSON.stringify(next)) : storage.removeItem('partnerType')).catch(() => {})
+  }
+
+  const logout = () =>
+    clearUser().then(
+      () => {
+        setUser(null)
+        setType(undefined)
+      },
+      () => Alert.alert('Could not log out', 'Please try again.')
+    )
+  // The server ended the session, for example because the account was blocked.
+  useEffect(() => onSessionExpired(() => void logout()))
+
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
-      <SafeAreaView style={styles.root}>
-        <Screen>
-          <Text size="title">Infinity Vendor</Text>
-          <HealthCard api={api} />
-        </Screen>
-      </SafeAreaView>
+      {user === undefined ? (
+        <Loading />
+      ) : !type ? (
+        <PartnerTypeScreen onChoose={chooseType} />
+      ) : user ? (
+        <HomeScreen onLogout={() => void logout()} user={user} />
+      ) : (
+        <LoginScreen onChangeType={() => chooseType(undefined)} onLogin={setUser} />
+      )}
     </SafeAreaProvider>
   )
 }
-
-const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: colors.background } })

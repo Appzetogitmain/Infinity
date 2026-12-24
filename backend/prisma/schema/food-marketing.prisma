@@ -1,0 +1,52 @@
+/// Food & Dining (M02): cashback offers, coupons kept out of the app's list, and messages from the admin.
+
+/// A cashback offer. Nothing is paid yet: that needs the customer wallet.
+model FoodCashbackOffer {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  title            String
+  /// "percent" of the item total, or "flat".
+  cashbackType     String    @map("cashback_type")
+  percentBps       Int       @default(0) @map("percent_bps")
+  flatPaise        Int       @default(0) @map("flat_paise")
+  /// The most one order can earn with a percentage. 0 is no cap.
+  maxCashbackPaise Int       @default(0) @map("max_cashback_paise")
+  minOrderPaise    Int       @default(0) @map("min_order_paise")
+  /// Times one customer can earn it. Empty: no limit.
+  perUserLimit     Int?      @map("per_user_limit")
+  isFirstOrderOnly Boolean   @default(false) @map("is_first_order_only")
+  startsAt         DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime? @map("ends_at") @db.Timestamptz(3)
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("food_cashback_offers")
+}
+
+/// A coupon the app does not list. Its code still works.
+model FoodHiddenCoupon {
+  /// A row of `food_coupons`. No database link.
+  couponId  String   @id @map("coupon_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("food_hidden_coupons")
+}
+
+/// A message an admin sent. The apps read it from here: it is not a push, an SMS or an e-mail.
+model FoodNotification {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  title          String
+  message        String
+  /// "all", "customers", "restaurants", "drivers" or "selected".
+  audience       String
+  /// The accounts of a "selected" message. Empty for the others.
+  accountIds     String[] @default([]) @map("account_ids") @db.Uuid
+  /// Accounts that could read it when it was sent.
+  recipientCount Int      @map("recipient_count")
+  /// The admin_users id of the sender.
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("food_notifications")
+}

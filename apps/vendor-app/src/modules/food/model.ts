@@ -326,3 +326,98 @@ export function payments(orders: Pick<FoodOrderDto, 'paymentMethod' | 'status'>[
 /** How many reviews gave 5, 4, 3, 2 and 1 stars, in that order. */
 export const starCounts = (reviews: { rating: number }[]) =>
   [5, 4, 3, 2, 1].map((stars) => ({ count: reviews.filter(({ rating }) => rating === stars).length, stars }))
+
+/** The orders placed in the last `days` days, today included. */
+export function inLastDays<T extends { createdAt: string }>(orders: T[], days: number, now = new Date()) {
+  const since = startOfDay(now, days - 1).toISOString()
+  return orders.filter((order) => order.createdAt >= since)
+}
+
+/* ---------- Opening hours and closed days, in the form ---------- */
+
+/** A slot that ends at or before it starts runs past midnight. */
+export const isOvernight = ({ open, close }: Slot) => time.test(open) && time.test(close) && close <= open
+
+/** The times of one day on every day. */
+export const copyDay = (form: HoursForm, from: Weekday) =>
+  Object.fromEntries(weekdays.map((day) => [day, form[from].map((slot) => ({ ...slot }))])) as HoursForm
+
+/** What a day gets when it is switched to open: the times of the last open day before it, or 9 am to 10 pm. */
+export function firstSlots(form: HoursForm, day: Weekday): Slot[] {
+  const before = weekdays.slice(0, weekdays.indexOf(day)).reverse().find((other) => form[other].length)
+  return before ? form[before].map((slot) => ({ ...slot })) : [{ close: '22:00', open: '09:00' }]
+}
+
+/** Puts the dashes in while the owner types: "20261231" → "2026-12-31". */
+export function maskDate(text: string) {
+  const digits = text.replace(/\D/g, '').slice(0, 8)
+  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)].filter(Boolean).join('-')
+}
+
+/** "2026-12-31" for a day of the phone's calendar. */
+export const dayKey = (at: Date) =>
+  `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+
+/** The day a "2026-12-31" names, or undefined when there is no such day. */
+export function readDay(text: string) {
+  const [year = 0, month = 0, day = 0] = /^\d{4}-\d{2}-\d{2}$/.test(text) ? text.split('-').map(Number) : []
+  const at = new Date(year, month - 1, day)
+  return year && dayKey(at) === text ? at : undefined
+}
+
+/** "Thu, 31 Dec 2026" */
+export function showDay(text: string) {
+  const at = readDay(text)
+  return at ? `${shortDays[at.getDay()]}, ${at.getDate()} ${months[at.getMonth()]} ${at.getFullYear()}` : text
+}
+
+/* ---------- Menu ---------- */
+
+/** "12" → 12. Undefined when it is not a whole number from `min` to `max`. */
+export function toCount(text: string, min = 0, max = 999) {
+  const value = /^\d{1,4}$/.test(text.trim()) ? Number(text) : NaN
+  return value >= min && value <= max ? value : undefined
+}
+
+/** The list with `value` added, or taken out when it was in. */
+export const flip = <T,>(list: readonly T[], value: T) => (list.includes(value) ? list.filter((each) => each !== value) : [...list, value])
+
+type Priced = { pricePaise: number; mrpPaise: number; variants: { pricePaise: number }[] }
+
+/** "₹120", or "From ₹90" for a dish sold in sizes. */
+export const priceOf = ({ pricePaise, variants }: Pick<Priced, 'pricePaise' | 'variants'>) =>
+  variants.length ? `From ${rupees(Math.min(...variants.map((size) => size.pricePaise)))}` : rupees(pricePaise)
+
+/** 20 for a dish at ₹80 that was ₹100. 0 when there is no discount. */
+export const percentOff = ({ pricePaise, mrpPaise }: Pick<Priced, 'pricePaise' | 'mrpPaise'>) =>
+  mrpPaise > pricePaise ? Math.round((1 - pricePaise / mrpPaise) * 100) : 0
+
+export type Approval = { label: string; tone: 'warning' | 'danger' }
+
+/** What an admin still has to answer, or has refused, about a dish or an add-on. Undefined when all is approved. */
+export function approvalOf({ approvalStatus, rejectionReason, pendingEdit }: { approvalStatus: string; rejectionReason: string; pendingEdit: unknown }): Approval | undefined {
+  if (approvalStatus === 'pending') return { label: 'Waiting for approval', tone: 'warning' }
+  if (approvalStatus === 'rejected') return { label: `Rejected: ${rejectionReason || 'no reason was given'}`, tone: 'danger' }
+  if (pendingEdit) return { label: 'Your change is waiting for approval', tone: 'warning' }
+  return rejectionReason ? { label: `Your change was rejected: ${rejectionReason}`, tone: 'danger' } : undefined
+}
+
+export const menuFilters = [['all', 'All'], ['in', 'In stock'], ['out', 'Out of stock'], ['veg', 'Veg'], ['non_veg', 'Non-veg'], ['waiting', 'Waiting for approval']] as const
+export type MenuFilter = (typeof menuFilters)[number][0]
+
+type Listed = { name: string; description: string; foodType: string; isAvailable: boolean; approvalStatus: string; rejectionReason: string; pendingEdit: unknown }
+
+/** Whether a dish belongs under a filter chip. "Waiting" is everything an admin has not approved. */
+export function inFilter(item: Listed, filter: MenuFilter) {
+  if (filter === 'in') return item.isAvailable
+  if (filter === 'out') return !item.isAvailable
+  if (filter === 'veg') return item.foodType === 'veg'
+  if (filter === 'non_veg') return item.foodType !== 'veg'
+  return filter === 'all' || approvalOf(item) !== undefined
+}
+
+/** Every word of the search must be in the name or the description. */
+export function matches(item: Pick<Listed, 'name' | 'description'>, query: string) {
+  const text = `${item.name} ${item.description}`.toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}

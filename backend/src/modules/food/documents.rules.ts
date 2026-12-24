@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { DocumentFileKind, DocumentOwnerKind } from '@contracts/food/documents'
+import type { DocumentFileKind, DocumentOwnerKind, DocumentTypeDto, UploadDocument } from '@contracts/food/documents'
 
 /** Whose papers: a restaurant by its id, or a driver by their account id. */
 export type Owner = { kind: DocumentOwnerKind; id: string }
@@ -25,6 +25,17 @@ export const kindWords = (kinds: string[]) =>
     .filter((kind) => kinds.includes(kind))
     .map((kind) => words[kind])
     .join(' or ')
+
+/** What the admin asks for beside the file and the sender left out, by field. Empty when nothing is missing. */
+export function missingDetails(
+  type: Pick<DocumentTypeDto, 'name' | 'numberLabel' | 'askNumber' | 'askExpiry'>,
+  { number, expiresOn }: Pick<UploadDocument, 'number' | 'expiresOn'>
+): Record<string, string> {
+  return {
+    ...(type.askNumber && !number ? { number: `Enter the ${type.numberLabel || `${type.name} number`}.` } : {}),
+    ...(type.askExpiry && !expiresOn ? { expiresOn: 'Enter the last day it is valid.' } : {}),
+  }
+}
 
 const FOLDER = 'food-documents'
 const part = /^[a-z0-9][a-z0-9_.-]*$/i

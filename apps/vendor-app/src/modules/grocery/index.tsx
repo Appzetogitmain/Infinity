@@ -4,29 +4,40 @@ import { BackHandler, Pressable, StyleSheet, Text as NativeText, Vibration, View
 import type { ProductDto } from '@shared/contracts/grocery'
 import { ownedStoreSchema } from '@shared/contracts/grocery/partner'
 import type { OwnedStoreDto } from '@shared/contracts/grocery/partner'
-import { BellRing, Boxes, House, ShoppingBag, Store } from 'lucide-react-native'
+import { BellRing, Boxes, House, Menu, ShoppingBag, Store } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import { colors, fs } from '../../theme'
 import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text } from '../../ui'
+import { EarningsPage } from './Earnings'
+import { BulkUploadScreen, StorefrontScreen, StoresScreen } from './extra'
 import { Home } from './Home'
+import { InsightsPage } from './Insights'
 import { useLive } from './live'
 import { rupees, unitsIn } from './model'
 import type { Stage } from './model'
+import { More } from './More'
+import type { MorePage } from './More'
 import { OrderPage, Orders, stageOptions } from './Orders'
 import { ProductForm } from './ProductForm'
 import { Products } from './Products'
 import type { StockFilter } from './Products'
+import { ReviewsPage } from './Reviews'
 import { StoreForm } from './StoreForm'
 import { StorePage } from './StorePage'
+import { SupportPages } from './Support'
 import { useOrders } from './useOrders'
 
 const listSchema = z.array(ownedStoreSchema)
 const fetchMine = () => api('/grocery/partner/stores', listSchema)
-const tabs = [['home', 'Home', House], ['orders', 'Orders', ShoppingBag], ['products', 'Products', Boxes], ['store', 'Store', Store]] as const
+const tabs = [['home', 'Home', House], ['orders', 'Orders', ShoppingBag], ['products', 'Products', Boxes], ['store', 'Store', Store], ['more', 'More', Menu]] as const
 type Tab = (typeof tabs)[number][0]
 /** A page over the tabs. */
-type Sheet = { name: 'order'; id: string; refuse: boolean } | { name: 'product'; product?: ProductDto | undefined } | { name: 'store'; store?: OwnedStoreDto | undefined }
+type Sheet =
+  | { name: 'order'; id: string; refuse: boolean }
+  | { name: 'product'; product?: ProductDto | undefined }
+  | { name: 'store'; store?: OwnedStoreDto | undefined }
+  | { name: MorePage }
 /** Long, short, long, and again: a new order must not be missed in a noisy shop. */
 const RING = [0, 800, 500, 800, 500]
 const RING_FOR = 60_000
@@ -153,6 +164,19 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
   }
   if (sheet?.name === 'product') return <ProductForm onBack={onClose} product={sheet.product} storeId={store.id} />
   if (sheet?.name === 'store') return <StoreForm onBack={onClose} onDone={onSaved} ownerName={user.name} phone={user.phone} store={sheet.store} />
+  if (sheet?.name === 'reviews') return <ReviewsPage onBack={onClose} onStoreChanged={reload} store={store} />
+  if (sheet?.name === 'insights') return <InsightsPage onBack={onClose} store={store} />
+  if (sheet?.name === 'earnings') return <EarningsPage onBack={onClose} store={store} />
+  if (sheet?.name === 'support') return <SupportPages onBack={onClose} store={store} />
+  if (sheet?.name === 'storefront') return <StorefrontScreen onBack={onClose} store={store} />
+  if (sheet?.name === 'bulk') return <BulkUploadScreen onBack={onClose} store={store} />
+  if (sheet?.name === 'stores') {
+    const choose = (id: string) => {
+      onChoose(id)
+      onClose()
+    }
+    return <StoresScreen onBack={onClose} onChoose={choose} onStoresChanged={reload} store={store} />
+  }
 
   const first = ringing[0]
   const alert = first && (
@@ -229,6 +253,8 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
         <Orders error={error} isLoading={stage === 'past' ? isLoadingPast : isLoading} onMove={move} onOpen={open} orders={orders} stage={stage} />
       ) : tab === 'products' ? (
         <Products onOpen={(product) => onSheet({ name: 'product', product })} onStock={setStock} stock={stock} storeId={store.id} />
+      ) : tab === 'more' ? (
+        <More onOpen={(name) => onSheet({ name })} store={store} />
       ) : (
         <StorePage onAdd={() => onSheet({ name: 'store' })} onChoose={onChoose} onEdit={() => onSheet({ name: 'store', store })} store={store} stores={stores}>
           {account}

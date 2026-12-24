@@ -4,19 +4,35 @@ import {
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { supportPage } from '../../admin/support'
-import { CategoriesPage, LowStockPage, OutOfStockPage, ProductsPage, StockPage } from './admin/Catalog'
+import { BusinessSetupPage } from './admin/BusinessSetup'
+import {
+  CategoriesPage, LowStockPage, OutOfStockPage, PriceAdjustmentPage, ProductApprovalsPage, ProductsPage, StockPage,
+} from './admin/Catalog'
 import { CustomersPage } from './admin/Customers'
+import { FeedbackPage } from './admin/Feedback'
+import {
+  CashSettlementsPage, DeliveryCashLimitPage, DeliveryWithdrawalsPage, PartnerEarningsPage, PartnerReviewsPage,
+} from './admin/DeliveryMoney'
+import { DeliveryPartnersPage, JoinRequestsPage } from './admin/DeliveryPartners'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
   PendingPaymentsPage, RefundedPage, RefundPendingPage, SuccessfulPaymentsPage,
 } from './admin/Lists'
+import { BannersPage } from './admin/MarketingBanners'
+import { BasicCampaignsPage, ProductCampaignsPage } from './admin/MarketingCampaigns'
+import { CashbackPage } from './admin/MarketingCashback'
+import { CouponsPage } from './admin/MarketingCoupons'
+import { WithdrawalMethodsPage } from './admin/MoneyMethods'
+import { SellerWithdrawalsPage } from './admin/MoneySellerWithdrawals'
 import {
   AcceptedOrdersPage, AllOrdersPage, DashboardPage, DeliveredOrdersPage, LiveOrdersPage, OnTheWayOrdersPage,
   PackedOrdersPage, PackingOrdersPage, PendingOrdersPage,
 } from './admin/Orders'
 import { ExpenseReportPage, OrderReportPage, SellerSalesPage, TaxReportPage, TransactionReportPage } from './admin/Reports'
+import { SafetyPage } from './admin/Safety'
 import { FeeSettingsPage } from './admin/Settings'
-import { CommissionPage, StoresPage } from './admin/Stores'
+import { SubscribersPage } from './admin/Subscribers'
+import { CommissionPage, SellerApprovalsPage, SellerReviewsPage, SignUpDocumentsPage, StoresPage } from './admin/Stores'
 
 /* Pages copied from the Aodo Quick Commerce admin. A page with `Content` is connected to the API. */
 const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']): ModulePageSpec => ({
@@ -66,10 +82,10 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Store,
       pages: [
         { slug: 'stores', label: 'All Sellers', Content: StoresPage },
-        { slug: 'stores/joining-request', label: 'Seller Approvals', tabs: 'Pending;Rejected', columns: 'SL;Seller;Owner;Zone;Requested;Status;Action' },
-        { slug: 'stores/sign-up-documents', label: 'Sign-up Documents', columns: 'Document;Required;Status;Action', action: 'Add Document' },
+        { slug: 'stores/joining-request', label: 'Seller Approvals', Content: SellerApprovalsPage },
+        { slug: 'stores/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'stores/commission', label: 'Seller Commission', Content: CommissionPage },
-        { slug: 'stores/reviews', label: 'Seller Reviews', columns: 'SI;Order ID;Seller;Customer;Review;Rating;Date' },
+        { slug: 'stores/reviews', label: 'Seller Reviews', Content: SellerReviewsPage },
         { slug: 'stores/complaints', label: 'Seller Complaints', Content: supportPage({ module: 'grocery', kind: 'complaint', title: 'Seller Complaints' }) },
       ],
     },
@@ -79,8 +95,8 @@ export const groceryAdmin: ModuleAdmin = {
       pages: [
         { slug: 'categories', label: 'Categories', Content: CategoriesPage },
         { slug: 'products', label: 'All Products', Content: ProductsPage },
-        { slug: 'product-approval', label: 'Product Approvals', columns: 'S.No;Seller;Category;Item Name;Type;Status;Price;Requested Date;Action' },
-        { slug: 'price-adjustment', label: 'Price Adjustment', fields: 'Seller;Zone;Category;Change', columns: 'Product;Seller;Customers pay;When;Change;Covered;By;Status', action: 'Apply' },
+        { slug: 'product-approval', label: 'Product Approvals', Content: ProductApprovalsPage },
+        { slug: 'price-adjustment', label: 'Price Adjustment', Content: PriceAdjustmentPage },
       ],
     },
     {
@@ -96,12 +112,12 @@ export const groceryAdmin: ModuleAdmin = {
       label: 'Delivery Management',
       icon: Bike,
       pages: [
-        { slug: 'delivery-partners', label: 'Delivery Partners', columns: 'SI;Name;Contact;Zone;Total Orders;Cash In Hand;Availability;Action' },
-        { slug: 'delivery-partners/join-request', label: 'Join Requests', columns: 'SI;Name;Contact;Zone;Job Type;Vehicle Type;Availability;Action' },
-        { slug: 'delivery-cash-limit', label: 'Delivery Cash Limit', fields: 'Cash limit;Minimum deposit', action: 'Save' },
-        { slug: 'cash-limit-settlement', label: 'Cash Settlements', columns: '#;Date;Partner;ID;Amount;Status;Razorpay' },
-        { slug: 'delivery-partners/reviews', label: 'Partner Reviews', columns: 'SI;Order ID;Deliveryman;Customer;Review;Rating;Date & Time' },
-        { slug: 'delivery-partners/earnings', label: 'Partner Earnings', columns: 'SI;Partner;Phone;Order ID;Seller;Earning;Order Total;Status;Date' },
+        { slug: 'delivery-partners', label: 'Delivery Partners', Content: DeliveryPartnersPage },
+        { slug: 'delivery-partners/join-request', label: 'Join Requests', Content: JoinRequestsPage },
+        { slug: 'delivery-cash-limit', label: 'Delivery Cash Limit', Content: DeliveryCashLimitPage },
+        { slug: 'cash-limit-settlement', label: 'Cash Settlements', Content: CashSettlementsPage },
+        { slug: 'delivery-partners/reviews', label: 'Partner Reviews', Content: PartnerReviewsPage },
+        { slug: 'delivery-partners/earnings', label: 'Partner Earnings', Content: PartnerEarningsPage },
       ],
     },
     {
@@ -109,7 +125,7 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Users,
       pages: [
         { slug: 'customers', label: 'Customer List', Content: CustomersPage },
-        { slug: 'subscribed-mail-list', label: 'Subscribed Users', columns: 'SI;Email;Created At', action: 'Export' },
+        { slug: 'subscribed-mail-list', label: 'Subscribed Users', Content: SubscribersPage },
       ],
     },
     {
@@ -129,9 +145,9 @@ export const groceryAdmin: ModuleAdmin = {
       label: 'Finance & Settlements',
       icon: Wallet,
       pages: [
-        { slug: 'seller-withdraws', label: 'Seller Withdrawals', columns: 'SI;Amount;Seller Name;Seller ID;Request Time;Status;Action' },
-        { slug: 'delivery-withdrawal', label: 'Delivery Withdrawals', columns: '#;Amount;Delivery Partner;ID;Request Time;Status;Action' },
-        { slug: 'withdraw-method', label: 'Withdrawal Methods', columns: 'SI;Payment Method Name;Method Fields;Active Status;Default Method;Action', action: 'Add Method' },
+        { slug: 'seller-withdraws', label: 'Seller Withdrawals', Content: SellerWithdrawalsPage },
+        { slug: 'delivery-withdrawal', label: 'Delivery Withdrawals', Content: DeliveryWithdrawalsPage },
+        { slug: 'withdraw-method', label: 'Withdrawal Methods', Content: WithdrawalMethodsPage },
         { slug: 'expense-report', label: 'Expense Report', Content: ExpenseReportPage },
       ],
     },
@@ -139,11 +155,11 @@ export const groceryAdmin: ModuleAdmin = {
       label: 'Marketing & Promotions',
       icon: Megaphone,
       pages: [
-        { slug: 'campaigns/basic', label: 'Basic Campaigns', columns: 'SI;Title;Date Duration;Time Duration;Status;Action', action: 'Add Campaign' },
-        { slug: 'campaigns/product', label: 'Product Campaigns', columns: 'SI;Title;Date;Time;Price;Status;Action', action: 'Add Campaign' },
-        { slug: 'coupons', label: 'Coupons & Discounts', columns: 'SI;Seller;Product;Coupon Code;Discount;Min Order;Usage;Status', action: 'Add Coupon' },
-        { slug: 'banners', label: 'Promotional Banners', columns: 'SI;Banner Info;Zone;Banner Type;Status;Action', action: 'Add Banner' },
-        { slug: 'cashback', label: 'Cashback Offers', fields: 'Title;Cashback type;Times per customer;Start date;End date', action: 'Save' },
+        { slug: 'campaigns/basic', label: 'Basic Campaigns', Content: BasicCampaignsPage },
+        { slug: 'campaigns/product', label: 'Product Campaigns', Content: ProductCampaignsPage },
+        { slug: 'coupons', label: 'Coupons & Discounts', Content: CouponsPage },
+        { slug: 'banners', label: 'Promotional Banners', Content: BannersPage },
+        { slug: 'cashback', label: 'Cashback Offers', Content: CashbackPage },
       ],
     },
     {
@@ -153,7 +169,7 @@ export const groceryAdmin: ModuleAdmin = {
         { slug: 'transaction-report', label: 'Transaction Report', Content: TransactionReportPage },
         { slug: 'order-report/regular', label: 'Order Report', Content: OrderReportPage },
         { slug: 'seller-report', label: 'Seller Sales Report', Content: SellerSalesPage },
-        { slug: 'feedback-report', label: 'Customer Feedback Report', columns: 'SI;User;Rating;Experience;Category;Date;Actions', action: 'Export' },
+        { slug: 'feedback-report', label: 'Customer Feedback Report', Content: FeedbackPage },
         { slug: 'tax-report', label: 'Tax Report', Content: TaxReportPage },
       ],
     },
@@ -163,9 +179,9 @@ export const groceryAdmin: ModuleAdmin = {
       pages: [
         { slug: 'support-tickets', label: 'Support Tickets', Content: supportPage({ module: 'grocery', kind: 'ticket', title: 'Support Tickets' }) },
         { slug: 'contact-messages', label: 'Contact Messages', Content: supportPage({ module: 'grocery', kind: 'enquiry', title: 'Contact Messages' }) },
-        { slug: 'safety-reports', label: 'Safety & Emergency', tabs: 'Open;In progress;Resolved', columns: 'Id;User;Issue;Priority;Status;Date;Action' },
+        { slug: 'safety-reports', label: 'Safety & Emergency', Content: SafetyPage },
         { slug: 'fee-settings', label: 'Fees & Order Limits', Content: FeeSettingsPage },
-        { slug: 'business-setup', label: 'Store Setup & Settings', fields: 'Company name;Email;Region;Phone;Address*;State;Pincode', action: 'Save' },
+        { slug: 'business-setup', label: 'Store Setup & Settings', Content: BusinessSetupPage },
       ],
     },
   ],

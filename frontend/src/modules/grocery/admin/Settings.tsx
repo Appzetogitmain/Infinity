@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { grocerySettingsSchema, type GrocerySettings } from '@shared/contracts/grocery'
-import { Section } from '../../../admin/ui'
+import { Panel } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { ActionError, api, button, control, Field, inForm, toPaise, useAction } from './parts'
@@ -41,34 +41,34 @@ export function FeeSettingsPage() {
   return (
     <LoadState {...state}>
       {(s) => (
-        <form className="space-y-8" onSubmit={(e) => void submit(e)} onChange={() => setIsSaved(false)}>
-          <Section title="Tax and platform fee" note="All of these are 0 until you set them, except GST on the platform fee">
+        <form className="space-y-6" onSubmit={(e) => void submit(e)} onChange={() => setIsSaved(false)}>
+          <Panel title="Fee Configuration" note="All of these are 0 until you set them, except GST on the platform fee">
             <div className={grid}>
               {num('GST added to products (%)', 'gst', inForm(s.gstBps), { max: 100 }, '0 when prices already include it')}
               {num('Platform fee (₹)', 'platformFee', inForm(s.platformFeePaise))}
               {num('GST on platform fee (%)', 'platformFeeGst', inForm(s.platformFeeGstBps), { max: 100 })}
               {num('Cash order limit (₹)', 'cashLimit', inForm(s.cashLimitPaise), {}, '0 is no limit')}
             </div>
-          </Section>
-          <Section title="Delivery fee" note="The base covers the first kilometres. After that it is charged per kilometre.">
+          </Panel>
+          <Panel title="Delivery fee" note="The base covers the first kilometres. After that it is charged per kilometre.">
             <div className={grid}>
               {num('Base (₹)', 'base', inForm(s.delivery.basePaise))}
               {num('Kilometres in the base', 'km', s.delivery.includedKm, { max: 100 })}
               {num('Per km after that (₹)', 'perKm', inForm(s.delivery.perKmPaise))}
               {num('Free from order of (₹)', 'freeAbove', inForm(s.delivery.freeAbovePaise), {}, '0 is never free')}
             </div>
-          </Section>
-          <Section title="Order limits" note="They apply to every store">
+          </Panel>
+          <Panel title="Order limits" note="They apply to every seller">
             <div className={grid}>
               {num('Most of one product', 'maxQuantity', s.maxQuantityPerItem, { step: 1, min: 1, max: 999 })}
               {num('Furthest delivery (km)', 'radius', s.maxRadiusKm, { min: 1, step: 0.1, max: 100 })}
               {num('Cancel unanswered after (minutes)', 'unanswered', s.unansweredMinutes, { step: 1, min: 1, max: 120 })}
             </div>
-          </Section>
+          </Panel>
           <ActionError error={error} />
           <div className="flex items-center gap-3">
             <button type="submit" disabled={busy} className={button}>
-              Save
+              {busy ? 'Saving...' : 'Save Settings'}
             </button>
             {isSaved && <span role="status" className="text-sm text-emerald-700">Saved. New orders use it.</span>}
           </div>

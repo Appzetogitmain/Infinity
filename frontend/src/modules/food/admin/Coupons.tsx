@@ -1,13 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { z } from 'zod'
-import { couponSchema, ownedRestaurantSchema, type CouponDto } from '@shared/contracts/food'
-import { Switch } from '@shared/web-ui'
-import { Section } from '../../../admin/ui'
+import { couponSchema, ownedRestaurantSchema } from '@shared/contracts/food'
+import { adminCouponSchema, type AdminCouponDto } from '@shared/contracts/food/marketing'
+import { ActionError, AddButton, Cell, IconButton, Pill, SearchBox, Switch, TableCard, Toolbar, useAction, usePager } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { ActionError, api, button, control, DataTable, dateTime, Field, rupees, toPaise, useAction } from './parts'
+import { CouponForm } from './CouponForm'
+import { api, dateTime, Note, rupees } from './parts'
+import { stageOf } from './schedule'
 
-const listSchema = z.array(couponSchema)
+const listSchema = z.array(adminCouponSchema)
 const restaurantsSchema = z.array(ownedRestaurantSchema)
 const fetchPage = async () => {
   const [coupons, restaurants] = await Promise.all([
@@ -17,125 +20,141 @@ const fetchPage = async () => {
   return { coupons, restaurants }
 }
 
-const isoOrNull = (value: FormDataEntryValue | null) => (value ? new Date(String(value)).toISOString() : null)
-const numberOrNull = (value: FormDataEntryValue | null) => (value ? Number(value) : null)
+const discountOf = (coupon: AdminCouponDto) =>
+  coupon.discountType === 'flat'
+    ? `${rupees(coupon.flatPaise)} OFF`
+    : `${coupon.percentBps / 100}% OFF${coupon.maxDiscountPaise ? ` (up to ${rupees(coupon.maxDiscountPaise)})` : ''}`
 
 export function CouponsPage() {
   const state = useLoad(fetchPage)
   const { run, busy, error } = useAction()
-  const [type, setType] = useState<'percent' | 'flat'>('percent')
+  const [query, setQuery] = useState('')
+  /** The coupon in the form. "new" is an empty form. */
+  const [open, setOpen] = useState<AdminCouponDto | 'new'>()
 
-  const save = (body: object, id?: string) =>
-    run(async () => {
-      await api(`/coupons${id ? `/${id}` : ''}`, couponSchema, { method: id ? 'PUT' : 'POST', body })
+  const change = (action: () => Promise<unknown>) =>
+    void run(async () => {
+      await action()
       await state.reload()
     })
-  async function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const paise = (name: string) => toPaise(String(data.get(name) || 0))
-    const saved = await save({
-      code: data.get('code'),
-      restaurantId: data.get('restaurantId') || null,
-      discountType: type,
-      percentBps: type === 'percent' ? paise('discount') : 0,
-      flatPaise: type === 'flat' ? paise('discount') : 0,
-      maxDiscountPaise: type === 'percent' ? paise('maxDiscount') : 0,
-      minOrderPaise: paise('minOrder'),
-      isFirstOrderOnly: data.has('firstOnly'),
-      usageLimit: numberOrNull(data.get('usageLimit')),
-      perUserLimit: numberOrNull(data.get('perUserLimit')),
-      startsAt: isoOrNull(data.get('startsAt')),
-      endsAt: isoOrNull(data.get('endsAt')),
-    })
-    if (saved) form.reset()
+  const remove = ({ id, code }: AdminCouponDto) => {
+    if (window.confirm(`Delete the coupon ${code}? This cannot be undone.`)) {
+      change(() => api(`/coupons/${id}`, z.null(), { method: 'DELETE' }))
+    }
   }
-  const discount = (c: CouponDto) =>
-    c.discountType === 'flat'
-      ? rupees(c.flatPaise)
-      : `${c.percentBps / 100}%${c.maxDiscountPaise ? ` up to ${rupees(c.maxDiscountPaise)}` : ''}`
 
   return (
     <LoadState {...state}>
-      {({ coupons, restaurants }) => (
-        <>
-          <Section title="Add a coupon" note="The platform pays for the discount, not the restaurant">
-            <form onSubmit={add} className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Code">
-                <input name="code" required minLength={3} maxLength={20} className={`${control} uppercase`} />
-              </Field>
-              <Field label="Restaurant">
-                <select name="restaurantId" className={control}>
-                  <option value="">All restaurants</option>
-                  {restaurants.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Type">
-                <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className={control}>
-                  <option value="percent">Percent off</option>
-                  <option value="flat">Rupees off</option>
-                </select>
-              </Field>
-              <Field label={type === 'percent' ? 'Discount (%)' : 'Discount (₹)'}>
-                <input name="discount" type="number" required min={0.01} max={type === 'percent' ? 100 : undefined} step={0.01} className={control} />
-              </Field>
-              {type === 'percent' && (
-                <Field label="Largest discount (₹)">
-                  <input name="maxDiscount" type="number" min={0} step={0.01} placeholder="No limit" className={control} />
-                </Field>
-              )}
-              <Field label="Minimum order (₹)">
-                <input name="minOrder" type="number" min={0} step={0.01} placeholder="0" className={control} />
-              </Field>
-              <Field label="Total uses">
-                <input name="usageLimit" type="number" min={1} placeholder="No limit" className={control} />
-              </Field>
-              <Field label="Uses per customer">
-                <input name="perUserLimit" type="number" min={1} placeholder="No limit" className={control} />
-              </Field>
-              <Field label="Starts">
-                <input name="startsAt" type="datetime-local" className={control} />
-              </Field>
-              <Field label="Ends">
-                <input name="endsAt" type="datetime-local" className={control} />
-              </Field>
-              <label className="flex h-10 items-center gap-2 text-sm">
-                <input name="firstOnly" type="checkbox" /> First order only
-              </label>
-              <button type="submit" disabled={busy} className={button}>
-                Add
-              </button>
-            </form>
+      {({ coupons, restaurants }) => {
+        const shopOf = ({ restaurantId }: AdminCouponDto) =>
+          restaurantId ? (restaurants.find((one) => one.id === restaurantId)?.name ?? 'One restaurant') : 'All Restaurants'
+        const wanted = query.trim().toLowerCase()
+        const shown = coupons.filter((coupon) => `${coupon.code} ${shopOf(coupon)}`.toLowerCase().includes(wanted))
+        return (
+          <div className="space-y-6">
+            <Toolbar note="The platform pays for the discount of a coupon, not the restaurant.">
+              <SearchBox label="Search by restaurant or code" value={query} onChange={setQuery} />
+              <AddButton label="Add Coupon" onClick={() => setOpen('new')} />
+            </Toolbar>
             <ActionError error={error} />
-          </Section>
-          <DataTable
-            columns={['Coupon Code', 'Restaurant', 'Discount', 'Min Order', 'Used', 'Ends', 'Active']}
-            rows={coupons.map(({ id, usedCount, ...coupon }) => ({
-              key: id,
-              search: coupon.code,
-              cells: [
-                coupon.code,
-                restaurants.find((r) => r.id === coupon.restaurantId)?.name ?? (coupon.restaurantId ? 'One restaurant' : 'All'),
-                discount({ id, usedCount, ...coupon }),
-                rupees(coupon.minOrderPaise),
-                `${usedCount}${coupon.usageLimit ? ` of ${coupon.usageLimit}` : ''}`,
-                coupon.endsAt ? dateTime(coupon.endsAt) : 'Never',
-                <Switch
-                  label={`${coupon.code} is active`}
-                  checked={coupon.isActive}
-                  disabled={busy}
-                  onChange={(isActive) => void save({ ...coupon, isActive }, id)}
-                />,
-              ],
-            }))}
-          />
-        </>
-      )}
+            <CouponTable
+              coupons={shown}
+              busy={busy}
+              shopOf={shopOf}
+              onActive={(coupon, isActive) =>
+                change(() => api(`/coupons/${coupon.id}`, couponSchema, { method: 'PUT', body: { ...coupon, isActive } }))
+              }
+              onListed={({ id }, isListed) => change(() => api(`/coupons/${id}/listed`, z.null(), { method: 'PUT', body: { isListed } }))}
+              onEdit={setOpen}
+              onRemove={remove}
+            />
+            <Note>
+              Show In App: when off, the app does not list the coupon, but its code still works. A coupon that orders have used cannot be
+              deleted: switch it off.
+            </Note>
+            {open && (
+              <CouponForm
+                coupon={open === 'new' ? undefined : open}
+                restaurants={restaurants}
+                onClose={() => setOpen(undefined)}
+                onSaved={state.reload}
+              />
+            )}
+          </div>
+        )
+      }}
     </LoadState>
+  )
+}
+
+function CouponTable({
+  coupons,
+  busy,
+  shopOf,
+  onActive,
+  onListed,
+  onEdit,
+  onRemove,
+}: {
+  coupons: AdminCouponDto[]
+  busy: boolean
+  shopOf: (coupon: AdminCouponDto) => string
+  onActive: (coupon: AdminCouponDto, isActive: boolean) => void
+  onListed: (coupon: AdminCouponDto, isListed: boolean) => void
+  onEdit: (coupon: AdminCouponDto) => void
+  onRemove: (coupon: AdminCouponDto) => void
+}) {
+  const { shown, start, pager } = usePager(coupons)
+  return (
+    <TableCard
+      columns={['SI', 'Restaurant', 'Coupon Code', 'Customer Scope', 'Discount', 'Min Order', 'Usage', 'Status', 'Show In App', 'Valid Until', 'Actions']}
+      isEmpty={!coupons.length}
+      empty="No Coupons Found"
+      emptyNote="Try another search, or add a coupon."
+      footer={pager}
+    >
+      {shown.map((coupon, index) => {
+        const isUsedUp = coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit
+        const stage = stageOf(coupon)
+        return (
+          <tr key={coupon.id} className="whitespace-nowrap hover:bg-slate-50/80">
+            <Cell>{start + index + 1}</Cell>
+            <Cell className="font-medium">{shopOf(coupon)}</Cell>
+            <Cell>
+              <span className="rounded bg-blue-50 px-2 py-1 font-mono font-semibold text-blue-600">{coupon.code}</span>
+            </Cell>
+            <Cell>
+              <Pill tone={coupon.isFirstOrderOnly ? 'violet' : 'grey'}>{coupon.isFirstOrderOnly ? 'First order only' : 'All Users'}</Pill>
+            </Cell>
+            <Cell>{discountOf(coupon)}</Cell>
+            <Cell>{coupon.minOrderPaise ? rupees(coupon.minOrderPaise) : '—'}</Cell>
+            <Cell>
+              {coupon.usedCount} / {coupon.usageLimit ?? '∞'}
+              {coupon.perUserLimit && <span className="block text-xs text-slate-500">{coupon.perUserLimit} per customer</span>}
+            </Cell>
+            <Cell>
+              <div className="flex items-center gap-2">
+                <Switch on={coupon.isActive} label={`${coupon.code} is active`} disabled={busy} onChange={(isOn) => onActive(coupon, isOn)} />
+                {isUsedUp ? <Pill tone="red">Used up</Pill> : <Pill tone={stage.tone}>{stage.label}</Pill>}
+              </div>
+            </Cell>
+            <Cell>
+              <Switch on={coupon.isListed} label={`${coupon.code} is shown in the app`} disabled={busy} onChange={(isOn) => onListed(coupon, isOn)} />
+            </Cell>
+            <Cell>{coupon.endsAt ? dateTime(coupon.endsAt) : 'No expiry'}</Cell>
+            <Cell>
+              <IconButton icon={Pencil} label={`Edit ${coupon.code}`} onClick={() => onEdit(coupon)} />
+              <IconButton
+                icon={Trash2}
+                tone="red"
+                label={coupon.usedCount ? 'Orders have used it: switch it off instead' : `Delete ${coupon.code}`}
+                disabled={busy || coupon.usedCount > 0}
+                onClick={() => onRemove(coupon)}
+              />
+            </Cell>
+          </tr>
+        )
+      })}
+    </TableCard>
   )
 }

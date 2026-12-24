@@ -1,13 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import type { z } from 'zod'
-import { ApiRequestError } from '@shared/contracts/http'
 import { Text } from '@shared/web-ui'
+import { downloadCsv } from '../../../admin/exports'
+import { card, Cell, control, ExportButton, Pill, SearchBox, smallButton, StatCards, TableCard, usePager, type Tone } from '../../../admin/look'
 import { adminSession, photoUrl } from '../../../shell/session'
+
+export { ActionError, button, control, Field, smallButton, useAction } from '../../../admin/look'
+export { downloadCsv } from '../../../admin/exports'
 
 export const api = <T extends z.ZodType>(
   path: string,
   schema: T,
-  options?: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown }
+  options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }
 ) => adminSession.moduleRequest('grocery', path, schema, options)
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
@@ -21,66 +25,19 @@ export const dateTime = (iso: string) =>
 /** "ready_for_pickup" → "Ready for pickup" */
 export const words = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' ')
 
-export const control =
-  'h-10 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-normal outline-none focus:border-neutral-500 disabled:bg-neutral-100'
-export const button =
-  'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white disabled:opacity-50'
-export const smallButton =
-  'rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-50 disabled:opacity-50'
-
-/** Runs one change at a time and keeps its error for the page to show. */
-export function useAction() {
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true)
-    setError(undefined)
-    try {
-      await action()
-      return true
-    } catch (reason) {
-      const fields = reason instanceof ApiRequestError ? Object.entries(reason.fieldErrors ?? {}) : []
-      setError(fields.map(([name, message]) => `${name}: ${message}`).join(' ') || (reason as Error).message)
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { run, busy, error }
+const badgeTones: Record<string, Tone> = {
+  approved: 'green',
+  delivered: 'green',
+  paid: 'green',
+  on: 'green',
+  rejected: 'red',
+  failed: 'red',
+  pending: 'amber',
+  created: 'amber',
 }
-
-export const ActionError = ({ error }: { error?: string }) => (error ? <Text tone="danger">{error}</Text> : null)
-
-const tones: Record<string, string> = {
-  approved: 'bg-emerald-50 text-emerald-700',
-  delivered: 'bg-emerald-50 text-emerald-700',
-  on: 'bg-emerald-50 text-emerald-700',
-  rejected: 'bg-red-50 text-red-700',
-  pending: 'bg-amber-50 text-amber-800',
-  created: 'bg-amber-50 text-amber-800',
-}
-export function Badge({ value }: { value: string }) {
-  const tone = value.startsWith('cancelled') ? tones.rejected : (tones[value] ?? 'bg-neutral-100 text-neutral-600')
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{words(value)}</span>
-}
-
-/** A spreadsheet runs a cell that starts with one of these as a formula, and customers choose their own names. */
-const csvCell = (value: string | number) => {
-  const text = typeof value === 'number' ? String(value) : /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
-}
-
-/** Saves rows as a file that Excel and Google Sheets open. Built in the browser, so it holds what is on the page. */
-export function downloadCsv(file: string, columns: string[], rows: (string | number)[][]) {
-  const lines = [columns, ...rows].map((row) => row.map(csvCell).join(','))
-  // The mark at the start tells Excel the file is UTF-8, so names in Hindi stay readable.
-  const url = URL.createObjectURL(new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${file}.csv`
-  link.click()
-  URL.revokeObjectURL(url)
-}
+export const Badge = ({ value }: { value: string }) => (
+  <Pill tone={value.startsWith('cancelled') ? 'red' : (badgeTones[value] ?? 'grey')}>{words(value)}</Pill>
+)
 
 type Row = { key: string; search: string; cells: ReactNode[]; /** The row in the export. */ csv?: (string | number)[] }
 
@@ -98,57 +55,29 @@ export function DataTable({
 }) {
   const [query, setQuery] = useState('')
   const shown = rows.filter((row) => row.search.toLowerCase().includes(query.trim().toLowerCase()))
+  const { shown: visible, pager } = usePager(shown)
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+    <div className="space-y-6">
+      <div className={`${card} flex flex-wrap items-center justify-between gap-4 p-6`}>
+        <div className="flex flex-wrap items-center gap-3">
           {tools}
           {exportTo && (
-            <button
-              type="button"
-              disabled={!shown.length}
-              className={smallButton}
-              onClick={() => downloadCsv(exportTo.file, exportTo.columns, shown.map((row) => row.csv ?? []))}
-            >
-              Export
-            </button>
+            <ExportButton disabled={!shown.length} onClick={() => downloadCsv(exportTo.file, exportTo.columns, shown.map((row) => row.csv ?? []))} />
           )}
         </div>
-        <input
-          aria-label="Search"
-          placeholder="Search..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={`${control} w-64`}
-        />
+        <SearchBox value={query} onChange={setQuery} />
       </div>
-      <div className="overflow-x-auto rounded-xl border border-neutral-200">
-        <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-neutral-50 text-[11px] tracking-wider text-neutral-500 uppercase">
-            <tr>
-              {columns.map((column) => (
-                <th key={column} className="px-4 py-3 font-semibold">
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((row) => (
-              <tr key={row.key} className="border-t border-neutral-100 hover:bg-neutral-50">
-                {row.cells.map((cell, index) => (
-                  <td key={columns[index]} className="px-4 py-3">
-                    {cell}
-                  </td>
-                ))}
-              </tr>
+      <TableCard columns={columns} isEmpty={!shown.length} empty="No data found" footer={pager}>
+        {visible.map((row) => (
+          <tr key={row.key} className="hover:bg-slate-50/80">
+            {row.cells.map((cell, index) => (
+              <Cell key={columns[index]} className="whitespace-nowrap">
+                {cell}
+              </Cell>
             ))}
-          </tbody>
-        </table>
-        {!shown.length && (
-          <p className="border-t border-neutral-100 px-4 py-12 text-center text-sm text-neutral-500">No data found.</p>
-        )}
-      </div>
+          </tr>
+        ))}
+      </TableCard>
     </div>
   )
 }
@@ -201,7 +130,7 @@ export function Table<T>({
 }
 
 /** A line that says what a list holds, or why it is empty. */
-export const Note = ({ children }: { children: ReactNode }) => <p className="text-sm text-neutral-500">{children}</p>
+export const Note = ({ children }: { children: ReactNode }) => <p className="text-sm text-slate-500">{children}</p>
 
 /** Two dates to choose. Both empty is all time. The server counts them as days in India. */
 export function useDays() {
@@ -243,36 +172,16 @@ export function useDays() {
 export const Two = ({ top, bottom }: { top: ReactNode; bottom?: ReactNode }) => (
   <div>
     <div className="font-medium">{top}</div>
-    <div className="text-xs text-neutral-500">{bottom}</div>
+    <div className="text-xs text-slate-500">{bottom}</div>
   </div>
 )
 
-export function Field({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-sm font-medium">
-      {label}
-      {children}
-      {note && <span className="text-xs font-normal text-neutral-500">{note}</span>}
-    </label>
-  )
-}
-
-export function Cards({ cards }: { cards: [label: string, value: string | number | undefined][] }) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map(([label, value]) => (
-        <div key={label} className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-4">
-          <p className="mb-1 truncate text-[10px] font-bold tracking-[0.18em] text-neutral-500 uppercase">{label}</p>
-          <p className="text-xl font-bold">{typeof value === 'number' ? value.toLocaleString('en-IN') : (value ?? '—')}</p>
-          {value === undefined && <p className="text-[10px] text-neutral-500">Not available yet</p>}
-        </div>
-      ))}
-    </div>
-  )
-}
+export const Cards = ({ cards }: { cards: [label: string, value: string | number | undefined][] }) => (
+  <StatCards stats={cards.map(([label, value]) => ({ label, value }))} />
+)
 
 export const Photo = ({ src }: { src: string }) =>
-  src ? <img src={photoUrl(src)} alt="" className="size-10 rounded-lg object-cover" /> : <span className="text-neutral-400">—</span>
+  src ? <img src={photoUrl(src)} alt="" className="size-10 rounded-lg object-cover" /> : <span className="text-slate-400">—</span>
 
 /** A panel on the right, over the page. */
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {

@@ -13,8 +13,10 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { inCategory, shownCategory } from './categories'
 import { menuParts, onSale, toMenuItem } from './menu.service'
 import { browse, toRestaurantDto } from './restaurants.service'
+import { getStore99 } from './store99.service'
 
 /** What the first page of Food shows besides the restaurants: dishes to order at once, banners, saved things and reviews. */
 
@@ -28,6 +30,8 @@ const percentOff = ({ item }: DishDto) => (item.mrpPaise > item.pricePaise ? (it
  * "deals": the biggest discount first. "budget": up to `maxPaise`, the dearest first. "store99": the 99 Store.
  */
 export async function dishes(query: BrowseDishes): Promise<DishDto[]> {
+  const shelf = query.kind === 'store99' ? await getStore99() : null
+  if (shelf && !shelf.isActive) return []
   const shops = (await browse({ latitude: query.latitude, longitude: query.longitude })).filter((shop) => shop.isOpen)
   if (!shops.length) return []
   const shopOf = new Map(shops.map((shop) => [shop.id, shop]))
@@ -37,7 +41,7 @@ export async function dishes(query: BrowseDishes): Promise<DishDto[]> {
       restaurantId: { in: [...shopOf.keys()] },
       isAvailable: true,
       ...(query.veg ? { foodType: 'veg' } : {}),
-      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.categoryId ? { category: { ...shownCategory, ...inCategory(query.categoryId) } } : {}),
       ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.search ? { name: { contains: query.search, mode: 'insensitive' } } : {}),
       ...(query.kind === 'store99' ? { inStore99: true } : {}),
@@ -57,7 +61,9 @@ export async function dishes(query: BrowseDishes): Promise<DishDto[]> {
       const most = query.maxPaise ?? 14_900
       return all.filter((dish) => lowestPrice(dish) <= most).sort((a, b) => lowestPrice(b) - lowestPrice(a))
     }
-    if (query.kind === 'store99' || query.search || query.brandId) return all
+    // A dish that became dearer than the shelf allows leaves it by itself.
+    if (shelf) return all.filter((dish) => shelf.maxPricePaise === null || lowestPrice(dish) <= shelf.maxPricePaise)
+    if (query.search || query.brandId) return all
     const first = all.filter(({ item }) => item.isRecommended)
     const perShop = shops.map((shop) => all.filter(({ item, restaurant }) => restaurant.id === shop.id && !item.isRecommended))
     const rest: DishDto[] = []

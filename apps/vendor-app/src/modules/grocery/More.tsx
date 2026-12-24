@@ -1,0 +1,35 @@
+import type { OwnedStoreDto } from '@shared/contracts/grocery/partner'
+import { ChartColumn, Eye, LifeBuoy, ListPlus, Star, Store, Wallet } from 'lucide-react-native'
+import { Box, Heading, MenuRow } from '../../ui'
+import { plural } from './model'
+
+export type MorePage = 'reviews' | 'insights' | 'earnings' | 'stores' | 'storefront' | 'bulk' | 'support'
+
+/** The pages a seller opens now and then: how the store is doing, and help. */
+export function More({ store, onOpen }: { store: OwnedStoreDto; onOpen: (page: MorePage) => void }) {
+  return (
+    <>
+      <Heading>Your business</Heading>
+      <Box>
+        <MenuRow icon={ChartColumn} onPress={() => onOpen('insights')} sub="Orders, sales and what sells best" title="Insights" />
+        <MenuRow icon={Wallet} onPress={() => onOpen('earnings')} sub="Commission, your share and cash collected" title="Sales and earnings" />
+        <MenuRow
+          icon={Star}
+          onPress={() => onOpen('reviews')}
+          sub={store.ratingCount ? `${store.rating.toFixed(1)} from ${plural(store.ratingCount, 'rating')}` : 'Not rated yet'}
+          title="Ratings and reviews"
+        />
+      </Box>
+      <Heading>Your stores and products</Heading>
+      <Box>
+        <MenuRow icon={Store} onPress={() => onOpen('stores')} sub="All your stores, and adding one more" title="My stores" />
+        <MenuRow icon={Eye} onPress={() => onOpen('storefront')} sub="Your store as customers see it" title="Storefront" />
+        <MenuRow icon={ListPlus} onPress={() => onOpen('bulk')} sub="Paste a list to add them all at once" title="Add many products" />
+      </Box>
+      <Heading>Help</Heading>
+      <Box>
+        <MenuRow icon={LifeBuoy} onPress={() => onOpen('support')} sub="Ask us and read our replies" title="Help and support" />
+      </Box>
+    </>
+  )
+}

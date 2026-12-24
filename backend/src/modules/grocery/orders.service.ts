@@ -99,6 +99,21 @@ export async function list({ viewer, where }: Scope, { status, group, limit }: z
   return rows.map((row) => toDto(row, viewer))
 }
 
+/** One page of orders, the newest first, and how many there are in all. */
+export async function listPage({ viewer, where }: Scope, page: number, limit: number) {
+  const [rows, total] = await Promise.all([
+    db.groceryOrder.findMany({
+      where,
+      include: parts,
+      orderBy: [{ createdAt: 'desc' }, { orderId: 'desc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    db.groceryOrder.count({ where }),
+  ])
+  return { orders: rows.map((row) => toDto(row, viewer)), total }
+}
+
 /* ---------- Pricing and placing ---------- */
 
 /** Everything the customer sees before "Place order", and exactly what the order is made from. */
@@ -164,6 +179,10 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
     return get(customerScope(customer.id), earlier.id)
   }
 
+  // Cash is the only way to pay, so a customer an admin blocked from it cannot order.
+  if (await db.groceryCashBlock.findUnique({ where: { customerId: customer.id } })) {
+    throw ApiError.conflict('Cash on delivery is not available on this account. Please contact support.', 'CASH_BLOCKED')
+  }
   const { quote, settings, store, itemsPaise } = await priceCart({ ...input, location: input.address.location })
   if (quote.problem) throw ApiError.conflict(quote.problem, 'CANNOT_DELIVER')
   const { totalPaise } = quote.bill

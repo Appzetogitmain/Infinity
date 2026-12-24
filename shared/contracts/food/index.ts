@@ -233,7 +233,16 @@ export const categoryInputSchema = z.object({
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().min(0).max(10_000).default(0),
 })
-export const foodCategorySchema = categoryInputSchema.extend({ id: z.uuid(), restaurantId: z.uuid().nullable() })
+/** A new name and photo of an approved category, waiting for an admin. */
+export const categoryEditSchema = z.object({ name: z.string(), image: z.string() })
+export const foodCategorySchema = categoryInputSchema.extend({
+  id: z.uuid(),
+  restaurantId: z.uuid().nullable(),
+  // The defaults are for an API from before categories were approved.
+  approvalStatus: z.enum(approvalStatuses).default('approved'),
+  rejectionReason: z.string().default(''),
+  pendingEdit: categoryEditSchema.nullable().default(null),
+})
 export type FoodCategoryDto = z.infer<typeof foodCategorySchema>
 
 export const addonInputSchema = z.object({ name: text(60).min(1, 'Enter a name.'), pricePaise: price })
@@ -934,6 +943,49 @@ export const reconciliationSchema = z.object({
 })
 export type Reconciliation = z.infer<typeof reconciliationSchema>
 
+/* ---------- A restaurant's own earnings (its owner) ---------- */
+
+/** Days in Indian time, both included. At most a year. */
+export const restaurantEarningsQuerySchema = reconciliationQuerySchema
+export type RestaurantEarningsQuery = z.infer<typeof restaurantEarningsQuerySchema>
+
+/** A row of the ledger as the restaurant sees it: without the staff member who recorded it. */
+export const restaurantPayoutSchema = payoutSchema.pick({
+  id: true,
+  amountPaise: true,
+  method: true,
+  reference: true,
+  note: true,
+  periodFrom: true,
+  periodTo: true,
+  reversesId: true,
+  isReversed: true,
+  createdAt: true,
+})
+export type RestaurantPayout = z.infer<typeof restaurantPayoutSchema>
+
+const earningsMoney = {
+  /** Orders delivered. */
+  orders: z.number().int(),
+  /** The dishes of those orders as on the bill, before tax, packaging and discounts. */
+  foodPaise: money,
+  commissionPaise: money,
+  /** What the restaurant gets for them. */
+  restaurantPaise: money,
+}
+export const restaurantEarningsSchema = z.object({
+  /** Earned, paid and due are counted from the very first order, whatever days are asked for. */
+  ...restaurantMoney,
+  /** The ledger of this restaurant, the newest row first. At most 200 rows. */
+  payouts: z.array(restaurantPayoutSchema),
+  from: day,
+  to: day,
+  /** Every day asked for, the newest first. A day without a delivered order is all zeros. */
+  days: z.array(z.object({ day, ...earningsMoney })),
+  totals: z.object(earningsMoney),
+})
+export type RestaurantEarnings = z.infer<typeof restaurantEarningsSchema>
+
 /* ---------- Texts the admin writes. Anyone may read them. ---------- */
 
 const pageSchema = z.object({ title: text(120).default(''), content: text(50_000).default('') })
@@ -963,7 +1015,7 @@ export const foodContentSchemas = {
   }),
   brand: z.object({
     brandName: text(80).default(''),
-    logoUrl: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'Enter a link that starts with https://.' })]).default(''),
+    logoUrl: imageSchema.default(''),
     supportEmail: optionalEmail,
     supportPhone: text(20).default(''),
     address: text(300).default(''),

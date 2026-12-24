@@ -80,6 +80,18 @@ export function polygonCentre(points: ZonePoint[]): ZonePoint | null {
   }
 }
 
+/** A circle as corners, because a zone is stored as corners only. The corners stand on the circle. */
+export function circlePolygon(centre: ZonePoint, radiusKm: number, corners = 48): ZonePoint[] {
+  const narrow = narrowing([centre])
+  return Array.from({ length: corners }, (_, index) => {
+    const angle = (index / corners) * 2 * Math.PI
+    return {
+      latitude: Number((centre.latitude + (radiusKm * Math.cos(angle)) / KM_PER_DEGREE).toFixed(6)),
+      longitude: Number((centre.longitude + (radiusKm * Math.sin(angle)) / (KM_PER_DEGREE * narrow)).toFixed(6)),
+    }
+  })
+}
+
 /**
  * Whether the place is inside the corners. Counts how often a line going east from the place
  * crosses an edge: an odd number is inside. A place exactly on an edge can fall on either side.

@@ -40,7 +40,7 @@ async function readLines(cart: Cart, settings: FoodSettings, restaurantIncludesG
     if (!item || item.isDeleted || item.approvalStatus !== 'approved') {
       throw ApiError.conflict('An item in your cart is no longer on the menu.', 'ITEM_UNAVAILABLE')
     }
-    if (!item.isAvailable || !item.category.isActive) throw unavailable(item.name)
+    if (!item.isAvailable || !item.category.isActive || item.category.approvalStatus !== 'approved') throw unavailable(item.name)
     if (!isServedNow(item)) {
       throw ApiError.conflict(`"${item.name}" is ${describeServing(item)}.`, 'ITEM_UNAVAILABLE')
     }

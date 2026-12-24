@@ -1,0 +1,36 @@
+/// Food & Dining (M02): a restaurant asks to be paid what is due to it.
+
+/// One request for a payout. No money is kept here: when an admin pays it, a row is added to `food_payouts`
+/// and its id is written in `payoutId`. Balances are still counted from the orders and that ledger only.
+model FoodWithdrawal {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  /// The restaurant that asks. No database link: the service checks that it exists and whose it is.
+  restaurantId    String    @map("restaurant_id") @db.Uuid
+  /// Above zero.
+  amountPaise     Int       @map("amount_paise")
+  /// "requested", "approved", "paid", "rejected" or "cancelled".
+  status          String    @default("requested")
+  /// Where the owner wants the money: "bank" or "upi".
+  /// The five fields below are private. Only the owner and an admin read them, and they are never written to a log.
+  payTo           String    @map("pay_to")
+  accountHolder   String    @default("") @map("account_holder")
+  accountNumber   String    @default("") @map("account_number")
+  ifsc            String    @default("")
+  upiId           String    @default("") @map("upi_id")
+  /// What the owner wrote with the request.
+  note            String    @default("")
+  rejectionReason String    @default("") @map("rejection_reason")
+  /// The partner account that asked.
+  requestedBy     String    @map("requested_by") @db.Uuid
+  /// The staff member who approved or rejected it, and when.
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(3)
+  /// The row of `food_payouts` that paid it. That row says who paid, when, how and with which reference.
+  payoutId        String?   @unique @map("payout_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, createdAt])
+  @@index([status, createdAt])
+  @@map("food_withdrawals")
+}

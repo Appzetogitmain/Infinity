@@ -56,17 +56,21 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 - Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
 - Addresses and the cart are saved on the phone only. There is no map, so a new address uses the place where the customer is standing.
 
-**Admin panel** (`frontend/src/modules/food/admin`). All Food pages work with the API, except these, which show the "Screen only" notice:
+**Admin panel** (`frontend/src/modules/food/admin`). All pages work with the API, except "Application Support Deposit", which shows the "Screen only" notice because nobody has said what it is for. These pages save, but what they save has no effect yet:
 
-| Page | Needs |
+| Page | Missing |
 |---|---|
-| Notifications, push messages, notification templates | `core/notifications` |
-| Refunded payments, payment gateway settings | `core/payments` |
-| Partner documents, restaurant documents, sign-up documents | File upload |
-| Live map, delivery zones | `core/location` |
-| Support tickets, enquiries, complaints, order help | Support tables |
-| Bulk orders, combos, cashback, refer and earn, support deposit | New Food tables |
-| Admin users and roles | `core/auth` |
+| Cashback, Refer & Earn | A customer wallet |
+| Combo Offers | A place in the Customer app and in the cart |
+| Push messages and the push, SMS and mail columns of Notification Templates | Keys. Messages go to an inbox in the API that no app shows yet. |
+| Payment gateway settings | Only shows whether the keys are saved; orders are cash on delivery |
+| Store 99 name, text and banner | The Customer app shows its own words. The on/off switch and the price ceiling do work. |
+| Delivery Zones | They limit the restaurant list only, not the dish rows or checkout |
+| Admin users and roles | Roles are stored, but no route checks them |
+
+- "Bulk Orders" has its own rules: above a number of items or an amount, the restaurant must approve the order in time.
+- An admin can add, change and delete a restaurant. One with orders or payments cannot be deleted, only banned or switched off.
+- Reports, payments and the finance pages are worked out in the database over all matching orders (`finance.service.ts`), with days in Indian time.
 
 - "Banners & Sliders", "Item Brands", "Store 99" and "Ratings & Reviews" work. An admin adds banners (a picture from their computer, the words on it and what a tap opens), makes brands and puts dishes under them, marks dishes for the 99 Store or as recommended, and hides a review, which also takes it out of the restaurant's rating. The words on a banner need migration `20261224170000_food_banner_words`. Customers read active brands at `/brands`.
 - Reports count delivered orders and show what was earned. That does not go down when someone is paid: paid and due amounts are on the settlement pages.
@@ -115,10 +119,10 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 **Not built yet**
 
 - Online payment, wallet and refunds. Orders are cash on delivery. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
-- Restaurants and drivers asking for a payout themselves, their bank details, and a limit on the cash a driver may hold.
-- Notifications. The apps must ask for new orders.
-- Delivery zones and surge fees, live tracking, document upload, ratings, search by dish filters.
-- Combos, buy one get one, free gifts, the 99 store, scheduled, bulk and party orders.
+- Drivers asking for a payout themselves, and a limit on the cash a driver may hold.
+- Push notifications. The apps must ask for new orders.
+- Surge fees, live tracking, search by dish filters.
+- Combos in the app, buy one get one, free gifts, scheduled and party orders.
 - Dine-in, table booking, pickup, catering and tiffin plans.
 - Taking an accepted order back from a driver.
 

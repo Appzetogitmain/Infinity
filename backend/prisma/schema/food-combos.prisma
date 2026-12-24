@@ -1,0 +1,23 @@
+/// Food & Dining (M02): dishes of one restaurant sold together at one price.
+
+/// An admin makes it. Whether it can be sold is worked out from its dishes each time it is read.
+model FoodCombo {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  /// No database link: the service checks that the restaurant exists.
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  name         String
+  description  String    @default("")
+  image        String    @default("")
+  /// Lower than its dishes bought one by one.
+  pricePaise   Int       @map("price_paise")
+  /// [{ "itemId": "…", "sizeName": "Half", "quantity": 1 }]. An empty size name: a dish without sizes.
+  lines        Json
+  isActive     Boolean   @default(true) @map("is_active")
+  startsAt     DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, isActive])
+  @@map("food_combos")
+}

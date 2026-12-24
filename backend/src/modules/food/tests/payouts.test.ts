@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { payoutInputSchema, reconciliationQuerySchema } from '@contracts/food'
-import { addUp, dayRange, driverBalance, limitOf, movementProblem, reconcile, restaurantBalance } from '../payouts'
+import { payoutInputSchema, reconciliationQuerySchema, restaurantPayoutSchema } from '@contracts/food'
+import { addUp, dayRange, driverBalance, earningDays, limitOf, movementProblem, reconcile, restaurantBalance } from '../payouts'
 
 const id = '0190a0b0-0000-7000-8000-000000000001'
 
@@ -104,6 +104,49 @@ describe('what may be recorded', () => {
     expect(payoutInputSchema.safeParse({ ...input, periodFrom: '2026-12-07', periodTo: '2026-12-01' }).success).toBe(false)
     expect(payoutInputSchema.safeParse({ ...input, periodFrom: '2026-12-01', periodTo: '2026-12-07' }).success).toBe(true)
     expect(payoutInputSchema.safeParse({ ...input, amountPaise: 99.5 }).success).toBe(false)
+  })
+})
+
+describe("a restaurant's own days", () => {
+  const sold = { day: '2026-12-23', orders: 3, foodPaise: 90_000, commissionPaise: 13_500, restaurantPaise: 81_000 }
+
+  it('has a row for every day asked for, the newest first, with zeros where nothing was delivered', () => {
+    const { days } = earningDays('2026-12-22', '2026-12-24', [sold])
+    expect(days.map(({ day }) => day)).toEqual(['2026-12-24', '2026-12-23', '2026-12-22'])
+    expect(days[1]).toEqual(sold)
+    expect(days[0]).toEqual({ day: '2026-12-24', orders: 0, foodPaise: 0, commissionPaise: 0, restaurantPaise: 0 })
+  })
+
+  it('adds the days up, and one day is one row', () => {
+    const other = { ...sold, day: '2026-12-22', orders: 1, foodPaise: 10_000, commissionPaise: 1_500, restaurantPaise: 9_000 }
+    const { totals } = earningDays('2026-12-22', '2026-12-24', [sold, other])
+    expect(totals).toEqual({ orders: 4, foodPaise: 100_000, commissionPaise: 15_000, restaurantPaise: 90_000 })
+    expect(earningDays('2026-12-24', '2026-12-24', []).days).toHaveLength(1)
+  })
+
+  it('crosses the end of a month and of a year', () => {
+    expect(earningDays('2026-12-30', '2027-01-02', []).days.map(({ day }) => day)).toEqual([
+      '2027-01-02', '2027-01-01', '2026-12-31', '2026-12-30',
+    ])
+    expect(earningDays('2028-02-28', '2028-03-01', []).days).toHaveLength(3)
+  })
+
+  it('leaves out a day the database gave that was not asked for', () => {
+    const { days, totals } = earningDays('2026-12-24', '2026-12-24', [sold])
+    expect(days).toHaveLength(1)
+    expect(totals.orders).toBe(0)
+  })
+
+  it('tells the owner nothing about who recorded a payout', () => {
+    const row = {
+      id, party: 'restaurant', partyId: id, direction: 'pay_out', amountPaise: -45_000, method: 'upi', reference: 'UTR1', note: 'Wrong amount',
+      periodFrom: null, periodTo: null, reversesId: id, isReversed: false, createdBy: id, createdByName: 'Asha', createdAt: '2026-12-24T10:00:00.000Z',
+    }
+    const seen = restaurantPayoutSchema.parse(row)
+    expect(seen).toMatchObject({ amountPaise: -45_000, method: 'upi', reference: 'UTR1', note: 'Wrong amount', reversesId: id })
+    expect(seen).not.toHaveProperty('createdBy')
+    expect(seen).not.toHaveProperty('createdByName')
+    expect(seen).not.toHaveProperty('partyId')
   })
 })
 

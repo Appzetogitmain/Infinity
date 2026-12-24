@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { changeGroceryStatusSchema, listOrdersSchema, productInputSchema, storeInputSchema } from './index'
+import { dayRangeSchema } from './reports'
 
 /** Contracts for the seller's side of Grocery (M03): the store owner in the Vendor app. Money is whole paise. */
 
@@ -108,3 +109,60 @@ export const storeSummarySchema = z.object({
   lowStock: z.number().int(),
 })
 export type StoreSummary = z.infer<typeof storeSummarySchema>
+
+/* ---------- Insights ---------- */
+
+/** The longest period one answer covers, both days counted in. */
+export const INSIGHT_DAYS = 90
+/** The most orders one answer counts. `isPartial` says that older ones were left out. */
+export const INSIGHT_ORDERS = 20_000
+
+const DAY = 24 * 60 * 60_000
+const daysIn = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY + 1
+
+/** Two days in India such as 2026-12-24, both needed and both counted in. */
+export const storeInsightsQuerySchema = dayRangeSchema
+  .refine(({ from, to }) => Boolean(from && to), { path: ['from'], message: 'Send the first and the last day.' })
+  .refine(({ from, to }) => !from || !to || !(daysIn(from, to) > INSIGHT_DAYS), {
+    path: ['to'],
+    message: `Choose at most ${INSIGHT_DAYS} days.`,
+  })
+  .transform(({ from = '', to = '' }) => ({ from, to }))
+export type StoreInsightsQuery = z.infer<typeof storeInsightsQuerySchema>
+
+const count = z.number().int()
+/** What the orders placed on some days add up to. Money is counted from the delivered ones only. */
+const insightSums = {
+  /** Placed, without the cancelled ones. */
+  orders: count,
+  delivered: count,
+  cancelled: count,
+  /** The products of delivered orders, without tax, fees and delivery. */
+  salesPaise: count,
+  /** The platform's part of the sales, at the rate the store had when each order was placed. */
+  commissionPaise: count,
+  /** The store's part of the sales: sales less commission. */
+  sharePaise: count,
+  /** Everything the customers of delivered cash orders paid at the door, with tax, fees and delivery. */
+  cashPaise: count,
+}
+export const insightDaySchema = z.object({ day: z.string(), ...insightSums })
+export type InsightDay = z.infer<typeof insightDaySchema>
+
+export const storeInsightsSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  ...insightSums,
+  /** Sales for each delivered order. 0 without one. */
+  averageOrderPaise: count,
+  /** Every day of the period, the oldest first, also the days without orders. */
+  days: z.array(insightDaySchema),
+  /** The products that sold the most packs in delivered orders, at most 10. */
+  topProducts: z.array(z.object({ productId: z.uuid(), name: z.string(), quantity: count, salesPaise: count })),
+  /** Products on sale now that were in no delivered order of the period, at most 50 by name. */
+  unsold: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  unsoldCount: count,
+  /** There were more than INSIGHT_ORDERS orders, so only the newest were counted. */
+  isPartial: z.boolean(),
+})
+export type StoreInsights = z.infer<typeof storeInsightsSchema>

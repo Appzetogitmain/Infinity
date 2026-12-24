@@ -1,0 +1,46 @@
+/// Grocery & Daily Needs (M03): paying sellers what is due to their stores.
+
+/// A way a seller can be paid, and what they fill in for it. The admin edits these.
+model GroceryWithdrawMethod {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  /// A list checked against methodFieldSchema.
+  fields    Json
+  isActive  Boolean  @default(true) @map("is_active")
+  /// At most one row. The service keeps it so.
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("grocery_withdraw_methods")
+}
+
+/// One request for a payout. The paid rows are also the record of what a store was paid.
+model GroceryWithdrawal {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  /// The store that asks. No database link: the route checks that it exists and whose it is.
+  storeId         String    @map("store_id") @db.Uuid
+  /// Above zero.
+  amountPaise     Int       @map("amount_paise")
+  /// "requested", "approved", "paid", "rejected" or "cancelled".
+  status          String    @default("requested")
+  /// Where to pay: the method's name and what the seller filled in, as it was then.
+  /// Private: only the seller and an admin read it, and it is never written to a log.
+  payTo           Json      @map("pay_to")
+  note            String    @default("")
+  rejectionReason String    @default("") @map("rejection_reason")
+  /// The partner account that asked.
+  requestedBy     String    @map("requested_by") @db.Uuid
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(3)
+  paidBy          String?   @map("paid_by") @db.Uuid
+  paidAt          DateTime? @map("paid_at") @db.Timestamptz(3)
+  /// The bank or UPI number of the payment.
+  reference       String    @default("")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([storeId, createdAt])
+  @@index([status, createdAt])
+  @@map("grocery_withdrawals")
+}

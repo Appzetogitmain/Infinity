@@ -5,12 +5,18 @@ import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
 import { adminListRoutes } from './admin-lists.routes'
+import { deliveryAdminRoutes } from './delivery.routes'
+import { marketingAdminRoutes, marketingPublicRoutes } from './marketing.routes'
+import { partnerExtraRoutes } from './partner-extra.routes'
 import { partnerRoutes } from './partner.routes'
 import * as catalog from './catalog.service'
 import * as extras from './extras.service'
 import * as orders from './orders.service'
+import { sellerAdminRoutes } from './sellers.routes'
 import { getSettings, saveSettings } from './settings.service'
 import * as stores from './stores.service'
+import { voiceRoutes } from './voice.routes'
+import { withdrawalAdminRoutes } from './withdrawals.routes'
 
 /** Sends what the function returns. */
 const send =
@@ -73,6 +79,10 @@ const productBody = (req: Request) => parse(c.productInputSchema, req.body)
 const adminRoutes = Router()
   .use(requireStaff('admin'))
   .use(adminListRoutes)
+  .use(sellerAdminRoutes)
+  .use(deliveryAdminRoutes)
+  .use(marketingAdminRoutes)
+  .use(withdrawalAdminRoutes)
   .get('/summary', send(() => orders.summary()))
   .get('/settings', send(() => getSettings()))
   .put('/settings', send((req, res) => saveSettings(parse(c.grocerySettingsSchema, req.body), staff(res))))
@@ -92,4 +102,10 @@ const adminRoutes = Router()
     send((req, res) => orders.changeStatus(admin(res), id(req), parse(c.changeGroceryStatusSchema, req.body)))
   )
 
-export const groceryRoutes = Router().use('/admin', adminRoutes).use('/partner', partnerRoutes).use(customerRoutes)
+export const groceryRoutes = Router()
+  .use('/admin', adminRoutes)
+  .use('/partner', partnerRoutes)
+  .use('/partner', partnerExtraRoutes)
+  .use(marketingPublicRoutes)
+  .use(voiceRoutes)
+  .use(customerRoutes)

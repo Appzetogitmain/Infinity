@@ -1,241 +1,266 @@
-import { useCallback, useState, type ReactNode } from 'react'
-import { foodReportSchema, type FoodReport, type FoodState } from '@shared/contracts/food'
+import { useState, type ReactNode } from 'react'
+import { orderReportSchema, shopReportSchema, type ShopReport } from '@shared/contracts/food/finance'
+import { Cell, control, SearchBox, StatCards, TableCard, Thumb, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
-import { useLoad } from '../../../shell/useLoad'
-import { OrdersPage } from './Orders'
-import { api, Cards, control, DataTable, Note, rupees, Two } from './parts'
-import { totals } from './totals'
+import { dateTime, Note, rupees, smallButton, Two } from './parts'
+import {
+  ExportMenu, Filters, Fresh, ListTitle, PAGE_ROWS, Pages, useAnswer, usePage, usePeriod, useSearch, withQuery, ZoneChoice,
+} from './reportParts'
 
-const periods = [['', 'All time'], ['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['365', 'Last year']]
+export {
+  BusinessOverviewPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage, PaymentsOverviewPage, RevenuePage,
+} from './Overviews'
 
-/** Loads the report for the period the admin picks. Money is counted from delivered orders. */
-function Report({ children }: { children: (report: FoodReport, sums: ReturnType<typeof totals>) => ReactNode }) {
-  const [days, setDays] = useState('')
-  const fetchReport = useCallback(() => api(`/report${days && `?days=${days}`}`, foodReportSchema), [days])
-  const state = useLoad(fetchReport)
+/* ---------- Restaurants: sales, commission and tax ---------- */
+
+type Shop = ShopReport['rows'][number]
+type Days = { from?: string; to?: string }
+
+/** Loads the restaurants for the filters. `children` draws the table of one page. */
+function ShopReportPage({ title, columns, cells, children }: {
+  title: string
+  columns: string[]
+  /** One line of the export. Money in rupees. */
+  cells: (shop: Shop) => (string | number)[]
+  children: (report: ShopReport, days: Days, tools: ReactNode) => ReactNode
+}) {
+  const [zoneId, setZone] = useState('')
+  const [isActive, setActive] = useState('')
+  const { days, picker, reset } = usePeriod()
+  const { query, setQuery, settled } = useSearch()
+  const state = useAnswer(withQuery('/reports/restaurants', { ...days, zoneId, isActive, search: settled }), shopReportSchema)
   return (
     <>
-      <select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)} className={control}>
-        {periods.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <LoadState {...state}>{(report) => <>{children(report, totals(report))}</>}</LoadState>
-    </>
-  )
-}
-
-const count = ({ byStatus }: FoodReport, ...states: FoodState[]) => states.reduce((sum, state) => sum + (byStatus[state] ?? 0), 0)
-const allOrders = ({ byStatus }: FoodReport) => Object.values(byStatus).reduce((sum, n) => sum + n, 0)
-const average = (total: number, by: number) => (by ? total / by : 0)
-const inMinutes = (total: number, by: number) => (by ? `${Math.round(total / by)} min` : 'None yet')
-
-const fetchAll = () => api('/report', foodReportSchema)
-
-export function LiveOperationsPage() {
-  return (
-    <>
-      <LoadState {...useLoad(fetchAll)}>
+      <Filters
+        onReset={() => {
+          setZone('')
+          setActive('')
+          setQuery('')
+          reset()
+        }}
+      >
+        <ZoneChoice value={zoneId} onChange={setZone} />
+        <select aria-label="Active or not" value={isActive} onChange={(e) => setActive(e.target.value)} className={control}>
+          <option value="">Active and inactive</option>
+          <option value="true">Active</option>
+          <option value="false">Inactive</option>
+        </select>
+        {picker}
+      </Filters>
+      <LoadState {...state}>
         {(report) => (
-          <Cards
-            cards={[
-              ['Waiting for restaurant', count(report, 'created')],
-              ['Preparing', count(report, 'confirmed', 'preparing', 'ready_for_pickup', 'reached_pickup')],
-              ['Out for delivery', count(report, 'picked_up', 'reached_drop')],
-              ['Open for over an hour', report.now.overAnHour],
-              ['Riders online', report.now.ridersOnline],
-              ['Restaurants open', report.now.restaurantsOpen],
-            ]}
-          />
+          <Fresh isLoading={state.isLoading}>
+            {children(
+              report,
+              days,
+              <ListTitle title={title} total={report.rows.length}>
+                <SearchBox value={query} onChange={setQuery} label="Search restaurant name" />
+                <ExportMenu
+                  title={title}
+                  columns={['SI', ...columns]}
+                  disabled={!report.rows.length}
+                  load={() => report.rows.map((shop, index) => [index + 1, ...cells(shop)])}
+                />
+              </ListTitle>
+            )}
+          </Fresh>
         )}
       </LoadState>
-      <OrdersPage group="live" />
     </>
   )
 }
 
-export const BusinessOverviewPage = () => (
-  <Report>
-    {(report, sums) => (
-      <Cards
-        cards={[
-          ['Total orders', allOrders(report)],
-          ['Delivered', count(report, 'delivered')],
-          ['Gross revenue', rupees(sums.totalPaise)],
-          ['Commission', rupees(sums.commissionPaise)],
-          ['Platform total', rupees(sums.platformPaise)],
-          ['Customers', report.customers.total],
-        ]}
-      />
-    )}
-  </Report>
+const ShopName = ({ shop, note }: { shop: Shop; note?: string }) => (
+  <div className="flex items-center gap-3">
+    <Thumb src={shop.logo} name={shop.name} className="size-9" />
+    <Two top={shop.name} bottom={note ?? (shop.isActive ? '' : 'Inactive')} />
+  </div>
 )
+const rated = (shop: Shop) => (shop.ratingCount ? `★ ${shop.rating.toFixed(1)} (${shop.ratingCount.toLocaleString('en-IN')})` : 'Not rated')
+const deliveredNote = 'Delivered orders only, each counted on the day it was delivered. Every approved restaurant is listed, also without an order.'
 
-export const RevenuePage = () => (
-  <Report>
-    {(_, sums) => (
-      <Cards
-        cards={[
-          ['Gross revenue', rupees(sums.totalPaise)],
-          ['Commission', rupees(sums.commissionPaise)],
-          ['Platform fee', rupees(sums.platformFeePaise)],
-          ['Delivery fee', rupees(sums.deliveryPaise)],
-          ['Discounts given', rupees(sums.discountPaise + sums.waivedDeliveryPaise)],
-          ['Platform total', rupees(sums.platformPaise)],
-        ]}
-      />
-    )}
-  </Report>
-)
+/** A table of restaurants with a line of totals at the end. */
+function ShopTable({ report, columns, row, sums }: {
+  report: ShopReport
+  columns: string[]
+  row: (shop: Shop) => ReactNode[]
+  /** The totals, for the columns after the name. */
+  sums: ReactNode[]
+}) {
+  const { shown, start, pager } = usePager(report.rows)
+  return (
+    <TableCard columns={['SI', ...columns]} isEmpty={!report.rows.length} empty="No Data Found" emptyNote="No restaurant matches these filters." footer={pager}>
+      {shown.map((shop, index) => (
+        <tr key={shop.id} className="hover:bg-slate-50/80">
+          <Cell>{start + index + 1}</Cell>
+          {row(shop).map((cell, column) => (
+            <Cell key={columns[column]}>{cell}</Cell>
+          ))}
+        </tr>
+      ))}
+      {report.rows.length > 0 && (
+        <tr className="bg-slate-50 font-bold">
+          <Cell />
+          <Cell className="whitespace-nowrap text-slate-900">All {report.rows.length.toLocaleString('en-IN')} restaurants</Cell>
+          {sums.map((cell, column) => (
+            <Cell key={columns[column + 1]} className="whitespace-nowrap text-slate-900">
+              {cell}
+            </Cell>
+          ))}
+        </tr>
+      )}
+    </TableCard>
+  )
+}
 
-const riderSum = ({ riders }: FoodReport, key: 'deliveries' | 'earnedPaise' | 'cashPaise' | 'minutes' | 'overAnHour') =>
-  riders.reduce((sum, rider) => sum + rider[key], 0)
-
-export const DeliveryReportPage = () => (
-  <Report>
-    {(report) => (
-      <Cards
-        cards={[
-          ['Delivered', count(report, 'delivered')],
-          ['Average time', inMinutes(riderSum(report, 'minutes'), riderSum(report, 'deliveries'))],
-          ['Took over an hour', riderSum(report, 'overAnHour')],
-          ['Partners who delivered', report.riders.length],
-        ]}
-      />
-    )}
-  </Report>
-)
-
-export const CustomerReportPage = () => (
-  <Report>
-    {({ customers }, sums) => (
-      <Cards
-        cards={[
-          ['Total customers', customers.total],
-          ['Joined in this period', customers.new],
-          ['Got an order', customers.ordered],
-          ['Got more than one', customers.repeat],
-          ['Average order value', rupees(Math.round(average(sums.totalPaise, sums.orders)))],
-        ]}
-      />
-    )}
-  </Report>
-)
-
-export const PerformancePage = () => (
-  <Report>
-    {({ riders }) => (
-      <DataTable
-        columns={['Partner', 'Deliveries', 'Average time', 'Over an hour', 'Earned', 'Cash collected']}
-        rows={riders.map((r) => ({
-          key: r.id,
-          search: `${r.name} ${r.phone}`,
-          cells: [
-            <Two top={r.name} bottom={r.phone} />,
-            r.deliveries,
-            inMinutes(r.minutes, r.deliveries),
-            r.overAnHour,
-            rupees(r.earnedPaise),
-            rupees(r.cashPaise),
-          ],
-        }))}
-      />
-    )}
-  </Report>
-)
-
+const salesColumns = [
+  'Restaurant Name', 'Total Food', 'Total Order', 'Total Order Amount', 'Total Discount Given', 'Total Admin Commission', 'Total GST',
+  'Restaurant Gets', 'Average Ratings',
+]
 export const RestaurantSalesPage = () => (
-  <Report>
-    {({ restaurants }) => (
-      <DataTable
-        columns={['Restaurant Name', 'Total Food', 'Total Order', 'Total Order Amount', 'Total Discount Given', 'Total Admin Commission', 'Total GST', 'Restaurant Gets']}
-        rows={restaurants.map((r) => ({
-          key: r.id,
-          search: r.name,
-          cells: [
-            r.name,
-            r.dishes,
-            r.orders,
-            rupees(r.totalPaise),
-            rupees(r.discountPaise),
-            rupees(r.commissionPaise),
-            rupees(r.gstPaise),
-            rupees(r.restaurantPaise),
-          ],
-        }))}
-      />
-    )}
-  </Report>
-)
-
-export const CommissionReportPage = () => (
-  <Report>
-    {({ restaurants }) => (
-      <DataTable
-        columns={['Restaurant', 'Orders', 'Food Amount', 'Commission']}
-        rows={restaurants.map((r) => ({
-          key: r.id,
-          search: r.name,
-          cells: [r.name, r.orders, rupees(r.itemsPaise), rupees(r.commissionPaise)],
-        }))}
-      />
-    )}
-  </Report>
-)
-
-export const TaxPage = () => (
-  <Report>
-    {(_, sums) => (
+  <ShopReportPage
+    title="Restaurant Report"
+    columns={salesColumns}
+    cells={(shop) => [
+      shop.name, shop.dishes, shop.orders, shop.totalPaise / 100, shop.discountPaise / 100, shop.commissionPaise / 100,
+      shop.gstPaise / 100, shop.restaurantPaise / 100, rated(shop),
+    ]}
+  >
+    {(report, _, tools) => (
       <>
-        <DataTable
-          columns={['Income Source', 'Total Income', 'Total Tax']}
-          rows={[
-            { key: 'food', search: 'food', cells: ['Food and packaging', rupees(sums.itemsPaise + sums.packagingPaise), rupees(sums.gstPaise)] },
-            { key: 'fee', search: 'platform fee', cells: ['Platform fee', rupees(sums.platformFeePaise), rupees(sums.platformFeeGstPaise)] },
+        {tools}
+        <ShopTable
+          report={report}
+          columns={salesColumns}
+          row={(shop) => [
+            <ShopName shop={shop} />, shop.dishes, shop.orders, rupees(shop.totalPaise), rupees(shop.discountPaise),
+            rupees(shop.commissionPaise), rupees(shop.gstPaise), rupees(shop.restaurantPaise), rated(shop),
+          ]}
+          sums={[
+            report.totals.dishes, report.totals.orders, rupees(report.totals.totalPaise), rupees(report.totals.discountPaise),
+            rupees(report.totals.commissionPaise), rupees(report.totals.gstPaise), rupees(report.totals.restaurantPaise), '',
           ]}
         />
-        <Note>GST collected from customers on delivered orders. GST on the commission is not worked out yet.</Note>
+        <Note>{deliveredNote} “Total Food” is the number of dishes sold.</Note>
       </>
     )}
-  </Report>
+  </ShopReportPage>
 )
 
-export const FinanceOverviewPage = () => (
-  <Report>
-    {(report, sums) => (
+const commissionColumns = ['Restaurant', 'Rate Now', 'Orders', 'Food Amount', 'Commission', 'Restaurant Gets']
+const percent = (bps: number) => `${bps / 100}%`
+export const CommissionReportPage = () => (
+  <ShopReportPage
+    title="Commission Report"
+    columns={commissionColumns}
+    cells={(shop) => [shop.name, percent(shop.commissionBps), shop.orders, shop.itemsPaise / 100, shop.commissionPaise / 100, shop.restaurantPaise / 100]}
+  >
+    {(report, _, tools) => (
       <>
-        <Cards
-          cards={[
-            ['Earned by restaurants', rupees(sums.restaurantPaise)],
-            ['Earned by partners', rupees(riderSum(report, 'earnedPaise'))],
-            ['Commission', rupees(sums.commissionPaise)],
-            ['Tax collected', rupees(sums.gstPaise + sums.platformFeeGstPaise)],
+        <StatCards
+          stats={[
+            { label: 'Commission earned', value: rupees(report.totals.commissionPaise) },
+            { label: 'Food sold', value: rupees(report.totals.itemsPaise) },
+            { label: 'Restaurants get', value: rupees(report.totals.restaurantPaise) },
+            { label: 'Delivered orders', value: report.totals.orders },
           ]}
         />
+        {tools}
+        <ShopTable
+          report={report}
+          columns={commissionColumns}
+          row={(shop) => [
+            <ShopName shop={shop} />, percent(shop.commissionBps), shop.orders, rupees(shop.itemsPaise), rupees(shop.commissionPaise),
+            rupees(shop.restaurantPaise),
+          ]}
+          sums={['', report.totals.orders, rupees(report.totals.itemsPaise), rupees(report.totals.commissionPaise), rupees(report.totals.restaurantPaise)]}
+        />
         <Note>
-          These are amounts earned on delivered orders. They do not go down when you pay someone: what was paid and what
-          is still due is on the Restaurant Settlements and Delivery Partner Settlements pages.
+          {deliveredNote} Commission is on the food without GST, before any coupon. An order keeps the rate it was placed with, so it can
+          differ from the rate now.
         </Note>
       </>
     )}
-  </Report>
+  </ShopReportPage>
 )
 
-export const PaymentsOverviewPage = () => (
-  <Report>
-    {(report, sums) => (
-      <>
-        <Cards
-          cards={[
-            ['Total collected', rupees(sums.totalPaise)],
-            ['Still to collect now', rupees(report.now.cashDuePaise)],
-            ['Cancelled orders', count(report, 'cancelled_by_customer', 'cancelled_by_restaurant', 'cancelled_by_admin')],
-          ]}
-        />
-        <Note>Every order is cash on delivery. Failed and refunded payments appear once online payment is built.</Note>
-      </>
-    )}
-  </Report>
-)
+/** The delivered orders behind one line of the tax report. */
+function TaxDetail({ shop, days, onClose }: { shop: Shop; days: Days; onClose: () => void }) {
+  const [page, setPage] = usePage(shop.id)
+  const state = useAnswer(
+    withQuery('/reports/orders', { ...days, by: 'delivered', restaurantId: shop.id, page, limit: PAGE_ROWS }),
+    orderReportSchema
+  )
+  return (
+    <Window title={`Tax Details: ${shop.name}`} wide onClose={onClose}>
+      <LoadState {...state}>
+        {({ rows, total }) => (
+          <Fresh isLoading={state.isLoading}>
+            <TableCard
+              columns={['Order ID', 'Delivered', 'Amount', 'Tax']}
+              isEmpty={!rows.length}
+              empty="No orders in this period"
+              footer={<Pages page={page} total={total} onPage={setPage} />}
+            >
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <Cell className="font-medium">{row.number}</Cell>
+                  <Cell>{dateTime(row.deliveredAt ?? row.createdAt)}</Cell>
+                  <Cell>{rupees(row.totalPaise)}</Cell>
+                  <Cell className="font-semibold text-rose-600">{rupees(row.taxPaise)}</Cell>
+                </tr>
+              ))}
+            </TableCard>
+          </Fresh>
+        )}
+      </LoadState>
+    </Window>
+  )
+}
+
+const taxOf = (row: Pick<Shop, 'gstPaise' | 'platformFeeGstPaise'>) => row.gstPaise + row.platformFeeGstPaise
+const taxColumns = ['Income Source', 'Total Income', 'GST on Food', 'GST on Platform Fee', 'Total Tax']
+export function TaxPage() {
+  const [open, setOpen] = useState<Shop>()
+  return (
+    <ShopReportPage
+      title="Tax Report"
+      columns={taxColumns}
+      cells={(shop) => [shop.name, shop.totalPaise / 100, shop.gstPaise / 100, shop.platformFeeGstPaise / 100, taxOf(shop) / 100]}
+    >
+      {(report, days, tools) => (
+        <>
+          <StatCards
+            stats={[
+              { label: 'Total Income', value: rupees(report.totals.totalPaise), note: 'What customers paid' },
+              { label: 'Total Tax', value: rupees(taxOf(report.totals)) },
+              { label: 'GST on food and packaging', value: rupees(report.totals.gstPaise) },
+              { label: 'GST on the platform fee', value: rupees(report.totals.platformFeeGstPaise) },
+            ]}
+          />
+          {tools}
+          <ShopTable
+            report={report}
+            columns={[...taxColumns, 'Action']}
+            row={(shop) => [
+              <ShopName shop={shop} />, rupees(shop.totalPaise), rupees(shop.gstPaise), rupees(shop.platformFeeGstPaise),
+              <strong>{rupees(taxOf(shop))}</strong>,
+              <button type="button" disabled={!shop.orders} onClick={() => setOpen(shop)} className={smallButton}>
+                View
+              </button>,
+            ]}
+            sums={[
+              rupees(report.totals.totalPaise), rupees(report.totals.gstPaise), rupees(report.totals.platformFeeGstPaise),
+              rupees(taxOf(report.totals)), '',
+            ]}
+          />
+          <Note>
+            {deliveredNote} This adds up the GST that was charged on each order. It is not worked out again at another rate. GST on the
+            commission is not worked out yet.
+          </Note>
+          {open && <TaxDetail key={open.id} shop={open} days={days} onClose={() => setOpen(undefined)} />}
+        </>
+      )}
+    </ShopReportPage>
+  )
+}

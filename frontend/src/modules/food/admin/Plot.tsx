@@ -128,7 +128,7 @@ export function Plot({
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
         aria-label={label}
-        className={`w-full touch-none rounded-xl border border-neutral-200 bg-neutral-50 select-none ${isEditable ? 'cursor-crosshair' : ''}`}
+        className={`w-full touch-none rounded-xl border border-slate-200 bg-slate-50 select-none ${isEditable ? 'cursor-crosshair' : ''}`}
         {...handlers}
       >
         {children}
@@ -191,6 +191,17 @@ export function RestaurantMark({ plot, place, name }: { plot: PlotState; place: 
   )
 }
 
+/** The one place that is being chosen. */
+export function PlaceMark({ plot, place }: { plot: PlotState; place: ZonePoint }) {
+  const { x, y } = plot.toXY(place)
+  return (
+    <g className="pointer-events-none">
+      <circle cx={x} cy={y} r={14} className="fill-blue-600/20" />
+      <circle cx={x} cy={y} r={7} className="fill-blue-600 stroke-white" strokeWidth={2} />
+    </g>
+  )
+}
+
 /** A delivery partner: a round mark, amber while they carry an order. */
 export function DriverMark({
   plot,
@@ -230,6 +241,7 @@ const samples = {
   free: <circle cx={10} cy={10} r={6} className="fill-emerald-600" />,
   busy: <circle cx={10} cy={10} r={6} className="fill-amber-500" />,
   corner: <circle cx={10} cy={10} r={5} className="fill-white stroke-amber-600" strokeWidth={2} />,
+  place: <circle cx={10} cy={10} r={6} className="fill-blue-600" />,
 } satisfies Record<string, ReactNode>
 
 /** What each mark means. */

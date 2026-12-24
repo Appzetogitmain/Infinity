@@ -2,22 +2,32 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/food'
+import { adminCategoryInputSchema, browseCategoriesSchema, categoryActiveSchema } from '@contracts/food/categories'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
 import * as banners from './banners.service'
 import * as brands from './brands.service'
+import * as categories from './categories.service'
 import { getContent, saveContent } from './content.service'
 import * as coupons from './coupons.service'
 import { documentAdminRoutes, documentDriverRoutes, documentPartnerRoutes } from './documents.routes'
 import * as feed from './feed.service'
+import { financeAdminRoutes } from './finance.routes'
+import { marketingAdminRoutes } from './marketing.routes'
+import { menuAdminRoutes, menuPublicRoutes } from './menu-admin.routes'
 import * as menu from './menu.service'
+import { notificationAccountRoutes, notificationAdminRoutes } from './notifications.routes'
+import { orderDeskAdminRoutes } from './order-desk.routes'
 import * as orders from './orders.service'
 import * as payouts from './payouts.service'
+import { peopleAdminRoutes } from './people.routes'
 import { priceCart } from './quote.service'
 import * as reports from './reports.service'
+import { restaurantAdminRoutes } from './restaurants.routes'
 import * as restaurants from './restaurants.service'
 import { getSettings, saveSettings } from './settings.service'
+import { withdrawalAdminRoutes, withdrawalPartnerRoutes } from './withdrawals.routes'
 import { zoneAdminRoutes, zonePublicRoutes } from './zones.routes'
 
 /** Sends what the function returns. */
@@ -39,7 +49,7 @@ const waitingFilter = z.object({ waiting: z.stringbool().default(false) })
 const customer = (_req: Request, res: Response) => orders.customerScope(accountOf(res).id)
 
 const customerRoutes = Router()
-  .get('/categories', send(() => menu.browseCategories()))
+  .get('/categories', send((req) => categories.browse(parse(browseCategoriesSchema, req.query))))
   .get('/content/:key', send((req) => getContent(contentKey(req))))
   .get('/offers', send((req) => coupons.offers(parse(c.listOffersSchema, req.query).restaurantId)))
   .get('/restaurants', send((req) => restaurants.browse(parse(c.browseRestaurantsSchema, req.query))))
@@ -49,6 +59,7 @@ const customerRoutes = Router()
   .get('/banners', send(() => feed.banners()))
   .get('/brands', send(() => brands.browse()))
   .use(zonePublicRoutes)
+  .use(menuPublicRoutes)
   .use(['/quote', '/orders', '/favorites'], requireAccount('customer'))
   .get('/favorites', send((_req, res) => feed.favorites(accountOf(res).id)))
   .put('/favorites', send((req, res) => feed.saveFavorite(accountOf(res).id, parse(c.favoriteSchema, req.body))))
@@ -97,6 +108,7 @@ const partnerRoutes = Router()
   )
   .use('/restaurants/:restaurantId', ownsRestaurant)
   .use('/restaurants/:restaurantId', documentPartnerRoutes)
+  .use('/restaurants/:restaurantId', withdrawalPartnerRoutes)
   .put(
     '/restaurants/:restaurantId',
     send((req, res) => restaurants.resubmit(accountOf(res).id, shop(req), parse(c.createRestaurantSchema, req.body)))
@@ -105,14 +117,19 @@ const partnerRoutes = Router()
     '/restaurants/:restaurantId',
     send((req, res) => restaurants.updateOwn(accountOf(res).id, shop(req), parse(c.updateRestaurantSchema, req.body)))
   )
+  /** Earned, paid and due, the payouts, and the delivered orders of the days asked for. */
+  .get(
+    '/restaurants/:restaurantId/earnings',
+    send((req) => payouts.earnings(shop(req), parse(c.restaurantEarningsQuerySchema, req.query)))
+  )
   .get('/restaurants/:restaurantId/menu', send((req) => menu.ownerMenu(shop(req))))
   .post(
     '/restaurants/:restaurantId/categories',
-    send((req) => menu.createCategory(shop(req), parse(c.categoryInputSchema, req.body)), 201)
+    send((req) => categories.createOwn(shop(req), parse(c.categoryInputSchema, req.body)), 201)
   )
   .put(
     '/restaurants/:restaurantId/categories/:id',
-    send((req) => menu.updateCategory(shop(req), param(req, 'id'), parse(c.categoryInputSchema, req.body)))
+    send((req) => categories.updateOwn(shop(req), param(req, 'id'), parse(c.categoryInputSchema, req.body)))
   )
   .post(
     '/restaurants/:restaurantId/items',
@@ -175,6 +192,14 @@ const adminRoutes = Router()
   .use(requireStaff('admin'))
   .use(documentAdminRoutes)
   .use(zoneAdminRoutes)
+  .use(restaurantAdminRoutes)
+  .use(financeAdminRoutes)
+  .use(withdrawalAdminRoutes)
+  .use(menuAdminRoutes)
+  .use(orderDeskAdminRoutes)
+  .use(peopleAdminRoutes)
+  .use(marketingAdminRoutes)
+  .use(notificationAdminRoutes)
   .get('/summary', send(() => orders.summary()))
   .get('/report', send((req) => reports.report(parse(c.foodReportQuerySchema, req.query).days)))
   .get('/customers', send((req) => reports.customers(parse(c.listFoodCustomersSchema, req.query))))
@@ -194,12 +219,23 @@ const adminRoutes = Router()
     '/restaurants/:id/decision',
     send((req, res) => restaurants.decide(param(req, 'id'), staff(res), parse(decisionSchema, req.body)))
   )
-  .get('/categories', send(() => menu.listSharedCategories()))
-  .post('/categories', send((req) => menu.createCategory(null, parse(c.categoryInputSchema, req.body)), 201))
+  .get('/categories', send(() => categories.list()))
+  .post('/categories', send((req, res) => categories.save(null, staff(res), parse(adminCategoryInputSchema, req.body)), 201))
   .put(
     '/categories/:id',
-    send((req) => menu.updateCategory(null, param(req, 'id'), parse(c.categoryInputSchema, req.body)))
+    send((req, res) => categories.save(param(req, 'id'), staff(res), parse(adminCategoryInputSchema, req.body)))
   )
+  .patch(
+    '/categories/:id',
+    send((req, res) => categories.setActive(param(req, 'id'), staff(res), parse(categoryActiveSchema, req.body).isActive))
+  )
+  .delete('/categories/:id', send((req, res) => categories.remove(param(req, 'id'), staff(res))))
+  .post(
+    '/categories/:id/decision',
+    send((req, res) => categories.decide(param(req, 'id'), staff(res), parse(decisionSchema, req.body)))
+  )
+  /** Gives a restaurant's category to every restaurant. */
+  .post('/categories/:id/share', send((req, res) => categories.share(param(req, 'id'), staff(res))))
   .get('/items', send((req) => menu.listItems(parse(waitingFilter, req.query).waiting)))
   .patch(
     '/items/:id',
@@ -252,6 +288,7 @@ const adminRoutes = Router()
   )
 
 export const foodRoutes = Router()
+  .use(notificationAccountRoutes)
   .use('/admin', adminRoutes)
   .use('/partner', partnerRoutes)
   .use('/driver', driverRoutes)

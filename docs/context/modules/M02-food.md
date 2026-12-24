@@ -8,7 +8,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 - Food API: restaurants, menu, quote, orders, coupons, fees, reports and saved texts. Details in [the spec](../../modules/M02-food.md#what-is-built).
 - Customer app: ordering with cash on delivery and order tracking
-- Admin panel pages connected to the API, except those marked "Screen only"
+- Every admin page except "Application Support Deposit" is connected to the API, in the same design as our other app. Some save things that no app uses yet, see [the spec](../../modules/M02-food.md#what-is-built). Reading was checked; saving was not tried in a browser.
 - Vendor app: restaurant registration, orders, menu and settings. Accepting a live order is not yet tested there.
 
 ## In progress
@@ -18,6 +18,9 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 ## Next
 
 - Connect the Driver app
+- Try the save, approve and delete buttons of the admin pages with a real admin login
+- Say what "Application Support Deposit" is, or remove it
+- Decide who pays for a coupon made by a restaurant
 - Get the open questions answered
 
 ## Blocked
@@ -27,6 +30,10 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-24, shubhamjamliya: all Food admin pages have the design of our other app, and the dashboard has its coloured boxes. New API files, all under `/food/admin`: `people`, `marketing`, `notifications`, `order-desk`, `menu-admin`, `restaurants` and `finance` (`*.routes.ts`). Five migrations that only add are applied to the development database: `20261226100000_food_bulk_orders`, `..101000_food_combos`, `..102000_food_document_details` and `..105000_food_marketing`, with `20261225120000_food_category_approval` before them. The Store 99 switch and price ceiling now apply to customers. Saved but without effect yet: cashback, refer and earn, combos, push, SMS and mail. Each page was opened in a browser with a stand-in login and read-only answers from the development database. No save, approve or delete button was tried, no real admin login was used, and the integration tests were not run.
+- 2026-12-24, shubhamjamliya: menu categories now have an approval. One that a restaurant makes waits for an admin on the new Categories page, who can approve, reject or share it with every restaurant; a new name or photo of an approved one waits too. A category also has a diet (veg, non-veg, both), a delivery zone and a parent (`categories.*`, migration `20261225120000_food_category_approval`, applied to the development database). It was tested against the development database; the page was seen with sample answers, not with an admin login.
+- 2026-12-24, shubhamjamliya: payout requests: an owner asks in the Vendor app, an admin approves, rejects or marks paid on "Withdrawal Requests", and the payout goes into the same ledger as before (`withdrawals.*`, migration `20261225110000_food_withdrawals`, applied to the development database). Also a monthly sales and tax summary for the owner. Coupons made by a restaurant are written (`partner-offers.*`) but not switched on: the platform would pay for them.
+- 2026-12-24, shubhamjamliya: Vendor app: three business pages for restaurant owners in `apps/vendor-app/src/modules/food/more/` (Earnings, Documents, Help & support), exported as `moreScreens` and not yet added to the app's More list. New API `GET /food/partner/restaurants/:restaurantId/earnings?from&to` for the owner: earned, paid and due (the same sums as the admin's settlements), the restaurant's payouts, and delivered orders day by day. No database change. A document can be sent only from a browser, because the app has no file chooser on a phone yet. Checks pass; not yet looked at on a screen or tried against a server.
 - 2026-12-24, shubhamjamliya: more admin pages work: Sign-up Documents, Document Reviews, Partner Documents (private files, `20261224210000_food_documents`), Delivery Zones and Live Map (`20261224230000_food_zones`; the customer list does not yet check zones), Support Tickets, Enquiries, Customer Complaints and Order Help (the shared support screen), and Admin Users & Roles (roles are stored but no route enforces them yet). `/food/dishes` takes `brandId`, and the customer app's brand row filters by it. All these migrations are applied to the development database. None of these pages has been opened in a browser yet.
 - 2026-12-24, shubhamjamliya: four more admin pages work with the API: Restaurant Settlements, Delivery Partner Settlements, Cash Collection and Cash Reconciliation. An admin records a payout or cash handed in (`/food/admin/payouts`); a wrong entry is taken back by a new one, never changed. Balances are worked out from delivered orders and the new table `food_payouts`. Migration `20261224200000_food_payouts` (one new table) is written but **not applied yet**: until it is, these pages show an error. Unit tests cover the sums; the database queries have not been run against a database yet.
 - 2026-12-24, shubhamjamliya: four admin pages now work with the API: Banners & Sliders (with photo upload), Item Brands, Store 99 (with "recommended") and Ratings & Reviews (an admin can hide a review; the restaurant's rating follows). Migration `20261224170000_food_banner_words` (five text columns on `food_banners`) is applied to the development database. The admin panel can now upload a photo (`adminSession.upload`) and send DELETE. The customer app does not read the admin's banners or brands yet.

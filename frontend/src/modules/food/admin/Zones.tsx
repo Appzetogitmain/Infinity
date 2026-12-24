@@ -1,369 +1,251 @@
-import { useId, useMemo, useState, type FormEvent, type PointerEvent } from 'react'
+import { useMemo, useState } from 'react'
+import { ArrowLeft, Bike, CircleCheck, CirclePause, Eye, Hexagon, Layers, Map, Pencil, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { z } from 'zod'
 import { ownedRestaurantSchema, type OwnedRestaurantDto } from '@shared/contracts/food'
+import { isInsidePolygon, zoneSchema, type ZoneDto } from '@shared/contracts/food/zones'
+import { pathOf } from '../../../admin/modules'
 import {
-  polygonAreaKm2, polygonProblem, ZONE_MAX_POINTS, zoneSchema, type ZoneDto, type ZoneInput, type ZonePoint,
-} from '@shared/contracts/food/zones'
-import { Switch } from '@shared/web-ui'
-import { Section } from '../../../admin/ui'
+  ActionError, AddButton, card, IconButton, Pill, PillTabs, plainButton, SearchBox, StatCards, Switch, Toolbar, useAction, Window,
+} from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { ActionError, api, button, control, DataTable, Field, smallButton, Two, useAction } from './parts'
-import { Legend, placeUnder, Plot, RestaurantMark, usePlot, ZoneShape } from './Plot'
+import { ConfirmWindow } from './documentParts'
+import { api, dateTime } from './parts'
+import { Legend, Plot, RestaurantMark, usePlot, ZoneShape } from './Plot'
+import { areaOf } from './ZoneEditor'
+import { ZoneForm } from './ZoneForm'
 
 const zonesSchema = z.array(zoneSchema)
 const restaurantsSchema = z.array(ownedRestaurantSchema)
 const fetchPage = async () => {
-  const [zones, restaurants] = await Promise.all([
-    api('/zones', zonesSchema),
-    api('/restaurants?status=approved', restaurantsSchema),
-  ])
+  const [zones, restaurants] = await Promise.all([api('/zones', zonesSchema), api('/restaurants?status=approved', restaurantsSchema)])
   return { zones, restaurants }
 }
 
-const empty: ZoneInput = { name: '', city: '', notes: '', isActive: true, polygon: [] }
-const area = (points: ZonePoint[]) => `${polygonAreaKm2(points).toLocaleString('en-IN', { maximumFractionDigits: 2 })} km²`
+type Filter = 'all' | 'active' | 'inactive'
+type Open = { what: 'form'; zone?: ZoneDto } | { what: 'map' }
 
-/* ---------- Corners as text ---------- */
-
-const toText = (points: ZonePoint[]) =>
-  points.map(({ latitude, longitude }) => `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`).join('\n')
-
-/** One "latitude, longitude" per line. Empty lines are skipped. */
-function fromText(text: string): { points: ZonePoint[]; problem: string } {
-  const points: ZonePoint[] = []
-  for (const [index, line] of text.split('\n').entries()) {
-    const parts = line.split(/[\s,;]+/).filter(Boolean)
-    if (!parts.length) continue
-    const [latitude, longitude] = parts.map(Number)
-    const no = (problem: string) => ({ points: [], problem: `Line ${index + 1}: ${problem}` })
-    if (parts.length !== 2 || latitude === undefined || longitude === undefined || !Number.isFinite(latitude + longitude)) {
-      return no('write "latitude, longitude", such as 22.719600, 75.857700.')
-    }
-    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-      return no('latitude is between -90 and 90, longitude between -180 and 180.')
-    }
-    points.push({ latitude, longitude })
-  }
-  return { points, problem: '' }
+export function DeliveryZonesPage() {
+  const state = useLoad(fetchPage)
+  /** What is shown instead of the list. */
+  const [open, setOpen] = useState<Open>()
+  const close = () => setOpen(undefined)
+  return (
+    <LoadState {...state}>
+      {({ zones, restaurants }) => {
+        if (open?.what === 'map') return <AllZones zones={zones} restaurants={restaurants} onClose={close} />
+        if (open) {
+          return (
+            <ZoneForm
+              zone={open.zone}
+              zones={zones}
+              restaurants={restaurants}
+              onClose={close}
+              onSaved={async () => {
+                await state.reload()
+                close()
+              }}
+            />
+          )
+        }
+        return <List zones={zones} restaurants={restaurants} reload={state.reload} onOpen={setOpen} />
+      }}
+    </LoadState>
+  )
 }
 
-/* ---------- Drawing ---------- */
-
-const textBox =
-  'rounded-lg border border-neutral-300 bg-white px-3 py-2 font-mono text-xs font-normal outline-none focus:border-neutral-500'
-
-/**
- * Draws one zone by its corners. The restaurants are shown so the admin can click around them.
- * The corners can also be typed or pasted; the drawing and the text always say the same.
- */
-function ZoneEditor({
-  points,
-  onChange,
-  restaurants,
-  zones,
-  skipId,
-}: {
-  points: ZonePoint[]
-  onChange: (points: ZonePoint[]) => void
-  restaurants: OwnedRestaurantDto[]
-  zones: ZoneDto[]
-  /** The zone being changed: it is drawn from `points`, not from its saved shape. */
-  skipId?: string
-}) {
-  const [text, setText] = useState(() => toText(points))
-  const [chosen, setChosen] = useState<number>()
-  const [dragging, setDragging] = useState<number>()
-  /** The corners the view was last fitted to. Not every change, or the drawing would move under the pointer. */
-  const [fitted, setFitted] = useState(points)
-  const others = useMemo(() => zones.filter((zone) => zone.id !== skipId), [zones, skipId])
-  const fitTo = useMemo(
-    () => [...restaurants.map((restaurant) => restaurant.location), ...others.flatMap((zone) => zone.polygon), ...fitted],
-    [restaurants, others, fitted]
+function List({ zones, restaurants, reload, onOpen }: Awaited<ReturnType<typeof fetchPage>> & { reload: () => Promise<void>; onOpen: (open: Open) => void }) {
+  const { run, busy, error } = useAction()
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [viewing, setViewing] = useState<ZoneDto>()
+  const [removing, setRemoving] = useState<ZoneDto>()
+  const active = zones.filter((zone) => zone.isActive).length
+  const wanted = query.trim().toLowerCase()
+  const shown = zones.filter(
+    (zone) => (filter === 'all' || zone.isActive === (filter === 'active')) && `${zone.name} ${zone.city} ${zone.notes}`.toLowerCase().includes(wanted)
   )
-  const plot = usePlot(fitTo)
-  const textProblem = fromText(text).problem
-  const isFull = points.length >= ZONE_MAX_POINTS
 
-  const change = (next: ZonePoint[]) => {
-    onChange(next)
-    setText(toText(next))
-  }
-  /** Text that cannot be read yet stays in the box; the drawing keeps the last corners that could. */
-  function typed(value: string) {
-    setText(value)
-    const read = fromText(value)
-    if (read.problem) return
-    onChange(read.points)
-    setFitted(read.points)
-    setChosen(undefined)
-  }
-  const remove = (index: number) => {
-    change(points.filter((_, i) => i !== index))
-    setChosen(undefined)
+  const setActive = ({ id, name, city, notes, polygon }: ZoneDto, isActive: boolean) =>
+    run(async () => {
+      await api(`/zones/${id}`, zoneSchema, { method: 'PUT', body: { name, city, notes, polygon, isActive } })
+      await reload()
+    })
+  const remove = async ({ id }: ZoneDto) => {
+    const isDone = await run(async () => {
+      await api(`/zones/${id}`, z.null(), { method: 'DELETE' })
+      await reload()
+    })
+    if (isDone) setRemoving(undefined)
   }
 
-  /** On a corner: take hold of it. On the small mark of an edge: a new corner there. Anywhere else: a new last corner. */
-  function press(event: PointerEvent<SVGSVGElement>) {
-    if (event.button !== 0) return
-    const place = placeUnder(event, plot)
-    if (!place) return
-    const mark = (name: string) => (event.target as Element).closest(`[${name}]`)?.getAttribute(name)
-    const corner = mark('data-corner')
-    const edge = mark('data-edge')
-    let index = Number(corner)
-    if (corner == null) {
-      if (isFull) return
-      index = edge == null ? points.length : Number(edge) + 1
-      change([...points.slice(0, index), place, ...points.slice(index)])
-    }
-    setChosen(index)
-    setDragging(index)
-    // The corner keeps following the pointer when it leaves the drawing.
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-  function drag(event: PointerEvent<SVGSVGElement>) {
-    if (dragging === undefined) return
-    const place = placeUnder(event, plot)
-    if (place) change(points.map((point, index) => (index === dragging ? place : point)))
-  }
-  const release = () => setDragging(undefined)
-
-  const corners = points.map(plot.toXY)
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
-      <div className="space-y-2">
-        <Plot
-          plot={plot}
-          label="Drawing of the zone"
-          isEditable
-          onFit={() => {
-            setFitted(points)
-            plot.fit()
-          }}
-          onPointerDown={press}
-          onPointerMove={drag}
-          onPointerUp={release}
-          onPointerCancel={release}
-        >
-          {others.map((zone) => (
-            <ZoneShape key={zone.id} plot={plot} name={zone.name} polygon={zone.polygon} shape={zone.isActive ? 'active' : 'inactive'} />
-          ))}
-          {restaurants.map((restaurant) => (
-            <RestaurantMark key={restaurant.id} plot={plot} place={restaurant.location} name={restaurant.name} />
-          ))}
-          <ZoneShape plot={plot} name="" polygon={points} shape="draft" />
-          {corners.length >= 3 &&
-            !isFull &&
-            corners.map((from, index) => {
-              const to = corners[(index + 1) % corners.length]!
-              return (
-                <circle key={index} data-edge={index} cx={(from.x + to.x) / 2} cy={(from.y + to.y) / 2} r={4.5} className="cursor-copy fill-white stroke-amber-600/60" strokeWidth={1.5}>
-                  <title>Add a corner here</title>
-                </circle>
-              )
-            })}
-          {corners.map(({ x, y }, index) => (
-            <g key={index}>
-              <circle
-                data-corner={index}
-                cx={x}
-                cy={y}
-                r={index === chosen ? 8 : 6.5}
-                className={`cursor-move stroke-amber-600 ${index === chosen ? 'fill-amber-600' : 'fill-white'}`}
-                strokeWidth={2}
-              />
-              <text x={x + 10} y={y - 8} className="pointer-events-none fill-neutral-700 text-[11px] font-semibold">
-                {index + 1}
-              </text>
-            </g>
-          ))}
-        </Plot>
-        <Legend
-          items={[
-            ['draft', 'This zone'],
-            ['corner', 'Corner'],
-            ['restaurant', 'Approved restaurant'],
-            ['active', 'Other zone'],
-            ['inactive', 'Other zone, switched off'],
+    <div className="space-y-6">
+      <Toolbar
+        note={
+          active
+            ? 'Customers outside every active zone see no restaurants. Dish lists and the checkout do not check zones yet.'
+            : 'No zone is active, so every place is served. The first active zone limits the list of restaurants to the zones.'
+        }
+      >
+        <Link to={pathOf('food', 'zone-setup/delivery-boy-view')} className={plainButton}>
+          <Bike className="size-4" /> Delivery partner view
+        </Link>
+        <button type="button" className={plainButton} onClick={() => onOpen({ what: 'map' })}>
+          <Map className="size-4" /> All zones map
+        </button>
+        <AddButton label="Add zone" onClick={() => onOpen({ what: 'form' })} />
+      </Toolbar>
+      <StatCards
+        stats={[
+          { label: 'Total zones', value: zones.length, icon: Layers, tone: 'violet' },
+          { label: 'Active', value: active, icon: CircleCheck, tone: 'green' },
+          { label: 'Inactive', value: zones.length - active, icon: CirclePause, tone: 'grey' },
+        ]}
+      />
+      <Toolbar>
+        <SearchBox label="Search zones by name or city" value={query} onChange={setQuery} />
+        <PillTabs
+          value={filter}
+          onChange={setFilter}
+          tabs={[
+            { value: 'all', label: 'All' },
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' },
           ]}
         />
-        <p className="text-xs text-neutral-500">
-          Click the drawing to add a corner. Drag a corner to move it. Click the small mark on an edge to add a corner
-          there. The corners are joined in the order of their numbers, and the last joins the first.
-        </p>
-        {!restaurants.length && !zones.length && (
-          <p className="text-xs text-neutral-500">
-            No approved restaurant has a place yet, so there is nothing to draw around. Paste the corners as text instead.
-          </p>
-        )}
-      </div>
-      <div className="space-y-3">
-        <Field label="Corners as text" note='One "latitude, longitude" per line. In Google Maps, right-click a place to copy both.'>
-          <textarea
-            rows={10}
-            spellCheck={false}
-            placeholder={'22.719600, 75.857700\n22.731200, 75.882400\n22.705900, 75.889100'}
-            value={text}
-            onChange={(e) => typed(e.target.value)}
-            className={textBox}
-          />
-        </Field>
-        {textProblem && <p className="text-xs text-red-700">{textProblem}</p>}
-        <p className="text-xs text-neutral-500">
-          {points.length} of {ZONE_MAX_POINTS} corners{points.length >= 3 && ` · ${area(points)}`}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={smallButton} disabled={chosen === undefined} onClick={() => chosen !== undefined && remove(chosen)}>
-            {chosen === undefined ? 'Remove a corner: click it first' : `Remove corner ${chosen + 1}`}
-          </button>
-          <button type="button" className={smallButton} disabled={!points.length} onClick={() => remove(points.length - 1)}>
-            Remove the last corner
-          </button>
-          <button type="button" className={smallButton} disabled={!points.length} onClick={() => change([])}>
-            Clear
-          </button>
+      </Toolbar>
+      {!removing && <ActionError error={error} />}
+      {!shown.length && (
+        <div className={`${card} p-14 text-center`}>
+          <p className="text-lg font-semibold text-slate-900">{zones.length ? 'No zones match' : 'No zones yet'}</p>
+          <p className="mt-1 text-sm text-slate-500">{zones.length ? 'Try a different search or filter.' : 'Draw your first delivery area with "Add zone".'}</p>
         </div>
+      )}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {shown.map((zone) => (
+          <article key={zone.id} className={`${card} p-5 ${zone.isActive ? '' : 'opacity-75'}`}>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${zone.isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-400'}`}>
+                  <Hexagon className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="truncate font-semibold text-slate-900">{zone.name}</h3>
+                  <p className="truncate text-xs text-slate-500">{zone.city}</p>
+                </div>
+              </div>
+              <Pill tone={zone.isActive ? 'green' : 'grey'}>{zone.isActive ? 'Active' : 'Inactive'}</Pill>
+            </div>
+            <dl className="mb-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+              {[
+                ['Boundary', `${zone.polygon.length} corners`],
+                ['Area', areaOf(zone.polygon)],
+                ['Restaurants inside', zone.restaurantCount],
+                ['Partners online', zone.driverCount],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs text-slate-500">{label}</dt>
+                  <dd className="font-medium text-slate-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                <Switch label={`${zone.name} is active`} on={zone.isActive} disabled={busy} onChange={(isActive) => void setActive(zone, isActive)} />
+                {zone.isActive ? 'On' : 'Off'}
+              </span>
+              <div className="flex gap-1">
+                <IconButton icon={Eye} tone="grey" label={`View ${zone.name}`} onClick={() => setViewing(zone)} />
+                <IconButton icon={Pencil} label={`Edit ${zone.name}`} onClick={() => onOpen({ what: 'form', zone })} />
+                <IconButton icon={Trash2} tone="red" label={`Delete ${zone.name}`} onClick={() => setRemoving(zone)} />
+              </div>
+            </div>
+          </article>
+        ))}
       </div>
+      {viewing && <ZoneWindow zone={viewing} restaurants={restaurants} onClose={() => setViewing(undefined)} />}
+      {removing && (
+        <ConfirmWindow
+          title={`Delete "${removing.name}"?`}
+          note="This cannot be undone. A zone with approved restaurants inside is not deleted: switch it off instead. Menu categories limited to this zone become visible in every zone."
+          submit="Delete zone"
+          busy={busy}
+          error={error}
+          onClose={() => setRemoving(undefined)}
+          onSubmit={() => void remove(removing)}
+        />
+      )}
     </div>
   )
 }
 
-/* ---------- Page ---------- */
-
-function Zones({ zones, restaurants, reload }: Awaited<ReturnType<typeof fetchPage>> & { reload: () => Promise<void> }) {
-  const { run, busy, error } = useAction()
-  const [form, setForm] = useState<ZoneInput>(empty)
-  /** The zone being changed. Without one, the form adds a new zone. */
-  const [editing, setEditing] = useState<string>()
-  /** A new number starts the drawing afresh, with its text and view. */
-  const [round, setRound] = useState(0)
-  const cityList = useId()
-  const set = (change: Partial<ZoneInput>) => setForm((now) => ({ ...now, ...change }))
-  const start = (zone?: ZoneDto) => {
-    setEditing(zone?.id)
-    setForm(zone ? { name: zone.name, city: zone.city, notes: zone.notes, isActive: zone.isActive, polygon: zone.polygon } : empty)
-    setRound((now) => now + 1)
-  }
-
-  const cities = [...new Set([...restaurants, ...zones].map(({ city }) => city).filter(Boolean))].sort()
-  const problem = form.polygon.length ? polygonProblem(form.polygon) : 'Draw the zone or paste its corners first.'
-
-  const save = (body: ZoneInput, id?: string) =>
-    run(async () => {
-      await api(`/zones${id ? `/${id}` : ''}`, zoneSchema, { method: id ? 'PUT' : 'POST', body })
-      await reload()
-    })
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (await save(form, editing)) start()
-  }
-  const remove = ({ id, name }: ZoneDto) => {
-    if (!window.confirm(`Delete the zone "${name}"? This cannot be undone.`)) return
-    void run(async () => {
-      await api(`/zones/${id}`, z.null(), { method: 'DELETE' })
-      if (editing === id) start()
-      await reload()
-    })
-  }
-
-  const active = zones.filter((zone) => zone.isActive).length
+function ZoneWindow({ zone, restaurants, onClose }: { zone: ZoneDto; restaurants: OwnedRestaurantDto[]; onClose: () => void }) {
+  const plot = usePlot(zone.polygon)
+  const inside = restaurants.filter((r) => isInsidePolygon(r.location, zone.polygon))
   return (
-    <>
-      <Section
-        title={editing ? 'Change the zone' : 'Add a zone'}
-        note={
-          active
-            ? `A place outside the ${active === 1 ? 'active zone' : `${active} active zones`} is answered as "not served"`
-            : 'No zone is active, so every place counts as served. The first active zone limits that to the zones.'
-        }
-      >
-        <form onSubmit={(e) => void submit(e)} className="space-y-5">
-          <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Name">
-              <input required maxLength={80} placeholder="Central" value={form.name} onChange={(e) => set({ name: e.target.value })} className={control} />
-            </Field>
-            <Field label="City">
-              <input required maxLength={80} list={cityList} value={form.city} onChange={(e) => set({ city: e.target.value })} className={control} />
-              <datalist id={cityList}>
-                {cities.map((city) => (
-                  <option key={city} value={city} />
-                ))}
-              </datalist>
-            </Field>
-            <Field label="Notes" note="For staff only">
-              <input maxLength={500} value={form.notes} onChange={(e) => set({ notes: e.target.value })} className={control} />
-            </Field>
-            <label className="flex h-10 items-center gap-2 self-end text-sm">
-              <input type="checkbox" checked={form.isActive} onChange={(e) => set({ isActive: e.target.checked })} /> Active
-            </label>
+    <Window wide title="View Zone" note={`${zone.name}, ${zone.city}`} onClose={onClose}>
+      <dl className="grid gap-4 sm:grid-cols-3">
+        {[
+          ['Status', zone.isActive ? 'Active' : 'Inactive'],
+          ['Corners', zone.polygon.length],
+          ['Area', areaOf(zone.polygon)],
+          ['Notes', zone.notes || '—'],
+          ['Added', dateTime(zone.createdAt)],
+          ['Last changed', dateTime(zone.updatedAt)],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-slate-500">{label}</dt>
+            <dd className="text-sm font-medium text-slate-900">{value}</dd>
           </div>
-          <ZoneEditor
-            key={round}
-            points={form.polygon}
-            onChange={(polygon) => set({ polygon })}
-            restaurants={restaurants}
-            zones={zones}
-            skipId={editing}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={busy || !!problem} className={button}>
-              {editing ? 'Save' : 'Add'}
-            </button>
-            {editing && (
-              <button type="button" className={smallButton} onClick={() => start()}>
-                Cancel
-              </button>
-            )}
-            {problem && <p className="text-xs text-neutral-500">{problem}</p>}
-          </div>
-        </form>
-        <ActionError error={error} />
-      </Section>
-      <DataTable
-        columns={['Zone', 'City', 'Points', 'Restaurants inside', 'Drivers inside', 'Active', 'Actions']}
-        rows={zones.map((zone) => ({
-          key: zone.id,
-          search: `${zone.name} ${zone.city} ${zone.notes}`,
-          cells: [
-            <Two top={zone.name} bottom={zone.notes} />,
-            zone.city,
-            <Two top={zone.polygon.length} bottom={area(zone.polygon)} />,
-            zone.restaurantCount,
-            <Two top={zone.driverCount} bottom="Online now" />,
-            <Switch
-              label={`${zone.name} is active`}
-              checked={zone.isActive}
-              disabled={busy}
-              onChange={(isActive) => {
-                const { name, city, notes, polygon } = zone
-                if (editing === zone.id) set({ isActive })
-                void save({ name, city, notes, polygon, isActive }, zone.id)
-              }}
-            />,
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className={smallButton}
-                onClick={() => {
-                  start(zone)
-                  window.scrollTo({ top: 0, behavior: 'smooth' })
-                }}
-              >
-                Edit
-              </button>
-              <button type="button" disabled={busy} className={smallButton} onClick={() => remove(zone)}>
-                Delete
-              </button>
-            </div>,
-          ],
-        }))}
-      />
-    </>
+        ))}
+      </dl>
+      <Plot plot={plot} label={`Drawing of ${zone.name}`}>
+        <ZoneShape plot={plot} name={zone.name} polygon={zone.polygon} shape={zone.isActive ? 'active' : 'inactive'} />
+        {inside.map((r) => (
+          <RestaurantMark key={r.id} plot={plot} place={r.location} name={r.name} />
+        ))}
+      </Plot>
+      <p className="text-sm text-slate-600">
+        <span className="font-semibold text-slate-900">Restaurants inside ({inside.length}): </span>
+        {inside.map((r) => r.name).join(', ') || 'none'}
+      </p>
+    </Window>
   )
 }
 
-export function DeliveryZonesPage() {
-  const state = useLoad(fetchPage)
-  return <LoadState {...state}>{(data) => <Zones {...data} reload={state.reload} />}</LoadState>
+function AllZones({ zones, restaurants, onClose }: { zones: ZoneDto[]; restaurants: OwnedRestaurantDto[]; onClose: () => void }) {
+  const fitTo = useMemo(() => [...zones.flatMap((zone) => zone.polygon), ...restaurants.map((r) => r.location)], [zones, restaurants])
+  const plot = usePlot(fitTo)
+  const active = zones.filter((zone) => zone.isActive)
+  const outside = restaurants.filter((r) => !active.some((zone) => isInsidePolygon(r.location, zone.polygon)))
+  return (
+    <div className="space-y-6">
+      <div className={`${card} flex items-center gap-4 p-6`}>
+        <button type="button" aria-label="Back to zones" onClick={onClose} className={`${plainButton} px-3`}>
+          <ArrowLeft className="size-4" />
+        </button>
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">All Zones Map</h2>
+          <p className="text-sm text-slate-500">Every delivery zone and approved restaurant in one drawing.</p>
+        </div>
+      </div>
+      <div className={`${card} space-y-4 p-6`}>
+        <Plot plot={plot} label="Drawing of all zones">
+          {zones.map((zone) => (
+            <ZoneShape key={zone.id} plot={plot} name={zone.name} polygon={zone.polygon} shape={zone.isActive ? 'active' : 'inactive'} />
+          ))}
+          {restaurants.map((r) => (
+            <RestaurantMark key={r.id} plot={plot} place={r.location} name={r.name} />
+          ))}
+        </Plot>
+        <Legend items={[['active', 'Active zone'], ['inactive', 'Zone that is switched off'], ['restaurant', 'Approved restaurant']]} />
+        <p className="text-sm text-slate-600">
+          {zones.length} zones, {active.length} active. {restaurants.length} approved restaurants
+          {active.length > 0 && outside.length > 0 ? `, of which outside every active zone: ${outside.map((r) => r.name).join(', ')}` : ''}.
+        </p>
+      </div>
+    </div>
+  )
 }

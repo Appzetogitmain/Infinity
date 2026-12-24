@@ -1,15 +1,16 @@
 /// An area Food delivers in, drawn by an admin. While no zone is active, every place is served.
 model FoodZone {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String
-  city      String
+  id         String         @id @default(uuid(7)) @db.Uuid
+  name       String
+  city       String
   /// The corners in order, as [{ "latitude": 22.7, "longitude": 75.8 }]: 3 to 200 of them. The last joins the first.
-  polygon   Json
-  isActive  Boolean  @default(true) @map("is_active")
+  polygon    Json
+  isActive   Boolean        @default(true) @map("is_active")
   /// For staff only.
-  notes     String   @default("")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  notes      String         @default("")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  categories FoodCategory[]
 
   @@index([isActive, name])
   @@map("food_zones")

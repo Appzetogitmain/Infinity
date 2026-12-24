@@ -1,159 +1,126 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { z } from 'zod'
-import { brandSchema, itemSchema, type BrandDto } from '@shared/contracts/food'
-import { Switch } from '@shared/web-ui'
-import { Section } from '../../../admin/ui'
+import { brandSchema, type BrandDto } from '@shared/contracts/food'
+import {
+  ActionError, AddButton, box, Cell, Field, IconButton, ImageField, PillTabs, SearchBox, Switch, TableCard, Thumb, Toolbar, useAction, usePager, Window,
+} from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { ActionError, api, button, control, DataTable, Field, Photo, PhotoInput, smallButton, useAction } from './parts'
+import { has } from './menuData'
+import { Tick } from './menuParts'
+import { api } from './parts'
 
 const brandsSchema = z.array(brandSchema)
-const itemsSchema = z.array(itemSchema)
-const fetchPage = async () => {
-  const [brands, items] = await Promise.all([api('/brands', brandsSchema), api('/items', itemsSchema)])
-  // By name, so a dish stays in its place when its brand changes.
-  return { brands, items: items.sort((a, b) => a.name.localeCompare(b.name)) }
+const fetchBrands = () => api('/brands', brandsSchema)
+type Brand = Omit<BrandDto, 'id' | 'itemCount'>
+
+/** The makes a dish is sold under. A dish gets its brand in the dish form of Food Items. */
+export function BrandsPage() {
+  const state = useLoad(fetchBrands)
+  return <LoadState {...state}>{(brands) => <BrandList brands={brands} reload={state.reload} />}</LoadState>
 }
 
-type Brand = Omit<BrandDto, 'id' | 'itemCount'>
-const empty: Brand = { name: '', logo: '', isActive: true, sortOrder: 0 }
+const save = (body: Brand, id?: string) => api(`/brands${id ? `/${id}` : ''}`, brandSchema, { method: id ? 'PUT' : 'POST', body })
 
-export function BrandsPage() {
-  const state = useLoad(fetchPage)
+function BrandList({ brands, reload }: { brands: BrandDto[]; reload: () => Promise<unknown> }) {
   const { run, busy, error } = useAction()
-  const [form, setForm] = useState<Brand>(empty)
-  /** The brand being changed. Without one, the form adds a new brand. */
-  const [editing, setEditing] = useState<string>()
-  const set = (change: Partial<Brand>) => setForm((now) => ({ ...now, ...change }))
-  const close = () => {
-    setEditing(undefined)
-    setForm(empty)
-  }
+  const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<'all' | 'active' | 'inactive'>('all')
+  /** The brand in the window. "new" is an empty form. */
+  const [open, setOpen] = useState<BrandDto | 'new'>()
+  const found = brands.filter((brand) => (tab === 'all' || brand.isActive === (tab === 'active')) && has(query, brand.name))
+  const { shown, pager } = usePager(found)
 
-  const save = (body: Brand, id?: string) =>
+  const setActive = ({ id, name, logo, sortOrder }: BrandDto, isActive: boolean) =>
     run(async () => {
-      await api(`/brands${id ? `/${id}` : ''}`, brandSchema, { method: id ? 'PUT' : 'POST', body })
-      await state.reload()
+      await save({ name, logo, sortOrder, isActive }, id)
+      await reload()
     })
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (await save(form, editing)) close()
-  }
   const remove = ({ id, name }: BrandDto) => {
-    if (!window.confirm(`Delete the brand "${name}"? This cannot be undone.`)) return
+    if (!window.confirm(`Remove the brand "${name}"? This cannot be undone.`)) return
     void run(async () => {
       await api(`/brands/${id}`, z.null(), { method: 'DELETE' })
-      if (editing === id) close()
-      await state.reload()
+      await reload()
     })
   }
-  const setBrand = (itemId: string, brandId: string | null) =>
-    run(async () => {
-      await api(`/items/${itemId}/brand`, itemSchema, { method: 'PUT', body: { brandId } })
-      await state.reload()
-    })
 
   return (
-    <LoadState {...state}>
-      {({ brands, items }) => (
-        <>
-          <Section title={editing ? 'Change the brand' : 'Add a brand'} note='A chain or maker of dishes, for "Shop by brand" in the customer app'>
-            <form onSubmit={(e) => void submit(e)} className="grid items-start gap-4 md:grid-cols-[1fr_1fr_8rem_auto]">
-              <Field label="Name">
-                <input required minLength={2} maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value })} className={control} />
-              </Field>
-              <div className="flex items-start gap-3">
-                <div className="grow">
-                  <PhotoInput label="Logo (optional)" folder="food/brands" value={form.logo} onChange={(logo) => set({ logo })} />
-                </div>
-                {form.logo && <div className="pt-6"><Photo src={form.logo} /></div>}
+    <div className="space-y-6">
+      <Toolbar note='The makes a dish is sold under. They appear in the Brand list of the dish form and, once a dish on sale has one, in "Shop by brand" in the customer app.'>
+        <PillTabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: 'all', label: 'All' },
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' },
+          ]}
+        />
+        <SearchBox label="Search brands" value={query} onChange={setQuery} />
+        <AddButton label="Add brand" onClick={() => setOpen('new')} />
+      </Toolbar>
+      <ActionError error={error} />
+      <TableCard
+        columns={['Brand', 'Dishes', 'Order', 'Active', { label: 'Actions', className: 'text-right' }]}
+        isEmpty={!found.length}
+        empty={brands.length ? 'No brand matches.' : 'No brands yet'}
+        emptyNote={brands.length ? undefined : 'Add the first one, then pick it on a dish.'}
+        footer={pager}
+      >
+        {shown.map((brand) => (
+          <tr key={brand.id} className="hover:bg-slate-50/80">
+            <Cell>
+              <div className="flex items-center gap-3 font-medium text-slate-900">
+                <Thumb src={brand.logo} name={brand.name} /> {brand.name}
               </div>
-              <Field label="Order">
-                <input type="number" min={0} max={10000} required value={form.sortOrder} onChange={(e) => set({ sortOrder: Number(e.target.value) })} className={control} />
-              </Field>
-              <div className="flex items-center gap-2 pt-6">
-                <button type="submit" disabled={busy} className={button}>
-                  {editing ? 'Save' : 'Add'}
-                </button>
-                {editing && (
-                  <button type="button" className={smallButton} onClick={close}>
-                    Cancel
-                  </button>
-                )}
+            </Cell>
+            <Cell>{brand.itemCount}</Cell>
+            <Cell>{brand.sortOrder}</Cell>
+            <Cell>
+              <Switch on={brand.isActive} label={`${brand.name} is active`} disabled={busy} onChange={(on) => void setActive(brand, on)} />
+            </Cell>
+            <Cell>
+              <div className="flex justify-end gap-1">
+                <IconButton icon={Pencil} label={`Edit ${brand.name}`} onClick={() => setOpen(brand)} />
+                <IconButton icon={Trash2} tone="red" label={`Remove ${brand.name}`} disabled={busy} onClick={() => remove(brand)} />
               </div>
-            </form>
-            <ActionError error={error} />
-          </Section>
-          <DataTable
-            columns={['Logo', 'Brand', 'Dishes', 'Order', 'Active', 'Actions']}
-            rows={brands.map(({ id, itemCount, ...brand }) => ({
-              key: id,
-              search: brand.name,
-              cells: [
-                <Photo src={brand.logo} />,
-                brand.name,
-                itemCount,
-                brand.sortOrder,
-                <Switch
-                  label={`${brand.name} is active`}
-                  checked={brand.isActive}
-                  disabled={busy}
-                  onChange={(isActive) => void save({ ...brand, isActive }, id)}
-                />,
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className={smallButton}
-                    onClick={() => {
-                      setEditing(id)
-                      setForm(brand)
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || itemCount > 0}
-                    title={itemCount > 0 ? 'Dishes use this brand. Take it off them first, or switch it off.' : undefined}
-                    className={smallButton}
-                    onClick={() => remove({ id, itemCount, ...brand })}
-                  >
-                    Delete
-                  </button>
-                </div>,
-              ],
-            }))}
-          />
-          <Section title="Dishes and their brand" note="Customers see a brand once it is active and one of its dishes is approved">
-            <DataTable
-              columns={['Image', 'Dish', 'Restaurant', 'Brand']}
-              rows={items.map((item) => ({
-                key: item.id,
-                search: `${item.name} ${item.restaurantName} ${item.brandName}`,
-                cells: [
-                  <Photo src={item.image} />,
-                  item.name,
-                  item.restaurantName,
-                  <select
-                    aria-label={`Brand of ${item.name}`}
-                    value={item.brandId ?? ''}
-                    disabled={busy}
-                    onChange={(e) => void setBrand(item.id, e.target.value || null)}
-                    className={`${control} h-8 text-xs`}
-                  >
-                    <option value="">No brand</option>
-                    {brands.map((brand) => (
-                      <option key={brand.id} value={brand.id}>
-                        {brand.name}
-                      </option>
-                    ))}
-                  </select>,
-                ],
-              }))}
-            />
-          </Section>
-        </>
-      )}
-    </LoadState>
+            </Cell>
+          </tr>
+        ))}
+      </TableCard>
+      {open && <BrandWindow brand={open === 'new' ? undefined : open} onClose={() => setOpen(undefined)} onSaved={reload} />}
+    </div>
+  )
+}
+
+function BrandWindow({ brand, onClose, onSaved }: { brand?: BrandDto; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const { run, busy, error } = useAction()
+  const [form, setForm] = useState<Brand>({
+    name: brand?.name ?? '',
+    logo: brand?.logo ?? '',
+    sortOrder: brand?.sortOrder ?? 0,
+    isActive: brand?.isActive ?? true,
+  })
+  const set = (part: Partial<Brand>) => setForm((now) => ({ ...now, ...part }))
+  const submit = async () => {
+    const saved = await run(async () => {
+      await save(form, brand?.id)
+      await onSaved()
+    })
+    if (saved) onClose()
+  }
+  return (
+    <Window title={brand ? 'Edit brand' : 'Add brand'} submit={brand ? 'Save changes' : 'Add brand'} isBlocked={busy} onClose={onClose} onSubmit={() => void submit()}>
+      <Field label="Brand name">
+        <input autoFocus required minLength={2} maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value })} className={box} />
+      </Field>
+      <ImageField label="Logo (optional)" folder="food/brands" value={form.logo} onChange={(logo) => set({ logo })} />
+      <Field label="Order (0 shows first)">
+        <input type="number" required min={0} max={10_000} value={form.sortOrder} onChange={(e) => set({ sortOrder: Number(e.target.value) })} className={box} />
+      </Field>
+      <Tick on={form.isActive} label="Active" onChange={(isActive) => set({ isActive })} />
+      <ActionError error={error} />
+    </Window>
   )
 }

@@ -1,63 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { foodSettingsSchema, type FoodSettings } from '@shared/contracts/food'
-import { Section } from '../../../admin/ui'
+import { foodSettingsSchema, type CancelPolicy, type FoodSettings } from '@shared/contracts/food'
+import { ActionError, box, button, card, Field, Panel, plainButton, Switch, Toolbar, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { ActionError, api, button, control, Field, inForm, toPaise, useAction } from './parts'
+import { api, inForm, toPaise } from './parts'
 
 const fetchSettings = () => api('/settings', foodSettingsSchema)
+/** Two pages write one row. Each reads it again before saving, so it keeps what the other page changed. */
+const saveSettings = async (change: (now: FoodSettings) => FoodSettings) =>
+  api('/settings', foodSettingsSchema, { method: 'PUT', body: change(await fetchSettings()) })
 
-type Read = {
-  /** Rupees or percent in the form, paise or bps in the API. */
-  cents: (name: string) => number
-  centsOrNull: (name: string) => number | null
-  count: (name: string) => number
-  countOrNull: (name: string) => number | null
-  isOn: (name: string) => boolean
-  text: (name: string) => string
-}
-
-/** One form over a part of the settings. The rest is sent back unchanged. */
-function SettingsForm({ children, read }: { children: (value: FoodSettings) => ReactNode; read: (form: Read, now: FoodSettings) => FoodSettings }) {
-  const state = useLoad(fetchSettings)
-  const { run, busy, error } = useAction()
-  const [isSaved, setIsSaved] = useState(false)
-
-  async function submit(event: FormEvent<HTMLFormElement>, now: FoodSettings) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const text = (name: string) => String(data.get(name) ?? '')
-    const body = read(
-      {
-        text,
-        cents: (name) => toPaise(text(name) || '0'),
-        centsOrNull: (name) => (text(name) ? toPaise(text(name)) : null),
-        count: (name) => Number(text(name) || 0),
-        countOrNull: (name) => (text(name) ? Number(text(name)) : null),
-        isOn: (name) => data.has(name),
-      },
-      now
-    )
-    setIsSaved(await run(async () => state.setData(await api('/settings', foodSettingsSchema, { method: 'PUT', body }))))
-  }
-
-  return (
-    <LoadState {...state}>
-      {(value) => (
-        <form className="space-y-8" onSubmit={(e) => void submit(e, value)} onChange={() => setIsSaved(false)}>
-          {children(value)}
-          <ActionError error={error} />
-          <div className="flex items-center gap-3">
-            <button type="submit" disabled={busy} className={button}>
-              Save
-            </button>
-            {isSaved && <span role="status" className="text-sm text-emerald-700">Saved. New orders use it.</span>}
-          </div>
-        </form>
-      )}
-    </LoadState>
-  )
-}
+/* ---------- Delivery & Platform Fees ---------- */
 
 const Num = ({ label, name, value, note, step = 0.01, ...limits }: {
   label: string
@@ -67,136 +20,275 @@ const Num = ({ label, name, value, note, step = 0.01, ...limits }: {
   step?: number
   min?: number
   max?: number
+  required?: boolean
   placeholder?: string
 }) => (
   <Field label={label} note={note}>
-    <input name={name} type="number" min={0} step={step} defaultValue={value} className={control} {...limits} />
+    <input name={name} type="number" min={0} step={step} defaultValue={value} className={box} {...limits} />
   </Field>
 )
 const Check = ({ label, name, value }: { label: string; name: string; value: boolean }) => (
-  <label className="flex h-10 items-center gap-2 self-end text-sm font-medium">
-    <input name={name} type="checkbox" defaultChecked={value} /> {label}
+  <label className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm">
+    <input name={name} type="checkbox" defaultChecked={value} className="size-4 accent-emerald-600" /> {label}
   </label>
 )
-const Grid = ({ children }: { children: ReactNode }) => <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
+const Grid = ({ children }: { children: ReactNode }) => <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
 const optional = (paise: number | null) => (paise === null ? '' : inForm(paise))
 
+/** Rupees and percent in the form become paise and hundredths of a percent. */
+function readFees(data: FormData, now: FoodSettings): FoodSettings {
+  const text = (name: string) => String(data.get(name) ?? '')
+  const cents = (name: string) => toPaise(text(name) || '0')
+  const centsOrNull = (name: string) => (text(name) ? cents(name) : null)
+  const count = (name: string) => Number(text(name) || 0)
+  return {
+    ...now,
+    gstBps: cents('gst'),
+    platformFeePaise: cents('platformFee'),
+    platformFeeGstBps: text('platformFeeGst') ? cents('platformFeeGst') : 1800,
+    cashLimitPaise: cents('cashLimit'),
+    delivery: {
+      customer: { basePaise: cents('cBase'), includedKm: count('cKm'), perKmPaise: cents('cPerKm') },
+      rider: { basePaise: cents('rBase'), includedKm: count('rKm'), perKmPaise: cents('rPerKm') },
+      minFeePaise: centsOrNull('minFee'),
+      maxFeePaise: centsOrNull('maxFee'),
+    },
+    freeDelivery: { isEnabled: data.has('freeOn'), maxDistanceKm: count('freeKm'), minOrderPaise: cents('freeMin') },
+    riderIncentive: { isEnabled: data.has('bonusOn'), minOrderPaise: cents('bonusMin'), bps: cents('bonus') },
+    packaging: {
+      isEnabled: data.has('packOn'),
+      mode: text('packMode') === 'restaurant' ? 'restaurant' : 'platform',
+      chargePaise: cents('packCharge'),
+      itemsPerCharge: count('packItems'),
+    },
+    maxQuantityPerItem: text('maxQuantity') ? count('maxQuantity') : 99,
+    maxRadiusKm: count('radius'),
+    unansweredMinutes: count('unanswered'),
+  }
+}
+
 export function FeeSettingsPage() {
+  const state = useLoad(fetchSettings)
+  const { run, busy, error } = useAction()
+  const [isSaved, setIsSaved] = useState(false)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setIsSaved(await run(async () => state.setData(await saveSettings((now) => readFees(data, now)))))
+  }
+
   return (
-    <SettingsForm
-      read={(f, now) => ({
-        ...now,
-        gstBps: f.cents('gst'),
-        platformFeePaise: f.cents('platformFee'),
-        platformFeeGstBps: f.cents('platformFeeGst'),
-        cashLimitPaise: f.cents('cashLimit'),
-        delivery: {
-          customer: { basePaise: f.cents('cBase'), includedKm: f.count('cKm'), perKmPaise: f.cents('cPerKm') },
-          rider: { basePaise: f.cents('rBase'), includedKm: f.count('rKm'), perKmPaise: f.cents('rPerKm') },
-          minFeePaise: f.centsOrNull('minFee'),
-          maxFeePaise: f.centsOrNull('maxFee'),
-        },
-        freeDelivery: { isEnabled: f.isOn('freeOn'), maxDistanceKm: f.count('freeKm'), minOrderPaise: f.cents('freeMin') },
-        riderIncentive: { isEnabled: f.isOn('bonusOn'), minOrderPaise: f.cents('bonusMin'), bps: f.cents('bonus') },
-        packaging: {
-          isEnabled: f.isOn('packOn'),
-          mode: f.text('packMode') === 'restaurant' ? 'restaurant' : 'platform',
-          chargePaise: f.cents('packCharge'),
-          itemsPerCharge: f.count('packItems'),
-        },
-        maxQuantityPerItem: f.count('maxQuantity'),
-        maxRadiusKm: f.count('radius'),
-        unansweredMinutes: f.count('unanswered'),
-      })}
-    >
+    <LoadState {...state}>
       {(s) => (
-        <>
-          <Section title="Tax and platform fee" note="All of these are 0 until you set them, except GST on the platform fee">
+        <form className="space-y-6" onSubmit={(e) => void submit(e)} onChange={() => setIsSaved(false)}>
+          <Toolbar note="Delivery fees, pay of the delivery partner, platform fee, GST and order limits. A change applies to new orders only.">
+            {isSaved && (
+              <span role="status" className="text-sm font-medium text-emerald-700">
+                Saved. New orders use it.
+              </span>
+            )}
+            <button type="submit" disabled={busy} className={button}>
+              {busy ? 'Saving…' : 'Save Settings'}
+            </button>
+          </Toolbar>
+          <ActionError error={error} />
+
+          <Panel title="Delivery Fee by Distance" note="The base covers the first kilometres. After that the customer pays for each kilometre.">
+            <div className="space-y-4">
+              <Grid>
+                <Num label="Customer base fee (₹)" name="cBase" value={inForm(s.delivery.customer.basePaise)} />
+                <Num label="Kilometres in the base" name="cKm" value={s.delivery.customer.includedKm} max={100} />
+                <Num label="Per km after that (₹)" name="cPerKm" value={inForm(s.delivery.customer.perKmPaise)} />
+                <Num label="Smallest fee (₹)" name="minFee" value={optional(s.delivery.minFeePaise)} placeholder="None" />
+                <Num label="Largest fee (₹)" name="maxFee" value={optional(s.delivery.maxFeePaise)} placeholder="None" />
+              </Grid>
+            </div>
+          </Panel>
+          <Panel title="Delivery Partner Pay" note="Set apart from the fee. The platform keeps or pays the difference.">
             <Grid>
-              <Num label="GST on food (%)" name="gst" value={inForm(s.gstBps)} max={100} />
-              <Num label="Platform fee (₹)" name="platformFee" value={inForm(s.platformFeePaise)} />
-              <Num label="GST on platform fee (%)" name="platformFeeGst" value={inForm(s.platformFeeGstBps)} max={100} />
-              <Num label="Cash order limit (₹)" name="cashLimit" value={inForm(s.cashLimitPaise)} note="0 is no limit" />
-            </Grid>
-          </Section>
-          <Section title="Delivery fee the customer pays" note="The base covers the first kilometres. After that it is charged per kilometre.">
-            <Grid>
-              <Num label="Base (₹)" name="cBase" value={inForm(s.delivery.customer.basePaise)} />
-              <Num label="Kilometres in the base" name="cKm" value={s.delivery.customer.includedKm} max={100} />
-              <Num label="Per km after that (₹)" name="cPerKm" value={inForm(s.delivery.customer.perKmPaise)} />
-              <span />
-              <Num label="Smallest fee (₹)" name="minFee" value={optional(s.delivery.minFeePaise)} placeholder="None" />
-              <Num label="Largest fee (₹)" name="maxFee" value={optional(s.delivery.maxFeePaise)} placeholder="None" />
-            </Grid>
-          </Section>
-          <Section title="Pay of the delivery partner" note="Set separately from the fee. The platform keeps or pays the difference.">
-            <Grid>
-              <Num label="Base (₹)" name="rBase" value={inForm(s.delivery.rider.basePaise)} />
+              <Num label="Partner base pay (₹)" name="rBase" value={inForm(s.delivery.rider.basePaise)} />
               <Num label="Kilometres in the base" name="rKm" value={s.delivery.rider.includedKm} max={100} />
               <Num label="Per km after that (₹)" name="rPerKm" value={inForm(s.delivery.rider.perKmPaise)} />
-              <span />
-              <Check label="Bonus on large orders" name="bonusOn" value={s.riderIncentive.isEnabled} />
-              <Num label="Bonus from order of (₹)" name="bonusMin" value={inForm(s.riderIncentive.minOrderPaise)} />
-              <Num label="Bonus (% of food)" name="bonus" value={inForm(s.riderIncentive.bps)} max={100} />
             </Grid>
-          </Section>
-          <Section title="Free delivery" note="The platform pays for it. The delivery partner is still paid in full.">
+          </Panel>
+          <Panel
+            title="Delivery Partner Incentive"
+            note="When the food reaches the threshold, the partner gets an extra payout: a percentage of the food."
+            action={<Check label="Enable Incentive" name="bonusOn" value={s.riderIncentive.isEnabled} />}
+          >
             <Grid>
-              <Check label="Free delivery is on" name="freeOn" value={s.freeDelivery.isEnabled} />
-              <Num label="Within (km)" name="freeKm" value={s.freeDelivery.maxDistanceKm} min={0.1} step={0.1} max={50} />
+              <Num label="Order Amount Threshold (₹)" name="bonusMin" value={inForm(s.riderIncentive.minOrderPaise)} />
+              <Num label="Incentive Percentage (%)" name="bonus" value={inForm(s.riderIncentive.bps)} max={100} />
+            </Grid>
+          </Panel>
+          <Panel
+            title="Free Delivery"
+            note="The platform pays for it. The delivery partner is still paid in full."
+            action={<Check label="Enable Free Delivery" name="freeOn" value={s.freeDelivery.isEnabled} />}
+          >
+            <Grid>
+              <Num label="Within (km)" name="freeKm" value={s.freeDelivery.maxDistanceKm} required min={0.1} step={0.1} max={50} />
               <Num label="From order of (₹)" name="freeMin" value={inForm(s.freeDelivery.minOrderPaise)} />
             </Grid>
-          </Section>
-          <Section title="Packaging" note="Charge a flat amount, or let each restaurant charge for its own items">
+          </Panel>
+          <Panel title="Platform Fee, GST and Limits">
             <Grid>
-              <Check label="Packaging charge is on" name="packOn" value={s.packaging.isEnabled} />
+              <Num label="Platform Fee (₹)" name="platformFee" value={inForm(s.platformFeePaise)} />
+              <Num label="GST Rate on food (%)" name="gst" value={inForm(s.gstBps)} max={100} />
+              <Num label="GST on Platform Fee (%)" name="platformFeeGst" value={inForm(s.platformFeeGstBps)} max={100} placeholder="18" note="Leave it empty for 18%." />
+              <Num
+                label="Cash Order Limit (₹)"
+                name="cashLimit"
+                value={inForm(s.cashLimitPaise)}
+                note="0 is no limit. Cash is the only way to pay now, so an order above the limit cannot be placed."
+              />
+              <Num label="Max Quantity Per Item" name="maxQuantity" value={s.maxQuantityPerItem} step={1} min={1} max={999} placeholder="99" note="Leave it empty for 99." />
+              <Num label="Furthest Delivery (km)" name="radius" value={s.maxRadiusKm} required min={1} step={0.1} max={100} note="No restaurant delivers further." />
+              <Num label="Cancel Unanswered After (minutes)" name="unanswered" value={s.unansweredMinutes} required step={1} min={1} max={120} note="When the restaurant does not answer an order." />
+            </Grid>
+          </Panel>
+          <Panel
+            title="Packaging"
+            note="Charge a flat amount, or let each restaurant charge for its own dishes."
+            action={<Check label="Enable Packaging Charge" name="packOn" value={s.packaging.isEnabled} />}
+          >
+            <Grid>
               <Field label="Who gets it">
-                <select name="packMode" defaultValue={s.packaging.mode} className={control}>
+                <select name="packMode" defaultValue={s.packaging.mode} className={box}>
                   <option value="platform">Platform, flat charge</option>
                   <option value="restaurant">Restaurant, per item</option>
                 </select>
               </Field>
               <Num label="Flat charge (₹)" name="packCharge" value={inForm(s.packaging.chargePaise)} />
-              <Num label="Charge once per this many items" name="packItems" value={s.packaging.itemsPerCharge} step={1} max={999} note="0 is once per order" />
+              <Num label="Charge once per this many items" name="packItems" value={s.packaging.itemsPerCharge} step={1} max={999} note="0 is once per order." />
             </Grid>
-          </Section>
-          <Section title="Order limits" note="They apply to every restaurant">
-            <Grid>
-              <Num label="Most of one item" name="maxQuantity" value={s.maxQuantityPerItem} step={1} min={1} max={999} />
-              <Num label="Furthest delivery (km)" name="radius" value={s.maxRadiusKm} min={1} step={0.1} max={100} />
-              <Num label="Cancel unanswered after (minutes)" name="unanswered" value={s.unansweredMinutes} step={1} min={1} max={120} />
-            </Grid>
-          </Section>
-        </>
+          </Panel>
+        </form>
       )}
-    </SettingsForm>
+    </LoadState>
   )
 }
 
+/* ---------- Cancellation Policies ---------- */
+
+const presets = [2, 5, 10, 15]
+
 export function CancellationPage() {
+  const state = useLoad(fetchSettings)
   return (
-    <SettingsForm
-      read={(f, now) => ({
-        ...now,
-        cancelPolicy: {
-          allowAfterAccept: f.isOn('afterAccept'),
-          afterAcceptMinutes: f.countOrNull('minutes'),
-          stopWhenPreparing: f.isOn('stopPreparing'),
-        },
-      })}
-    >
-      {({ cancelPolicy: policy }) => (
-        <Section
-          title="When customers can cancel"
-          note="They can always cancel before the restaurant accepts, and never after the food is packed. Orders keep the rules they were placed with."
+    <LoadState {...state}>
+      {({ cancelPolicy }) => <CancelForm key={JSON.stringify(cancelPolicy)} saved={cancelPolicy} onSaved={state.setData} />}
+    </LoadState>
+  )
+}
+
+const Row = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => (
+  <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+    <div>
+      <p className="font-medium text-slate-900">{title}</p>
+      <p className="mt-0.5 text-sm text-slate-500">{note}</p>
+    </div>
+    {children}
+  </div>
+)
+
+function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (settings: FoodSettings) => void }) {
+  const { run, busy, error } = useAction()
+  const [form, setForm] = useState(saved)
+  /** What is typed in the box. Empty: no limit. */
+  const [minutes, setMinutes] = useState(String(saved.afterAcceptMinutes ?? ''))
+  const setTime = (value: string) => {
+    setMinutes(value)
+    setForm((now) => ({ ...now, afterAcceptMinutes: value ? Number(value) : null }))
+  }
+  /** Switching it off hides the minutes, so a wrong number there must not block the saving. */
+  const switchAfterAccept = (allowAfterAccept: boolean) => {
+    if (!allowAfterAccept) setTime(String(saved.afterAcceptMinutes ?? ''))
+    setForm((now) => ({ ...now, allowAfterAccept }))
+  }
+  const time = form.afterAcceptMinutes
+  const isTime = time === null || (Number.isInteger(time) && time >= 1 && time <= 120)
+  const isChanged =
+    form.allowAfterAccept !== saved.allowAfterAccept || form.stopWhenPreparing !== saved.stopWhenPreparing || time !== saved.afterAcceptMinutes
+  const until = form.stopWhenPreparing ? 'the kitchen starts preparing it' : 'the food is packed'
+  const summary = !form.allowAfterAccept
+    ? 'Customers can cancel only while the restaurant has not accepted the order.'
+    : time === null
+      ? `Customers can cancel after the restaurant accepts, until ${until}.`
+      : `Customers can cancel for ${isTime ? time : '…'} minute${time === 1 ? '' : 's'} after the restaurant accepts, but not once ${until.replace('starts', 'has started')}.`
+  const pill = (isOn: boolean) =>
+    `rounded-full border px-3 py-1.5 text-sm font-medium ${isOn ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <p className="text-sm text-slate-600">
+        How long a customer can still cancel a food order after the restaurant accepts it. An order keeps the rules it was placed with.
+      </p>
+      <section className={`${card} overflow-hidden`}>
+        <Row title="Allow cancelling after the restaurant accepts" note="Off: the customer can no longer cancel from the moment the restaurant accepts.">
+          <Switch label="Allow cancelling after the restaurant accepts" on={form.allowAfterAccept} onChange={switchAfterAccept} />
+        </Row>
+        {form.allowAfterAccept && (
+          <>
+            <div className="border-b border-slate-100 px-5 py-4">
+              <p className="font-medium text-slate-900">For how long</p>
+              <p className="mt-0.5 text-sm text-slate-500">Counted from the moment the restaurant accepts.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" aria-pressed={time === null} onClick={() => setTime('')} className={pill(time === null)}>
+                  No limit
+                </button>
+                {presets.map((preset) => (
+                  <button key={preset} type="button" aria-pressed={time === preset} onClick={() => setTime(String(preset))} className={pill(time === preset)}>
+                    {preset} min
+                  </button>
+                ))}
+                <input
+                  aria-label="Minutes"
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={minutes}
+                  onChange={(e) => setTime(e.target.value)}
+                  className="w-20 rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-slate-900"
+                />
+                <span className="text-sm text-slate-600">minutes</span>
+              </div>
+              {!isTime && <p className="mt-1.5 text-xs text-rose-600">Choose between 1 and 120 minutes.</p>}
+            </div>
+            <Row
+              title="Stop once the kitchen starts preparing"
+              note="Recommended. When the restaurant marks the order Preparing, cancelling ends even if minutes are left."
+            >
+              <Switch label="Stop once the kitchen starts preparing" on={form.stopWhenPreparing} onChange={(stopWhenPreparing) => setForm({ ...form, stopWhenPreparing })} />
+            </Row>
+          </>
+        )}
+        <p className="bg-slate-50 px-5 py-3 text-sm text-slate-700">{summary}</p>
+      </section>
+      <ActionError error={error} />
+      <div className="flex justify-end gap-2">
+        {isChanged && (
+          <button
+            type="button"
+            className={plainButton}
+            onClick={() => {
+              setForm(saved)
+              setMinutes(String(saved.afterAcceptMinutes ?? ''))
+            }}
+          >
+            Discard
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={busy || !isChanged || !isTime}
+          className={button}
+          onClick={() => void run(async () => onSaved(await saveSettings((now) => ({ ...now, cancelPolicy: form }))))}
         >
-          <Grid>
-            <Check label="Also after the restaurant accepts" name="afterAccept" value={policy.allowAfterAccept} />
-            <Num label="For how many minutes" name="minutes" value={policy.afterAcceptMinutes ?? ''} step={1} min={1} max={120} placeholder="No limit" />
-            <Check label="Not once cooking has started" name="stopPreparing" value={policy.stopWhenPreparing} />
-          </Grid>
-        </Section>
-      )}
-    </SettingsForm>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </div>
   )
 }

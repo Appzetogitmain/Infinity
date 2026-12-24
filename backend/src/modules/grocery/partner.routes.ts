@@ -5,6 +5,7 @@ import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { parse } from '@/utils/parse'
 import * as orders from './orders.service'
 import * as partner from './partner.service'
+import { withdrawalPartnerRoutes } from './withdrawals.routes'
 
 /** Sends what the function returns. */
 const send =
@@ -33,15 +34,23 @@ export const partnerRoutes = Router()
   .get('/stores', send((_req, res) => partner.listOwn(me(res))))
   .post('/stores', send((req, res) => partner.register(me(res), parse(c.registerStoreSchema, req.body)), 201))
   .use('/stores/:storeId', ownsStore)
+  .use('/stores/:storeId', withdrawalPartnerRoutes)
   .put('/stores/:storeId', send((req, res) => partner.updateOwn(me(res), shop(req), parse(c.registerStoreSchema, req.body))))
   .patch(
     '/stores/:storeId/accepting',
     send((req, res) => partner.setAccepting(me(res), shop(req), parse(c.acceptingSchema, req.body).isAcceptingOrders))
   )
   .get('/stores/:storeId/summary', send((req) => partner.summary(shop(req))))
+  .get(
+    '/stores/:storeId/insights',
+    send((req) => partner.insights(shop(req), parse(c.storeInsightsQuerySchema, req.query)))
+  )
   .get('/stores/:storeId/products', send((req) => partner.products(shop(req))))
-  .post('/stores/:storeId/products', send((req) => partner.saveProduct(shop(req), null, productBody(req)), 201))
-  .put('/stores/:storeId/products/:id', send((req) => partner.saveProduct(shop(req), param(req, 'id'), productBody(req))))
+  .post('/stores/:storeId/products', send((req) => partner.createProduct(shop(req), productBody(req)), 201))
+  .put(
+    '/stores/:storeId/products/:id',
+    send((req, res) => partner.changeProduct(shop(req), param(req, 'id'), me(res), productBody(req)))
+  )
   .patch(
     '/stores/:storeId/products/:id',
     send((req) => partner.setAvailable(shop(req), param(req, 'id'), parse(c.availabilitySchema, req.body).isAvailable))
@@ -49,7 +58,7 @@ export const partnerRoutes = Router()
   .delete('/stores/:storeId/products/:id', send((req) => partner.removeProduct(shop(req), param(req, 'id'))))
   .patch(
     '/stores/:storeId/packs/:id',
-    send((req) => partner.setStock(shop(req), param(req, 'id'), parse(c.packStockSchema, req.body).stock))
+    send((req, res) => partner.setStock(shop(req), param(req, 'id'), me(res), parse(c.packStockSchema, req.body).stock))
   )
   .get(
     '/stores/:storeId/orders',

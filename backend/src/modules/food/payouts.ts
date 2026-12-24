@@ -1,4 +1,4 @@
-import type { DriverBalance, PayoutDirection, PayoutParty, Reconciliation, RestaurantBalance } from '@contracts/food'
+import type { DriverBalance, PayoutDirection, PayoutParty, Reconciliation, RestaurantBalance, RestaurantEarnings } from '@contracts/food'
 
 /** The sums of who owes whom. Nothing here reads the database; the rules are explained in payouts.service. */
 
@@ -52,6 +52,24 @@ export function movementProblem(
 /** The first moment of `from` and the first moment after `to`, both days in Indian time. */
 export function dayRange(from: string, to: string) {
   return { start: new Date(`${from}T00:00:00${INDIA}`), end: new Date(new Date(`${to}T00:00:00${INDIA}`).getTime() + DAY) }
+}
+
+export type EarningDay = RestaurantEarnings['days'][number]
+const noEarnings: RestaurantEarnings['totals'] = { orders: 0, foodPaise: 0, commissionPaise: 0, restaurantPaise: 0 }
+
+/**
+ * A restaurant's days from `from` to `to`, the newest first. The database only knows the days with a delivered
+ * order; the others are added as zeros, so the owner's chart has a bar for every day.
+ */
+export function earningDays(from: string, to: string, known: EarningDay[]): Pick<RestaurantEarnings, 'days' | 'totals'> {
+  const byDay = new Map(known.map((row) => [row.day, row]))
+  const days: EarningDay[] = []
+  // Plain dates are counted in UTC, where every day has 24 hours.
+  for (let at = Date.parse(to); at >= Date.parse(from); at -= DAY) {
+    const day = new Date(at).toISOString().slice(0, 10)
+    days.push(byDay.get(day) ?? { day, ...noEarnings })
+  }
+  return { days, totals: addUp(noEarnings, days) }
 }
 
 type DayRow = Reconciliation['days'][number]

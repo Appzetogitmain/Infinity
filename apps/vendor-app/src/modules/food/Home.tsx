@@ -21,7 +21,7 @@ export type ShopChange = z.infer<typeof updateRestaurantSchema>
 /** Saves a change to the restaurant. `shown` is put on screen at once and taken back when the server refuses. Gives the error, or ''. */
 export type SaveShop = (body: ShopChange, shown?: Partial<OwnedRestaurantDto>) => Promise<string>
 export type OwnerMenu = z.infer<typeof ownerMenuSchema>
-type Go = 'orders' | 'inventory' | 'reviews' | 'reports' | 'analytics' | 'offers'
+export type Go = 'orders' | 'inventory' | 'reviews' | 'reports' | 'analytics' | 'offers'
 
 const breaks = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours']] as const
 const MAX_NEW = 2

@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { z } from 'zod'
+import { adminBannerSchema, bannerLinkTypes, foodCategorySchema, ownedRestaurantSchema, type AdminBannerDto } from '@shared/contracts/food'
 import {
-  adminBannerSchema, bannerLinkTypes, bannerTextPositions, foodCategorySchema, ownedRestaurantSchema, type AdminBannerDto,
-} from '@shared/contracts/food'
-import { Switch } from '@shared/web-ui'
-import { Section } from '../../../admin/ui'
+  ActionError, box, button, Cell, control, Field, IconButton, ImageField, Panel, Pill, plainButton, SearchBox, Switch, TableCard, Thumb,
+  Toolbar, useAction, usePager,
+} from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
-import { photoUrl } from '../../../shell/session'
 import { useLoad } from '../../../shell/useLoad'
-import { ActionError, api, button, control, DataTable, dateTime, Field, Photo, PhotoInput, smallButton, Two, useAction, words } from './parts'
+import { BannerWords, type Banner } from './BannerWords'
+import { api, dateTime, Two } from './parts'
+import { stageOf } from './schedule'
 
 const listSchema = z.array(adminBannerSchema)
 const restaurantsSchema = z.array(ownedRestaurantSchema)
@@ -19,79 +21,56 @@ const fetchPage = async () => {
     api('/restaurants?status=approved', restaurantsSchema),
     api('/categories', categoriesSchema),
   ])
-  return { banners, restaurants, categories }
+  // Only a shared category can be opened by a banner.
+  return { banners, restaurants, categories: categories.filter((one) => !one.restaurantId) }
 }
 
-type Banner = Omit<AdminBannerDto, 'id'>
-type Named = { id: string; name: string }
+type LinkType = Banner['linkType']
+const types: Record<LinkType, string> = {
+  none: 'Picture only', restaurant: 'Restaurant wise', category: 'Category wise', search: 'Search',
+}
+const opensLabels: Record<LinkType, string> = {
+  none: 'Nothing (picture only)', restaurant: 'A restaurant', category: 'A category', search: 'A search',
+}
 const empty: Banner = {
   title: '', image: '', badge: '', subtitle: '', ctaText: '', textPosition: 'center-left', accentColor: '',
   linkType: 'none', linkValue: '', isActive: true, sortOrder: 0, startsAt: null, endsAt: null,
 }
 
-/** A date-and-time box works in the time of this computer; the API takes and gives UTC. */
-const toBox = (iso: string | null) => {
-  if (!iso) return ''
-  const date = new Date(iso)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}
-const fromBox = (value: string) => (value ? new Date(value).toISOString() : null)
-
-const across = { left: 'items-start text-left', center: 'items-center text-center', right: 'items-end text-right' }
-const down = { top: 'justify-start', center: 'justify-center', bottom: 'justify-end' }
-
-/** Roughly what the app draws: the picture, darkened, with the words on it. */
-function Preview({ banner }: { banner: Banner }) {
-  const [vertical, horizontal] = banner.textPosition.split('-') as [keyof typeof down, keyof typeof across]
-  const accent = banner.accentColor || '#E23744'
-  return (
-    <div className="relative aspect-[2/1] w-full max-w-md overflow-hidden rounded-xl bg-neutral-200">
-      {banner.image && <img src={photoUrl(banner.image)} alt="" className="absolute inset-0 size-full object-cover" />}
-      <div className={`absolute inset-0 flex flex-col gap-1 bg-black/40 p-4 text-white ${down[vertical]} ${across[horizontal]}`}>
-        {banner.badge && (
-          <span className="rounded px-2 py-0.5 text-[10px] font-bold tracking-wider" style={{ backgroundColor: accent }}>
-            {banner.badge}
-          </span>
-        )}
-        {banner.title && <span className="text-lg leading-tight font-bold">{banner.title}</span>}
-        {banner.subtitle && <span className="text-xs">{banner.subtitle}</span>}
-        {banner.ctaText && (
-          <span className="mt-1 rounded-full px-3 py-1 text-xs font-semibold" style={{ backgroundColor: accent }}>
-            {banner.ctaText}
-          </span>
-        )}
-      </div>
-      {!banner.image && <p className="absolute inset-x-0 bottom-2 text-center text-xs text-neutral-600">No picture yet</p>}
-    </div>
-  )
-}
-
 export function BannersPage() {
   const state = useLoad(fetchPage)
-  const { run, busy, error } = useAction()
+  const saving = useAction()
+  const changing = useAction()
   const [form, setForm] = useState<Banner>(empty)
   /** The banner being changed. Without one, the form adds a new banner. */
   const [editing, setEditing] = useState<string>()
+  const [query, setQuery] = useState('')
+  const [type, setType] = useState<LinkType | 'all'>('all')
   const set = (change: Partial<Banner>) => setForm((now) => ({ ...now, ...change }))
-  const close = () => {
+  const reset = () => {
     setEditing(undefined)
     setForm(empty)
   }
+  const edit = ({ id, ...banner }: AdminBannerDto) => {
+    setEditing(id)
+    setForm(banner)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
-  const save = (body: Banner, id?: string) =>
-    run(async () => {
-      await api(`/banners${id ? `/${id}` : ''}`, adminBannerSchema, { method: id ? 'PUT' : 'POST', body })
-      await state.reload()
-    })
+  const send = async (body: Banner, id?: string) => {
+    await api(`/banners${id ? `/${id}` : ''}`, adminBannerSchema, { method: id ? 'PUT' : 'POST', body })
+    await state.reload()
+  }
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (await save(form, editing)) close()
+    const body = form.linkType === 'none' ? { ...form, ctaText: '' } : form
+    if (await saving.run(() => send(body, editing))) reset()
   }
   const remove = ({ id, title }: AdminBannerDto) => {
     if (!window.confirm(`Delete the banner "${title || 'without a title'}"? This cannot be undone.`)) return
-    void run(async () => {
+    void changing.run(async () => {
       await api(`/banners/${id}`, z.null(), { method: 'DELETE' })
-      if (editing === id) close()
+      if (editing === id) reset()
       await state.reload()
     })
   }
@@ -99,75 +78,41 @@ export function BannersPage() {
   return (
     <LoadState {...state}>
       {({ banners, restaurants, categories }) => {
-        const targets: Record<string, Named[]> = { restaurant: restaurants, category: categories }
-        const opens = ({ linkType, linkValue }: Banner) =>
+        const targets = form.linkType === 'restaurant' ? restaurants : form.linkType === 'category' ? categories : undefined
+        const nameOf = ({ linkType, linkValue }: Banner) =>
           linkType === 'none'
-            ? 'Nothing'
-            : `${words(linkType)}: ${targets[linkType]?.find((target) => target.id === linkValue)?.name ?? linkValue}`
-        const shown = ({ startsAt, endsAt }: Banner) =>
-          startsAt || endsAt ? `${startsAt ? dateTime(startsAt) : 'Now'} – ${endsAt ? dateTime(endsAt) : 'no end'}` : 'Always'
+            ? '—'
+            : linkType === 'search'
+              ? `“${linkValue}”`
+              : ((linkType === 'restaurant' ? restaurants : categories).find((one) => one.id === linkValue)?.name ?? 'No longer available')
+        const shown = banners.filter(
+          (banner) => (type === 'all' || banner.linkType === type) && banner.title.toLowerCase().includes(query.trim().toLowerCase())
+        )
         return (
-          <>
-            <Section
-              title={editing ? 'Change the banner' : 'Add a banner'}
-              note="A picture with words on the first page of Food in the customer app"
+          <div className="space-y-6">
+            <Panel
+              title={editing ? 'Edit Banner' : 'Add New Banner'}
+              note="A picture with words at the top of the Food page in the customer app."
             >
-              <form onSubmit={(e) => void submit(e)} className="grid gap-6 lg:grid-cols-[1fr_auto]">
-                <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  <PhotoInput label="Picture" folder="food/banners" value={form.image} onChange={(image) => set({ image })} />
-                  <Field label="Title">
-                    <input maxLength={80} value={form.title} onChange={(e) => set({ title: e.target.value })} className={control} />
+              <form onSubmit={(e) => void submit(e)} className="space-y-6">
+                <div className="grid gap-6 md:grid-cols-2">
+                  <Field label="Banner Title *">
+                    <input required maxLength={80} placeholder="New banner" value={form.title} onChange={(e) => set({ title: e.target.value })} className={box} />
                   </Field>
-                  <Field label="Second line">
-                    <input maxLength={120} value={form.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className={control} />
-                  </Field>
-                  <Field label="Badge" note="Small words above the title, such as BIRYANI FEST">
-                    <input maxLength={24} value={form.badge} onChange={(e) => set({ badge: e.target.value })} className={control} />
-                  </Field>
-                  <Field label="Button words" note="Empty: no button">
-                    <input maxLength={20} placeholder="Order now" value={form.ctaText} onChange={(e) => set({ ctaText: e.target.value })} className={control} />
-                  </Field>
-                  <Field label="Where the words stand">
-                    <select value={form.textPosition} onChange={(e) => set({ textPosition: e.target.value as Banner['textPosition'] })} className={control}>
-                      {bannerTextPositions.map((position) => (
-                        <option key={position} value={position}>
-                          {words(position.replace('-', ', '))}
+                  <Field label="Tap opens">
+                    <select value={form.linkType} onChange={(e) => set({ linkType: e.target.value as LinkType, linkValue: '' })} className={box}>
+                      {bannerLinkTypes.map((one) => (
+                        <option key={one} value={one}>
+                          {opensLabels[one]}
                         </option>
                       ))}
                     </select>
                   </Field>
-                  <Field label="Colour of the badge and button" note="Empty: the app's own colour">
-                    <input
-                      pattern="#[0-9a-fA-F]{6}"
-                      placeholder="#E23744"
-                      value={form.accentColor}
-                      onChange={(e) => set({ accentColor: e.target.value.trim() })}
-                      className={control}
-                    />
-                  </Field>
-                  <Field label="A tap opens">
-                    <select
-                      value={form.linkType}
-                      onChange={(e) => set({ linkType: e.target.value as Banner['linkType'], linkValue: '' })}
-                      className={control}
-                    >
-                      {bannerLinkTypes.map((type) => (
-                        <option key={type} value={type}>
-                          {type === 'none' ? 'Nothing' : type === 'search' ? 'A search' : `A ${type}`}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  {form.linkType === 'search' && (
-                    <Field label="Search for">
-                      <input required maxLength={120} placeholder="Biryani" value={form.linkValue} onChange={(e) => set({ linkValue: e.target.value })} className={control} />
-                    </Field>
-                  )}
-                  {(form.linkType === 'restaurant' || form.linkType === 'category') && (
-                    <Field label={words(form.linkType)}>
-                      <select required value={form.linkValue} onChange={(e) => set({ linkValue: e.target.value })} className={control}>
-                        <option value="">Choose…</option>
-                        {targets[form.linkType]?.map((target) => (
+                  {targets && (
+                    <Field label={form.linkType === 'restaurant' ? 'Restaurant *' : 'Category *'}>
+                      <select required value={form.linkValue} onChange={(e) => set({ linkValue: e.target.value })} className={box}>
+                        <option value="">Select</option>
+                        {targets.map((target) => (
                           <option key={target.id} value={target.id}>
                             {target.name}
                           </option>
@@ -175,76 +120,125 @@ export function BannersPage() {
                       </select>
                     </Field>
                   )}
-                  <Field label="Order" note="The lowest number comes first">
-                    <input type="number" min={0} max={10000} required value={form.sortOrder} onChange={(e) => set({ sortOrder: Number(e.target.value) })} className={control} />
+                  {form.linkType === 'search' && (
+                    <Field label="Search for *">
+                      <input required maxLength={120} placeholder="Biryani" value={form.linkValue} onChange={(e) => set({ linkValue: e.target.value })} className={box} />
+                    </Field>
+                  )}
+                  <Field label="Display Order" note="The lowest number comes first.">
+                    <input type="number" required min={0} max={10000} value={form.sortOrder} onChange={(e) => set({ sortOrder: Number(e.target.value) })} className={box} />
                   </Field>
-                  <Field label="Show from" note="Empty: from now">
-                    <input type="datetime-local" value={toBox(form.startsAt)} onChange={(e) => set({ startsAt: fromBox(e.target.value) })} className={control} />
+                  <Field label="Visibility">
+                    <select value={form.isActive ? 'active' : 'inactive'} onChange={(e) => set({ isActive: e.target.value === 'active' })} className={box}>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
                   </Field>
-                  <Field label="Show until" note="Empty: no end">
-                    <input type="datetime-local" value={toBox(form.endsAt)} onChange={(e) => set({ endsAt: fromBox(e.target.value) })} className={control} />
-                  </Field>
-                  <label className="flex h-10 items-center gap-2 text-sm">
-                    <input type="checkbox" checked={form.isActive} onChange={(e) => set({ isActive: e.target.checked })} /> Active
-                  </label>
                 </div>
-                <div className="w-80 max-w-full space-y-3">
-                  <Preview banner={form} />
-                  <div className="flex gap-2">
-                    <button type="submit" disabled={busy || !form.image} className={button}>
-                      {editing ? 'Save' : 'Add'}
-                    </button>
-                    {editing && (
-                      <button type="button" className={smallButton} onClick={close}>
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                  {!form.image && <p className="text-xs text-neutral-500">Choose a picture first.</p>}
+                <ImageField wide label="Banner Image *" folder="food/banners" value={form.image} onChange={(image) => set({ image })} />
+                <BannerWords banner={form} onChange={set} />
+                <ActionError error={saving.error} />
+                <div className="flex justify-end gap-3">
+                  <button type="button" disabled={saving.busy} onClick={reset} className={plainButton}>
+                    {editing ? 'Cancel Edit' : 'Reset'}
+                  </button>
+                  <button type="submit" disabled={saving.busy || !form.image} title={form.image ? undefined : 'Upload a picture first'} className={button}>
+                    {editing ? 'Update Banner' : 'Submit'}
+                  </button>
                 </div>
               </form>
-              <ActionError error={error} />
-            </Section>
-            <DataTable
-              columns={['Photo', 'Title', 'Badge', 'A tap opens', 'Shown', 'Order', 'Active', 'Actions']}
-              rows={banners.map(({ id, ...banner }) => ({
-                key: id,
-                search: `${banner.title} ${banner.badge} ${banner.subtitle}`,
-                cells: [
-                  <Photo src={banner.image} wide />,
-                  <Two top={banner.title || '—'} bottom={banner.subtitle} />,
-                  banner.badge || '—',
-                  opens(banner),
-                  shown(banner),
-                  banner.sortOrder,
-                  <Switch
-                    label={`${banner.title || 'Banner'} is active`}
-                    checked={banner.isActive}
-                    disabled={busy}
-                    onChange={(isActive) => void save({ ...banner, isActive }, id)}
-                  />,
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className={smallButton}
-                      onClick={() => {
-                        setEditing(id)
-                        setForm(banner)
-                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button type="button" disabled={busy} className={smallButton} onClick={() => remove({ id, ...banner })}>
-                      Delete
-                    </button>
-                  </div>,
-                ],
-              }))}
+            </Panel>
+
+            <Toolbar
+              note={
+                <span className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                  Food Banners <Pill>{shown.length}</Pill>
+                </span>
+              }
+            >
+              <select aria-label="Banner type" value={type} onChange={(e) => setType(e.target.value as typeof type)} className={control}>
+                <option value="all">All Banners</option>
+                {bannerLinkTypes.map((one) => (
+                  <option key={one} value={one}>
+                    {types[one]}
+                  </option>
+                ))}
+              </select>
+              <SearchBox label="Search by title" value={query} onChange={setQuery} />
+            </Toolbar>
+            <ActionError error={changing.error} />
+            <BannerTable
+              banners={shown}
+              busy={changing.busy}
+              nameOf={nameOf}
+              onActive={({ id, ...banner }, isActive) => void changing.run(() => send({ ...banner, isActive }, id))}
+              onEdit={edit}
+              onRemove={remove}
             />
-          </>
+          </div>
         )
       }}
     </LoadState>
+  )
+}
+
+function BannerTable({
+  banners,
+  busy,
+  nameOf,
+  onActive,
+  onEdit,
+  onRemove,
+}: {
+  banners: AdminBannerDto[]
+  busy: boolean
+  nameOf: (banner: Banner) => string
+  onActive: (banner: AdminBannerDto, isActive: boolean) => void
+  onEdit: (banner: AdminBannerDto) => void
+  onRemove: (banner: AdminBannerDto) => void
+}) {
+  const { shown, start, pager } = usePager(banners)
+  const times = ({ startsAt, endsAt }: Banner) =>
+    startsAt || endsAt ? `${startsAt ? dateTime(startsAt) : 'Now'} – ${endsAt ? dateTime(endsAt) : 'no end'}` : 'Always'
+  return (
+    <TableCard
+      columns={['SI', 'Banner Info', 'Banner Type', 'Tap Opens', 'Order', 'Shown', 'Status', { label: 'Action', className: 'text-center' }]}
+      isEmpty={!banners.length}
+      empty="No banners found"
+      emptyNote="Until one is added, the Food page shows no banner."
+      footer={pager}
+    >
+      {shown.map((banner, index) => {
+        const name = banner.title || 'Untitled Banner'
+        const stage = stageOf(banner)
+        return (
+          <tr key={banner.id} className="hover:bg-slate-50/80">
+            <Cell>{start + index + 1}</Cell>
+            <Cell>
+              <div className="flex items-center gap-3">
+                <Thumb src={banner.image} name={name} className="h-12 w-24" />
+                <Two top={name} bottom={banner.subtitle} />
+              </div>
+            </Cell>
+            <Cell className="whitespace-nowrap">{types[banner.linkType]}</Cell>
+            <Cell>{nameOf(banner)}</Cell>
+            <Cell>{banner.sortOrder}</Cell>
+            <Cell>{times(banner)}</Cell>
+            <Cell>
+              <div className="flex items-center gap-2">
+                <Switch on={banner.isActive} label={`${name} is active`} disabled={busy} onChange={(isActive) => onActive(banner, isActive)} />
+                {(stage.label === 'Expired' || stage.label === 'Scheduled') && <Pill tone={stage.tone}>{stage.label}</Pill>}
+              </div>
+            </Cell>
+            <Cell>
+              <div className="flex justify-center gap-1">
+                <IconButton icon={Pencil} label={`Edit ${name}`} onClick={() => onEdit(banner)} />
+                <IconButton icon={Trash2} tone="red" label={`Delete ${name}`} disabled={busy} onClick={() => onRemove(banner)} />
+              </div>
+            </Cell>
+          </tr>
+        )
+      })}
+    </TableCard>
   )
 }

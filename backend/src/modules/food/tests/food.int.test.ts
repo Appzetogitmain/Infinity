@@ -293,7 +293,7 @@ describe('food', () => {
     const page = { title: 'Refunds', content: 'Within 5 days.' }
     await call('put', '/admin/content/refund-policy', owner, page).expect(401)
     await call('put', '/admin/content/refund-policy', admin, page).expect(200)
-    expect((await call('get', '/content/refund-policy').expect(200)).body.data).toEqual(page)
+    expect((await call('get', '/content/refund-policy').expect(200)).body.data).toEqual({ ...page, updatedAt: expect.any(String) })
     await call('get', '/content/default').expect(422)
     await call('put', '/admin/content/brand', admin, { logoUrl: 'javascript:alert(1)' }).expect(422)
   })

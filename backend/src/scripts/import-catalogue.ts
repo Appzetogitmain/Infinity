@@ -264,11 +264,15 @@ for (const [i, shop] of grocery.stores.entries()) {
     continue
   }
   const { hasPlace, latitude, longitude } = placeOfShop(shop, 'Store')
+  // Made-up, as for the restaurants. The owner logs in to the Vendor app with this number.
+  const phone = `90001${String(10000 + i)}`
+  const ownerId = idOf('grocery-owner', shop.key)
+  await db.account.upsert({ where: { id: ownerId }, create: { id: ownerId, phone, role: 'partner', name: `${shop.name} owner` }, update: {} })
   const row = {
     name: shop.name,
     storeType: storeTypes.includes(shop.storeType) ? shop.storeType : 'grocery',
     ownerName: `${shop.name} owner`,
-    phone: `90001${String(10000 + i)}`,
+    phone,
     addressLine: shop.addressLine.slice(0, 200) || shop.area || shop.city,
     area: shop.area,
     city: shop.city || 'Indore',
@@ -286,7 +290,9 @@ for (const [i, shop] of grocery.stores.entries()) {
     isActive: shop.isActive && hasPlace,
   }
   const id = idOf('grocery-store', shop.key)
-  await db.groceryStore.upsert({ where: { id }, create: { id, ...row }, update: row })
+  await db.groceryStore.upsert({ where: { id }, create: { id, ownerId, ...row }, update: row })
+  // Stores that came in before owners were made here. One that has an owner keeps it.
+  await db.groceryStore.updateMany({ where: { id, ownerId: null }, data: { ownerId } })
   storeIds.add(shop.key)
 }
 

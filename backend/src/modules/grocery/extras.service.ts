@@ -12,6 +12,7 @@ import { toStoreDto } from './stores.service'
 
 /** A product a customer can still find: its store is open to customers and its category, with the main one, is shown. */
 const listed = {
+  approvalStatus: 'approved',
   store: { isActive: true },
   category: { isActive: true, OR: [{ parentId: null }, { parent: { isActive: true } }] },
 } satisfies Prisma.GroceryProductWhereInput

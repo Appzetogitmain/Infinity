@@ -1,0 +1,68 @@
+/// Customers, partners and drivers who sign in to the apps with a phone code. Staff are in admin_users.
+/// One phone can have one account per role.
+model Account {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  /// The 10-digit number, without +91 or a leading 0.
+  phone     String
+  /// "customer", "partner" or "driver".
+  role      String
+  name      String           @default("")
+  email     String?
+  isActive  Boolean          @default(true) @map("is_active")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions  AccountSession[]
+  driver    Driver?
+
+  @@unique([phone, role])
+  @@map("accounts")
+}
+
+/// One signed-in phone. Only a hash of the token is stored.
+model AccountSession {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  accountId String   @map("account_id") @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([accountId])
+  @@map("account_sessions")
+}
+
+/// A login code that was sent. The code itself is never stored, only a keyed hash.
+model OtpChallenge {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  /// What the code is for, e.g. "login:customer".
+  purpose    String
+  phone      String
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([purpose, phone, createdAt])
+  @@map("otp_challenges")
+}
+
+/// The working details of a driver account. Shared by every module that delivers or drives.
+model Driver {
+  accountId       String    @id @map("account_id") @db.Uuid
+  account         Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  vehicleType     String    @map("vehicle_type")
+  vehicleNumber   String    @map("vehicle_number")
+  /// "pending", "approved" or "rejected".
+  status          String    @default("pending")
+  rejectionReason String    @default("") @map("rejection_reason")
+  isOnline        Boolean   @default(false) @map("is_online")
+  latitude        Float?
+  longitude       Float?
+  locatedAt       DateTime? @map("located_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("drivers")
+}

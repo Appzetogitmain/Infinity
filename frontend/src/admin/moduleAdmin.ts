@@ -1,8 +1,10 @@
 import type { LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
 
 /**
  * One page of a module's admin. Lists are written as "A;B;C". The page is drawn from these;
- * it shows no data until the module's backend exists.
+ * it shows no data until
+ * the page has a `Content` that is connected to the module's backend.
  */
 export type ModulePageSpec = {
   /** Under /admin/modules/<id>/. */
@@ -14,8 +16,16 @@ export type ModulePageSpec = {
   fields?: string
   /** Label of the main button. */
   action?: string
+  /** The connected page. The lists above are then not used. */
+  Content?: ComponentType
 }
 
 export type ModuleGroup = { label: string; icon: LucideIcon; pages: ModulePageSpec[] }
 
-export type ModuleAdmin = { id: string; links: (ModulePageSpec & { icon: LucideIcon })[]; groups: ModuleGroup[] }
+export type ModuleAdmin = {
+  id: string
+  links: (ModulePageSpec & { icon: LucideIcon })[]
+  groups: ModuleGroup[]
+  /** Sidebar headings, each with the labels of the links and groups under it. "" is no heading. */
+  headings?: [heading: string, labels: string[]][]
+}

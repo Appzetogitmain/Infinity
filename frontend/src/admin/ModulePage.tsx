@@ -17,6 +17,13 @@ export function ModulePage() {
   const admin = moduleAdmins[id]
   const page = admin && modulePages(admin).find((item) => item.slug === slug)
   if (!page) return <AdminComingSoon eyebrow="Module" title={name} />
+  if (page.Content) {
+    return (
+      <AdminPage key={page.to} eyebrow={name} title={page.label}>
+        <page.Content />
+      </AdminPage>
+    )
+  }
   // Keyed so tabs and search start fresh on every page.
   return <Screen key={`${id}/${slug}`} eyebrow={name} page={page} />
 }

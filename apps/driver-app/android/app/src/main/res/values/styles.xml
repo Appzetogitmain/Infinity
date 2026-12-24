@@ -1,9 +1,18 @@
 <resources>
 
-    <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+    <!-- Base application theme. The app has light screens only. -->
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- The amber of src/ui.tsx. Used by the text cursor. -->
+        <item name="colorAccent">#8A5A00</item>
+        <item name="alertDialogTheme">@style/Dialog</item>
+        <!-- Night colour until the animated splash (src/Splash.tsx) starts. -->
+        <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+    </style>
+
+    <style name="Dialog" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="colorAccent">#8A5A00</item>
+        <item name="dialogCornerRadius">24dp</item>
     </style>
 
 </resources>

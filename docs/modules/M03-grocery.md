@@ -42,6 +42,10 @@ Store, Catalog/SKU, Inventory, Cart, Order, Substitution, DeliverySlot, Subscrip
 
 Product margin where inventory is owned, merchant commission, delivery charges, subscriptions.
 
+## What is built
+
+Only the admin screens, without data. The API is not started.
+
 ## Open questions
 
 - Quick commerce promise: 10-min or scheduled slots? This drives architecture.

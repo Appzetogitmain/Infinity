@@ -15,6 +15,15 @@ To connect, follow [Shared development database](DEV_DATABASE.md). Ask Aman for 
 
 The mobile apps call the live API, so data you add on your PC does not show in them.
 
+## Tables
+
+The tables are described in `backend/prisma/schema/`: `core.prisma` for orders, staff, audit and settings, `accounts.prisma` for phone login and drivers, and one file for each module.
+
+- The main modules and their subcategories are in the table `modules`. It was called `categories` before, and the code still calls it `Category`.
+- `app_settings` holds the keys from the developer panel, encrypted. Do not edit it by hand.
+- `otp_challenges` and `account_sessions` hold hashes, not codes or tokens.
+- To look at the data, run `node scripts/with-db.mjs prisma studio` in `backend/`. Studio can also change data, so be careful.
+
 ## Allowed on the development database
 
 - Read, add and change test data.

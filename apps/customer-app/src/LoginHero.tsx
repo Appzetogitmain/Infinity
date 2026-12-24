@@ -12,8 +12,8 @@ import {
 } from 'react-native'
 import { Label, color } from './ui'
 
-/** The icons of the home page cards. */
-const planets = [
+/** The icons of the home page cards, in the order of `services` in ServiceCard. */
+export const planets = [
   require('./images/orbit-mobility.png'),
   require('./images/orbit-food.png'),
   require('./images/orbit-grocery.png'),
@@ -43,7 +43,7 @@ const RADIUS_Y = 102
 const TILT = -14
 const STEPS = Array.from({ length: 121 }, (_, i) => i / 120)
 
-const sin = (turns: number) => Math.sin(2 * Math.PI * turns)
+export const sin = (turns: number) => Math.sin(2 * Math.PI * turns)
 const cos = (turns: number) => Math.cos(2 * Math.PI * turns)
 
 /** Point on the tilted orbit after some turns. */
@@ -56,8 +56,9 @@ function orbit(turns: number, radius = 1) {
   }
 }
 
-/** Turns the endless clock (0 to 1) into a smooth movement. Whole turns end where they started. */
-function follow(clock: Animated.Value, path: (time: number) => number) {
+/** Turns a clock (0 to 1) into a smooth movement. On an endless clock, whole turns end where they
+ * started. */
+export function follow(clock: Animated.Value, path: (time: number) => number) {
   return clock.interpolate({ inputRange: STEPS, outputRange: STEPS.map(path) })
 }
 
@@ -111,7 +112,7 @@ export const LoginHero = memo(function LoginHero({
                 transform: [{ scale: follow(clock, (time) => 1.05 + 0.12 * sin(8 * time)) }],
               },
             ]}
-            tintColor="#C9A6FF"
+            tintColor="#8FF0DA"
           />
           {[1, 0.66].map((radius) => (
             <Animated.View
@@ -235,7 +236,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: color.white,
     borderRadius: 27,
-    boxShadow: '0px 14px 30px #1B056680',
+    boxShadow: '0px 14px 30px #04403A80',
     height: 88,
     justifyContent: 'center',
     position: 'absolute',

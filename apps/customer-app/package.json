@@ -8,7 +8,8 @@
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test src/search.test.mjs src/modules/food/model.test.mjs src/modules/grocery/model.test.mjs",
+    "translate": "node scripts/translate.mjs",
+    "test": "node --test \"src/**/*.test.mjs\"",
     "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets",
     "web": "vite --config web/vite.config.mjs"
   },
@@ -21,9 +22,12 @@
     }
   },
   "dependencies": {
+    "@mapbox/vector-tile": "2.0.5",
+    "@maplibre/maplibre-react-native": "11.5.2",
     "@react-native-async-storage/async-storage": "3.2.1",
     "@react-native-community/geolocation": "3.4.0",
     "@react-native-community/netinfo": "12.1.2",
+    "pbf": "4.0.2",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-safe-area-context": "5.10.1",
@@ -43,6 +47,7 @@
     "@types/react": "19.3.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "google-translate-api-x": "10.7.3",
     "react-dom": "19.2.3",
     "react-native-web": "0.22.0",
     "typescript": "6.0.3",

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect } from 'react'
+import { Children, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -8,28 +8,78 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  Text,
+  Text as NativeText,
   View,
   useAnimatedValue,
   useWindowDimensions,
 } from 'react-native'
 import type { GestureResponderEvent, TextProps } from 'react-native'
+import { language, t } from './language'
+import { pictures } from './pictures'
+import { recolor, themes } from './theme'
+import type { ThemeName } from './theme'
 
-/** Colours of the approved home page mockup. shared/tokens uses the same purple. */
-export const color = {
-  page: '#F6F5FE',
+/** The current theme. Change it with applyTheme. */
+export let theme: ThemeName = 'Infinity'
+
+/** A teal shade of the mockup, in the hue of the theme. */
+export const tone = (shade: string) => (theme === 'Infinity' ? shade : recolor(shade, themes[theme]))
+
+const palette = () => ({
+  page: tone('#F3FCF9'),
   white: '#FFFFFF',
-  purple: '#4D14C8',
+  brand: themes[theme],
+  purple: themes[theme], // the name the modules use for the main colour
   navy: '#00004A',
   text: '#00001A',
-  textMuted: '#535084',
-  tab: '#514E6D',
-  tabActive: '#5204DC',
-  field: '#F5F3FE',
-  line: '#E1DBFA',
+  textMuted: '#4A6070',
+  tab: '#4C6169',
+  field: tone('#EFFAF6'),
+  line: tone('#CDEBE1'),
   yellow: '#FFDD1A',
   error: '#E0244F',
+  red: '#D81E2C',
   success: '#12A567',
+})
+
+/** The colour of the theme with light neutrals of the same hue. At first the brand teal with mint. */
+export const color = palette()
+
+/** Pictures in the colour of the theme. */
+export const art = { ...pictures[theme] }
+
+type Sheet = Parameters<typeof StyleSheet.create>[0]
+const sheets: (() => void)[] = []
+
+/** StyleSheet.create for styles that follow the theme. Without it they stay teal. */
+export function themed<S extends Sheet>(make: () => S & Sheet) {
+  const styles = StyleSheet.create<S>(make())
+  sheets.push(() => Object.assign(styles, StyleSheet.create<S>(make())))
+  return styles
+}
+
+/** Paints the app in a theme. Shows with the next render of App, so call it before setting state. */
+export function applyTheme(name?: ThemeName) {
+  const next = name && name in themes ? name : 'Infinity' // an update can drop a saved theme
+  if (next === theme) return
+  theme = next
+  Object.assign(color, palette())
+  Object.assign(art, pictures[next])
+  for (const paint of sheets) paint()
+}
+
+/** Text in the language of the user. */
+export function Text({ children, ...props }: TextProps) {
+  // Android measures scripts such as Hindi a little too narrow and then drops the last word. The
+  // space makes room for it.
+  const room = language === 'en' ? '' : ' '
+  return (
+    <NativeText {...props}>
+      {typeof children === 'string'
+        ? `${t(children)}${room}`
+        : Children.map(children, (part) => (typeof part === 'string' ? t(part) : part))}
+    </NativeText>
+  )
 }
 
 /** One line that shrinks to fit, so small phones and large system fonts keep the layout. */
@@ -39,6 +89,19 @@ export function Label(props: TextProps) {
 
 export function Icon({ source, size, tint }: { source: number; size: number; tint: string }) {
   return <Image source={source} style={{ height: size, width: size }} tintColor={tint} />
+}
+
+/** Fills a page that has nothing to list yet. */
+export function Empty({ icon, title, text }: { icon: number; title: string; text: string }) {
+  return (
+    <View style={styles.empty}>
+      <View style={styles.emptyIcon}>
+        <Icon source={icon} size={30} tint={color.brand} />
+      </View>
+      <Label style={styles.emptyTitle}>{title}</Label>
+      <Text style={styles.emptyText}>{text}</Text>
+    </View>
+  )
 }
 
 /** Lifts its content into place when it first shows. Give it a new `key` to play it again. */
@@ -53,38 +116,45 @@ export function Appear({ delay = 0, children }: { delay?: number; children: Reac
   )
 }
 
-/** Purple circle that grows out of a point until it covers the screen. `at` goes from 0 to 1. */
+/** Circle that grows out of a point until it covers the screen. `at` goes from 0 to 1. */
 export function Reveal({
   at,
   x,
   y,
+  tint = color.brand,
 }: {
   at: Animated.Value | Animated.AnimatedInterpolation<number>
   x: number
   y: number
+  tint?: string
 }) {
   const { width, height } = useWindowDimensions()
   const scale = Animated.multiply(at, (2.2 * Math.hypot(width, height)) / CIRCLE)
   return (
     <Animated.View
-      style={[styles.circle, { left: x - CIRCLE / 2, top: y - CIRCLE / 2, transform: [{ scale }] }]}
+      style={[
+        styles.circle,
+        { backgroundColor: tint, left: x - CIRCLE / 2, top: y - CIRCLE / 2, transform: [{ scale }] },
+      ]}
     />
   )
 }
 
-/** The main purple button. Light sweeps over it when it becomes active. */
+/** The main button. Light sweeps over it when it becomes active. */
 export function Button({
   label,
   onPress,
   icon = require('./images/arrow.png'),
   disabled = false,
   busy = false,
+  tint = color.brand,
 }: {
   label: string
   onPress: (event: GestureResponderEvent) => void
   icon?: number
   disabled?: boolean
   busy?: boolean
+  tint?: string
 }) {
   const active = useAnimatedValue(disabled ? 0 : 1)
   const sweep = useAnimatedValue(0)
@@ -120,9 +190,11 @@ export function Button({
       onPressOut={() => press(1)}
     >
       <Animated.View style={{ transform: [{ scale }] }}>
-        <Animated.View style={[styles.glow, { opacity: active }]} />
+        <Animated.View
+          style={[styles.glow, { boxShadow: `0px 10px 22px -4px ${tint}73`, opacity: active }]}
+        />
         <View style={styles.button}>
-          <Animated.View style={[styles.active, { opacity: active }]} />
+          <Animated.View style={[styles.active, { backgroundColor: tint, opacity: active }]} />
           <Animated.View
             style={[
               styles.sweep,
@@ -152,9 +224,28 @@ export function Button({
 
 const CIRCLE = 80
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
+  empty: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 96 },
+  emptyIcon: {
+    alignItems: 'center',
+    backgroundColor: color.white,
+    borderColor: color.line,
+    borderRadius: 38,
+    borderWidth: 1,
+    height: 76,
+    justifyContent: 'center',
+    marginBottom: 16,
+    width: 76,
+  },
+  emptyTitle: { color: '#00002B', fontSize: 16, fontWeight: '700' },
+  emptyText: {
+    color: color.textMuted,
+    fontSize: 13.5,
+    lineHeight: 19,
+    marginTop: 4,
+    textAlign: 'center',
+  },
   circle: {
-    backgroundColor: color.purple,
     borderRadius: CIRCLE / 2,
     height: CIRCLE,
     position: 'absolute',
@@ -162,16 +253,15 @@ const styles = StyleSheet.create({
   },
   button: {
     alignItems: 'center',
-    backgroundColor: '#C9BFEF',
+    backgroundColor: tone('#A9D3CA'),
     borderRadius: 18,
     height: 56,
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  active: { backgroundColor: color.purple, inset: 0, position: 'absolute' },
+  active: { inset: 0, position: 'absolute' },
   glow: {
     borderRadius: 18,
-    boxShadow: `0px 10px 22px -4px ${color.purple}73`,
     inset: 0,
     position: 'absolute',
   },
@@ -185,4 +275,4 @@ const styles = StyleSheet.create({
   },
   content: { alignItems: 'center', flexDirection: 'row', gap: 6 },
   label: { color: color.white, fontSize: 16.5, fontWeight: '700' },
-})
+}))

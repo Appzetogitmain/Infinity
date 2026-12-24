@@ -1,19 +1,33 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Dimensions, StatusBar, StyleSheet, View } from 'react-native'
+import type { GestureResponderEvent, ViewInstance } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { HistoryScreen } from './src/HistoryScreen'
 import { HomeScreen } from './src/HomeScreen'
-import type { ModuleId } from './src/HomeScreen'
+import { LocateScreen } from './src/LocateScreen'
+import { LocationScreen } from './src/LocationScreen'
 import { LoginScreen } from './src/LoginScreen'
+import { countUnread, NotificationsScreen } from './src/NotificationsScreen'
 import { OfflineScreen } from './src/OfflineScreen'
 import { ProfileScreen } from './src/ProfileScreen'
+import { Under } from './src/RevealScreen'
+import type { ModuleId } from './src/ServiceCard'
+import { ServicesScreen } from './src/ServicesScreen'
 import { Splash } from './src/Splash'
+import { TabBar } from './src/TabBar'
+import { WalletScreen } from './src/WalletScreen'
 import { onSessionExpired } from './src/api'
 import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
+import { applyLanguage, t } from './src/language'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule } from './src/modules/grocery'
+import { titleOf } from './src/places'
+import { applyTheme } from './src/ui'
 
-/** Modules whose card on the home page opens. */
+type Point = { x: number; y: number }
+
+/** Modules whose card opens. */
 const built: readonly ModuleId[] = ['food', 'grocery']
 
 export default function App() {
@@ -21,35 +35,72 @@ export default function App() {
   const hideSplash = useCallback(() => setShowSplash(false), [])
   const [user, setUser] = useState<User | null>()
   const [login, setLogin] = useState(false)
+  const [locating, setLocating] = useState(true) // each time the app starts
+  const pin = useRef<ViewInstance>(null) // location icon on the home page
+  // Each page opens from a point. Services and history lie under the tab bar, the other pages over
+  // it. The last tab stays below the new one, so the home page does not flash between them.
+  const [tabs, setTabs] = useState<{ name: 'history' | 'services'; from: Point; key: number }[]>([])
+  const [page, setPage] = useState<{ name: 'location' | 'profile' | 'wallet'; from: Point }>()
+  const [notifications, setNotifications] = useState<Point>() // over the page it opens from
   const [module, setModule] = useState<ModuleId>()
   const closeModule = useCallback(() => setModule(undefined), [])
-  const [profile, setProfile] = useState<{ x: number; y: number }>() // opens from this point
   // From the Profile button of a module's bar, at the bottom right of the screen.
   const openProfileFromBar = useCallback(() => {
     const { height, width } = Dimensions.get('window')
-    setProfile({ x: Math.min(width, 430) * 0.85, y: height - 40 })
+    setPage({ name: 'profile', from: { x: Math.min(width, 430) * 0.85, y: height - 40 } })
   }, [])
+  const covered = (page ?? notifications ?? module) !== undefined
+  const openerOf = (id: ModuleId) => (built.includes(id) ? () => setModule(id) : undefined)
 
   // Someone who logged in before goes straight to the home page.
   useEffect(() => {
     loadUser()
       .catch(() => null)
       .then((saved) => {
+        applyTheme(saved?.theme)
+        applyLanguage(saved?.language)
         setUser(saved)
         setLogin(!saved)
       })
   }, [])
 
+  const save = (next: User) => {
+    applyTheme(next.theme)
+    applyLanguage(next.language)
+    setUser(next)
+    void saveUser(next)
+  }
+
+  const open = (
+    name: 'history' | 'home' | 'location' | 'notifications' | 'profile' | 'services' | 'wallet',
+    { nativeEvent: { pageX = 0, pageY = 0, timestamp: key } }: GestureResponderEvent
+  ) => {
+    const from = { x: pageX, y: pageY }
+    setLocating(false)
+    if (name === 'home') setTabs([])
+    else if (name === 'notifications') setNotifications(from)
+    else if (name === 'history' || name === 'services') {
+      setTabs((old) => (old.at(-1)?.name === name ? old : [...old.slice(-1), { name, from, key }]))
+      setPage(undefined)
+      setNotifications(undefined)
+    } else setPage({ name, from })
+  }
+
   const logout = async () => {
     try {
       await clearUser()
     } catch {
-      return Alert.alert('Could not log out', 'Please try again.')
+      return Alert.alert(t('Could not log out'), t('Please try again.'))
     }
-    setProfile(undefined)
+    setPage(undefined)
+    setNotifications(undefined)
     setModule(undefined)
+    setTabs([])
+    applyTheme()
+    applyLanguage()
     setUser(null)
     setLogin(true)
+    setLocating(true)
   }
 
   // The server ended the session, for example because the account was blocked.
@@ -59,40 +110,87 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       {user && (
-        <View aria-hidden={login || profile !== undefined || module !== undefined} style={styles.fill}>
-          <HomeScreen
-            built={built}
-            isInFront={module === undefined}
-            name={user.name}
-            onOpen={setModule}
-            onProfile={({ nativeEvent: { pageX = 0, pageY = 0 } }) =>
-              setProfile({ x: pageX, y: pageY })
-            }
-          />
+        <View aria-hidden={login || locating || covered} style={styles.fill}>
+          <Under covered={covered}>
+            <View aria-hidden={tabs.length > 0} style={styles.fill}>
+              <HomeScreen
+                isInFront={!covered && tabs.length === 0}
+                locating={locating}
+                name={user.name}
+                onOpen={open}
+                openerOf={openerOf}
+                pin={pin}
+                place={user.place ? titleOf(user.place) : user.city}
+                unread={countUnread(user)}
+              />
+            </View>
+            {tabs.map(({ name, from, key }, i) => {
+              const close = () => setTabs((old) => old.filter((tab) => tab.key !== key))
+              return (
+                <View aria-hidden={i < tabs.length - 1} key={key} style={StyleSheet.absoluteFill}>
+                  {name === 'services' ? (
+                    <ServicesScreen from={from} onClose={close} openerOf={openerOf} />
+                  ) : (
+                    <HistoryScreen
+                      from={from}
+                      onClose={close}
+                      onServices={(event) => open('services', event)}
+                    />
+                  )}
+                </View>
+              )
+            })}
+            <TabBar current={tabs.at(-1)?.name ?? 'home'} onOpen={open} />
+          </Under>
         </View>
       )}
       {user && module === 'food' && <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />}
       {user && module === 'grocery' && (
         <GroceryModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
       )}
-      {user && profile && (
+      {user && page?.name === 'profile' && (
         <ProfileScreen
-          from={profile}
-          onClose={() => setProfile(undefined)}
+          from={page.from}
+          onClose={() => setPage(undefined)}
           onLogout={() => void logout()}
+          onNotifications={(event) => open('notifications', event)}
+          onSave={save}
           user={user}
         />
       )}
-      {/* Waits for the splash, which would hide its opening animation. */}
-      {login && !showSplash && (
-        <LoginScreen
-          onGone={() => setLogin(false)}
-          onLogin={(next) => {
-            setUser(next)
-            void saveUser(next)
-          }}
+      {user && page?.name === 'location' && (
+        <LocationScreen
+          from={page.from}
+          onClose={() => setPage(undefined)}
+          onSave={save}
+          user={user}
         />
       )}
+      {user && page?.name === 'wallet' && (
+        <WalletScreen from={page.from} onClose={() => setPage(undefined)} />
+      )}
+      {user && notifications && (
+        <NotificationsScreen
+          from={notifications}
+          onClose={() => setNotifications(undefined)}
+          onSave={save}
+          onServices={(event) => open('services', event)}
+          user={user}
+        />
+      )}
+      {user && locating && (
+        <LocateScreen
+          // A saved address stays picked. Any other place was for the last visit.
+          onCity={(city) =>
+            save({ ...user, city, place: user.place && 'id' in user.place ? user.place : undefined })
+          }
+          onDone={() => setLocating(false)}
+          pin={pin}
+          start={!login && !showSplash}
+        />
+      )}
+      {/* Waits for the splash, which would hide its opening animation. */}
+      {login && !showSplash && <LoginScreen onGone={() => setLogin(false)} onLogin={save} />}
       <OfflineScreen />
       {showSplash && <Splash onDone={hideSplash} />}
     </SafeAreaProvider>

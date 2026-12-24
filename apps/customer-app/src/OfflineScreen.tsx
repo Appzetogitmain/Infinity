@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { refresh, useNetInfo } from '@react-native-community/netinfo'
 import { useEffect, useState } from 'react'
-import { Animated, Easing, StyleSheet, Text, View, useAnimatedValue } from 'react-native'
-import { Appear, Button, Icon, color } from './ui'
+import { Animated, Easing, View, useAnimatedValue } from 'react-native'
+import { Appear, Button, Icon, Text, color, themed, tone } from './ui'
 
 /** Covers the app while there is no internet and leaves by itself when it returns. */
 export function OfflineScreen() {
@@ -48,7 +48,7 @@ export function OfflineScreen() {
             ]}
           />
           <View style={styles.badge}>
-            <Icon source={require('./images/wifi-off.png')} size={56} tint={color.purple} />
+            <Icon source={require('./images/wifi-off.png')} size={56} tint={color.brand} />
           </View>
         </View>
       </Appear>
@@ -72,7 +72,7 @@ export function OfflineScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: {
     backgroundColor: color.page,
     inset: 0,
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
   },
   signal: { alignItems: 'center', height: 190, justifyContent: 'center' },
   wave: {
-    backgroundColor: '#CDBBFA',
+    backgroundColor: tone('#A5E3D4'),
     borderRadius: 60,
     height: 120,
     position: 'absolute',
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: color.white,
     borderRadius: 60,
-    boxShadow: `0px 12px 30px ${color.purple}33`,
+    boxShadow: `0px 12px 30px ${color.brand}33`,
     height: 120,
     justifyContent: 'center',
     width: 120,
@@ -106,4 +106,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   action: { marginTop: 28 },
-})
+}))

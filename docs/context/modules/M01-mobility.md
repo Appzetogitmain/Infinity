@@ -29,11 +29,11 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 ## Blocked
 
 - Razorpay test keys, its webhook secret and a Google Maps server key have to be saved in the developer panel. Without them customers pay in cash or from their balance, road distance is estimated and places are chosen on the map.
-- Sign-up photos need file storage in `core/media`
+- Sign-up photos need an upload for drivers. The file storage in `core/media` takes files from staff only.
 
 ## Log
 
-- 2026-12-24, Aman: merged `main` into the branch. Booking a ride from the new home page works in the browser preview. Run `npm install` in `apps/customer-app` and rebuild.
+- 2026-12-24, Aman: merged `main` into the branch, with the Food and Grocery work. `20261224160000_mobility_and_payments` also applies after the newer migrations that the development database already has. Booking a ride from the new home page works in the browser preview. Run `npm install` in `apps/customer-app` and rebuild.
 - 2026-12-24, Aman: tried the whole Driver app and built both Android apps. The taxi tests no longer switch off the drivers of other test files.
 - 2026-12-24, Aman: built the taxi module for the backend, both apps and the admin panel, following the team's existing taxi product. It needs a review and a migration before anyone else can use it.
 - 2026-12-23, Ankit: the first version covers Mini Cab, Bike and Auto. Our team checks driver documents by hand. Driver sign-up is in the Driver app.

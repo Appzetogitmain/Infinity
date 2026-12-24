@@ -23,11 +23,12 @@
 
 - Apply the migration `20261224160000_mobility_and_payments` to the development database, after the team agrees. It is not applied yet.
 - Raise the API limit of 120 requests a minute for each IP address, or count by account. Many phones can share one address on a mobile network.
-- File storage in `core/media`, notifications, booking and the other empty core folders
+- Notifications, booking and the other empty core folders
 
 ## Blocked
 
-- Notifications and file storage are not built
+- Notifications are not built
+- Only staff can upload photos (`core/media/files.ts`). Drivers and customers cannot yet.
 - Online payment needs Razorpay keys and the webhook secret in the developer panel, and place search needs a Google Maps server key
 
 ## Log

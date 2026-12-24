@@ -23,7 +23,7 @@
 
 - Open each other module from its home card when the module is built: add it to `built` in `App.tsx`
 - Use one address book. The location page keeps its addresses with the user, Food and Grocery use `src/kit/addressBook.ts` and Mobility its own list
-- Give `src/kit` and the Food, Grocery and Mobility modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked
+- Give `src/kit` and the Food, Grocery and Mobility modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked. Mobility takes the teal of the default theme and does not follow the others yet
 - Have the translations read by speakers. Only Hindi was read and corrected
 
 ## Blocked

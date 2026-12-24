@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
-import { BackHandler, StyleSheet, View } from 'react-native'
 import type { User } from '../../auth'
-import { Addresses, NewAddress } from './Addresses'
+import { Addresses, NewAddress } from '../../kit/Addresses'
+import { Stack } from '../../kit/pages'
 import { Browse } from './Browse'
 import { CartPage } from './Cart'
+import { DishList } from './DishList'
 import { OrderPage, Orders } from './Orders'
+import { Placed } from './Placed'
 import { Restaurant } from './Restaurant'
 import { Loading, Page } from './parts'
 import { FoodProvider, useFood, useFoodLoading } from './store'
@@ -23,51 +24,27 @@ export function FoodModule({ user, onClose }: { user: User; onClose: () => void 
 
 const Ready = () => (useFoodLoading() ? <Loading /> : <Pages />)
 
-/** The first page with the opened ones on top. Pages below stay as they were left. */
 function Pages() {
-  const { pages, back, onClose } = useFood()
-  const depth = pages.length
-
-  useEffect(() => {
-    const button = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (depth) back()
-      else onClose()
-      return true
-    })
-    return () => button.remove()
-  }, [depth, back, onClose])
-
-  return (
-    <>
-      <View aria-hidden={depth > 0} style={styles.fill}>
-        <Browse isInFront={depth === 0} />
-      </View>
-      {pages.map((page, i) => (
-        <Page key={`${i}-${page.name}-${'id' in page ? page.id : ''}`}>
-          <View aria-hidden={i < depth - 1} style={styles.fill}>
-            {show(page, i === depth - 1)}
-          </View>
-        </Page>
-      ))}
-    </>
-  )
-}
-
-function show(page: Route, isInFront: boolean) {
-  switch (page.name) {
-    case 'restaurant':
-      return <Restaurant id={page.id} isInFront={isInFront} />
-    case 'cart':
-      return <CartPage />
-    case 'addresses':
-      return <Addresses />
-    case 'new-address':
-      return <NewAddress />
-    case 'orders':
-      return <Orders />
-    case 'order':
-      return <OrderPage id={page.id} />
+  const { pages, back, open, book, onClose } = useFood()
+  const show = (page: Route, isInFront: boolean) => {
+    switch (page.name) {
+      case 'restaurant':
+        return <Restaurant id={page.id} isInFront={isInFront} />
+      case 'cart':
+        return <CartPage />
+      case 'addresses':
+        return <Addresses back={back} book={book} onNew={() => open({ name: 'new-address' })} />
+      case 'new-address':
+        return <NewAddress back={back} book={book} />
+      case 'orders':
+        return <Orders />
+      case 'order':
+        return <OrderPage id={page.id} />
+      case 'placed':
+        return <Placed id={page.id} />
+      case 'dishes':
+        return <DishList isInFront={isInFront} kind={page.id} />
+    }
   }
+  return <Stack back={back} first={(isInFront) => <Browse isInFront={isInFront} />} onClose={onClose} pages={pages} show={show} />
 }
-
-const styles = StyleSheet.create({ fill: { flex: 1 } })

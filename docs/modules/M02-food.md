@@ -48,8 +48,10 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 **Customer app** (`apps/customer-app/src/modules/food`). The Food card on the home page opens it.
 
-- Restaurants near the address, categories, search, "Open now" and "Pure veg".
-- The menu with sizes, add-ons and offers. One cart holds dishes from one restaurant.
+- The first page: the address and a greeting on purple, search with "Veg Mode", cuisine circles, "Popular Dishes" and "Pocket Friendly" rows to add a dish at once, and the restaurants with filters (fast, pure veg, open, nearest). The dish rows are built on the phone from the menus of the first 6 open restaurants; the API has no dish feed, ratings or original prices yet.
+- Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
+- The restaurant page: photo on top, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
+- The layout of these screens lives in the module (`parts.tsx`), not in `src/kit`, so other modules keep their look.
 - Coupon, tip, note, cutlery and the full bill from the server. Payment is cash on delivery.
 - Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
 - Addresses and the cart are saved on the phone only. There is no map, so a new address uses the place where the customer is standing.

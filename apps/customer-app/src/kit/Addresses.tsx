@@ -1,28 +1,28 @@
 import { useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { addressSchema } from '@shared/contracts/food'
-import type { Address } from '@shared/contracts/food'
-import { Button, Icon, Label, color } from '../../ui'
+import { addressSchema } from '@shared/contracts/addresses'
+import type { Address } from '@shared/contracts/addresses'
+import { Button, Icon, Label, color } from '../ui'
 import { locate } from './location'
 import { Chip, Field, Header, IconButton, Notice, Words, box, icons, text } from './parts'
-import { useFood } from './store'
+import type { AddressBook } from './addressBook'
 import { messageOf } from './useLoad'
 
 const labels = ['Home', 'Work', 'Other']
 export const iconOf = (label: string) => (label === 'Home' ? icons.house : label === 'Work' ? icons.work : icons.pin)
 
 /** The addresses saved on this phone. Tapping one delivers there. */
-export function Addresses() {
-  const { address: chosen, addresses, back, open, removeAddress, selectAddress } = useFood()
+export function Addresses({ book, back, onNew }: { book: AddressBook; back: () => void; onNew: () => void }) {
+  const { address: chosen, addresses, removeAddress, selectAddress } = book
   const { bottom } = useSafeAreaInsets()
   return (
     <>
-      <Header onBack={back} title="Delivery address" />
+      <Header onBack={back} title="Your addresses" />
       <ScrollView contentContainerStyle={[box.content, { paddingBottom: bottom + 24 }]}>
-        <Button icon={icons.plus} label="Add a new address" onPress={() => open({ name: 'new-address' })} />
+        <Button icon={icons.plus} label="Add a new address" onPress={onNew} />
         {addresses.length === 0 && (
-          <Notice body="Add where your food should go. It is saved on this phone." icon={icons.pin} title="No address yet" />
+          <Notice body="Add where we should come. It is saved on this phone." icon={icons.pin} title="No address yet" />
         )}
         {addresses.map((address) => (
           <Pressable
@@ -60,8 +60,8 @@ export function Addresses() {
 
 const empty = { city: '', landmark: '', line: '', pincode: '' }
 
-export function NewAddress() {
-  const { back, saveAddress } = useFood()
+export function NewAddress({ book, back }: { book: AddressBook; back: () => void }) {
+  const { saveAddress } = book
   const { bottom } = useSafeAreaInsets()
   const [label, setLabel] = useState('Home')
   const [fields, setFields] = useState(empty)
@@ -110,8 +110,8 @@ export function NewAddress() {
           <View style={box.row}>
             <Icon size={22} source={location ? icons.check : icons.locate} tint={location ? color.success : color.purple} />
             <View style={box.fill}>
-              <Label style={text.strong}>{location ? 'Location saved' : 'Where should we deliver?'}</Label>
-              <Words>Be at the delivery place when you tap the button. The driver is sent to this point.</Words>
+              <Label style={text.strong}>{location ? 'Location saved' : 'Where should we come?'}</Label>
+              <Words>Be at the place when you tap the button. Whoever comes is sent to this point.</Words>
             </View>
           </View>
           <Button

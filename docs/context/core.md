@@ -6,7 +6,7 @@
 
 - Order engine: create, read and change status, with history and duplicate protection
 - Staff login for the admin and developer panels
-- Phone login for customers, partners and drivers (`core/auth/accounts.ts`, `otp.ts`, `sms.ts`)
+- Phone login for customers, partners and drivers (`core/auth/accounts.ts`, `otp.ts`, `sms.ts`). Phones listed under Test phones in the developer panel log in with `123456`, without an SMS.
 - Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload.
 - Online payments with Razorpay, a balance for customers and drivers, and withdrawals (`core/payments`). A module joins with `registerPayable`. See [decision 0004](../decisions/0004-payments-and-balance.md). Not tested with real Razorpay keys.
 - Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Not tested with a real Google key.
@@ -33,6 +33,7 @@
 
 ## Log
 
+- 2026-12-24, Aman: the backend now follows OTP & Login → Test phones of the developer panel. Until now only the page existed. It works on the live server after a deploy and needs no new app. Default OTP and the limits on the same page still do nothing. Switch Test phones off before real customers use the apps. Needs the head's review.
 - 2026-12-24, Ankit: the admin database test now switches Laundry off instead of Food, because the Food tests run at the same time and failed now and then. When Laundry gets database tests, give this test its own database.
 - 2026-12-24, shubhamjamliya: migration `20261224220000_staff_roles` is applied to the development database. `requireModuleAccess` exists but is attached to no route, so a role limits nothing yet.
 - 2026-12-24, shubhamjamliya: staff accounts and roles added in `backend/src/core/staff` (API at `/api/v1/admin/staff`, contract `shared/contracts/staff.ts`, screen `AdminUsersPage` in `frontend/src/admin/staff`). A role lists the modules and page groups its holders may open; an admin without a role is an Owner, opens everything and is the only one who manages admins and roles. Migration `20261224220000_staff_roles` (`staff_roles`, `staff_role_assignments`) is written but **not applied**. `requireModuleAccess(moduleId)` is not attached to any route yet and no module page shows the screen yet, so roles limit nothing so far. Needs the head's review.

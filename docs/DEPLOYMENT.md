@@ -109,7 +109,7 @@ cd ~/infinity/deploy && ./deploy.sh
 
 It pulls the code, builds, backs up the database, runs migrations and restarts. If the build or a migration fails, the old version keeps running.
 
-**Before customers, partners or drivers can log in:** open Environment & Keys → SMS in the live developer panel and save the SMS India Hub API key, sender ID, DLT template ID and message. The message needs `##var##` where the code goes. Until then login answers "The code could not be sent", and there is no test code on the live server.
+**Before customers, partners or drivers can log in:** open Environment & Keys → SMS in the live developer panel and save the SMS India Hub API key, sender ID, DLT template ID and message. The message needs `##var##` where the code goes. Until then login answers "The code could not be sent". To test without SMS, switch on OTP & Login → Test phones there and list the phones: only those log in, with `123456`. Anyone who knows such a number can open its account, so switch it off before real customers use the apps.
 
 To go back to an older version: `git checkout <commit>`, then `./deploy.sh --no-pull`. Return with `git checkout main`. This does not undo database migrations.
 

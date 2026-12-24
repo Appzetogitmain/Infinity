@@ -131,7 +131,7 @@ const FIELDS = {
   RAZORPAY_KEY_SECRET: { label: "Active key secret (override)", type: "secret" },
   // OTP
   USE_DEFAULT_OTP: { label: "Default OTP (SMS off)", type: "bool", hint: "When on, SMS saved on this page is switched off and no message is sent. Default off." },
-  USE_DEFAULT_TEST_PHONE: { label: "Test phones", type: "bool", hint: "When on, only the phones listed below log in with 1234 (no SMS), and the first one is prefilled on the login page." },
+  USE_DEFAULT_TEST_PHONE: { label: "Test phones", type: "bool", hint: "When on, the phones listed below log in to every app with 123456, without an SMS. Anyone who knows such a number can open its account, so switch this off before real customers use the apps." },
   DEFAULT_TEST_PHONE: { label: "Test phone", ph: "9999999999", hint: "10-digit number. Used only when Test phones is on." },
   DEFAULT_TEST_PHONES: { label: "More test phones", ph: "9999999999,8888888888", hint: "Comma separated. Used only when Test phones is on." },
   OTP_EXPIRY_MINUTES: { label: "Admin OTP expiry (minutes)", type: "number", ph: "10", hint: "Admin password-reset OTP. Default 10." },

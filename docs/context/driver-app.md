@@ -28,7 +28,7 @@ These parts use the backend and work in the browser preview. The debug Android b
 
 - Sign-up photos are switched off (`canSendPhotos` in `src/SignUpScreen.tsx`) until `core/media` can store files. Our team checks the papers in person.
 - The client has to confirm the document list in `src/modules/mobility/vehicles.ts`
-- Login on the live server needs a deployment and SMS keys
+- Login on the live server needs SMS keys. Test phones from the developer panel can log in without them after the next deployment ([core](core.md))
 
 ## Log
 

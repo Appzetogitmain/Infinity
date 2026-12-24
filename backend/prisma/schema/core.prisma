@@ -40,6 +40,9 @@ model Order {
   events         OrderEvent[]
   food           FoodOrder?
   grocery        GroceryOrder?
+  taxi           TaxiRide?
+  taxiRental     TaxiRental?
+  payments       Payment[]
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

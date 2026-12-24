@@ -22,13 +22,14 @@ import type { User } from './src/auth'
 import { applyLanguage, t } from './src/language'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule } from './src/modules/grocery'
+import { MobilityModule } from './src/modules/mobility'
 import { titleOf } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
 
 /** Modules whose card opens. */
-const built: readonly ModuleId[] = ['food', 'grocery']
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -145,6 +146,7 @@ export default function App() {
           </Under>
         </View>
       )}
+      {user && module === 'mobility' && <MobilityModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
       )}

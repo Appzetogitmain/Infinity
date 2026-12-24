@@ -10,7 +10,7 @@ const client = createApiClient(API_BASE)
 /** The address of a photo. Photos kept on our server are stored as a path, without the address of the API. */
 export const photoUrl = (image: string) => fileUrl(API_BASE, image)
 
-type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; headers?: Record<string, string> }
 const uploadedSchema = z.object({ success: z.literal(true), data: uploadedFileSchema })
 
 /** The API client and sign-in of one panel. Admin and developer never share a session. */
@@ -41,7 +41,7 @@ function createSession(panel: 'admin' | 'developer') {
     try {
       return await client(path, schema, {
         ...options,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
     } catch (error) {
       if (token && error instanceof ApiRequestError && error.status === 401) write()

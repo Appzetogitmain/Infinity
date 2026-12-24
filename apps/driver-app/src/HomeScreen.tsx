@@ -14,23 +14,32 @@ import {
 import { DutySwitch } from './DutySwitch'
 import { NightDrive, vehicleArt } from './NightDrive'
 import type { Driver } from './auth'
-import { vehicleTypes } from './modules/mobility/vehicles'
+import { rupees } from './format'
+import { Offers } from './modules/mobility/Offers'
+import type { Rides } from './modules/mobility/useRides'
+import { vehicleOf } from './modules/mobility/vehicles'
+import { Problem, Words } from './parts'
 import { Appear, Card, Header, Label, Plate, color } from './ui'
+import type { Duty } from './useDuty'
+import type { Earnings } from './useEarnings'
 
 export function HomeScreen({
   driver,
-  onlineSince,
-  onOnline,
+  duty,
+  rides,
+  earnings,
   onProfile,
 }: {
   driver: Driver
-  /** When the driver went online, or undefined while offline. */
-  onlineSince: number | undefined
-  onOnline: (online: boolean) => void
+  duty: Duty
+  rides: Rides
+  earnings: Earnings | undefined
   onProfile: () => void
 }) {
-  const { name = '', vehicle } = driver
-  const online = onlineSince !== undefined
+  const { name, services } = driver
+  const { change, isOnline: online } = duty
+  const vehicle = vehicleOf(driver.vehicleType)
+  const { count, paise } = earnings?.today ?? { count: 0, paise: 0 }
   return (
     <View style={styles.page}>
       <Header
@@ -55,48 +64,45 @@ export function HomeScreen({
           <View style={styles.duty}>
             <View style={styles.scene}>
               <Image source={require('./images/night.jpg')} style={styles.sky} />
-              <NightDrive moving={online} vehicle={vehicle?.type} />
+              <NightDrive moving={online} vehicle={vehicle.id} />
               {!online && <View style={styles.dark} />}
               <Status online={online} />
-              {onlineSince !== undefined && <Timer since={onlineSince} />}
+              {online && <Timer since={duty.since} />}
             </View>
             <View style={styles.control}>
-              <DutySwitch onChange={onOnline} online={online} />
+              <DutySwitch onChange={(next) => void change(next)} online={online} />
             </View>
           </View>
         </Appear>
+
+        <Problem text={duty.error || rides.error} />
+        {services.length === 0 && (
+          <Words>Our team has not switched on any service for you yet. You get no rides until then.</Words>
+        )}
+        {duty.busy && <Words>One moment...</Words>}
+        {online && <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />}
 
         <Appear delay={90}>
           <View style={styles.stats}>
-            <Stat art={require('./images/money.png')} label="Earned today" value="₹0" />
-            <Stat art={require('./images/map.png')} label="Trips today" value="0" />
+            <Stat art={require('./images/money.png')} label="Earned today" value={rupees(paise)} />
+            <Stat art={require('./images/map.png')} label="Trips today" value={String(count)} />
           </View>
         </Appear>
 
-        {vehicle && (
-          <Appear delay={180}>
-            <Card>
-              <View style={styles.vehicle}>
-                <View style={styles.vehicleText}>
-                  <Label style={styles.muted}>
-                    {vehicleTypes.find(({ id }) => id === vehicle.type)?.label}
-                  </Label>
-                  <Label style={styles.model}>{vehicle.model}</Label>
-                  <Plate number={vehicle.plate} />
-                </View>
-                <Image
-                  resizeMode="contain"
-                  source={vehicleArt[vehicle.type]}
-                  style={styles.vehicleArt}
-                />
+        <Appear delay={180}>
+          <Card>
+            <View style={styles.vehicle}>
+              <View style={styles.vehicleText}>
+                <Label style={styles.muted}>{vehicle.label}</Label>
+                <Label style={styles.model}>{driver.vehicleModel || vehicle.label}</Label>
+                <Plate number={driver.vehicleNumber} />
               </View>
-            </Card>
-          </Appear>
-        )}
+              <Image resizeMode="contain" source={vehicleArt[vehicle.id]} style={styles.vehicleArt} />
+            </View>
+          </Card>
+        </Appear>
 
-        {__DEV__ && (
-          <Label style={styles.test}>Test build: no rides and no location sharing yet</Label>
-        )}
+        {online && <Label style={styles.test}>Keep this app open while you are online.</Label>}
       </ScrollView>
     </View>
   )

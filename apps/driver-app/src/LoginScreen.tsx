@@ -19,8 +19,10 @@ import type { TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { NightDrive } from './NightDrive'
 import { TEST_CODE, checkOtp, sendOtp, showPhone } from './auth'
+import type { Session } from './auth'
 import { rules } from './rules'
 import { Appear, Button, Field, Label, color } from './ui'
+import { messageOf } from './useLoad'
 
 const PHONE = 0
 const OTP = 1
@@ -28,7 +30,7 @@ const OTP_LENGTH = 6
 const RESEND_SECONDS = 30
 
 /** Mobile number, then OTP, below a night city that the driver's vehicles pass through. */
-export function LoginScreen({ onLogin }: { onLogin: (phone: string) => void }) {
+export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }) {
   const insets = useSafeAreaInsets()
   const [step, setStep] = useState(PHONE)
   const [phone, setPhone] = useState('')
@@ -102,7 +104,7 @@ export function LoginScreen({ onLogin }: { onLogin: (phone: string) => void }) {
       setWait(RESEND_SECONDS)
       goTo(OTP)
     } catch (e) {
-      fail(e instanceof Error ? e.message : 'Could not send the OTP. Please try again.')
+      fail(messageOf(e))
     }
     setBusy(false)
   }
@@ -113,9 +115,9 @@ export function LoginScreen({ onLogin }: { onLogin: (phone: string) => void }) {
     setError(undefined)
     if (next.length < OTP_LENGTH || busy || verified) return
     setBusy(true)
-    const correct = await checkOtp(phone, next).catch(() => undefined)
+    const session = await checkOtp(phone, next).catch((e: unknown) => messageOf(e))
     setBusy(false)
-    if (correct) {
+    if (typeof session !== 'string') {
       setVerified(true)
       Keyboard.dismiss()
       Animated.timing(fade, {
@@ -123,14 +125,10 @@ export function LoginScreen({ onLogin }: { onLogin: (phone: string) => void }) {
         duration: 350,
         toValue: 0,
         useNativeDriver: true,
-      }).start(() => onLogin(phone))
+      }).start(() => onLogin(session))
     } else {
       setCode('')
-      fail(
-        correct === false
-          ? 'Wrong OTP. Please try again.'
-          : 'Could not check the OTP. Please try again.'
-      )
+      fail(session)
     }
   }
 

@@ -10,16 +10,9 @@ const tabs = {
     text: 'Go online and take your first ride. Its route, time and fare will be saved here.',
     title: 'Trips',
   },
-  earnings: {
-    art: require('./images/money.png') as number,
-    heading: 'Your earnings start here',
-    subtitle: 'What you earn and receive',
-    text: 'After your first trip you will see your daily and weekly earnings here.',
-    title: 'Earnings',
-  },
 }
 
-/** Trips and earnings have no data until rides are connected. */
+/** A tab that has nothing to show yet. */
 export function EmptyTab({ tab }: { tab: keyof typeof tabs }) {
   const { art, heading, subtitle, text, title } = tabs[tab]
   return (

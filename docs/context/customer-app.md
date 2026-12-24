@@ -13,17 +13,17 @@
 - 249 languages, in the app itself, so a change is instant and needs no internet
 - Search of services on the home screen, and voice search on Android
 - The logged-in user is remembered on the phone
-- The Food and Grocery cards open their modules
+- The Food and Grocery cards open their modules, and the Mobility card opens rides, parcels and rental ([M01](modules/M01-mobility.md))
 
 ## In progress
 
-- Nothing
+- The Mobility module is on `feature/M01-taxi`, together with the new layout from `main`, and is not merged into `main` yet. The debug Android build with the payment package works, but payment was not tried on a phone. It cannot be tried in the browser preview.
 
 ## Next
 
 - Open each other module from its home card when the module is built: add it to `built` in `App.tsx`
-- Use one address book. The location page keeps its addresses with the user, the modules use `src/kit/addressBook.ts`
-- Give `src/kit` and the Food and Grocery modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked
+- Use one address book. The location page keeps its addresses with the user, Food and Grocery use `src/kit/addressBook.ts` and Mobility its own list
+- Give `src/kit` and the Food, Grocery and Mobility modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked
 - Have the translations read by speakers. Only Hindi was read and corrected
 
 ## Blocked
@@ -31,10 +31,12 @@
 - Photo, email, birth date, gender, addresses, theme and language are only on the phone, and logging out deletes them, until the backend stores them
 - Wallet, bookings and notifications show no real data until their backend exists
 - Login on the live server needs a deployment and SMS keys
+- The free map pictures are only for testing and light use. A busy app needs a paid provider ([decision 0005](../decisions/0005-maps-and-places.md)).
 
 ## Log
 
 - 2026-12-24, Ankit: opening Services or History from the profile now also closes the module below it, when the profile was opened from Food or Grocery.
+- 2026-12-24, Aman: added the Mobility module. New native package `react-native-razorpay`: run `npm install` and rebuild.
 - 2026-12-24, ajaypanchal761: added the location pages, wallet, services, history, notifications, edit profile, themes and languages, and joined them with the phone login and the Food module. The main colour of the app is teal, so Food is teal too (`color.purple` is now the colour of the theme). New native packages: run `npm install` and rebuild.
 - 2026-12-24, ajaypanchal761: after changing texts run `npm run translate`. It translates only new texts on the PC and keeps corrections made by hand in `src/languages`. In screens use `Text` or `Label` of `src/ui.tsx`, and `t()` for placeholders, alerts and texts with changing parts.
 - 2026-12-24, shubhamjamliya: `useLoad` takes a key as third argument; data loaded under a key is remembered while the app runs, so a module that is opened again shows at once and refreshes quietly. `makeLook` also gives `TabBar`, the floating bar at the bottom of a module. `FoodModule` and `GroceryModule` take `onProfile`, which the bar's Profile button calls.

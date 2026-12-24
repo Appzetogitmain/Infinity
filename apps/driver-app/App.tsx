@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Alert, StatusBar, StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Alert, StatusBar, StyleSheet, Vibration, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { EmptyTab } from './src/EmptyTab'
+import { taxiConfigSchema } from '@shared/contracts/mobility'
+import { EarningsScreen } from './src/EarningsScreen'
 import { HomeScreen } from './src/HomeScreen'
 import { LoginScreen } from './src/LoginScreen'
 import { ProfileScreen } from './src/ProfileScreen'
@@ -10,88 +11,54 @@ import { SignUpScreen } from './src/SignUpScreen'
 import { Splash } from './src/Splash'
 import { TabBar } from './src/TabBar'
 import type { Tab } from './src/TabBar'
-import { clearDriver, loadDriver, saveDriver } from './src/auth'
-import type { Driver } from './src/auth'
+import { api, onSessionExpired } from './src/api'
+import { clearSession, loadDriver, loadSession, saveSession } from './src/auth'
+import type { Driver, Session } from './src/auth'
+import { Chat } from './src/modules/mobility/Chat'
+import { Help, Invite, Safety, Ticket } from './src/modules/mobility/Support'
+import { CurrentTrip, TripPage } from './src/modules/mobility/Trip'
+import { Trips } from './src/modules/mobility/Trips'
+import { isOver } from './src/modules/mobility/model'
+import { TaxiProvider } from './src/modules/mobility/store'
+import type { Route } from './src/modules/mobility/store'
+import { useRides } from './src/modules/mobility/useRides'
+import { Page, State } from './src/parts'
 import { color, useBack } from './src/ui'
+import { useDuty } from './src/useDuty'
+import { useEarnings } from './src/useEarnings'
+import { messageOf, useLoad } from './src/useLoad'
 
 export default function App() {
-  const [driver, setDriver] = useState<Driver | null>() // undefined while it loads
+  const [session, setSession] = useState<Session | null>() // undefined while it loads
   const [showSplash, setShowSplash] = useState(true)
   const hideSplash = useCallback(() => setShowSplash(false), [])
-  const [onlineSince, setOnlineSince] = useState<number>()
-  const [tab, setTab] = useState<Tab>('home')
-  const goHome = useCallback(() => setTab('home'), [])
-  useBack(tab === 'home' ? undefined : goHome)
 
-  useEffect(() => {
-    loadDriver()
-      .catch(() => null)
-      .then(setDriver)
-  }, [])
-
-  const changeDuty = useCallback(
-    (online: boolean) => setOnlineSince(online ? Date.now() : undefined),
-    []
-  )
-
-  const update = (next: Driver) => {
-    setDriver(next)
-    // Failing to save only means a new login after the app restarts.
-    saveDriver(next).catch(() => undefined)
-  }
-
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
-      await clearDriver()
+      await clearSession()
     } catch {
       return Alert.alert('Could not log out', 'Please try again.')
     }
-    setDriver(null)
-    setOnlineSince(undefined)
-    setTab('home')
+    setSession(null)
+  }, [])
+
+  useEffect(() => {
+    onSessionExpired(() => void logout())
+    loadSession()
+      .catch(() => null)
+      .then(setSession)
+  }, [logout])
+
+  const login = (next: Session) => {
+    setSession(next)
+    // Failing to save only means a new login after the app restarts.
+    saveSession(next).catch(() => undefined)
   }
 
   const screen = () => {
-    if (driver === undefined) return null
-    if (driver === null) return <LoginScreen onLogin={(phone) => update({ kyc: 'draft', phone })} />
-    if (driver.kyc === 'draft') {
-      return (
-        <SignUpScreen
-          onLogout={() => void logout()}
-          onSubmit={(name, vehicle) => update({ ...driver, kyc: 'submitted', name, vehicle })}
-        />
-      )
-    }
-    if (driver.kyc === 'submitted') {
-      return (
-        <ReviewScreen
-          name={driver.name ?? ''}
-          onApprove={() => update({ ...driver, kyc: 'approved' })}
-          onLogout={() => void logout()}
-        />
-      )
-    }
-    return (
-      <>
-        {tab === 'home' ? (
-          <HomeScreen
-            driver={driver}
-            onOnline={changeDuty}
-            onProfile={() => setTab('profile')}
-            onlineSince={onlineSince}
-          />
-        ) : tab === 'profile' ? (
-          <ProfileScreen
-            driver={driver}
-            onLogout={() => void logout()}
-            online={onlineSince !== undefined}
-          />
-        ) : (
-          <EmptyTab key={tab} tab={tab} />
-        )}
-        <TabBar onChange={setTab} tab={tab} />
-      </>
-    )
+    if (session === undefined) return null
+    if (session === null) return <LoginScreen onLogin={login} />
+    return <Member onLogout={() => void logout()} session={session} />
   }
 
   return (
@@ -102,6 +69,144 @@ export default function App() {
       {showSplash && <Splash onDone={hideSplash} />}
     </SafeAreaProvider>
   )
+}
+
+/** Someone who is logged in: applies, waits for our team, or drives. */
+function Member({ session, onLogout }: { session: Session; onLogout: () => void }) {
+  const [driver, setDriver] = useState<Driver | null>() // null before they have applied
+  const [error, setError] = useState('')
+  const [isChanging, setIsChanging] = useState(false)
+  const isWaiting = driver?.status === 'pending'
+
+  const load = useCallback(
+    () =>
+      loadDriver().then(
+        (found) => {
+          setDriver(found)
+          setError('')
+        },
+        (e: unknown) => setError(messageOf(e))
+      ),
+    []
+  )
+  useEffect(() => {
+    void load()
+    if (!isWaiting) return
+    const timer = setInterval(() => void load(), 15_000)
+    return () => clearInterval(timer)
+  }, [isWaiting, load])
+
+  if (driver === undefined) {
+    return (
+      <Page title="Infinity Driver">
+        <State error={error} onRetry={() => void load()} />
+      </Page>
+    )
+  }
+  if (driver === null || isChanging) {
+    return (
+      <SignUpScreen
+        driver={driver}
+        onApplied={(next) => {
+          setDriver(next)
+          setIsChanging(false)
+        }}
+        onLeave={driver ? () => setIsChanging(false) : onLogout}
+      />
+    )
+  }
+  if (driver.status !== 'approved') {
+    return <ReviewScreen driver={driver} onChange={() => setIsChanging(true)} onLogout={onLogout} />
+  }
+  return <Approved driver={driver} onDriver={setDriver} onLogout={onLogout} onRefused={load} session={session} />
+}
+
+const fetchConfig = () => api('/mobility/driver/config', taxiConfigSchema)
+const RING = [0, 500, 250, 500, 250, 500]
+
+function Approved({
+  driver,
+  session,
+  onDriver,
+  onRefused,
+  onLogout,
+}: {
+  driver: Driver
+  session: Session
+  onDriver: (driver: Driver) => void
+  onRefused: () => Promise<void>
+  onLogout: () => void
+}) {
+  const duty = useDuty(driver, onDriver, onRefused)
+  const rides = useRides(duty.isOnline)
+  const { ride, offers, show } = rides
+  const earnings = useEarnings(ride?.status === 'completed' ? ride.id : undefined)
+  const { data: config } = useLoad(fetchConfig)
+  const [tab, setTab] = useState<Tab>('home')
+  const goHome = useCallback(() => setTab('home'), [])
+  const [routes, setRoutes] = useState<Route[]>([])
+  const back = useCallback(() => setRoutes((now) => now.slice(0, -1)), [])
+  const open = useCallback((route: Route) => setRoutes((now) => [...now, route]), [])
+  const route = routes.at(-1)
+  useBack(route || tab === 'home' ? undefined : goHome)
+
+  // A new offer or trip cannot wait: ring, and show it wherever the driver is.
+  const news = ride ? `trip ${ride.id}` : offers[0]?.rideId
+  const [seen, setSeen] = useState(news)
+  if (news !== seen) {
+    setSeen(news)
+    if (news) {
+      setTab('home')
+      setRoutes([])
+    }
+  }
+  useEffect(() => {
+    if (news) Vibration.vibrate(RING)
+  }, [news])
+
+  const { phone } = session
+  const taxi = useMemo(() => ({ back, config, duty, open, phone }), [back, config, duty, open, phone])
+
+  const logout = async () => {
+    if (ride && !isOver(ride)) return Alert.alert('You are on a trip', 'Finish it before you log out.')
+    if (duty.isOnline) await duty.change(false)
+    onLogout()
+  }
+
+  const page = () => {
+    switch (route?.name) {
+      case 'chat':
+        return <Chat id={route.id} />
+      case 'trip':
+        return <TripPage id={route.id} />
+      case 'help':
+        return <Help rideId={route.rideId} />
+      case 'ticket':
+        return <Ticket id={route.id} />
+      case 'safety':
+        return <Safety />
+      case 'invite':
+        return <Invite />
+      default:
+        return (
+          <>
+            {tab === 'trips' ? (
+              <Trips />
+            ) : tab === 'earnings' ? (
+              <EarningsScreen earnings={earnings} phone={phone} />
+            ) : tab === 'profile' ? (
+              <ProfileScreen driver={driver} onLogout={() => void logout()} online={duty.isOnline} />
+            ) : ride ? (
+              <CurrentTrip onRide={show} ride={ride} />
+            ) : (
+              <HomeScreen driver={driver} duty={duty} earnings={earnings} onProfile={() => setTab('profile')} rides={rides} />
+            )}
+            <TabBar onChange={setTab} tab={tab} />
+          </>
+        )
+    }
+  }
+  return <TaxiProvider value={taxi}>{page()}</TaxiProvider>
 }
 
 const styles = StyleSheet.create({ root: { backgroundColor: color.night, flex: 1 } })

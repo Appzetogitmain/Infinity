@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { rules } from './rules.ts'
+import { fromIsoDate, rules, toIsoDate } from './rules.ts'
+
+test('dates go to the server and back', () => {
+  assert.equal(toIsoDate('05/12/2030'), '2030-12-05')
+  assert.equal(fromIsoDate('2030-12-05'), '05/12/2030')
+  assert.equal(fromIsoDate(null), '')
+})
 
 const show = (d) =>
   [d.getDate(), d.getMonth() + 1, d.getFullYear()].map((n) => String(n).padStart(2, '0')).join('/')

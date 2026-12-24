@@ -1,28 +1,33 @@
 import { createAsyncStorage } from '@react-native-async-storage/async-storage'
-import type { Vehicle } from './modules/mobility/vehicles'
+import { accountSessionSchema, driverSchema, otpSentSchema } from '@shared/contracts/accounts'
+import type { DriverDto } from '@shared/contracts/accounts'
+import { z } from 'zod'
+import { api, setToken } from './api'
 
-/** `draft` has not applied yet, `submitted` waits for our team, `approved` may go online. */
-export type Driver = {
-  phone: string
-  kyc: 'draft' | 'submitted' | 'approved'
-  name?: string
-  vehicle?: Vehicle
-}
+/** The login on this phone. What the driver applied with and may do comes from the server. */
+export type Session = { phone: string; token: string }
+export type Driver = DriverDto
 
 const storage = createAsyncStorage('infinity-driver')
 
 /** The driver who logged in on this phone before, if any. */
-export async function loadDriver() {
-  const saved = await storage.getItem('driver')
-  return saved ? (JSON.parse(saved) as Driver) : null
+export async function loadSession() {
+  const saved = await storage.getItem('session')
+  if (!saved) return null
+  const session = JSON.parse(saved) as Session
+  setToken(session.token)
+  return session
 }
 
-export function saveDriver(driver: Driver) {
-  return storage.setItem('driver', JSON.stringify(driver))
+export function saveSession(session: Session) {
+  return storage.setItem('session', JSON.stringify(session))
 }
 
-export function clearDriver() {
-  return storage.removeItem('driver')
+/** Logs out here even when the server cannot be reached. */
+export async function clearSession() {
+  void api('/accounts/logout', z.null(), { method: 'POST' }).catch(() => undefined)
+  await storage.clear()
+  setToken('')
 }
 
 /** 98765 43210. Also groups a number that is still being typed. */
@@ -30,14 +35,24 @@ export function showPhone(phone: string) {
   return phone.length > 5 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone
 }
 
-// TODO: the backend has no partner login yet (backend/src/core/auth). Until these two functions call
-// it, no SMS is sent and only test builds can log in, with this code. Release builds refuse.
+/** The code a backend on your own PC accepts. The live server sends a real SMS instead. */
 export const TEST_CODE = '123456'
 
-export async function sendOtp(phone: string) {
-  if (!__DEV__) throw new Error(`Login is not available yet, so no OTP was sent to ${phone}.`)
+export const sendOtp = (phone: string) =>
+  api('/accounts/driver/otp', otpSentSchema, { body: { phone }, method: 'POST' })
+
+/** Throws with the reason when the code is refused. */
+export async function checkOtp(phone: string, code: string): Promise<Session> {
+  const { token } = await api('/accounts/driver/login', accountSessionSchema, {
+    body: { code, phone },
+    method: 'POST',
+  })
+  setToken(token)
+  return { phone, token }
 }
 
-export async function checkOtp(phone: string, code: string) {
-  return __DEV__ && phone.length === 10 && code === TEST_CODE
-}
+/** The application of this driver. Null before they have applied. */
+export const loadDriver = () => api('/driver', driverSchema.nullable())
+
+export const apply = (application: object) =>
+  api('/driver/application', driverSchema, { body: application, method: 'PUT' })

@@ -8,14 +8,17 @@
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test src/rules.test.mjs",
-    "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets"
+    "test": "node --experimental-strip-types --test src/rules.test.mjs src/format.test.mjs src/modules/mobility/model.test.mjs",
+    "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets",
+    "web": "vite --config web/vite.config.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "3.2.1",
+    "@react-native-community/geolocation": "3.4.0",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-image-picker": "8.3.0",
+    "react-native-razorpay": "3.0.0",
     "react-native-safe-area-context": "5.10.1",
     "zod": "4.6.7"
   },
@@ -33,8 +36,11 @@
     "@types/react": "19.3.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "react-dom": "19.2.3",
+    "react-native-web": "0.22.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6"
   },
   "engines": {
     "node": ">=22.13.0"

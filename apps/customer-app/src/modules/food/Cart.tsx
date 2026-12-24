@@ -5,12 +5,12 @@ import { ApiRequestError } from '@shared/contracts/http'
 import { foodOrderSchema, quoteSchema } from '@shared/contracts/food'
 import type { Bill, Quote } from '@shared/contracts/food'
 import { api } from '../../api'
-import { Appear, Button, Icon, Label, color } from '../../ui'
+import { Appear, Icon, Label } from '../../ui'
 import { iconOf } from '../../kit/Addresses'
 import { fetchOffers } from './Restaurant'
 import { describeOffer, rupees, stepLine, totalOf } from './model'
 import type { Cart } from './model'
-import { Chip, Failed, Field, Footer, FoodMark, Header, Loading, Option, Press, SectionTitle, Sheet, Skeleton, Stepper, TextLink, Tile, Words, box, icons, text, tint } from './parts'
+import { box, Btn, Chip, f, Failed, Field, FoodMark, Footer, Header, icons, Loading, Option, Press, SectionTitle, Sheet, Skeleton, Stepper, text, TextLink, Tile, Words } from './parts'
 import { useFood } from './store'
 import type { SavedAddress } from '../../kit/addressBook'
 import { messageOf, useLoad } from '../../kit/useLoad'
@@ -31,7 +31,7 @@ export function CartPage() {
         right={
           cart && (
             <Press accessibilityLabel="Clear the cart" onPress={clear} style={styles.clear}>
-              <Icon size={15} source={icons.trash} tint={color.error} />
+              <Icon size={15} source={icons.trash} tint={f.danger} />
               <Label style={styles.clearText}>Clear</Label>
             </Press>
           )
@@ -45,14 +45,14 @@ export function CartPage() {
           <View style={styles.ringOuter}>
             <View style={styles.ringMiddle}>
               <View style={styles.ringInner}>
-                <Icon size={44} source={icons.bag} tint={color.purple} />
+                <Icon size={44} source={icons.bag} tint={f.red} />
               </View>
             </View>
           </View>
           <Label style={styles.emptyTitle}>Your cart is empty</Label>
           <Words style={styles.emptyText}>Add dishes from a restaurant to see them here.</Words>
           <View style={styles.emptyButton}>
-            <Button icon={icons.utensils} label="Browse food" onPress={back} />
+            <Btn icon={icons.utensils} label="Browse food" onPress={back} />
           </View>
         </View>
       )}
@@ -156,7 +156,7 @@ function Checkout({ cart }: { cart: Cart }) {
     }
   }
 
-  const chevron = (shade = color.textMuted) => (
+  const chevron = (shade = f.sub) => (
     <View style={styles.right}>
       <Icon size={18} source={icons.chevron} tint={shade} />
     </View>
@@ -202,7 +202,7 @@ function Checkout({ cart }: { cart: Cart }) {
       onPress={() => (couponCode ? setCouponCode('') : setChoosingCoupon(true))}
       style={[styles.card, styles.coupon, box.row]}
     >
-      <Tile icon={icons.coupon} ink={color.white} shade={color.purple} size={48} />
+      <Tile icon={icons.coupon} ink={f.white} shade={f.red} size={48} />
       <View style={box.fill}>
         <Label style={styles.name}>{couponCode || 'Apply coupon'}</Label>
         {coupon ? (
@@ -213,7 +213,7 @@ function Checkout({ cart }: { cart: Cart }) {
           <Label style={text.small}>Save more on this order</Label>
         )}
       </View>
-      {couponCode ? <Label style={styles.remove}>Remove</Label> : chevron(color.purple)}
+      {couponCode ? <Label style={styles.remove}>Remove</Label> : chevron(f.red)}
     </Press>,
 
     <View key="address" style={styles.section}>
@@ -261,7 +261,7 @@ function Checkout({ cart }: { cart: Cart }) {
           <Words style={text.small}>Pay the delivery partner. Online payment is not available yet.</Words>
         </View>
         <View style={styles.tick}>
-          <Icon size={14} source={icons.check} tint={color.white} />
+          <Icon size={14} source={icons.check} tint={f.white} />
         </View>
       </View>
     </View>,
@@ -289,14 +289,14 @@ function Checkout({ cart }: { cart: Cart }) {
 
       <Footer problem={problem || refused}>
         {address ? (
-          <Button
+          <Btn
             busy={placing || (!isFresh && !error)}
             disabled={!isReady}
             label={quote ? `Place order · ${rupees(quote.bill.totalPaise)}` : 'Place order'}
             onPress={() => void place()}
           />
         ) : (
-          <Button icon={icons.pin} label="Add delivery address" onPress={() => open({ name: 'addresses' })} />
+          <Btn icon={icons.pin} label="Add delivery address" onPress={() => open({ name: 'addresses' })} />
         )}
       </Footer>
       {choosingCoupon && (
@@ -424,42 +424,42 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   content: { gap: 14, padding: 16, paddingBottom: 28 },
   card: {
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 22,
     borderWidth: 1,
-    boxShadow: '0px 4px 10px #503CB40F',
+    boxShadow: '0px 4px 10px #0000000F',
     gap: 10,
     padding: 14,
   },
   section: { gap: 10 },
-  name: { color: color.text, fontSize: 15, fontWeight: '700', lineHeight: 20 },
-  more: { color: color.purple, fontSize: 12.5, fontWeight: '600' },
+  name: { color: f.text, fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  more: { color: f.red, fontSize: 12.5, fontWeight: '600' },
   right: { transform: [{ rotate: '-90deg' }] },
 
   clear: {
     alignItems: 'center',
-    backgroundColor: tint.red,
+    backgroundColor: f.dangerTint,
     borderRadius: 20,
     flexDirection: 'row',
     gap: 6,
     minHeight: 40,
     paddingHorizontal: 14,
   },
-  clearText: { color: color.error, fontSize: 13, fontWeight: '700' },
+  clearText: { color: f.danger, fontSize: 13, fontWeight: '700' },
 
   lineTop: { flexDirection: 'row', gap: 10 },
   lineMark: { paddingTop: 3 },
-  linePrice: { color: color.text, fontSize: 18, fontWeight: '700' },
+  linePrice: { color: f.text, fontSize: 18, fontWeight: '700' },
 
-  coupon: { backgroundColor: tint.purple, boxShadow: 'none', minHeight: 72 },
-  remove: { color: color.error, fontSize: 13, fontWeight: '700' },
-  good: { color: tint.greenText, fontWeight: '600' },
+  coupon: { backgroundColor: f.tint, boxShadow: 'none', minHeight: 72 },
+  remove: { color: f.danger, fontSize: 13, fontWeight: '700' },
+  good: { color: f.successText, fontWeight: '600' },
   tips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chosen: { backgroundColor: '#F7F4FF', borderColor: color.purple },
+  chosen: { backgroundColor: '#FEF2F2', borderColor: f.red },
   tick: {
     alignItems: 'center',
-    backgroundColor: color.success,
+    backgroundColor: f.success,
     borderRadius: 11,
     height: 22,
     justifyContent: 'center',
@@ -469,17 +469,17 @@ const styles = StyleSheet.create({
   bill: { gap: 8, padding: 16 },
   old: { opacity: 0.5 },
   billName: { fontSize: 13.5 },
-  billAmount: { color: color.navy, fontSize: 13.5, fontWeight: '600' },
+  billAmount: { color: f.text, fontSize: 13.5, fontWeight: '600' },
   struck: { textDecorationLine: 'line-through' },
-  saving: { backgroundColor: tint.green, borderRadius: 14, minHeight: 40, paddingHorizontal: 12 },
-  total: { borderTopColor: color.line, borderTopWidth: 1, marginTop: 2, paddingTop: 12 },
-  totalName: { color: color.text, fontSize: 15, fontWeight: '700' },
-  totalAmount: { color: tint.greenText, fontSize: 20, fontWeight: '800' },
+  saving: { backgroundColor: f.successTint, borderRadius: 14, minHeight: 40, paddingHorizontal: 12 },
+  total: { borderTopColor: f.line, borderTopWidth: 1, marginTop: 2, paddingTop: 12 },
+  totalName: { color: f.text, fontSize: 15, fontWeight: '700' },
+  totalAmount: { color: f.successText, fontSize: 20, fontWeight: '800' },
 
   empty: { alignItems: 'center', flex: 1, justifyContent: 'center', padding: 24 },
   ringOuter: {
     alignItems: 'center',
-    borderColor: color.line,
+    borderColor: f.line,
     borderRadius: 84,
     borderWidth: 1,
     height: 168,
@@ -488,8 +488,8 @@ const styles = StyleSheet.create({
   },
   ringMiddle: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 70,
     borderWidth: 1,
     height: 140,
@@ -498,19 +498,19 @@ const styles = StyleSheet.create({
   },
   ringInner: {
     alignItems: 'center',
-    backgroundColor: tint.purple,
+    backgroundColor: f.tint,
     borderRadius: 56,
     height: 112,
     justifyContent: 'center',
     width: 112,
   },
-  emptyTitle: { color: color.text, fontSize: 18, fontWeight: '700', marginTop: 20 },
+  emptyTitle: { color: f.text, fontSize: 18, fontWeight: '700', marginTop: 20 },
   emptyText: { marginTop: 4, textAlign: 'center' },
   emptyButton: { alignSelf: 'stretch', marginTop: 20 },
 
   codeRow: { alignItems: 'flex-end', flexDirection: 'row', gap: 10 },
   offer: { borderStyle: 'dashed', boxShadow: 'none' },
-  code: { color: color.purple, fontSize: 15.5, fontWeight: '800' },
-  apply: { color: color.purple, fontSize: 13.5, fontWeight: '700' },
-  muted: { color: color.textMuted },
+  code: { color: f.red, fontSize: 15.5, fontWeight: '800' },
+  apply: { color: f.red, fontSize: 13.5, fontWeight: '700' },
+  muted: { color: f.sub },
 })

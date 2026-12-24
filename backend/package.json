@@ -18,6 +18,8 @@
     "db:migrate": "node scripts/with-db.mjs prisma migrate dev",
     "db:deploy": "node scripts/with-db.mjs prisma migrate deploy",
     "db:seed": "node scripts/with-db.mjs tsx src/scripts/seed.ts",
+    "db:import": "node scripts/with-db.mjs tsx src/scripts/import-catalogue.ts",
+    "files:pull": "node scripts/with-db.mjs tsx src/scripts/pull-files.ts",
     "admin:create": "node scripts/with-db.mjs tsx src/scripts/create-admin.ts",
     "postinstall": "prisma generate"
   },

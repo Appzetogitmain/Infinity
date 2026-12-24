@@ -3,13 +3,13 @@ import { Animated, Easing, Pressable, StyleSheet, View, useAnimatedValue, useWin
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { foodOrderSchema } from '@shared/contracts/food'
 import { api } from '../../api'
-import { Button, Icon, Label, color } from '../../ui'
+import { Icon, Label } from '../../ui'
 import { rupees } from './model'
-import { Skeleton, Words, box, icons, tint } from './parts'
+import { box, Btn, f, icons, Skeleton, Words } from './parts'
 import { useFood } from './store'
 import { useLoad } from '../../kit/useLoad'
 
-const shades = [color.purple, color.yellow, color.success, '#FF7AB6', '#5CC8FF']
+const shades = [f.red, f.gold, f.success, '#FF7AB6', '#5CC8FF']
 
 /** Shown once, right after the order is placed. */
 export function Placed({ id }: { id: string }) {
@@ -67,7 +67,7 @@ export function Placed({ id }: { id: string }) {
         <Animated.View style={[styles.halo, { transform: [{ scale: pop }] }]}>
           <View style={styles.ring}>
             <View style={styles.tick}>
-              <Icon size={44} source={icons.check} tint={color.white} />
+              <Icon size={44} source={icons.check} tint={f.white} />
             </View>
           </View>
         </Animated.View>
@@ -117,7 +117,7 @@ export function Placed({ id }: { id: string }) {
         )}
       </View>
 
-      <Button icon={icons.bike} label="Track order" onPress={() => reset({ name: 'order', id })} />
+      <Btn icon={icons.bike} label="Track order" onPress={() => reset({ name: 'order', id })} />
       <Pressable accessibilityRole="button" onPress={back} style={({ pressed }) => [styles.home, pressed && styles.pressed]}>
         <Label style={styles.homeText}>Back to food</Label>
       </Pressable>
@@ -126,9 +126,9 @@ export function Placed({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
-  page: { backgroundColor: color.page, flex: 1, paddingHorizontal: 16 },
+  page: { backgroundColor: f.page, flex: 1, paddingHorizontal: 16 },
   pressed: { opacity: 0.7 },
-  wash: { backgroundColor: tint.green, height: '45%', left: 0, opacity: 0.7, position: 'absolute', right: 0, top: 0 },
+  wash: { backgroundColor: f.successTint, height: '45%', left: 0, opacity: 0.7, position: 'absolute', right: 0, top: 0 },
   paper: { borderRadius: 2, position: 'absolute', top: 0 },
   middle: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 8 },
   halo: {
@@ -141,8 +141,8 @@ const styles = StyleSheet.create({
   },
   ring: {
     alignItems: 'center',
-    backgroundColor: tint.green,
-    borderColor: color.success,
+    backgroundColor: f.successTint,
+    borderColor: f.success,
     borderRadius: 64,
     borderWidth: 1,
     height: 128,
@@ -151,40 +151,40 @@ const styles = StyleSheet.create({
   },
   tick: {
     alignItems: 'center',
-    backgroundColor: color.success,
+    backgroundColor: f.success,
     borderRadius: 44,
     height: 88,
     justifyContent: 'center',
     width: 88,
   },
-  title: { color: color.text, fontSize: 24, fontWeight: '700', marginTop: 28 },
+  title: { color: f.text, fontSize: 24, fontWeight: '700', marginTop: 28 },
   hint: { fontSize: 14, lineHeight: 20, marginTop: 8, textAlign: 'center' },
   card: {
     alignSelf: 'stretch',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 22,
     borderWidth: 1,
-    boxShadow: '0px 4px 10px #503CB40F',
+    boxShadow: '0px 4px 10px #0000000F',
     gap: 8,
     marginTop: 28,
     padding: 16,
   },
   loading: { marginTop: 28 },
-  rowText: { color: color.text, flexShrink: 1, fontSize: 14 },
-  value: { color: color.text, flexShrink: 1, fontSize: 14, fontWeight: '600', maxWidth: '60%' },
-  dashes: { borderColor: color.line, borderStyle: 'dashed', borderTopWidth: 1, marginVertical: 4 },
-  total: { color: color.text, fontSize: 16, fontWeight: '600' },
-  amount: { color: tint.greenText, fontSize: 22, fontWeight: '800' },
+  rowText: { color: f.text, flexShrink: 1, fontSize: 14 },
+  value: { color: f.text, flexShrink: 1, fontSize: 14, fontWeight: '600', maxWidth: '60%' },
+  dashes: { borderColor: f.line, borderStyle: 'dashed', borderTopWidth: 1, marginVertical: 4 },
+  total: { color: f.text, fontSize: 16, fontWeight: '600' },
+  amount: { color: f.successText, fontSize: 22, fontWeight: '800' },
   home: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 26,
     borderWidth: 1,
     height: 52,
     justifyContent: 'center',
     marginTop: 8,
   },
-  homeText: { color: color.text, fontSize: 15, fontWeight: '600' },
+  homeText: { color: f.text, fontSize: 15, fontWeight: '600' },
 })

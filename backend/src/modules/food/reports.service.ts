@@ -10,7 +10,7 @@ const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
 
 /** Paise add up as whole numbers and leave as a double, which is exact far beyond any total here. */
-const sum = (value: Prisma.Sql) => Prisma.sql`COALESCE(SUM(${value}), 0)::float8`
+export const sum = (value: Prisma.Sql) => Prisma.sql`COALESCE(SUM(${value}), 0)::float8`
 const line = (name: keyof Bill) => sum(Prisma.sql`(f.bill->>${name}::text)::bigint`)
 const minutes = Prisma.sql`EXTRACT(EPOCH FROM f.delivered_at - f.created_at) / 60`
 

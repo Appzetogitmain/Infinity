@@ -2,19 +2,20 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
 import { Animated, FlatList, ScrollView, StyleSheet, TextInput, View, useAnimatedValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { listOffersSchema, menuSchema, offerSchema } from '@shared/contracts/food'
+import { listOffersSchema, menuSchema, offerSchema, reviewSchema } from '@shared/contracts/food'
 import type { MenuDto } from '@shared/contracts/food'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Icon, Label, color } from '../../ui'
+import { Icon, Label } from '../../ui'
 import { Customize } from './Customize'
-import { describeOffer, lowestPrice, needsChoice, rupees, stepLine, toLine } from './model'
+import { describeOffer, lowestPrice, needsChoice, offOf, rupees, showDate, stepLine, toLine } from './model'
 import type { Item } from './model'
-import { CartBar, Failed, FoodMark, Header, IconButton, Notice, Photo, Press, Sheet, Skeleton, Stepper, Switch, Words, box, icons, text, tint } from './parts'
+import { box, CartBar, f, Failed, FoodMark, Header, icons, Notice, Photo, Press, Sheet, Skeleton, Stars, Stepper, Switch, text, Words } from './parts'
 import { useFood } from './store'
 import { useLoad } from '../../kit/useLoad'
 
 const offersSchema = z.array(offerSchema)
+const reviewsSchema = z.array(reviewSchema)
 export const fetchOffers = (restaurantId: string) =>
   api(`/food/offers?restaurantId=${listOffersSchema.parse({ restaurantId }).restaurantId}`, offersSchema)
 
@@ -69,7 +70,8 @@ function Menu({
   offers: z.infer<typeof offersSchema>
 }) {
   const { restaurant: shop, categories } = menu
-  const { back, cart } = useFood()
+  const { back, cart, isSaved, toggleSaved } = useFood()
+  const saved = isSaved('restaurant', shop.id)
   const { top, bottom } = useSafeAreaInsets()
   const list = useRef<FlatList<Row>>(null)
   const scrollY = useAnimatedValue(0)
@@ -80,6 +82,7 @@ function Menu({
   const [controlsHeight, setControlsHeight] = useState(190)
   const [showingIndex, setShowingIndex] = useState(false)
   const [choosing, setChoosing] = useState<Item>()
+  const [showingReviews, setShowingReviews] = useState(false)
 
   const barHeight = top + BAR
   const isFiltering = query.trim() !== '' || vegOnly
@@ -142,10 +145,26 @@ function Menu({
             <Photo icon={icons.store} style={styles.hero} uri={shop.coverImage} />
             <View style={styles.summary}>
               <View style={styles.summaryBar} />
-              <Words style={styles.name}>{shop.name}</Words>
+              <View style={styles.nameRow}>
+                <Words style={[styles.name, box.fill]}>{shop.name}</Words>
+                {shop.ratingCount > 0 && (
+                  <Press
+                    accessibilityLabel={`Rated ${shop.rating} by ${shop.ratingCount} customers. Show reviews`}
+                    hitSlop={8}
+                    onPress={() => setShowingReviews(true)}
+                    style={styles.rating}
+                  >
+                    <View style={styles.ratePill}>
+                      <Icon size={12} source={icons.star} tint={f.white} />
+                      <Label style={styles.rateText}>{shop.rating.toFixed(1)}</Label>
+                    </View>
+                    <Label style={styles.rateCount}>{shop.ratingCount} reviews</Label>
+                  </Press>
+                )}
+              </View>
               {shop.cuisines.length > 0 && (
                 <View style={styles.meta}>
-                  <Icon size={14} source={icons.utensils} tint={color.textMuted} />
+                  <Icon size={14} source={icons.utensils} tint={f.sub} />
                   <Label adjustsFontSizeToFit={false} style={styles.metaText}>
                     {shop.cuisines.join(', ')}
                   </Label>
@@ -153,7 +172,7 @@ function Menu({
               )}
               <View style={styles.summaryRow}>
                 <View style={[styles.meta, box.fill]}>
-                  <Icon size={14} source={icons.pin} tint={color.textMuted} />
+                  <Icon size={14} source={icons.pin} tint={f.sub} />
                   <Label adjustsFontSizeToFit={false} style={styles.metaText}>
                     {place}
                   </Label>
@@ -164,14 +183,14 @@ function Menu({
               </View>
               <View style={styles.summaryRow}>
                 <View style={styles.meta}>
-                  <Icon size={15} source={icons.bike} tint={color.textMuted} />
+                  <Icon size={15} source={icons.bike} tint={f.sub} />
                   <Label style={styles.metaText}>Ready in about {shop.prepMinutes} min</Label>
                 </View>
                 {shop.isPureVeg && <Label style={styles.vegBadge}>Pure veg</Label>}
               </View>
               {offers.map((offer) => (
                 <View accessible key={offer.code} style={styles.offer}>
-                  <Icon size={16} source={icons.coupon} tint={color.purple} />
+                  <Icon size={16} source={icons.coupon} tint={f.red} />
                   <Words style={styles.offerText}>
                     {offer.code}: {describeOffer(offer)}
                   </Words>
@@ -207,22 +226,24 @@ function Menu({
               <View style={styles.controls}>
                 <View style={box.row}>
                   <View style={styles.search}>
-                    <Icon size={18} source={icons.search} tint={color.textMuted} />
+                    <Icon size={18} source={icons.search} tint={f.sub} />
                     <TextInput
                       accessibilityLabel="Search in the menu"
                       autoCorrect={false}
-                      cursorColor={color.purple}
+                      cursorColor={f.red}
                       editable={isInFront}
                       maxFontSizeMultiplier={1.2}
                       onChangeText={setQuery}
                       placeholder="Search in menu"
-                      placeholderTextColor={color.textMuted}
+                      placeholderTextColor={f.sub}
                       returnKeyType="search"
                       style={styles.searchInput}
                       value={query}
                     />
                     {query !== '' && (
-                      <IconButton icon={icons.close} label="Clear search" onPress={() => setQuery('')} style={styles.clear} />
+                      <Press accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')} style={styles.clear}>
+                        <Icon size={18} source={icons.close} tint={f.sub} />
+                      </Press>
                     )}
                   </View>
                   {!shop.isPureVeg && <Switch label="Veg Only" on={vegOnly} onChange={setVegOnly} />}
@@ -246,10 +267,10 @@ function Menu({
         <Press accessibilityLabel="Back" hitSlop={6} onPress={back} style={styles.barButton}>
           <Animated.View style={[styles.barRound, { opacity: hidden }]} />
           <Animated.View style={[styles.barIcon, { opacity: hidden }]}>
-            <Icon size={21} source={icons.chevron} tint={color.white} />
+            <Icon size={21} source={icons.chevron} tint={f.white} />
           </Animated.View>
           <Animated.View style={[styles.barIcon, { opacity: shown }]}>
-            <Icon size={21} source={icons.chevron} tint={color.navy} />
+            <Icon size={21} source={icons.chevron} tint={f.text} />
           </Animated.View>
         </Press>
         <Animated.View style={[box.fill, { opacity: shown }]}>
@@ -257,7 +278,29 @@ function Menu({
             {shop.name}
           </Label>
         </Animated.View>
-        <View style={styles.barButton} />
+        {/* Like "back": on a dark circle over the photo, plain on the white bar. */}
+        <Press
+          accessibilityLabel={saved ? `Remove ${shop.name} from saved` : `Save ${shop.name}`}
+          accessibilityState={{ selected: saved }}
+          bounce
+          hitSlop={6}
+          onPress={() => toggleSaved('restaurant', shop.id)}
+          style={styles.barButton}
+        >
+          <Animated.View style={[styles.barRound, saved && styles.barRoundSaved, { opacity: hidden }]} />
+          {saved ? (
+            <Icon size={20} source={icons.heartFull} tint={f.red} />
+          ) : (
+            <>
+              <Animated.View style={[styles.barHeart, { opacity: hidden }]}>
+                <Icon size={20} source={icons.heart} tint={f.white} />
+              </Animated.View>
+              <Animated.View style={[styles.barHeart, { opacity: shown }]}>
+                <Icon size={20} source={icons.heart} tint={f.text} />
+              </Animated.View>
+            </>
+          )}
+        </Press>
       </View>
 
       {heads.length > 1 && (
@@ -266,7 +309,7 @@ function Menu({
           onPress={() => setShowingIndex(true)}
           style={[styles.menuButton, { bottom: bottom + (cart ? 84 : 20) }]}
         >
-          <Icon size={19} source={icons.utensils} tint={color.white} />
+          <Icon size={19} source={icons.utensils} tint={f.white} />
           <Label style={styles.menuButtonText}>Menu</Label>
         </Press>
       )}
@@ -295,7 +338,54 @@ function Menu({
         </Sheet>
       )}
       {choosing && <Customize item={choosing} onClose={() => setChoosing(undefined)} shop={shop} />}
+      {showingReviews && <Reviews onClose={() => setShowingReviews(false)} shop={shop} />}
     </View>
+  )
+}
+
+/** What customers said about the restaurant after their orders. */
+function Reviews({ shop, onClose }: { shop: MenuDto['restaurant']; onClose: () => void }) {
+  const { id } = shop
+  const load = useCallback(() => api(`/food/restaurants/${id}/reviews`, reviewsSchema), [id])
+  const { data, error } = useLoad(load)
+  return (
+    <Sheet onClose={onClose} title="Ratings & reviews">
+      <View style={styles.reviewTop}>
+        <Label style={styles.reviewScore}>{shop.rating.toFixed(1)}</Label>
+        <View style={styles.reviewText}>
+          <Stars size={18} value={Math.round(shop.rating)} />
+          <Label style={text.small}>
+            {shop.ratingCount} {shop.ratingCount === 1 ? 'rating' : 'ratings'}
+          </Label>
+        </View>
+      </View>
+      {data ? (
+        // A restaurant can have a rating and nothing written: the ratings it came with have no words.
+        data.length === 0 ? (
+          <Words>No written reviews yet.</Words>
+        ) : (
+          data.map((review) => (
+            <View key={review.id} style={styles.review}>
+              <View style={box.between}>
+                <Label adjustsFontSizeToFit={false} style={[text.strong, box.fill]}>
+                  {review.customerName || 'Customer'}
+                </Label>
+                <Label style={text.small}>{showDate(review.createdAt)}</Label>
+              </View>
+              <Stars value={review.rating} />
+              {review.comment !== '' && <Words style={styles.reviewComment}>{review.comment}</Words>}
+            </View>
+          ))
+        )
+      ) : error ? (
+        <Words style={text.error}>{error}</Words>
+      ) : (
+        <View accessibilityLabel="Loading" accessible style={styles.reviewText}>
+          <Skeleton height={64} radius={14} />
+          <Skeleton height={64} radius={14} />
+        </View>
+      )}
+    </Sheet>
   )
 }
 
@@ -368,7 +458,7 @@ const Heading = memo(function Heading({
       </Label>
       {!isFiltering && (
         <View style={!isFolded && styles.up}>
-          <Icon size={18} source={icons.chevron} tint={color.textMuted} />
+          <Icon size={18} source={icons.chevron} tint={f.sub} />
         </View>
       )}
     </Press>
@@ -403,7 +493,9 @@ function Dish({ item, shop, onChoose }: { item: Item; shop: MenuDto['restaurant'
         <Words style={styles.price}>
           {item.variants.length > 0 && 'From '}
           {rupees(lowestPrice(item))}
+          {offOf(item) > 0 && <Words style={styles.mrp}>  {rupees(item.mrpPaise)}</Words>}
         </Words>
+        {offOf(item) > 0 && <Words style={styles.save}>You save {rupees(item.mrpPaise - item.pricePaise)}</Words>}
         {item.description !== '' && (
           <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.about}>
             {item.description}
@@ -426,7 +518,7 @@ function Dish({ item, shop, onChoose }: { item: Item; shop: MenuDto['restaurant'
                 style={styles.add}
               >
                 <Label style={styles.addText}>ADD</Label>
-                <Icon size={13} source={icons.plus} tint={color.purple} />
+                <Icon size={13} source={icons.plus} tint={f.red} />
               </Press>
             )}
           </View>
@@ -438,18 +530,18 @@ function Dish({ item, shop, onChoose }: { item: Item; shop: MenuDto['restaurant'
 }
 
 const styles = StyleSheet.create({
-  page: { backgroundColor: color.white, flex: 1 },
+  page: { backgroundColor: f.white, flex: 1 },
   loading: { gap: 12, padding: 16 },
   bleed: { marginHorizontal: -16 },
   gone: { opacity: 0.5 },
 
   hero: { height: HERO, width: '100%' },
   summary: {
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 24,
     borderWidth: 1,
-    boxShadow: '0px 12px 20px #503CB41F',
+    boxShadow: '0px 12px 20px #0000001F',
     gap: 10,
     marginHorizontal: 16,
     marginTop: -28,
@@ -457,26 +549,38 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingTop: 20,
   },
-  summaryBar: { backgroundColor: color.purple, height: 5, left: 0, position: 'absolute', right: 0, top: 0 },
-  name: { color: color.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3, lineHeight: 28 },
+  summaryBar: { backgroundColor: f.red, height: 5, left: 0, position: 'absolute', right: 0, top: 0 },
+  nameRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
+  name: { color: f.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3, lineHeight: 28 },
+  rating: { alignItems: 'center' },
+  ratePill: { alignItems: 'center', backgroundColor: f.success, borderRadius: 999, flexDirection: 'row', gap: 4, paddingHorizontal: 10, paddingVertical: 4 },
+  rateText: { color: f.white, fontSize: 13, fontWeight: '700' },
+  rateCount: { color: f.sub, fontSize: 11, marginTop: 4 },
+  reviewTop: { alignItems: 'center', flexDirection: 'row', gap: 14 },
+  reviewScore: { color: f.text, fontSize: 40, fontWeight: '800', lineHeight: 46 },
+  reviewText: { gap: 6 },
+  review: { borderTopColor: f.line, borderTopWidth: 1, gap: 6, paddingTop: 12 },
+  reviewComment: { color: f.text, fontSize: 14, lineHeight: 20 },
+  mrp: { color: f.muted, fontSize: 11, fontWeight: '500', textDecorationLine: 'line-through' },
+  save: { color: f.success, fontSize: 12, fontWeight: '600', marginTop: 2 },
   meta: { alignItems: 'center', flexDirection: 'row', gap: 6 },
-  metaText: { color: color.textMuted, flexShrink: 1, fontSize: 14, lineHeight: 20 },
+  metaText: { color: f.sub, flexShrink: 1, fontSize: 14, lineHeight: 20 },
   summaryRow: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
   openBadge: {
-    backgroundColor: color.success,
+    backgroundColor: f.success,
     borderRadius: 12,
-    color: color.white,
+    color: f.white,
     fontSize: 11,
     fontWeight: '700',
     overflow: 'hidden',
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  closedBadge: { backgroundColor: color.error },
+  closedBadge: { backgroundColor: f.danger },
   vegBadge: {
-    backgroundColor: tint.green,
+    backgroundColor: f.successTint,
     borderRadius: 13,
-    color: tint.greenText,
+    color: f.successText,
     fontSize: 12,
     fontWeight: '700',
     overflow: 'hidden',
@@ -485,8 +589,8 @@ const styles = StyleSheet.create({
   },
   offer: {
     alignItems: 'center',
-    backgroundColor: tint.purple,
-    borderColor: color.purple,
+    backgroundColor: f.tint,
+    borderColor: f.red,
     borderRadius: 14,
     borderStyle: 'dashed',
     borderWidth: 1,
@@ -495,11 +599,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  offerText: { color: color.purple, flex: 1, fontSize: 13, fontWeight: '700' },
+  offerText: { color: f.red, flex: 1, fontSize: 13, fontWeight: '700' },
 
   controls: {
-    backgroundColor: color.white,
-    borderBottomColor: color.line,
+    backgroundColor: f.white,
+    borderBottomColor: f.line,
     borderBottomWidth: 1,
     gap: 10,
     marginHorizontal: -16,
@@ -509,8 +613,8 @@ const styles = StyleSheet.create({
   },
   search: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 23,
     borderWidth: 1,
     flex: 1,
@@ -520,41 +624,43 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 4,
   },
-  searchInput: { color: color.text, flex: 1, fontSize: 14, height: 46, padding: 0 },
-  clear: { backgroundColor: 'transparent' },
+  searchInput: { color: f.text, flex: 1, fontSize: 14, height: 46, padding: 0 },
+  clear: { paddingHorizontal: 10 },
   chipRow: { flexGrow: 0, marginHorizontal: -16 },
   chips: { gap: 8, paddingHorizontal: 16 },
   chip: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 18,
     borderWidth: 1,
     height: 36,
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
-  chipOn: { backgroundColor: tint.purple, borderColor: color.purple },
-  chipText: { color: color.textMuted, fontSize: 13, fontWeight: '600' },
-  chipTextOn: { color: color.purple, fontWeight: '700' },
+  chipOn: { backgroundColor: f.tint, borderColor: f.red },
+  chipText: { color: f.sub, fontSize: 13, fontWeight: '600' },
+  chipTextOn: { color: f.red, fontWeight: '700' },
 
   bar: { alignItems: 'center', flexDirection: 'row', left: 0, paddingHorizontal: 12, position: 'absolute', right: 0, top: 0 },
   barFill: {
-    backgroundColor: color.white,
-    borderBottomColor: color.line,
+    backgroundColor: f.white,
+    borderBottomColor: f.line,
     borderBottomWidth: 1,
     inset: 0,
     position: 'absolute',
   },
   barButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
-  barRound: { backgroundColor: '#00001A80', borderRadius: 22, inset: 0, position: 'absolute' },
+  barRound: { backgroundColor: '#11182780', borderRadius: 22, inset: 0, position: 'absolute' },
+  barRoundSaved: { backgroundColor: f.white },
   barIcon: { position: 'absolute', transform: [{ rotate: '90deg' }] },
-  barTitle: { color: color.text, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  barHeart: { position: 'absolute' },
+  barTitle: { color: f.text, fontSize: 15, fontWeight: '700', textAlign: 'center' },
 
   head: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderBottomColor: color.line,
+    backgroundColor: f.white,
+    borderBottomColor: f.line,
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: 10,
@@ -562,23 +668,23 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingBottom: 4,
   },
-  headBar: { backgroundColor: color.purple, borderRadius: 2, height: 20, width: 4 },
-  headTitle: { color: color.text, flex: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
+  headBar: { backgroundColor: f.red, borderRadius: 2, height: 20, width: 4 },
+  headTitle: { color: f.text, flex: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
   up: { transform: [{ rotate: '180deg' }] },
 
   dish: {
-    backgroundColor: color.white,
-    borderBottomColor: color.line,
+    backgroundColor: f.white,
+    borderBottomColor: f.line,
     borderBottomWidth: 1,
     flexDirection: 'row',
     gap: 16,
     paddingVertical: 18,
   },
   dishText: { flex: 1, justifyContent: 'center' },
-  tag: { color: tint.greenText, fontSize: 11.5, fontWeight: '700' },
-  dishName: { color: color.text, fontSize: 17, fontWeight: '700', lineHeight: 22, marginTop: 6 },
-  price: { color: color.text, fontSize: 16, fontWeight: '700', lineHeight: 22, marginTop: 4 },
-  about: { color: color.textMuted, fontSize: 13, lineHeight: 18, marginTop: 6 },
+  tag: { color: f.successText, fontSize: 11.5, fontWeight: '700' },
+  dishName: { color: f.text, fontSize: 17, fontWeight: '700', lineHeight: 22, marginTop: 6 },
+  price: { color: f.text, fontSize: 16, fontWeight: '700', lineHeight: 22, marginTop: 4 },
+  about: { color: f.sub, fontSize: 13, lineHeight: 18, marginTop: 6 },
   media: { alignItems: 'center', gap: 4, justifyContent: 'center', width: 124 },
   mediaPhoto: { paddingBottom: 18 },
   dishPhoto: { borderRadius: 18, height: 124, width: 124 },
@@ -586,39 +692,39 @@ const styles = StyleSheet.create({
   addPlain: { alignItems: 'center' },
   add: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.purple,
+    backgroundColor: f.white,
+    borderColor: f.red,
     borderRadius: 10,
     borderWidth: 1.5,
-    boxShadow: '0px 3px 8px #503CB426',
+    boxShadow: '0px 3px 8px #00000026',
     flexDirection: 'row',
     gap: 3,
     justifyContent: 'center',
     minHeight: 36,
     paddingHorizontal: 18,
   },
-  addText: { color: color.purple, fontSize: 13, fontWeight: '700' },
+  addText: { color: f.red, fontSize: 13, fontWeight: '700' },
   off: {
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 10,
     borderWidth: 1,
-    color: color.text,
+    color: f.text,
     fontSize: 12,
     fontWeight: '700',
     overflow: 'hidden',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  choices: { color: color.textMuted, fontSize: 10 },
+  choices: { color: f.sub, fontSize: 10 },
 
   menuButton: {
     alignItems: 'center',
-    backgroundColor: tint.dark,
+    backgroundColor: f.floating,
     borderColor: '#FFFFFF2E',
     borderRadius: 24,
     borderWidth: 1,
-    boxShadow: '0px 8px 18px #00001A59',
+    boxShadow: '0px 8px 18px #11182759',
     flexDirection: 'row',
     gap: 10,
     height: 48,
@@ -626,14 +732,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 16,
   },
-  menuButtonText: { color: color.white, fontSize: 16, fontWeight: '600', letterSpacing: 0.3 },
+  menuButtonText: { color: f.white, fontSize: 16, fontWeight: '600', letterSpacing: 0.3 },
   indexRow: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between', minHeight: 52 },
-  indexLine: { borderTopColor: color.line, borderTopWidth: 1 },
-  indexName: { color: color.text, flex: 1, fontSize: 15, fontWeight: '600' },
+  indexLine: { borderTopColor: f.line, borderTopWidth: 1 },
+  indexName: { color: f.text, flex: 1, fontSize: 15, fontWeight: '600' },
   indexCount: {
-    backgroundColor: tint.purple,
+    backgroundColor: f.tint,
     borderRadius: 14,
-    color: color.purple,
+    color: f.red,
     fontSize: 13,
     fontWeight: '700',
     minWidth: 32,

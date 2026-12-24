@@ -36,6 +36,7 @@ const parts = {
   order: { include: { events: { orderBy: { createdAt: 'asc' } } } },
   restaurant: true,
   items: { orderBy: { sortOrder: 'asc' } },
+  review: true,
 } satisfies Prisma.FoodOrderInclude
 type Row = Prisma.FoodOrderGetPayload<{ include: typeof parts }>
 type Driver = { name: string; phone: string; vehicleNumber: string }
@@ -72,6 +73,7 @@ function toDto(row: Row, viewer: Actor, driver: Driver | null): FoodOrderDto {
     sendCutlery: row.sendCutlery,
     paymentMethod: row.paymentMethod,
     paymentStatus: row.paymentStatus,
+    review: row.review && !row.review.isHidden ? { rating: row.review.rating, comment: row.review.comment } : null,
     driver,
     deliveryOtp: viewer === 'customer' && !finalStates.includes(status) ? row.deliveryOtp : null,
     riderPayPaise: isAdmin || viewer === 'driver' ? row.riderPayPaise : null,

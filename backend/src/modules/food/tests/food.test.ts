@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foodSettingsSchema } from '@contracts/food'
+import { bannerInputSchema, bannerSchema, foodSettingsSchema, itemFlagsSchema } from '@contracts/food'
 import type { FoodCoupon } from '@/generated/prisma/client'
 import { computeBill } from '../bill'
 import { cancelProblem, nextStates } from '../food.flow'
@@ -116,6 +116,31 @@ describe('coupons', () => {
     expect(judgeCoupon(coupon, { ...use, timesUsed: 1 }).discountPaise).toBe(0)
     expect(judgeCoupon({ ...coupon, isFirstOrderOnly: true }, { ...use, previousOrders: 1 }).discountPaise).toBe(0)
     expect(judgeCoupon(null, use).message).toContain('does not exist')
+  })
+})
+
+describe('banners and dish marks', () => {
+  const banner = { title: 'Dum biryani', image: '/files/public/food/banners/a1.jpg' }
+  const id = '019b5f6e-0000-7000-8000-000000000001'
+
+  it('needs a picture and a link that can be opened', () => {
+    expect(bannerInputSchema.parse(banner)).toMatchObject({ textPosition: 'center-left', linkType: 'none', isActive: true })
+    expect(bannerInputSchema.safeParse({ ...banner, image: '' }).success).toBe(false)
+    expect(bannerInputSchema.safeParse({ ...banner, linkType: 'restaurant', linkValue: 'Biryani' }).success).toBe(false)
+    expect(bannerInputSchema.safeParse({ ...banner, linkType: 'restaurant', linkValue: id }).success).toBe(true)
+    expect(bannerInputSchema.safeParse({ ...banner, linkType: 'search' }).success).toBe(false)
+    expect(bannerInputSchema.safeParse({ ...banner, accentColor: 'red' }).success).toBe(false)
+    expect(bannerInputSchema.safeParse({ ...banner, accentColor: '#E23744', textPosition: 'bottom-right' }).success).toBe(true)
+  })
+
+  it('still reads a banner from a server without the words', () => {
+    expect(bannerSchema.parse({ id, ...banner, linkType: 'none', linkValue: '' })).toMatchObject({ badge: '', ctaText: '', textPosition: 'center-left' })
+  })
+
+  it('changes only the marks that are sent', () => {
+    expect(itemFlagsSchema.parse({ inStore99: true })).toEqual({ inStore99: true })
+    expect(itemFlagsSchema.safeParse({}).success).toBe(false)
+    expect(itemFlagsSchema.safeParse({ isFreeDelivery: true }).success).toBe(false)
   })
 })
 

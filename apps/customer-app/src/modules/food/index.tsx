@@ -1,3 +1,4 @@
+import { View } from 'react-native'
 import type { User } from '../../auth'
 import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack } from '../../kit/pages'
@@ -7,14 +8,17 @@ import { DishList } from './DishList'
 import { OrderPage, Orders } from './Orders'
 import { Placed } from './Placed'
 import { Restaurant } from './Restaurant'
-import { Loading, Page } from './parts'
+import { Saved } from './Saved'
+import { Page } from '../../kit/parts'
+import type { Tab } from '../../kit/look'
+import { Loading, TabBar, box, icons } from './parts'
 import { FoodProvider, useFood, useFoodLoading } from './store'
 import type { Route } from './store'
 
 /** Food & Dining (M02) for customers. Opens from the Food card on the home page. */
-export function FoodModule({ user, onClose }: { user: User; onClose: () => void }) {
+export function FoodModule({ user, onClose, onProfile }: { user: User; onClose: () => void; onProfile: () => void }) {
   return (
-    <FoodProvider onClose={onClose} user={user}>
+    <FoodProvider onClose={onClose} onProfile={onProfile} user={user}>
       <Page>
         <Ready />
       </Page>
@@ -24,8 +28,20 @@ export function FoodModule({ user, onClose }: { user: User; onClose: () => void 
 
 const Ready = () => (useFoodLoading() ? <Loading /> : <Pages />)
 
+const tabs: Tab[] = [
+  { icon: icons.house, key: 'home', label: 'Home' },
+  { icon: icons.receipt, key: 'orders', label: 'Orders' },
+  { icon: icons.heart, key: 'saved', label: 'Wishlist' },
+  { icon: icons.person, key: 'profile', label: 'Profile' },
+]
+
 function Pages() {
-  const { pages, back, open, book, onClose } = useFood()
+  const { pages, back, open, book, onClose, home, reset, onProfile, tab } = useFood()
+  const go = (key: string) => {
+    if (key === 'home') home()
+    else if (key === 'profile') onProfile()
+    else if (key === 'orders' || key === 'saved') reset({ name: key })
+  }
   const show = (page: Route, isInFront: boolean) => {
     switch (page.name) {
       case 'restaurant':
@@ -38,6 +54,8 @@ function Pages() {
         return <NewAddress back={back} book={book} />
       case 'orders':
         return <Orders />
+      case 'saved':
+        return <Saved isInFront={isInFront} />
       case 'order':
         return <OrderPage id={page.id} />
       case 'placed':
@@ -46,5 +64,17 @@ function Pages() {
         return <DishList isInFront={isInFront} kind={page.id} />
     }
   }
-  return <Stack back={back} first={(isInFront) => <Browse isInFront={isInFront} />} onClose={onClose} pages={pages} show={show} />
+  // Every page stands on the grey of the module, not on the purple page of the app.
+  return (
+    <>
+      <Stack
+        back={back}
+        first={(isInFront) => <Browse isInFront={isInFront} />}
+        onClose={onClose}
+        pages={pages}
+        show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>}
+      />
+      {tab !== '' && <TabBar active={tab} onPress={go} tabs={tabs} />}
+    </>
+  )
 }

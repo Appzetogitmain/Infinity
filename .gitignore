@@ -3,6 +3,8 @@ dist/
 build/
 coverage/
 backend/src/generated/
+# Uploaded photos
+backend/storage/
 *.log
 .DS_Store
 .idea/

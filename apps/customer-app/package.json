@@ -8,7 +8,7 @@
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test src/search.test.mjs src/modules/food/model.test.mjs",
+    "test": "node --test src/search.test.mjs src/modules/food/model.test.mjs src/modules/grocery/model.test.mjs",
     "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets",
     "web": "vite --config web/vite.config.mjs"
   },

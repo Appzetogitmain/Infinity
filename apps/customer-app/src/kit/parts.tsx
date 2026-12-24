@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  Easing,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,8 +18,18 @@ import {
   useAnimatedValue,
   useWindowDimensions,
 } from 'react-native'
-import type { ImageStyle, StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native'
+import type {
+  DimensionValue,
+  GestureResponderEvent,
+  ImageStyle,
+  PressableProps,
+  StyleProp,
+  TextInputProps,
+  TextStyle,
+  ViewStyle,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { photoUrl } from '../api'
 import { Button, Icon, Label, color } from '../ui'
 import { rupees } from './format'
 import { messageOf } from './useLoad'
@@ -31,14 +42,18 @@ export const icons = {
   clock: require('./images/clock.png'),
   close: require('./images/close.png'),
   coupon: require('./images/coupon.png'),
+  heart: require('./images/heart.png'),
+  heartFull: require('./images/heart-full.png'),
   house: require('./images/house.png'),
   locate: require('./images/locate.png'),
   minus: require('./images/minus.png'),
+  person: require('../images/person.png'),
   phone: require('./images/phone.png'),
   pin: require('../images/pin.png'),
   plus: require('./images/plus.png'),
   receipt: require('./images/receipt.png'),
   search: require('../images/search.png'),
+  star: require('./images/star.png'),
   store: require('./images/store.png'),
   trash: require('./images/trash.png'),
   utensils: require('./images/utensils.png'),
@@ -115,7 +130,7 @@ export function Photo({
 }) {
   const [failed, setFailed] = useState('')
   if (uri && failed !== uri) {
-    return <Image onError={() => setFailed(uri)} source={{ uri }} style={style as StyleProp<ImageStyle>} />
+    return <Image onError={() => setFailed(uri)} source={{ uri: photoUrl(uri) }} style={style as StyleProp<ImageStyle>} />
   }
   return (
     <View style={[style as StyleProp<ViewStyle>, styles.noPhoto]}>
@@ -531,6 +546,103 @@ export function Option({
   )
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
+
+/** Something to tap that gets a little smaller under the finger. `bounce` springs back, for "add" buttons. */
+export function Press({
+  style,
+  bounce = false,
+  onPress,
+  children,
+  ...props
+}: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; bounce?: boolean; children?: ReactNode }) {
+  const scale = useAnimatedValue(1)
+  const bounced = useRef(0)
+  const to = (toValue: number, duration: number) =>
+    Animated.timing(scale, { duration, toValue, useNativeDriver: true }).start()
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      {...props}
+      onPress={(event: GestureResponderEvent) => {
+        if (bounce) {
+          bounced.current = Date.now()
+          Animated.sequence([
+            Animated.timing(scale, { duration: 70, toValue: 0.8, useNativeDriver: true }),
+            Animated.spring(scale, { friction: 4, tension: 220, toValue: 1, useNativeDriver: true }),
+          ]).start()
+        }
+        onPress?.(event)
+      }}
+      onPressIn={() => to(0.96, 90)}
+      onPressOut={() => {
+        if (Date.now() - bounced.current > 400) to(1, 120)
+      }}
+      style={[style, { transform: [{ scale }] }]}
+    >
+      {children}
+    </AnimatedPressable>
+  )
+}
+
+/** A grey block in the shape of what is loading, with light moving over it. */
+export function Skeleton({
+  width = '100%',
+  height,
+  radius = 16,
+  shade = color.line,
+  style,
+}: {
+  width?: DimensionValue
+  height: number
+  radius?: number
+  /** The colour of the block. */
+  shade?: string
+  style?: StyleProp<ViewStyle>
+}) {
+  const at = useAnimatedValue(0)
+  const [wide, setWide] = useState(0)
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(at, { duration: 1200, easing: Easing.inOut(Easing.quad), toValue: 1, useNativeDriver: true })
+    )
+    loop.start()
+    return () => loop.stop()
+  }, [at])
+  const band = Math.max(wide * 0.6, 60)
+  return (
+    <View
+      aria-hidden
+      onLayout={(event) => setWide(event.nativeEvent.layout.width)}
+      style={[styles.skeleton, { backgroundColor: shade, borderRadius: radius, height, width }, style]}
+    >
+      {wide > 0 && (
+        <Animated.View
+          style={[
+            styles.shine,
+            {
+              transform: [
+                { translateX: at.interpolate({ inputRange: [0, 1], outputRange: [-band, wide] }) },
+                { skewX: '-20deg' },
+              ],
+              width: band,
+            },
+          ]}
+        />
+      )}
+    </View>
+  )
+}
+
+/** Blocks shown while a page of cards loads. */
+export const SkeletonList = ({ heights }: { heights: number[] }) => (
+  <View accessibilityLabel="Loading" accessible style={styles.skeletons}>
+    {heights.map((height, i) => (
+      <Skeleton height={height} key={i} radius={22} />
+    ))}
+  </View>
+)
+
 export const text = StyleSheet.create({
   body: { color: color.textMuted, fontSize: 13.5, lineHeight: 19 },
   strong: { color: color.text, fontSize: 15, fontWeight: '700', lineHeight: 21 },
@@ -579,6 +691,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 40,
   },
+
+  skeleton: { overflow: 'hidden' },
+  shine: { backgroundColor: '#FFFFFFD9', bottom: 0, position: 'absolute', top: 0 },
+  skeletons: { gap: 12, padding: 16 },
 
   noPhoto: { alignItems: 'center', backgroundColor: '#ECE7FC', justifyContent: 'center' },
 

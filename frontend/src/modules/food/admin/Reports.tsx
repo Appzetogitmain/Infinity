@@ -3,7 +3,7 @@ import { foodReportSchema, type FoodReport, type FoodState } from '@shared/contr
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { OrdersPage } from './Orders'
-import { api, Cards, control, DataTable, rupees, Two } from './parts'
+import { api, Cards, control, DataTable, Note, rupees, Two } from './parts'
 import { totals } from './totals'
 
 const periods = [['', 'All time'], ['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['365', 'Last year']]
@@ -27,7 +27,6 @@ function Report({ children }: { children: (report: FoodReport, sums: ReturnType<
   )
 }
 
-const Note = ({ children }: { children: ReactNode }) => <p className="text-xs text-neutral-500">{children}</p>
 const count = ({ byStatus }: FoodReport, ...states: FoodState[]) => states.reduce((sum, state) => sum + (byStatus[state] ?? 0), 0)
 const allOrders = ({ byStatus }: FoodReport) => Object.values(byStatus).reduce((sum, n) => sum + n, 0)
 const average = (total: number, by: number) => (by ? total / by : 0)
@@ -215,7 +214,10 @@ export const FinanceOverviewPage = () => (
             ['Tax collected', rupees(sums.gstPaise + sums.platformFeeGstPaise)],
           ]}
         />
-        <Note>Payouts are not recorded in the app yet, so these amounts do not go down when you pay someone.</Note>
+        <Note>
+          These are amounts earned on delivered orders. They do not go down when you pay someone: what was paid and what
+          is still due is on the Restaurant Settlements and Delivery Partner Settlements pages.
+        </Note>
       </>
     )}
   </Report>

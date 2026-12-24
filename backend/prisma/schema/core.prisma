@@ -28,17 +28,18 @@ model Category {
 /// One row for every ride, order, booking or job in any module.
 /// A module keeps its extra fields in its own table, linked by order id.
 model Order {
-  id             String       @id @default(uuid(7)) @db.Uuid
+  id             String        @id @default(uuid(7)) @db.Uuid
   module         String
   status         String
-  customerId     String       @map("customer_id") @db.Uuid
-  totalPaise     BigInt       @map("total_paise")
-  idempotencyKey String       @map("idempotency_key")
-  version        Int          @default(0)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  customerId     String        @map("customer_id") @db.Uuid
+  totalPaise     BigInt        @map("total_paise")
+  idempotencyKey String        @map("idempotency_key")
+  version        Int           @default(0)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   events         OrderEvent[]
   food           FoodOrder?
+  grocery        GroceryOrder?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, StatusBar, StyleSheet, View } from 'react-native'
+import { Alert, Dimensions, StatusBar, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { HomeScreen } from './src/HomeScreen'
 import type { ModuleId } from './src/HomeScreen'
@@ -11,9 +11,10 @@ import { onSessionExpired } from './src/api'
 import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { FoodModule } from './src/modules/food'
+import { GroceryModule } from './src/modules/grocery'
 
 /** Modules whose card on the home page opens. */
-const built: readonly ModuleId[] = ['food']
+const built: readonly ModuleId[] = ['food', 'grocery']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -21,7 +22,13 @@ export default function App() {
   const [user, setUser] = useState<User | null>()
   const [login, setLogin] = useState(false)
   const [module, setModule] = useState<ModuleId>()
+  const closeModule = useCallback(() => setModule(undefined), [])
   const [profile, setProfile] = useState<{ x: number; y: number }>() // opens from this point
+  // From the Profile button of a module's bar, at the bottom right of the screen.
+  const openProfileFromBar = useCallback(() => {
+    const { height, width } = Dimensions.get('window')
+    setProfile({ x: Math.min(width, 430) * 0.85, y: height - 40 })
+  }, [])
 
   // Someone who logged in before goes straight to the home page.
   useEffect(() => {
@@ -64,7 +71,10 @@ export default function App() {
           />
         </View>
       )}
-      {user && module === 'food' && <FoodModule onClose={() => setModule(undefined)} user={user} />}
+      {user && module === 'food' && <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />}
+      {user && module === 'grocery' && (
+        <GroceryModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
+      )}
       {user && profile && (
         <ProfileScreen
           from={profile}

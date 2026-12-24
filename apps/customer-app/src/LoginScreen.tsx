@@ -58,7 +58,7 @@ export function LoginScreen({
   const slide = useAnimatedValue(PHONE) // step in view
   const lift = useAnimatedValue(0) // keyboard height
   const shake = useAnimatedValue(0)
-  const reveal = useAnimatedValue(0) // purple circle covers the screen
+  const reveal = useAnimatedValue(0) // circle covers the screen
   const fade = useAnimatedValue(1) // screen gives way to the home page
 
   useEffect(() => {
@@ -290,7 +290,7 @@ export function LoginScreen({
                     <TextInput
                       accessibilityLabel="Mobile number"
                       autoComplete="tel-national"
-                      cursorColor={color.purple}
+                      cursorColor={color.brand}
                       keyboardType="number-pad"
                       maxFontSizeMultiplier={1.2}
                       onChangeText={(text) => {
@@ -298,7 +298,7 @@ export function LoginScreen({
                         setError('')
                       }}
                       placeholder="98765 43210"
-                      placeholderTextColor="#A9A4C9"
+                      placeholderTextColor="#8FA9A3"
                       ref={phoneInput}
                       style={[styles.input, styles.phone]}
                       value={showPhone(phone)}
@@ -367,18 +367,18 @@ export function LoginScreen({
             <Field error={false} valid={nameValid}>
               {(focus) => (
                 <>
-                  <Icon source={require('./images/person.png')} size={22} tint={color.purple} />
+                  <Icon source={require('./images/person.png')} size={22} tint={color.brand} />
                   <TextInput
                     accessibilityLabel="Your name"
                     autoCapitalize="words"
                     autoComplete="name"
-                    cursorColor={color.purple}
+                    cursorColor={color.brand}
                     maxFontSizeMultiplier={1.2}
                     maxLength={40}
                     onChangeText={setName}
                     onSubmitEditing={() => finish()}
                     placeholder="Full name"
-                    placeholderTextColor="#A9A4C9"
+                    placeholderTextColor="#8FA9A3"
                     ref={nameInput}
                     returnKeyType="done"
                     style={styles.input}
@@ -633,7 +633,7 @@ function Welcome({ name }: { name: string }) {
   return (
     <View accessibilityLiveRegion="polite" style={styles.welcome}>
       <Animated.View style={[styles.badge, { opacity: badge, transform: [{ scale: badge }] }]}>
-        <Icon source={require('./images/check.png')} size={52} tint={color.purple} />
+        <Icon source={require('./images/check.png')} size={52} tint={color.brand} />
       </Animated.View>
       <Appear delay={560}>
         <Label style={styles.welcomeTitle}>Welcome, {name}!</Label>
@@ -651,7 +651,7 @@ const FORM = 313
 const SHEET_SPARE = 400
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: color.purple, inset: 0, overflow: 'hidden', position: 'absolute' },
+  screen: { backgroundColor: color.brand, inset: 0, overflow: 'hidden', position: 'absolute' },
   background: { height: '100%', position: 'absolute', width: '100%' },
   hero: { alignItems: 'center', flex: 1, justifyContent: 'center' },
 
@@ -659,7 +659,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.white,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    boxShadow: '0px -10px 30px #1B056640',
+    boxShadow: '0px -10px 30px #04403A40',
     marginBottom: -SHEET_SPARE,
     overflow: 'hidden',
     paddingTop: 18,
@@ -672,18 +672,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     width: 34,
   },
-  progressFill: { backgroundColor: color.purple, borderRadius: 2, height: 4, width: 34 },
+  progressFill: { backgroundColor: color.brand, borderRadius: 2, height: 4, width: 34 },
 
   step: { paddingHorizontal: 24 },
   nextStep: { left: 0, position: 'absolute', right: 0, top: 0 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   title: { color: '#00002B', fontSize: 25, fontWeight: '800', letterSpacing: -0.2 },
   subtitle: { color: color.textMuted, flexShrink: 1, fontSize: 14, marginTop: 2 },
-  link: { color: color.purple, fontSize: 14, fontWeight: '700' },
+  link: { color: color.brand, fontSize: 14, fontWeight: '700' },
   extra: { justifyContent: 'space-between', marginTop: 14, minHeight: 38 },
   hint: { color: color.textMuted, fontSize: 13.5 },
   test: { color: color.success, fontSize: 12.5, fontWeight: '700' },
-  greeting: { color: color.purple, fontSize: 15, fontWeight: '700' },
+  greeting: { color: color.brand, fontSize: 15, fontWeight: '700' },
 
   field: {
     alignItems: 'center',
@@ -699,10 +699,10 @@ const styles = StyleSheet.create({
   },
   fieldLight: {
     backgroundColor: color.white,
-    borderColor: color.purple,
+    borderColor: color.brand,
     borderRadius: 18,
     borderWidth: 1.6,
-    boxShadow: `0px 4px 16px ${color.purple}2E`,
+    boxShadow: `0px 4px 16px ${color.brand}2E`,
     inset: -1,
     position: 'absolute',
   },
@@ -714,7 +714,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
   country: { color: '#00002B', fontSize: 17, fontWeight: '700' },
-  divider: { backgroundColor: '#CFC8EC', height: 24, width: 1 },
+  divider: { backgroundColor: '#BFE0D8', height: 24, width: 1 },
   input: { color: '#00002B', flex: 1, fontSize: 17, fontWeight: '600', height: 56, padding: 0 },
   phone: { fontSize: 18.5, letterSpacing: 1.2 },
   tick: {
@@ -728,7 +728,7 @@ const styles = StyleSheet.create({
 
   checkbox: {
     backgroundColor: color.field,
-    borderColor: '#B9AEE6',
+    borderColor: '#9CCFC3',
     borderRadius: 7,
     borderWidth: 1.6,
     height: 23,
@@ -736,14 +736,14 @@ const styles = StyleSheet.create({
   },
   checkboxFill: {
     alignItems: 'center',
-    backgroundColor: color.purple,
+    backgroundColor: color.brand,
     borderRadius: 7,
     inset: -1.6,
     justifyContent: 'center',
     position: 'absolute',
   },
   terms: { color: color.textMuted, flex: 1, fontSize: 13, lineHeight: 18.5 },
-  termsLink: { color: color.purple, fontWeight: '700' },
+  termsLink: { color: color.brand, fontWeight: '700' },
 
   boxes: { flexDirection: 'row', gap: 9, marginTop: 18 },
   box: {
@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
     height: 58,
     justifyContent: 'center',
   },
-  boxActive: { backgroundColor: color.white, borderColor: color.purple },
+  boxActive: { backgroundColor: color.white, borderColor: color.brand },
   boxError: { borderColor: color.error },
   boxGreen: {
     alignItems: 'center',
@@ -767,7 +767,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
   caret: {
-    backgroundColor: color.purple,
+    backgroundColor: color.brand,
     borderRadius: 1,
     height: 24,
     position: 'absolute',
@@ -786,12 +786,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: color.white,
     borderRadius: 48,
-    boxShadow: '0px 14px 34px #1B056699',
+    boxShadow: '0px 14px 34px #04403A99',
     height: 96,
     justifyContent: 'center',
     marginBottom: 14,
     width: 96,
   },
   welcomeTitle: { color: color.white, fontSize: 28, fontWeight: '800' },
-  welcomeText: { color: '#DCCFFF', fontSize: 15 },
+  welcomeText: { color: '#D3F5EB', fontSize: 15 },
 })

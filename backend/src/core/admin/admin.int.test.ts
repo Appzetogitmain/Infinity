@@ -92,8 +92,8 @@ describe('admin and developer panels', () => {
   it('lets a developer switch a module off', async () => {
     const { auth } = await signIn('developer', developer)
     const url = '/api/v1/developer/feature-flags'
-    const changed = await request(app).patch(url).set(auth).send({ food: false }).expect(200)
-    expect(changed.body.data).toContainEqual(expect.objectContaining({ id: 'food', enabled: false }))
+    const changed = await request(app).patch(url).set(auth).send({ laundry: false }).expect(200)
+    expect(changed.body.data).toContainEqual(expect.objectContaining({ id: 'laundry', enabled: false }))
     await request(app).patch(url).set(auth).send({ nothing: true }).expect(422)
   })
 })

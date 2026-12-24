@@ -83,6 +83,7 @@ export default function App() {
       setTabs((old) => (old.at(-1)?.name === name ? old : [...old.slice(-1), { name, from, key }]))
       setPage(undefined)
       setNotifications(undefined)
+      setModule(undefined) // the profile may have been opened from a module
     } else setPage({ name, from })
   }
 
@@ -144,7 +145,9 @@ export default function App() {
           </Under>
         </View>
       )}
-      {user && module === 'food' && <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />}
+      {user && module === 'food' && (
+        <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
+      )}
       {user && module === 'grocery' && (
         <GroceryModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
       )}

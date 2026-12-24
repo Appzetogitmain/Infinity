@@ -24,6 +24,7 @@
 
 ## Log
 
+- 2026-12-24, ajaypanchal761: moved the admin module switcher from the sidebar to a dropdown in the header, on every screen size. Short module names are in `moduleNames` in `src/admin/menu.ts`, which replaces `moduleTabs`.
 - 2026-12-24, Aman: added the Taxi section. Admins approve drivers for each service, set all fares and answer withdrawals there. Shared admin parts are in `src/admin/kit.tsx`.
 - 2026-12-24, shubhamjamliya: connected the Food admin pages.
 - 2026-12-23, Ankit: created this file from the state of the code.

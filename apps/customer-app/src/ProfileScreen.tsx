@@ -1,265 +1,413 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect } from 'react'
+import { useState } from 'react'
 import {
   Alert,
   Animated,
-  BackHandler,
-  Easing,
-  Image,
   Pressable,
-  StatusBar,
-  StyleSheet,
+  ScrollView,
   View,
-  useAnimatedValue,
-  useWindowDimensions,
 } from 'react-native'
+import type { GestureResponderEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { spacing } from '@shared/tokens'
+import { AboutScreen } from './AboutScreen'
 import { showPhone } from './auth'
 import type { User } from './auth'
-import { Icon, Label, Reveal, color } from './ui'
+import { EditProfileScreen, Photo } from './EditProfileScreen'
+import { language, t } from './language'
+import { languages } from './languages'
+import { LanguageScreen } from './LanguageScreen'
+import { privacy, terms } from './legal'
+import { LegalScreen } from './LegalScreen'
+import { Popup } from './Popup'
+import { RevealScreen, Under, rise } from './RevealScreen'
+import { themes } from './theme'
+import type { ThemeName } from './theme'
+import { Button, Icon, Label, color, theme, themed, tone } from './ui'
+import { WalletScreen } from './WalletScreen'
 
-/** Grows out of the photo that was tapped (`from`) and closes back into it. */
+type Page = 'about' | 'edit' | 'language' | 'notifications' | 'privacy' | 'terms' | 'wallet'
+
+type Row = {
+  icon: number
+  label: string
+  value?: string
+  red?: boolean
+  page?: Page
+  onPress?: () => void
+}
+
+// TODO: rows without a page or onPress wait for theirs. The list follows the client's scope of work.
+const soon = (label: string) => Alert.alert(t(label), t('Coming soon.'))
+
+const activity: Row[] = [
+  { icon: require('./images/orders.png'), label: 'Orders & bookings' },
+  { icon: require('./images/pin.png'), label: 'Saved addresses' },
+  { icon: require('./images/card.png'), label: 'Payment methods' },
+  { icon: require('./images/coupon.png'), label: 'Coupons & offers' },
+]
+
+const preferences: Row[] = [
+  { icon: require('./images/bell.png'), label: 'Notifications', page: 'notifications' },
+]
+
+const more: Row[] = [
+  { icon: require('./images/help.png'), label: 'Help & support' },
+  { icon: require('./images/document.png'), label: 'Terms & Conditions', page: 'terms' },
+  { icon: require('./images/shield.png'), label: 'Privacy Policy', page: 'privacy' },
+  { icon: require('./images/info.png'), label: 'About Infinity', page: 'about' },
+]
+
 export function ProfileScreen({
   user,
   from,
   onClose,
   onLogout,
+  onNotifications,
+  onSave,
 }: {
   user: User
   from: { x: number; y: number }
   onClose: () => void
   onLogout: () => void
+  onNotifications: (event: GestureResponderEvent) => void
+  onSave: (user: User) => void
 }) {
   const insets = useSafeAreaInsets()
-  const { height } = useWindowDimensions()
-  const open = useAnimatedValue(0)
+  const [leaving, setLeaving] = useState(false)
+  const [painting, setPainting] = useState(false)
+  // The page over this one, and the point it opens from.
+  const [page, setPage] = useState<{ name: Page; from: { x: number; y: number } }>()
 
-  useEffect(() => {
-    Animated.timing(open, {
-      duration: 760,
-      easing: Easing.out(Easing.quad),
-      toValue: 1,
-      useNativeDriver: true,
-    }).start()
-  }, [open])
-
-  const close = () =>
-    Animated.timing(open, { duration: 420, toValue: 0, useNativeDriver: true }).start(onClose)
-
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      close()
-      return true
-    })
-    return () => back.remove()
-  })
-
-  const askLogout = () =>
-    Alert.alert(
-      'Log out?',
-      'You will need your mobile number and an OTP to log in again.',
-      [
-        { style: 'cancel', text: 'Cancel' },
-        { onPress: onLogout, style: 'destructive', text: 'Log Out' },
-      ],
-      { cancelable: true }
-    )
-
-  /** Value of one part while the page opens from `start` to `end`. */
-  const during = (start: number, end: number, outputRange: number[]) =>
-    open.interpolate({
-      extrapolate: 'clamp',
-      inputRange: outputRange.map((_, i) => start + ((end - start) * i) / (outputRange.length - 1)),
-      outputRange,
-    })
-  const rise = (start: number) => ({
-    opacity: during(start, start + 0.3, [0, 1]),
-    transform: [{ translateY: during(start, start + 0.3, [22, 0]) }],
-  })
+  const open = (name: Page, event: GestureResponderEvent) => {
+    const { pageX = 0, pageY = 0 } = event.nativeEvent
+    if (name === 'notifications') onNotifications(event)
+    else setPage({ name, from: { x: pageX, y: pageY } })
+  }
+  const closePage = () => setPage(undefined)
 
   return (
-    <View accessibilityViewIsModal style={styles.screen}>
-      <StatusBar barStyle="light-content" />
-      <Reveal at={during(0, 0.55, [0, 1])} x={from.x} y={from.y} />
-      <Animated.Image
-        source={require('./images/login.jpg')}
-        style={[styles.background, { opacity: during(0.4, 0.6, [0, 1]) }]}
-      />
-
-      <Animated.View style={[styles.bar, { marginTop: insets.top }, rise(0.4)]}>
-        <Pressable
-          accessibilityLabel="Back"
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={close}
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        >
-          <Icon source={require('./images/chevron.png')} size={27} tint={color.white} />
-        </Pressable>
-        <Label accessibilityRole="header" style={styles.heading}>
-          My Profile
-        </Label>
-        <View style={styles.balance} />
-      </Animated.View>
-
-      <View style={styles.person}>
-        <Animated.View
-          style={[
-            styles.photo,
-            {
-              opacity: during(0.35, 0.5, [0, 1]),
-              transform: [{ scale: during(0.35, 0.85, [0.3, 1.1, 1]) }],
-            },
-          ]}
-        >
-          <Image source={require('./images/glow.png')} style={styles.glow} tintColor="#C9A6FF" />
-          <View style={[styles.ring, styles.outerRing]} />
-          <View style={styles.ring} />
-          <Image source={require('./images/avatar.jpg')} style={styles.avatar} />
-        </Animated.View>
-        <Animated.View style={rise(0.5)}>
-          <Label style={styles.name}>{user.name}</Label>
-        </Animated.View>
-        <Animated.View style={rise(0.58)}>
-          <Label style={styles.phone}>+91 {showPhone(user.phone)}</Label>
-        </Animated.View>
-      </View>
-
-      <Animated.View
-        style={[
-          styles.sheet,
-          {
-            paddingBottom: insets.bottom + 18,
-            transform: [{ translateY: during(0.35, 1, [height / 2, 0]) }],
-          },
-        ]}
-      >
-        <Row icon={require('./images/person.png')} label="Full name" value={user.name} />
-        <Row
-          icon={require('./images/phone.png')}
-          label="Mobile number"
-          value={`+91 ${showPhone(user.phone)}`}
+    <>
+      <Under covered={page !== undefined}>
+        <RevealScreen from={from} onClose={onClose} title="My Profile">
+          {(during) => (
+            <Animated.View style={[styles.fill, rise(during, 0.45)]}>
+              <ScrollView
+                contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={styles.person}>
+                  <Photo size={74} user={user} />
+                  <View style={styles.fill}>
+                    <Label style={styles.name}>{user.name}</Label>
+                    <Label style={styles.phone}>+91 {showPhone(user.phone)}</Label>
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={10}
+                      onPress={(event) => open('edit', event)}
+                      style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
+                    >
+                      <Label style={styles.editText}>Edit profile</Label>
+                      <Chevron size={14} tint={color.brand} />
+                    </Pressable>
+                  </View>
+                </View>
+                <View style={styles.tiles}>
+                  <Tile
+                    icon={require('./images/wallet.png')}
+                    label="My Wallet"
+                    onPress={(event) => open('wallet', event)}
+                    value="₹0"
+                  />
+                  <Tile
+                    icon={require('./images/gift.png')}
+                    label="Rewards"
+                    onPress={() => soon('Rewards')}
+                    value="Coming soon"
+                  />
+                </View>
+                <Group onOpen={open} rows={activity} title="Your activity" />
+                <Group
+                  onOpen={open}
+                  rows={[
+                    {
+                      icon: require('./images/theme.png'),
+                      label: 'Theme',
+                      onPress: () => setPainting(true),
+                      value: theme,
+                    },
+                    {
+                      icon: require('./images/language.png'),
+                      label: 'Language',
+                      page: 'language',
+                      value: languages.find(([code]) => code === language)?.[1],
+                    },
+                    ...preferences,
+                  ]}
+                  title="Your preferences"
+                />
+                <Group
+                  onOpen={open}
+                  rows={[
+                    ...more,
+                    {
+                      icon: require('./images/logout.png'),
+                      label: 'Log out',
+                      onPress: () => setLeaving(true),
+                      red: true,
+                    },
+                  ]}
+                  title="More"
+                />
+              </ScrollView>
+            </Animated.View>
+          )}
+        </RevealScreen>
+      </Under>
+      {painting && (
+        <Themes
+          onClose={() => setPainting(false)}
+          onPick={(next) => {
+            onSave({ ...user, theme: next })
+            setPainting(false)
+          }}
         />
+      )}
+      {leaving && (
+        <Popup
+          onClose={() => setLeaving(false)}
+          subtitle="You will need your mobile number and an OTP to log in again."
+          title="Log out?"
+        >
+          <View style={styles.confirm}>
+            <Button
+              icon={require('./images/logout.png')}
+              label="Yes, Log Out"
+              onPress={() => {
+                setLeaving(false)
+                onLogout()
+              }}
+              tint={color.red}
+            />
+          </View>
+        </Popup>
+      )}
+      {page?.name === 'edit' && (
+        <EditProfileScreen from={page.from} onClose={closePage} onSave={onSave} user={user} />
+      )}
+      {page?.name === 'language' && (
+        <LanguageScreen
+          from={page.from}
+          onClose={closePage}
+          onPick={(code) => onSave({ ...user, language: code })}
+        />
+      )}
+      {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
+      {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
+      {page?.name === 'terms' && (
+        <LegalScreen
+          from={page.from}
+          icon={require('./images/document.png')}
+          onClose={closePage}
+          page={terms}
+        />
+      )}
+      {page?.name === 'privacy' && (
+        <LegalScreen
+          from={page.from}
+          icon={require('./images/shield.png')}
+          onClose={closePage}
+          page={privacy}
+        />
+      )}
+    </>
+  )
+}
+
+function Chevron({ size, tint }: { size: number; tint: string }) {
+  return (
+    <View style={styles.right}>
+      <Icon source={require('./images/chevron.png')} size={size} tint={tint} />
+    </View>
+  )
+}
+
+function Tile({
+  icon,
+  label,
+  value,
+  onPress,
+}: {
+  icon: number
+  label: string
+  value: string
+  onPress: (event: GestureResponderEvent) => void
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+    >
+      <View style={styles.tileIcon}>
+        <Icon source={icon} size={20} tint={color.brand} />
+      </View>
+      <View style={styles.fill}>
+        <Label style={styles.tileLabel}>{label}</Label>
+        <Label style={styles.tileValue}>{value}</Label>
+      </View>
+    </Pressable>
+  )
+}
+
+function Group({
+  title,
+  rows,
+  onOpen,
+}: {
+  title: string
+  rows: Row[]
+  onOpen: (page: Page, event: GestureResponderEvent) => void
+}) {
+  return (
+    <View style={styles.group}>
+      <View style={styles.groupTop}>
+        <View style={styles.groupMark} />
+        <Label accessibilityRole="header" style={styles.groupTitle}>
+          {title}
+        </Label>
+      </View>
+      {rows.map(({ icon, label, value, red, page, onPress = () => soon(label) }, i) => (
         <Pressable
           accessibilityRole="button"
-          onPress={askLogout}
-          style={({ pressed }) => [styles.logout, pressed && styles.pressed]}
+          key={label}
+          onPress={(event) => (page ? onOpen(page, event) : onPress())}
+          style={({ pressed }) => [styles.row, i > 0 && styles.divided, pressed && styles.pressed]}
         >
-          <Icon source={require('./images/logout.png')} size={20} tint={color.error} />
-          <Label style={styles.logoutText}>Log Out</Label>
+          <Icon source={icon} size={21} tint={color.textMuted} />
+          <Label style={[styles.rowLabel, red && styles.rowRed]}>{label}</Label>
+          {value && <Label style={styles.rowValue}>{value}</Label>}
+          <Chevron size={18} tint={tone('#8FA9A3')} />
         </Pressable>
-      </Animated.View>
+      ))}
     </View>
   )
 }
 
-function Row({ icon, label, value }: { icon: number; label: string; value: string }) {
+/** Popup with the colours to choose from. One tap paints the whole app. */
+function Themes({
+  onClose,
+  onPick,
+}: {
+  onClose: () => void
+  onPick: (theme: ThemeName) => void
+}) {
   return (
-    <View accessible style={styles.row}>
-      <View style={styles.tile}>
-        <Icon source={icon} size={21} tint={color.purple} />
+    <Popup onClose={onClose} subtitle="Choose a colour for the whole app." title="Theme">
+      <View accessibilityRole="radiogroup" style={styles.themes}>
+        {(Object.keys(themes) as ThemeName[]).map((name) => {
+          const selected = name === theme
+          return (
+            <Pressable
+              accessibilityLabel={t(name)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              key={name}
+              onPress={() => onPick(name)}
+              style={({ pressed }) => [styles.theme, pressed && styles.pressed]}
+            >
+              <View style={[styles.ring, selected && { borderColor: themes[name] }]}>
+                <View style={[styles.swatch, { backgroundColor: themes[name] }]}>
+                  {selected && (
+                    <Icon source={require('./images/check.png')} size={22} tint={color.white} />
+                  )}
+                </View>
+              </View>
+              <Label style={[styles.themeName, selected && styles.themeSelected]}>{name}</Label>
+            </Pressable>
+          )
+        })}
       </View>
-      <View style={styles.rowText}>
-        <Label style={styles.label}>{label}</Label>
-        <Label style={styles.value}>{value}</Label>
-      </View>
-    </View>
+    </Popup>
   )
 }
 
-const styles = StyleSheet.create({
-  screen: { inset: 0, overflow: 'hidden', position: 'absolute' },
-  background: { height: '100%', position: 'absolute', width: '100%' },
+const styles = themed(() => ({
+  fill: { flex: 1 },
   pressed: { opacity: 0.7 },
+  right: { transform: [{ rotate: '-90deg' }] },
 
-  bar: {
+  person: {
     alignItems: 'center',
-    flexDirection: 'row',
-    height: 56,
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-  },
-  back: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF26',
-    borderRadius: 20,
-    height: 40,
-    justifyContent: 'center',
-    transform: [{ rotate: '90deg' }],
-    width: 40,
-  },
-  balance: { width: 40 }, // keeps the title in the middle
-  heading: { color: color.white, fontSize: 18, fontWeight: '700' },
-
-  person: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
-  // Shrinks on short phones, so the name and number stay above the sheet.
-  photo: {
-    alignItems: 'center',
-    flexShrink: 1,
-    height: 210,
-    justifyContent: 'center',
-    width: 210,
-  },
-  glow: { height: 330, position: 'absolute', width: 330 },
-  ring: {
-    borderColor: '#FFFFFF52',
-    borderRadius: 78,
-    borderWidth: 1.2,
-    height: 156,
-    position: 'absolute',
-    width: 156,
-  },
-  outerRing: { borderColor: '#FFFFFF29', borderRadius: 104, height: 208, width: 208 },
-  avatar: {
-    borderColor: color.white,
-    borderRadius: 60,
-    borderWidth: 4,
-    height: 120,
-    width: 120,
-  },
-  name: { color: color.white, fontSize: 26, fontWeight: '800', textAlign: 'center' },
-  phone: { color: '#DCCFFF', fontSize: 15, letterSpacing: 0.4, textAlign: 'center' },
-
-  sheet: {
     backgroundColor: color.white,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    boxShadow: '0px -10px 30px #1B056640',
-    gap: 10,
-    paddingHorizontal: 24,
-    paddingTop: 24,
-  },
-  row: {
-    alignItems: 'center',
-    backgroundColor: color.field,
-    borderColor: color.line,
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 22,
+    boxShadow: `0px 6px 18px ${tone('#04403A1F')}`,
     flexDirection: 'row',
-    gap: 14,
-    padding: 11,
+    gap: 16,
+    padding: 16,
   },
+  name: { color: '#00002B', fontSize: 21, fontWeight: '800' },
+  phone: { color: color.textMuted, fontSize: 13.5, marginTop: 1 },
+  edit: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', marginTop: 7 },
+  editText: { color: color.brand, fontSize: 13.5, fontWeight: '700' },
+
+  content: { gap: 14, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+  tiles: { flexDirection: 'row', gap: 12 },
   tile: {
     alignItems: 'center',
     backgroundColor: color.white,
-    borderRadius: 14,
-    boxShadow: `0px 3px 10px ${color.purple}1F`,
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
-  },
-  rowText: { flex: 1 },
-  label: { color: color.textMuted, fontSize: 12.5 },
-  value: { color: '#00002B', fontSize: 16, fontWeight: '700' },
-  logout: {
-    alignItems: 'center',
-    backgroundColor: '#FDEBF0',
     borderRadius: 18,
+    flex: 1,
     flexDirection: 'row',
-    gap: 9,
-    height: 56,
-    justifyContent: 'center',
-    marginTop: 8,
+    gap: 10,
+    height: 72,
+    paddingHorizontal: 12,
   },
-  logoutText: { color: color.error, fontSize: 16.5, fontWeight: '700' },
-})
+  tileIcon: {
+    alignItems: 'center',
+    backgroundColor: color.field,
+    borderRadius: 19,
+    height: 38,
+    justifyContent: 'center',
+    width: 38,
+  },
+  tileLabel: { color: '#00002B', fontSize: 14, fontWeight: '600' },
+  tileValue: { color: color.brand, fontSize: 13, fontWeight: '600', marginTop: 1 },
+
+  group: { backgroundColor: color.white, borderRadius: 18, paddingBottom: 4, paddingTop: 14 },
+  groupTop: { alignItems: 'center', flexDirection: 'row', gap: 12, marginBottom: 2 },
+  groupMark: {
+    backgroundColor: color.brand,
+    borderBottomRightRadius: 3,
+    borderTopRightRadius: 3,
+    height: 24,
+    width: 4,
+  },
+  groupTitle: { color: '#00002B', flex: 1, fontSize: 16, fontWeight: '700' },
+  row: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 14,
+    height: 52,
+    marginHorizontal: 16,
+  },
+  divided: { borderColor: tone('#E6F3EE'), borderTopWidth: 1 },
+  rowLabel: { color: '#00002B', flex: 1, fontSize: 15 },
+  rowRed: { color: color.red },
+  rowValue: { color: color.textMuted, fontSize: 13.5 },
+
+  themes: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },
+  theme: { alignItems: 'center', gap: 3, paddingVertical: 7, width: '25%' },
+  ring: { borderColor: color.white, borderRadius: 29, borderWidth: 2, padding: 4 },
+  swatch: {
+    alignItems: 'center',
+    borderRadius: 23,
+    height: 46,
+    justifyContent: 'center',
+    width: 46,
+  },
+  themeName: { color: color.textMuted, fontSize: 12 },
+  themeSelected: { color: '#00002B', fontWeight: '700' },
+
+  confirm: { marginTop: 18 },
+}))

@@ -14,7 +14,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## In progress
 
-- All of this is on `feature/M01-taxi` and is not merged. `main` has since changed the Customer app in the same files (`App.tsx`, `package.json`, the browser preview), so merge `main` in first.
+- All of this is on `feature/M01-taxi` and is not merged into `main` yet. The branch has the new Customer app of `main` from 2026-12-24.
 
 ## Next
 
@@ -24,6 +24,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 - Test with a real Google key and Razorpay test keys
 - Push notifications. Until then the apps ask the server every few seconds.
 - Keep a driver who is on a food delivery out of the ride search
+- Give the taxi screens of the Customer app the themes and languages. See [customer app](../customer-app.md#next).
 
 ## Blocked
 
@@ -32,6 +33,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
+- 2026-12-24, Aman: merged `main` into the branch. Booking a ride from the new home page works in the browser preview. Run `npm install` in `apps/customer-app` and rebuild.
 - 2026-12-24, Aman: tried the whole Driver app and built both Android apps. The taxi tests no longer switch off the drivers of other test files.
 - 2026-12-24, Aman: built the taxi module for the backend, both apps and the admin panel, following the team's existing taxi product. It needs a review and a migration before anyone else can use it.
 - 2026-12-23, Ankit: the first version covers Mini Cab, Bike and Auto. Our team checks driver documents by hand. Driver sign-up is in the Driver app.

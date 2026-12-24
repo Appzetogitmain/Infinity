@@ -1,4 +1,7 @@
 import type { FoodOrderDto, FoodState, MenuDto, OfferDto } from '@shared/contracts/food'
+import { rupees } from '../../kit/format.ts'
+
+export { rupees, showDate } from '../../kit/format.ts'
 
 /** The rules of the cart and the words for prices, offers and orders. No screens here. */
 export type Item = MenuDto['categories'][number]['items'][number]
@@ -27,12 +30,6 @@ export type Cart = {
   orderKey: string
   lines: CartLine[]
 }
-
-export const rupees = (paise: number) =>
-  `${paise < 0 ? '−' : ''}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: paise % 100 ? 2 : 0,
-  })}`
 
 /* ---------- Cart ---------- */
 
@@ -156,11 +153,3 @@ export const isLive = (status: FoodState) => status !== 'delivered' && !isCancel
 export const stepOf = (status: FoodState) => progress[status]?.[0] ?? -1
 export const describeStatus = (status: FoodState) =>
   progress[status]?.[1] ?? cancelled[status] ?? status
-
-export const showDate = (iso: string) =>
-  new Date(iso).toLocaleString('en-IN', {
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    month: 'short',
-  })

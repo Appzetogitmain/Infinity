@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import {
+  AccessibilityInfo,
   BackHandler,
   Image,
   Keyboard,
   Pressable,
   ScrollView,
-  StyleSheet,
-  Text,
   TextInput,
   View,
   useWindowDimensions,
@@ -16,103 +16,75 @@ import type {
   GestureResponderEvent,
   ScrollViewInstance,
   TextInputInstance,
-  ViewStyle,
+  ViewInstance,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { spacing } from '@shared/tokens'
+import { t } from './language'
 import voice from './NativeVoice'
 import { search } from './search'
-import { Appear, Icon, Label, color } from './ui'
+import { MoreCard, ServiceCard, services } from './ServiceCard'
+import type { ModuleId } from './ServiceCard'
+import { Appear, Icon, Label, Text, art, color, themed, tone } from './ui'
 
-/** Module id, title, subtitle, badge and badge colour, as in the mockup. */
-const cards = [
-  ['mobility', 'Mobility', 'Transport', 'Book Ride', '#5421E0'],
-  ['food', 'Food', 'Dining', 'Order Food', '#E2336A'],
-  ['grocery', 'Grocery', 'Daily Needs', 'Fresh', '#0FC316'],
-  ['home-services', 'Home Service', 'Help at Home', 'At Home', '#9B26C6'],
-  ['repairs', 'Repairs', 'Maintenance', 'Fix It', '#2D46EE'],
-  ['healthcare', 'Healthcare', 'Medical', 'Care', '#029481'],
-  ['fitness', 'Fitness', 'Sports', 'Stay Fit', '#8839EF'],
-  ['pet-care', 'Pet Care', 'Animal Services', 'Pet Care', '#E8476E'],
-  ['warehousing', 'Warehousing', 'Fulfillment', 'Wellness', '#464AF0'],
-  ['b2b', 'B2B Procurement', 'Business', 'Shop', '#019D88'],
-  ['beauty', 'Beauty', 'Salon & Spa', 'Beauty', '#E13386'],
-  ['laundry', 'Laundry', 'Lifestyle', 'Clean', '#6422CE'],
-] as const
-
-const art = {
-  mobility: require('./images/mobility.jpg'),
-  food: require('./images/food.jpg'),
-  grocery: require('./images/grocery.jpg'),
-  'home-services': require('./images/home-services.jpg'),
-  repairs: require('./images/repairs.jpg'),
-  healthcare: require('./images/healthcare.jpg'),
-  fitness: require('./images/fitness.jpg'),
-  'pet-care': require('./images/pet-care.jpg'),
-  warehousing: require('./images/warehousing.jpg'),
-  b2b: require('./images/b2b.jpg'),
-  beauty: require('./images/beauty.jpg'),
-  laundry: require('./images/laundry.jpg'),
-}
-
-/** The second title line is lead + accent (yellow) + tail. */
+/** The accent in the second title line is yellow. In other languages, the whole line is. */
 const banners = [
   {
-    art: require('./images/banner.jpg'),
+    picture: 'banner',
     title: 'Your One App',
-    lead: 'for ',
+    line: 'for Every Need',
     accent: 'Every',
-    tail: ' Need',
     text: 'Fast  •  Reliable  •  Convenient',
     button: 'Explore Now',
   },
   {
-    art: require('./images/banner-food.jpg'),
+    picture: 'food',
     title: 'Food & Grocery',
-    lead: 'at Your ',
+    line: 'at Your Door',
     accent: 'Door',
-    tail: '',
     text: 'Meals  •  Fruits  •  Daily Needs',
     button: 'Order Now',
   },
   {
-    art: require('./images/banner-home.jpg'),
+    picture: 'home',
     title: 'Home Services',
-    lead: 'Made ',
+    line: 'Made Easy',
     accent: 'Easy',
-    tail: '',
     text: 'Cleaning  •  Repairs  •  Laundry',
     button: 'Book Now',
   },
-]
+] as const
 
-const tabs = [
-  { name: 'Home', icon: require('./images/home.png') },
-  { name: 'Services', icon: require('./images/services.png') },
-  { name: 'Favorites', icon: require('./images/favorites.png') },
-  { name: 'History', icon: require('./images/history.png') },
-  { name: 'More', icon: require('./images/more.png') },
-]
+type Open = (
+  page: 'location' | 'notifications' | 'services' | 'wallet',
+  event: GestureResponderEvent
+) => void
 
-export type ModuleId = (typeof cards)[number][0]
-
-/** Home page from the approved mockup. A card opens nothing until its module is in `built`. */
-export function HomeScreen({
-  name,
-  built,
-  isInFront,
-  onOpen,
-  onProfile,
-}: {
+type HeaderProps = {
   name: string
-  built: readonly ModuleId[]
-  /** False while a module covers this page, so its search box cannot take the keyboard. */
+  place?: string // city or picked place
+  unread: number // notifications
+  pin: RefObject<ViewInstance | null>
+  locating: boolean // the pin is still on its way to `pin`
+  onOpen: Open
+}
+
+/** Larger touch area for the round buttons, which must not overlap. */
+const roundSlop = { bottom: 10, left: 4, right: 4, top: 10 }
+
+/** Home page from the approved mockup. More opens the page with all services. */
+export function HomeScreen({
+  isInFront,
+  openerOf,
+  ...props
+}: HeaderProps & {
+  /** False while another page covers this one, so its search box cannot take the keyboard. */
   isInFront: boolean
-  onOpen: (module: ModuleId) => void
-  onProfile: (event: GestureResponderEvent) => void
+  /** What a card does. Undefined until its module is built. */
+  openerOf: (id: ModuleId) => (() => void) | undefined
 }) {
+  const { onOpen } = props
   const [query, setQuery] = useState('')
-  const openerOf = (id: ModuleId) => (built.includes(id) ? () => onOpen(id) : undefined)
 
   // The back button ends the search instead of closing the app.
   useEffect(() => {
@@ -126,7 +98,7 @@ export function HomeScreen({
 
   return (
     <View style={styles.page}>
-      <Image source={require('./images/header.jpg')} style={styles.headerArt} />
+      <Image source={art.header} style={styles.headerArt} />
       <SafeAreaView edges={['top']} style={styles.fill}>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -134,15 +106,23 @@ export function HomeScreen({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Header name={name} onProfile={onProfile} />
+          <Header {...props} />
           <Search editable={isInFront} onChange={setQuery} query={query} />
           {query.trim() === '' ? (
             <>
               <Banners />
               <View style={styles.grid}>
-                {cards.map((card) => (
-                  <Card card={card} key={card[0]} onPress={openerOf(card[0])} style={styles.gridCard} />
-                ))}
+                {services
+                  .filter(([id]) => id !== 'laundry') // More takes its place
+                  .map((service) => (
+                    <ServiceCard
+                      key={service[0]}
+                      onPress={openerOf(service[0])}
+                      service={service}
+                      style={styles.gridCard}
+                    />
+                  ))}
+                <MoreCard onPress={(event) => onOpen('services', event)} style={styles.gridCard} />
               </View>
             </>
           ) : (
@@ -150,83 +130,82 @@ export function HomeScreen({
           )}
         </ScrollView>
       </SafeAreaView>
-      <TabBar />
     </View>
   )
 }
 
-function Card({
-  card: [id, title, subtitle, badge, tint],
-  style,
-  onPress,
-}: {
-  card: (typeof cards)[number]
-  style: ViewStyle
-  onPress: (() => void) | undefined
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={`${title}, ${subtitle}`}
-      accessibilityRole={onPress ? 'button' : undefined}
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        style,
-        { boxShadow: `0px 4px 8px -2px ${tint}40` },
-        pressed && styles.pressed,
-      ]}
-    >
-      <Image source={art[id]} style={styles.cover} />
-      <View style={styles.cardEdge} />
-      <Label style={[styles.badge, { backgroundColor: tint }]}>{badge}</Label>
-      <View style={styles.cardText}>
-        <Label style={styles.cardTitle}>{title}</Label>
-        <Label style={styles.cardSubtitle}>{subtitle}</Label>
-      </View>
-    </Pressable>
-  )
-}
-
-// TODO: city and photo are the mockup's samples until location and photo upload exist.
-function Header({
-  name,
-  onProfile,
-}: {
-  name: string
-  onProfile: (event: GestureResponderEvent) => void
-}) {
+function Header({ name, place, unread, pin, locating, onOpen }: HeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.fill}>
-        <View style={styles.location}>
-          <Icon source={require('./images/pin.png')} size={20.5} tint="#5F20DC" />
-          <Label style={styles.city}>Indore</Label>
-          <Icon source={require('./images/chevron.png')} size={18.5} tint="#8078B9" />
-        </View>
-        <View style={styles.greeting}>
-          <Label style={styles.hello}>
-            Hello, <Text style={styles.name}>{name.split(/\s+/)[0]}</Text>
-          </Label>
-          <Image source={require('./images/wave.png')} style={styles.wave} />
-        </View>
+        <Pressable
+          accessibilityHint={t('Opens the page to choose another one')}
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={(event) => onOpen('location', event)}
+          style={({ pressed }) => [styles.location, pressed && styles.pressed]}
+        >
+          <View ref={pin} style={locating && styles.hidden}>
+            <Icon source={require('./images/pin.png')} size={20.5} tint={color.brand} />
+          </View>
+          <Label style={styles.city}>{place ?? 'Set location'}</Label>
+          <Icon source={require('./images/chevron.png')} size={18.5} tint={tone('#6FA79C')} />
+        </Pressable>
+        <Label style={styles.hello}>
+          Hello, <Text style={styles.name}>{name.split(/\s+/)[0]}</Text>
+        </Label>
         <Label style={styles.tagline}>Find everything you need, all in one app</Label>
       </View>
-      <View style={styles.bell}>
-        <Icon source={require('./images/bell.png')} size={17} tint={color.navy} />
-        <View style={styles.bellDot} />
-      </View>
       <Pressable
-        accessibilityLabel="My profile"
+        accessibilityLabel={
+          unread > 0 ? t('Notifications, {count} new', { count: unread }) : t('Notifications')
+        }
         accessibilityRole="button"
-        hitSlop={10}
-        onPress={onProfile}
-        style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+        hitSlop={roundSlop}
+        onPress={(event) => onOpen('notifications', event)}
+        style={({ pressed }) => [styles.round, pressed && styles.pressed]}
       >
-        <Image source={require('./images/avatar.jpg')} style={styles.avatarImage} />
+        <Icon source={require('./images/bell.png')} size={17} tint={color.navy} />
+        {unread > 0 && <View style={styles.bellDot} />}
+      </Pressable>
+      <Pressable
+        accessibilityLabel={t('My wallet')}
+        accessibilityRole="button"
+        hitSlop={roundSlop}
+        onPress={(event) => onOpen('wallet', event)}
+        style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+      >
+        <Icon source={require('./images/wallet.png')} size={18.5} tint={color.navy} />
       </Pressable>
     </View>
   )
+}
+
+/** "Search" and one service after the other, typed letter by letter and erased again. */
+function usePlaceholder(typed: boolean) {
+  const [still, setStill] = useState(true) // for phones with animations turned off
+  const [step, setStep] = useState({ service: 0, letters: 0, back: false })
+  const { service, letters, back } = step
+  const name = Array.from(t(services[service]![1]))
+  const full = letters >= name.length
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => setStill(false))
+  }, [])
+
+  useEffect(() => {
+    if (still || typed) return
+    const next =
+      back && letters === 0
+        ? { service: (service + 1) % services.length, letters: 1, back: false }
+        : { service, letters: letters + (back || full ? -1 : 1), back: back || full }
+    const wait = full ? 1400 : letters === 0 ? 300 : back ? 45 : 85
+    const timer = setTimeout(() => setStep(next), wait)
+    return () => clearTimeout(timer)
+  }, [back, full, letters, service, still, typed])
+
+  const shown = name.slice(0, letters).join('')
+  return still ? t('Search services...') : t('Search {service}', { service: shown })
 }
 
 /** Search by typing or by voice. */
@@ -240,10 +219,11 @@ function Search({
   onChange: (query: string) => void
 }) {
   const input = useRef<TextInputInstance>(null)
+  const placeholder = usePlaceholder(query !== '')
 
   const speak = async () => {
     Keyboard.dismiss()
-    const heard = await voice?.listen('Say a service, like food or doctor').catch(() => undefined)
+    const heard = await voice?.listen(t('Say a service, like food or doctor')).catch(() => undefined)
     // Without voice input the keyboard opens, which often has a mic of its own.
     if (!heard) return input.current?.focus()
     // The best guess can be a wrong word ("Jim"), so take the first one that finds a service ("gym").
@@ -253,15 +233,15 @@ function Search({
 
   return (
     <View style={styles.search}>
-      <Icon source={require('./images/search.png')} size={22.5} tint="#3B3768" />
+      <Icon source={require('./images/search.png')} size={22.5} tint={color.navy} />
       <TextInput
-        accessibilityLabel="Search services"
-        cursorColor={color.purple}
+        accessibilityLabel={t('Search services')}
+        cursorColor={color.brand}
         editable={editable}
         maxFontSizeMultiplier={1.2}
         maxLength={60}
         onChangeText={onChange}
-        placeholder="Search services..."
+        placeholder={placeholder}
         placeholderTextColor={color.textMuted}
         ref={input}
         returnKeyType="search"
@@ -269,13 +249,13 @@ function Search({
         value={query}
       />
       <Pressable
-        accessibilityLabel="Search by voice"
+        accessibilityLabel={t('Search by voice')}
         accessibilityRole="button"
         hitSlop={6}
         onPress={() => void speak()}
         style={({ pressed }) => [styles.mic, pressed && styles.pressed]}
       >
-        <Icon source={require('./images/mic.png')} size={22} tint={color.purple} />
+        <Icon source={require('./images/mic.png')} size={22} tint={color.brand} />
       </Pressable>
     </View>
   )
@@ -289,23 +269,42 @@ function Results({
   openerOf: (id: ModuleId) => (() => void) | undefined
 }) {
   const ids = search(query)
-  const found = cards.filter(([id]) => ids.includes(id))
+  const found = services.filter(([id]) => ids.includes(id))
   return (
     <View style={styles.results}>
       <Label accessibilityLiveRegion="polite" style={styles.resultsTitle}>
-        {found.length > 0 ? 'Services for' : 'No service found for'} “{query}”
+        {found.length > 0
+          ? t('Services for “{query}”', { query })
+          : t('No service found for “{query}”', { query })}
       </Label>
       {found.length === 0 && (
         <Label style={styles.tagline}>Try another word, like food, doctor or cab</Label>
       )}
       <Appear key={ids.join()}>
         <View style={styles.found}>
-          {found.map((card) => (
-            <Card card={card} key={card[0]} onPress={openerOf(card[0])} style={styles.foundCard} />
+          {found.map((service) => (
+            <ServiceCard
+              key={service[0]}
+              onPress={openerOf(service[0])}
+              service={service}
+              style={styles.foundCard}
+            />
           ))}
         </View>
       </Appear>
     </View>
+  )
+}
+
+function BannerLine({ line, accent }: { line: string; accent: string }) {
+  const [lead, tail] = t(line).split(accent)
+  if (tail === undefined) return <Label style={[styles.bannerTitle, styles.bannerAccent]}>{lead}</Label>
+  return (
+    <Label style={styles.bannerTitle}>
+      {lead}
+      <Text style={styles.bannerAccent}>{accent}</Text>
+      {tail}
+    </Label>
   )
 }
 
@@ -344,13 +343,9 @@ function Banners() {
         {[...banners, ...banners.slice(0, 1)].map((banner, i) => (
           <View aria-hidden={i === banners.length} key={i} style={[styles.bannerPage, { width }]}>
             <View style={styles.banner}>
-              <Image source={banner.art} style={styles.cover} />
+              <Image source={art[banner.picture]} style={styles.cover} />
               <Label style={styles.bannerTitle}>{banner.title}</Label>
-              <Label style={styles.bannerTitle}>
-                {banner.lead}
-                <Text style={styles.bannerAccent}>{banner.accent}</Text>
-                {banner.tail}
-              </Label>
+              <BannerLine {...banner} />
               <Label style={styles.bannerText}>{banner.text}</Label>
               <View style={styles.explore}>
                 <Label style={styles.exploreText}>{banner.button}</Label>
@@ -369,41 +364,29 @@ function Banners() {
   )
 }
 
-function TabBar() {
-  return (
-    <SafeAreaView edges={['bottom']} style={styles.tabBar}>
-      {tabs.map(({ name, icon }) => {
-        const active = name === 'Home'
-        return (
-          <View key={name} style={styles.tab}>
-            <Icon source={icon} size={22.5} tint={active ? color.tabActive : color.tab} />
-            <Label style={[styles.tabLabel, active && styles.tabLabelActive]}>{name}</Label>
-            {active && <View style={styles.tabLine} />}
-          </View>
-        )
-      })}
-    </SafeAreaView>
-  )
-}
-
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   fill: { flex: 1 },
   cover: { height: 'auto', inset: 0, position: 'absolute', width: 'auto' },
   page: { backgroundColor: color.page, flex: 1 },
   headerArt: { aspectRatio: 841 / 380, height: 'auto', position: 'absolute', top: 0, width: '100%' },
-  content: { flexGrow: 1, paddingBottom: 32, paddingHorizontal: spacing.md },
+  content: { flexGrow: 1, paddingBottom: 31, paddingHorizontal: spacing.md },
 
   header: { flexDirection: 'row', gap: 9, marginBottom: 7 },
-  location: { alignItems: 'center', flexDirection: 'row', gap: spacing.xs, marginLeft: 2.5 },
-  city: { color: '#09005D', fontSize: 13, fontWeight: '700' },
-  greeting: { alignItems: 'center', flexDirection: 'row', gap: 5.5, marginTop: 6.5 },
-  hello: { color: '#00002B', flexShrink: 1, fontSize: 24, fontWeight: '800', lineHeight: 28 },
-  name: { color: color.purple },
-  wave: { height: 26, width: 26 },
-  tagline: { color: '#444176', fontSize: 13.2, lineHeight: 16, marginTop: 2 },
-  bell: {
+  location: {
     alignItems: 'center',
-    backgroundColor: '#E9E1FD',
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginLeft: 2.5,
+  },
+  hidden: { opacity: 0 },
+  city: { color: color.navy, flexShrink: 1, fontSize: 13, fontWeight: '700' },
+  hello: { color: '#00002B', fontSize: 24, fontWeight: '800', lineHeight: 28, marginTop: 6.5 },
+  name: { color: color.brand },
+  tagline: { color: color.textMuted, fontSize: 13.2, lineHeight: 16, marginTop: 2 },
+  round: {
+    alignItems: 'center',
+    backgroundColor: tone('#D9F5EC'),
     borderRadius: 17,
     height: 34,
     justifyContent: 'center',
@@ -412,7 +395,7 @@ const styles = StyleSheet.create({
   },
   bellDot: {
     backgroundColor: '#FB204F',
-    borderColor: '#EFE9FE',
+    borderColor: tone('#E6FAF3'),
     borderRadius: 6,
     borderWidth: 2,
     height: 11,
@@ -421,17 +404,15 @@ const styles = StyleSheet.create({
     top: 1,
     width: 11,
   },
-  avatar: { height: 37, marginTop: 8.5, width: 37 },
-  avatarImage: { borderRadius: 18.5, height: 37, width: 37 },
   pressed: { opacity: 0.7 },
 
   search: {
     alignItems: 'center',
-    backgroundColor: '#F8F7FE',
-    borderColor: '#E1DBFA',
+    backgroundColor: tone('#F8FEFC'),
+    borderColor: color.line,
     borderRadius: 14,
     borderWidth: 1,
-    boxShadow: '0px 3px 10px #6E46DC26',
+    boxShadow: `0px 3px 10px ${tone('#02948126')}`,
     flexDirection: 'row',
     gap: spacing.sm,
     height: 40.5,
@@ -451,7 +432,7 @@ const styles = StyleSheet.create({
   banner: {
     aspectRatio: 1235 / 446,
     borderRadius: 16,
-    boxShadow: '0px 4px 10px #3D14AA33',
+    boxShadow: `0px 4px 10px ${tone('#04403A33')}`,
     justifyContent: 'center',
     overflow: 'hidden',
     paddingLeft: '6%',
@@ -465,6 +446,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     includeFontPadding: false,
     letterSpacing: 0.25,
+    lineHeight: 27, // the lines of some scripts are so tall that the button would not fit
   },
   bannerAccent: { color: '#FFDD1A' },
   bannerText: {
@@ -472,7 +454,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     includeFontPadding: false,
     letterSpacing: 0.3,
-    marginTop: 4.5,
+    lineHeight: 15,
+    marginTop: 3,
   },
   explore: {
     alignItems: 'center',
@@ -485,7 +468,7 @@ const styles = StyleSheet.create({
     marginTop: 9,
     paddingHorizontal: 12,
   },
-  exploreText: { color: color.navy, fontSize: 9, fontWeight: '700' },
+  exploreText: { color: color.navy, fontSize: 9, fontWeight: '700', lineHeight: 13 },
   pages: {
     bottom: 20,
     flexDirection: 'row',
@@ -497,7 +480,7 @@ const styles = StyleSheet.create({
     right: 0,
   },
   pageDot: { backgroundColor: '#FFFFFF4D', borderRadius: 2, height: 4, width: 8.5 },
-  pageDotActive: { backgroundColor: '#F5F3FA', width: 12 },
+  pageDotActive: { backgroundColor: tone('#F2FBF8'), width: 12 },
 
   // Rows share the free height, so all four fit on normal phones. Smaller phones scroll.
   grid: {
@@ -510,54 +493,4 @@ const styles = StyleSheet.create({
   },
   // Four plus gaps never fit, so there are always three in a row.
   gridCard: { flexBasis: '25%', flexGrow: 1 },
-  card: {
-    borderRadius: 15,
-    justifyContent: 'space-between',
-    minHeight: 104,
-    overflow: 'hidden',
-    padding: 7,
-  },
-  cardEdge: {
-    borderColor: '#FFFFFF8C',
-    borderRadius: 15,
-    borderWidth: 1,
-    inset: 0,
-    position: 'absolute',
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    borderColor: '#FFFFFFCC',
-    borderRadius: 8,
-    borderWidth: 0.5,
-    color: color.white,
-    fontSize: 7.2,
-    fontWeight: '700',
-    lineHeight: 13.5,
-    overflow: 'hidden',
-    paddingHorizontal: 5,
-  },
-  cardText: { marginBottom: 1.5, marginHorizontal: 3 },
-  cardTitle: { color: color.text, fontSize: 10.5, fontWeight: '700', lineHeight: 14.5 },
-  cardSubtitle: { color: '#0F1048', fontSize: 8.4, lineHeight: 12.5 },
-
-  // Overlaps the page by its corner radius, so scrolled cards also show behind the corners.
-  tabBar: {
-    backgroundColor: '#FDFCFE',
-    borderTopLeftRadius: 21,
-    borderTopRightRadius: 21,
-    boxShadow: '0px -4px 16px #503CB414',
-    flexDirection: 'row',
-    marginTop: -21,
-    paddingHorizontal: spacing.xs,
-  },
-  tab: { alignItems: 'center', flex: 1, height: 56, paddingTop: spacing.sm },
-  tabLabel: { color: '#585570', fontSize: 8.6, lineHeight: 12, marginTop: 1 },
-  tabLabelActive: { color: color.tabActive, fontWeight: '700' },
-  tabLine: {
-    backgroundColor: '#6C1DEB',
-    borderRadius: 2,
-    height: 2.75,
-    marginTop: 5,
-    width: 43.5,
-  },
-})
+}))

@@ -14,6 +14,8 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
+          add(LocationPackage())
+          add(PickerPackage())
           add(VoicePackage())
           add(SplashSoundPackage())
         },

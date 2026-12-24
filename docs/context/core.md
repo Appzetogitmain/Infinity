@@ -34,6 +34,7 @@
 
 - 2026-12-24, Aman: `npm test` no longer fails now and then in the Food tests. The admin test switched Food off while they ran; it now uses Laundry, which is not built. When Laundry gets tests, choose another module there.
 - 2026-12-24, Aman: added payments, balances, withdrawals, road distance, place search and driver approval for each service. Everyone who uses drivers gets new fields in `driverSchema`. Run `npx prisma generate` after pulling.
+- 2026-12-24, shubhamjamliya: the delivery address contract moved to `shared/contracts/addresses.ts`. Food exports it as before, so nothing else changes. Needs the head's review.
 - 2026-12-24, shubhamjamliya: phone login is now on `main`, with the migration already in the development database. `feature/customer-login` overlaps with it, so do not merge that branch without agreeing which one to keep.
 - 2026-12-24, Ankit: noted the unmerged customer login. Do not apply its migration to the development database.
 - 2026-12-23, Ankit: changed the shared colours from teal to the purple of the Customer app. This also changes the Vendor app and the web panels.

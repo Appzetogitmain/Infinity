@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { decisionSchema, locationSchema, phoneSchema } from '../accounts'
+import { addressSchema, type Address } from '../addresses'
 import { paiseSchema } from '../orders'
 
 /** Contracts for Food & Dining (M02). Money is whole paise; percentages are bps: 1550 is 15.5%. */
@@ -386,15 +387,7 @@ export const listOffersSchema = z.object({ restaurantId: z.uuid() })
 
 /* ---------- Cart, quote and order ---------- */
 
-export const addressSchema = z.object({
-  label: text(40).default(''),
-  line: text(200).min(3, 'Enter the address.'),
-  landmark: text(100).default(''),
-  city: text(80).min(2, 'Enter the city.'),
-  pincode: z.string().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.'),
-  location: locationSchema,
-})
-export type Address = z.infer<typeof addressSchema>
+export { addressSchema, type Address }
 
 /** Prices are never sent: the server reads them from the menu. */
 export const cartSchema = z.object({

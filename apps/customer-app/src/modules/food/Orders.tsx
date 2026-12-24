@@ -1,23 +1,30 @@
 import { useCallback, useState } from 'react'
-import { Alert, FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, FlatList, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { foodOrderSchema, menuSchema } from '@shared/contracts/food'
-import type { FoodOrderDto } from '@shared/contracts/food'
+import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Button, Icon, Label, color } from '../../ui'
+import { Appear, Button, Icon, Label, color } from '../../ui'
 import { BillCard } from './Cart'
-import { Option } from './Customize'
 import { describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, steps } from './model'
-import { Chip, Failed, FoodMark, Header, IconButton, Loading, Notice, Sheet, TextLink, Words, box, icons, text } from './parts'
+import { CancelSheet, Chip, Chips, Failed, FoodMark, Header, IconButton, Notice, Press, SectionTitle, SkeletonList, StatusPill, Tile, Timeline, Words, box, icons, text, tint } from './parts'
 import { useFood } from './store'
-import { messageOf, useLoad } from './useLoad'
+import { messageOf, useLoad } from '../../kit/useLoad'
 
 const PAGE = 20
 const listSchema = z.array(foodOrderSchema)
 const fetchPage = (before = '') =>
   api(`/food/orders?limit=${PAGE}${before && `&before=${encodeURIComponent(before)}`}`, listSchema)
 const fetchFirst = () => fetchPage()
+
+const groups = {
+  All: () => true,
+  Active: isLive,
+  Completed: (status: FoodState) => status === 'delivered',
+  Cancelled: isCancelled,
+}
+type Group = keyof typeof groups
 
 export function Orders() {
   const { back, open } = useFood()
@@ -27,6 +34,7 @@ export function Orders() {
   const [ended, setEnded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [group, setGroup] = useState<Group>('All')
 
   const seen = new Set(first?.map(({ id }) => id))
   const orders = [...(first ?? []), ...older.filter(({ id }) => !seen.has(id))]
@@ -50,17 +58,30 @@ export function Orders() {
     setRefreshing(false)
   }
 
+  const shown = orders.filter((order) => groups[group](order.status))
+
   return (
     <>
-      <Header onBack={back} title="Your orders" />
+      <Header onBack={back} title="Food orders" />
+      <View style={styles.rail}>
+        <Chips>
+          {(Object.keys(groups) as Group[]).map((name) => (
+            <Chip key={name} label={name} on={name === group} onPress={() => setGroup(name)} />
+          ))}
+        </Chips>
+      </View>
       <FlatList
         ListEmptyComponent={
           first ? (
-            <Notice action={{ label: 'Find food', onPress: back }} icon={icons.receipt} title="No orders yet" />
+            orders.length ? (
+              <Notice icon={icons.receipt} title={`No ${group.toLowerCase()} orders`} />
+            ) : (
+              <Notice action={{ label: 'Order now', onPress: back }} icon={icons.receipt} title="No food orders yet" />
+            )
           ) : error ? (
             <Failed error={error} onRetry={() => void reload()} />
           ) : (
-            <Loading />
+            <SkeletonList heights={[132, 132, 132]} />
           )
         }
         ListFooterComponent={
@@ -70,33 +91,63 @@ export function Orders() {
             </View>
           ) : undefined
         }
-        contentContainerStyle={[box.content, { paddingBottom: bottom + 24 }]}
-        data={orders}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
+        data={shown}
         keyExtractor={(order) => order.id}
         refreshControl={
           <RefreshControl colors={[color.purple]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={color.purple} />
         }
-        renderItem={({ item: order }) => (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => open({ name: 'order', id: order.id })}
-            style={({ pressed }) => [box.card, pressed && styles.pressed]}
-          >
-            <View style={box.between}>
-              <Label adjustsFontSizeToFit={false} style={[text.strong, box.fill]}>
-                {order.restaurant.name}
-              </Label>
-              <Label style={text.strong}>{rupees(order.bill.totalPaise)}</Label>
-            </View>
-            <Words>{order.lines.map((line) => `${line.quantity} × ${line.name}`).join(', ')}</Words>
-            <View style={box.between}>
-              <Label style={[styles.status, isLive(order.status) && styles.liveStatus, isCancelled(order.status) && styles.offStatus]}>
-                {isLive(order.status) ? steps[stepOf(order.status)] : isCancelled(order.status) ? 'Cancelled' : 'Delivered'}
-              </Label>
-              <Label style={text.small}>{showDate(order.createdAt)}</Label>
-            </View>
-          </Pressable>
-        )}
+        renderItem={({ item: order, index }) => {
+          const live = isLive(order.status)
+          const count = order.lines.reduce((sum, line) => sum + line.quantity, 0)
+          return (
+            <Appear delay={Math.min(index, 5) * 40}>
+              <Press onPress={() => open({ name: 'order', id: order.id })} style={styles.card}>
+                <View style={box.between}>
+                  <View style={styles.kind}>
+                    <Icon size={12} source={icons.utensils} tint={color.textMuted} />
+                    <Label style={styles.kindText}>FOOD · {order.number}</Label>
+                  </View>
+                  <StatusPill
+                    label={live ? (steps[stepOf(order.status)] ?? 'Active') : isCancelled(order.status) ? 'Cancelled' : 'Delivered'}
+                    tone={live ? 'live' : isCancelled(order.status) ? 'off' : 'done'}
+                  />
+                </View>
+                <View style={box.row}>
+                  <Tile icon={icons.store} size={52} />
+                  <View style={box.fill}>
+                    <Label adjustsFontSizeToFit={false} style={styles.shop}>
+                      {order.restaurant.name}
+                    </Label>
+                    <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.dishes}>
+                      {order.lines.map((line) => `${line.quantity}× ${line.name}`).join(', ')}
+                    </Label>
+                  </View>
+                </View>
+                <View style={styles.rule} />
+                <View style={box.between}>
+                  <View>
+                    <Label style={styles.date}>{showDate(order.createdAt)}</Label>
+                    <Label style={styles.amount}>
+                      {rupees(order.bill.totalPaise)}
+                      <Label style={styles.date}>
+                        {' '}
+                        · {count} {count === 1 ? 'item' : 'items'}
+                      </Label>
+                    </Label>
+                  </View>
+                  <View style={[styles.go, live && styles.goLive]}>
+                    <Label style={[styles.goText, live && styles.goTextLive]}>{live ? 'Track order' : 'View details'}</Label>
+                    <View style={styles.right}>
+                      <Icon size={13} source={icons.chevron} tint={live ? color.white : color.purple} />
+                    </View>
+                  </View>
+                </View>
+              </Press>
+            </Appear>
+          )
+        }}
+        showsVerticalScrollIndicator={false}
       />
     </>
   )
@@ -121,7 +172,7 @@ export function OrderPage({ id }: { id: string }) {
       ) : error ? (
         <Failed error={error} onRetry={() => void reload()} />
       ) : (
-        <Loading />
+        <SkeletonList heights={[130, 150, 220]} />
       )}
     </>
   )
@@ -157,65 +208,79 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
     setBusy(false)
   }
 
+  const tone = live ? color.purple : isCancelled(order.status) ? color.error : color.success
+  const total = order.lines.reduce((sum, line) => sum + line.quantity, 0)
+
   return (
-    <ScrollView contentContainerStyle={[box.content, { paddingBottom: bottom + 24 }]}>
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]} showsVerticalScrollIndicator={false}>
       {error && <Words style={text.error}>{error} Showing the last known status.</Words>}
-      <View accessibilityLiveRegion="polite" style={box.card}>
-        <Words style={[text.title, isCancelled(order.status) && styles.offStatus]}>{describeStatus(order.status)}</Words>
-        {isCancelled(order.status) && reason ? <Words>{reason}</Words> : null}
+      <View accessibilityLiveRegion="polite" style={[styles.hero, { backgroundColor: tone }]}>
+        <View style={box.row}>
+          <View style={styles.heroIcon}>
+            <Icon size={18} source={live ? icons.clock : isCancelled(order.status) ? icons.close : icons.check} tint={color.white} />
+          </View>
+          <Label style={styles.heroLabel}>Status</Label>
+        </View>
+        <Words style={styles.heroTitle}>{describeStatus(order.status)}</Words>
+        <Words style={styles.heroText}>
+          {isCancelled(order.status) && reason ? reason : `${order.restaurant.name} · ${total} ${total === 1 ? 'item' : 'items'}`}
+        </Words>
         {step >= 0 && (
-          <View style={styles.steps}>
+          <View style={styles.bars}>
             {steps.map((name, i) => (
-              <View key={name} style={styles.step}>
-                <View style={[styles.stepBar, i <= step && styles.stepDone]} />
-                <Label style={[styles.stepName, i <= step && styles.stepNameDone]}>{name}</Label>
-              </View>
+              <View key={name} style={[styles.bar, i <= step && styles.barDone]} />
             ))}
           </View>
         )}
       </View>
 
       {live && order.deliveryOtp && (
-        <View style={[box.card, box.row, styles.otp]}>
-          <View style={box.fill}>
-            <Label style={styles.otpTitle}>Delivery code</Label>
-            <Words style={styles.otpText}>Tell it to the delivery partner only when you have your food.</Words>
-          </View>
+        <View accessible style={styles.otp}>
+          <Label style={styles.otpLabel}>Delivery code</Label>
           <Label accessibilityLabel={order.deliveryOtp.split('').join(' ')} style={styles.otpCode}>
             {order.deliveryOtp}
           </Label>
+          <Words style={styles.otpText}>Tell it to the delivery partner only when you have your food.</Words>
         </View>
       )}
 
       {order.driver && live && (
-        <View style={[box.card, box.row]}>
-          <Icon size={24} source={icons.bike} tint={color.purple} />
-          <View style={box.fill}>
-            <Label style={text.strong}>{order.driver.name}</Label>
-            <Words>Delivery partner{order.driver.vehicleNumber && ` · ${order.driver.vehicleNumber}`}</Words>
+        <View style={[styles.card, box.row]}>
+          <View style={styles.initial}>
+            <Label style={styles.initialText}>{order.driver.name.trim().charAt(0).toUpperCase() || 'D'}</Label>
           </View>
-          <IconButton
-            icon={icons.phone}
-            label={`Call ${order.driver.name}`}
-            onPress={() => call(order.driver?.phone ?? '')}
-            tint={color.purple}
-          />
+          <View style={box.fill}>
+            <Label style={text.small}>Delivery partner</Label>
+            <Label adjustsFontSizeToFit={false} style={styles.strong}>
+              {order.driver.name}
+            </Label>
+            {order.driver.vehicleNumber !== '' && <Label style={text.small}>{order.driver.vehicleNumber}</Label>}
+          </View>
+          <Press accessibilityLabel={`Call ${order.driver.name}`} onPress={() => call(order.driver?.phone ?? '')} style={styles.call}>
+            <Icon size={18} source={icons.phone} tint={color.white} />
+          </Press>
         </View>
       )}
 
-      <View style={box.card}>
+      {step >= 0 && (
+        <>
+          <SectionTitle title="Progress" />
+          <View style={styles.card}>
+            <Timeline names={steps} step={step} />
+          </View>
+        </>
+      )}
+
+      <SectionTitle title={`Items (${total})`} />
+      <View style={styles.card}>
         <View style={box.row}>
+          <Tile icon={icons.store} size={36} />
           <View style={box.fill}>
-            <Words style={text.strong}>{order.restaurant.name}</Words>
+            <Words style={styles.strong}>{order.restaurant.name}</Words>
             <Words style={text.small}>{order.restaurant.address}</Words>
           </View>
           {live && (
-            <IconButton
-              icon={icons.phone}
-              label="Call the restaurant"
-              onPress={() => call(order.restaurant.phone)}
-              tint={color.purple}
-            />
+            <IconButton icon={icons.phone} label="Call the restaurant" onPress={() => call(order.restaurant.phone)} tint={color.purple} />
           )}
         </View>
         {order.lines.map((line, i) => (
@@ -236,81 +301,143 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
         {order.note !== '' && <Words>Note: {order.note}</Words>}
       </View>
 
-      <BillCard bill={order.bill} total={live ? 'To pay' : 'Total'} />
+      <SectionTitle title="Delivery address" />
+      <View style={[styles.card, box.row]}>
+        <Tile icon={icons.pin} size={36} />
+        <View style={box.fill}>
+          <Words style={styles.strong}>
+            {[order.address.line, order.address.landmark, `${order.address.city} ${order.address.pincode}`].filter(Boolean).join(', ')}
+          </Words>
+          <Words style={text.small}>Ordered {showDate(order.createdAt)}</Words>
+        </View>
+      </View>
 
-      <View style={box.card}>
-        <Words style={text.strong}>Delivery address</Words>
-        <Words>
-          {[order.address.line, order.address.landmark, `${order.address.city} ${order.address.pincode}`].filter(Boolean).join(', ')}
-        </Words>
-        <Words style={text.small}>
-          Ordered {showDate(order.createdAt)} · {order.paymentStatus === 'paid' ? 'Paid in cash' : live ? 'Pay cash on delivery' : 'Nothing to pay'}
-        </Words>
+      <SectionTitle title="Bill details" />
+      <BillCard bill={order.bill} total={live ? 'To pay' : 'Total'} />
+      <View style={[styles.card, box.row]}>
+        <Tile icon={icons.wallet} size={36} />
+        <View style={box.fill}>
+          <Label style={styles.strong}>Cash</Label>
+          <Label style={text.small}>
+            {order.paymentStatus === 'paid' ? 'Paid in cash' : live ? 'Pay on delivery' : 'Nothing to pay'}
+          </Label>
+        </View>
       </View>
 
       {!live && <Button busy={busy} icon={icons.bag} label="Order again" onPress={() => void again()} />}
       {order.next.includes('cancelled_by_customer') && (
-        <View style={styles.more}>
-          <TextLink label="Cancel this order" onPress={() => setCancelling(true)} tint={color.error} />
-        </View>
+        <Press onPress={() => setCancelling(true)} style={styles.cancel}>
+          <Label style={styles.cancelText}>Cancel order</Label>
+        </Press>
       )}
-      {cancelling && <Cancel id={order.id} onChanged={onChanged} onClose={() => setCancelling(false)} />}
+      {cancelling && (
+        <CancelSheet
+          label="Cancel order"
+          onCancel={(why) =>
+            api(`/food/orders/${order.id}/cancel`, foodOrderSchema, { body: { reason: why }, method: 'POST' }).finally(onChanged)
+          }
+          onClose={() => setCancelling(false)}
+          reasons={reasons}
+        />
+      )}
     </ScrollView>
   )
 }
 
 const reasons = ['I ordered by mistake', 'I want to change my order', 'It is taking too long', 'Something else']
 
-function Cancel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => Promise<void> }) {
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const cancel = async () => {
-    setBusy(true)
-    try {
-      await api(`/food/orders/${id}/cancel`, foodOrderSchema, { body: { reason }, method: 'POST' })
-      onClose()
-    } catch (e) {
-      setError(messageOf(e))
-      setBusy(false)
-    }
-    await onChanged()
-  }
-  return (
-    <Sheet
-      footer={<Button busy={busy} disabled={!reason} icon={icons.close} label="Cancel order" onPress={() => void cancel()} />}
-      onClose={onClose}
-      title="Why are you cancelling?"
-    >
-      <View accessibilityRole="radiogroup">
-        {reasons.map((name) => (
-          <Option key={name} label={name} on={name === reason} onPress={() => setReason(name)} role="radio" />
-        ))}
-      </View>
-      {error !== '' && <Words style={text.error}>{error}</Words>}
-    </Sheet>
-  )
-}
-
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.7 },
   more: { alignItems: 'center', paddingVertical: 8 },
-  status: { color: '#0B7A4B', fontSize: 13, fontWeight: '700' },
-  liveStatus: { color: color.purple },
-  offStatus: { color: color.error },
+  rail: { paddingHorizontal: 16, paddingVertical: 10 },
+  content: { gap: 12, padding: 16, paddingTop: 4 },
+  card: {
+    backgroundColor: color.white,
+    borderColor: color.line,
+    borderRadius: 20,
+    borderWidth: 1,
+    boxShadow: '0px 4px 10px #503CB40F',
+    gap: 10,
+    padding: 14,
+  },
+  right: { transform: [{ rotate: '-90deg' }] },
+  strong: { color: color.text, fontSize: 14, fontWeight: '700', lineHeight: 19 },
 
-  steps: { flexDirection: 'row', gap: 5, marginTop: 4 },
-  step: { flex: 1, gap: 6 },
-  stepBar: { backgroundColor: color.line, borderRadius: 3, height: 5 },
-  stepDone: { backgroundColor: color.purple },
-  stepName: { color: color.textMuted, fontSize: 10.5, textAlign: 'center' },
-  stepNameDone: { color: color.purple, fontWeight: '700' },
+  kind: { alignItems: 'center', flexDirection: 'row', gap: 5 },
+  kindText: { color: color.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
+  shop: { color: color.text, fontSize: 16, fontWeight: '700' },
+  dishes: { color: color.textMuted, fontSize: 12, lineHeight: 17, marginTop: 3 },
+  rule: { backgroundColor: color.line, height: 1, marginVertical: 2 },
+  date: { color: color.textMuted, fontSize: 12, fontWeight: '500' },
+  amount: { color: color.text, fontSize: 17, fontWeight: '800' },
+  go: {
+    alignItems: 'center',
+    backgroundColor: tint.purple,
+    borderRadius: 18,
+    flexDirection: 'row',
+    gap: 4,
+    minHeight: 36,
+    paddingHorizontal: 14,
+  },
+  goLive: { backgroundColor: color.purple },
+  goText: { color: color.purple, fontSize: 13, fontWeight: '700' },
+  goTextLive: { color: color.white },
 
-  otp: { backgroundColor: color.purple, borderColor: color.purple },
-  otpTitle: { color: color.white, fontSize: 15, fontWeight: '700' },
-  otpText: { color: '#DCCFFF', fontSize: 12.5 },
-  otpCode: { color: color.yellow, fontSize: 27, fontWeight: '800', letterSpacing: 4 },
+  hero: { borderRadius: 22, padding: 16 },
+  heroIcon: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF38',
+    borderRadius: 16,
+    height: 32,
+    justifyContent: 'center',
+    width: 32,
+  },
+  heroLabel: { color: color.white, fontSize: 12, fontWeight: '600' },
+  heroTitle: { color: color.white, fontSize: 21, fontWeight: '700', lineHeight: 27, marginTop: 10 },
+  heroText: { color: '#FFFFFFE6', fontSize: 13, marginTop: 2 },
+  bars: { flexDirection: 'row', gap: 4, marginTop: 14 },
+  bar: { backgroundColor: '#FFFFFF4D', borderRadius: 2, flex: 1, height: 4 },
+  barDone: { backgroundColor: color.white },
 
-  line: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  otp: {
+    alignItems: 'center',
+    backgroundColor: '#FFF9D9',
+    borderColor: color.yellow,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+  },
+  otpLabel: { color: color.textMuted, fontSize: 12 },
+  otpCode: { color: color.navy, fontSize: 32, fontWeight: '700', letterSpacing: 8 },
+  otpText: { fontSize: 12, textAlign: 'center' },
+
+  initial: {
+    alignItems: 'center',
+    backgroundColor: color.purple,
+    borderRadius: 23,
+    height: 46,
+    justifyContent: 'center',
+    width: 46,
+  },
+  initialText: { color: color.white, fontSize: 20, fontWeight: '700' },
+  call: {
+    alignItems: 'center',
+    backgroundColor: color.success,
+    borderRadius: 21,
+    height: 42,
+    justifyContent: 'center',
+    width: 42,
+  },
+
+  line: { alignItems: 'center', borderTopColor: color.line, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingTop: 10 },
   lineName: { color: color.text, fontSize: 14, fontWeight: '600' },
+
+  cancel: {
+    alignItems: 'center',
+    backgroundColor: tint.red,
+    borderRadius: 25,
+    height: 50,
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  cancelText: { color: color.error, fontSize: 15, fontWeight: '600' },
 })

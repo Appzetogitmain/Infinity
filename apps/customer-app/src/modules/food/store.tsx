@@ -1,32 +1,34 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Alert, Keyboard } from 'react-native'
-import type { Address } from '@shared/contracts/food'
 import type { User } from '../../auth'
+import { useAddressBook } from '../../kit/addressBook'
+import { newId } from '../../kit/format'
+import { usePages } from '../../kit/pages'
 import { readSaved, storage } from '../../storage'
 import { addLine } from './model'
 import type { Cart, CartLine } from './model'
 
-export type SavedAddress = Address & { id: string }
-type Saved = { cart: Cart | null; addresses: SavedAddress[]; addressId: string | null }
+type Saved = { cart: Cart | null }
 
 export type Route =
   | { name: 'restaurant'; id: string }
   | { name: 'cart' | 'addresses' | 'new-address' | 'orders' }
-  | { name: 'order'; id: string }
+  | { name: 'order' | 'placed'; id: string }
+  | { name: 'dishes'; id: 'popular' | 'budget' }
 
 const KEY = 'food'
-export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 
-/** Cart and addresses, kept on this phone, and the open pages. */
+/** The cart, kept on this phone, the addresses and the open pages. */
 function useFoodState(user: User, onClose: () => void) {
   const [saved, setSaved] = useState<Saved>()
-  const [pages, setPages] = useState<Route[]>([])
+  const pages = usePages<Route>()
+  const book = useAddressBook()
 
   useEffect(() => {
     void readSaved<Saved>(KEY)
       .catch(() => undefined)
-      .then((found) => setSaved(found ?? { addressId: null, addresses: [], cart: null }))
+      .then((found) => setSaved(found ?? { cart: null }))
   }, [])
 
   const update = useCallback((change: (now: Saved) => Saved) => {
@@ -38,51 +40,28 @@ function useFoodState(user: User, onClose: () => void) {
 
   const actions = useMemo(() => {
     const setCart = (cart: Cart | null) => update((now) => ({ ...now, cart }))
-    // Closes the keyboard too: Android would give it to a field of the page that shows next.
-    const show = (change: (now: Route[]) => Route[]) => {
-      Keyboard.dismiss()
-      setPages(change)
-    }
     return {
-      open: (page: Route) => show((now) => [...now, page]),
-      back: () => show((now) => now.slice(0, -1)),
-      /** Shows this page with only the first food page behind it. */
-      reset: (page: Route) => show(() => [page]),
       setCart,
       setLines: (change: (lines: CartLine[]) => CartLine[]) =>
         update((now) => {
           const lines = now.cart ? change(now.cart.lines) : []
           return { ...now, cart: now.cart && lines.length ? { ...now.cart, lines } : null }
         }),
-      saveAddress: (address: Address) => {
-        const id = newId()
-        update((now) => ({ ...now, addressId: id, addresses: [{ ...address, id }, ...now.addresses] }))
-      },
-      selectAddress: (addressId: string) => update((now) => ({ ...now, addressId })),
-      removeAddress: (id: string) =>
-        update((now) => {
-          const addresses = now.addresses.filter((address) => address.id !== id)
-          return {
-            ...now,
-            addresses,
-            addressId: now.addressId === id ? (addresses[0]?.id ?? null) : now.addressId,
-          }
-        }),
     }
   }, [update])
 
-  if (!saved) return undefined
-  const { cart, addresses, addressId } = saved
+  if (!saved || !book) return undefined
+  const { cart } = saved
   return {
     ...actions,
-    addresses,
-    address: addresses.find(({ id }) => id === addressId),
+    ...pages,
+    book,
+    address: book.address,
     cart,
     onClose: () => {
       Keyboard.dismiss()
       onClose()
     },
-    pages,
     user,
     /** Adds to the cart. One cart holds one restaurant, so another one asks before replacing it. */
     add(shop: { id: string; name: string }, lines: CartLine[], onAdded = () => {}) {

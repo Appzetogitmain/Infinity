@@ -1,3 +1,4 @@
+import { phoneSchema } from '@contracts/accounts'
 import { isProduction } from '../../config/env'
 import { logger } from '../../config/logger'
 import { ApiError } from '../../utils/ApiError'
@@ -74,5 +75,19 @@ export async function sendCode(gateway: Gateway, phone: string, code: string) {
 export const smsUnavailable = () =>
   new ApiError(503, 'The code could not be sent. Please try again later.', 'SMS_UNAVAILABLE')
 
-/** Used only without a gateway, and never in production. */
-export const TEST_CODE = isProduction ? undefined : '123456'
+/** The code that logs in without an SMS: for test phones, and on a PC without a gateway. */
+export const FIXED_CODE = '123456'
+/** Without a gateway every phone may use the fixed code, but never in production. */
+export const canSkipSms = !isProduction
+
+/**
+ * True for the phones listed under Test phones in the developer panel, while that is switched on.
+ * It works on the live server too, so anyone who knows such a number can open its account.
+ */
+export async function isTestPhone(phone: string) {
+  const { keys } = await getAppSettings()
+  if (keys.USE_DEFAULT_TEST_PHONE?.value !== 'true') return false
+  return [keys.DEFAULT_TEST_PHONE, keys.DEFAULT_TEST_PHONES]
+    .flatMap((setting) => setting?.value.split(',') ?? [])
+    .some((listed) => phoneSchema.safeParse(listed).data === phone)
+}

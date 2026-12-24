@@ -4,7 +4,7 @@ import { db } from '../../config/database'
 import { env } from '../../config/env'
 import { logger } from '../../config/logger'
 import { ApiError } from '../../utils/ApiError'
-import { sendCode, smsGateway, smsUnavailable, TEST_CODE } from './sms'
+import { canSkipSms, FIXED_CODE, isTestPhone, sendCode, smsGateway, smsUnavailable } from './sms'
 
 const MINUTE = 60_000
 const LIFETIME = 5 * MINUTE
@@ -22,9 +22,10 @@ function hashCode(purpose: string, phone: string, code: string) {
 
 /** Sends a new code. The one before it stops working. */
 export async function requestOtp(purpose: string, phone: string) {
-  const gateway = await smsGateway()
-  if (!gateway && !TEST_CODE) throw smsUnavailable()
-  const code = gateway ? String(randomInt(10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0') : TEST_CODE!
+  const isTest = await isTestPhone(phone)
+  const gateway = isTest ? undefined : await smsGateway()
+  if (!gateway && !isTest && !canSkipSms) throw smsUnavailable()
+  const code = gateway ? String(randomInt(10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0') : FIXED_CODE
   const codeHash = hashCode(purpose, phone, code)
 
   const challenge = await db.$transaction(async (tx) => {
@@ -57,7 +58,8 @@ export async function requestOtp(purpose: string, phone: string) {
       throw error
     }
   } else {
-    logger.warn({ phone: `***${phone.slice(-4)}` }, 'SMS is not set up: this login uses the test code')
+    const reason = isTest ? 'This is a test phone' : 'SMS is not set up'
+    logger.warn({ phone: `***${phone.slice(-4)}` }, `${reason}: this login uses the fixed code`)
   }
   return { expiresInSeconds: LIFETIME / 1000, resendAfterSeconds: COOLDOWN / 1000 }
 }

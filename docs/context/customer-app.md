@@ -30,7 +30,7 @@
 
 - Photo, email, birth date, gender, addresses, theme and language are only on the phone, and logging out deletes them, until the backend stores them
 - Wallet, bookings and notifications show no real data until their backend exists
-- Login on the live server needs a deployment and SMS keys
+- Login on the live server needs SMS keys. Test phones from the developer panel can log in without them after the next deployment ([core](core.md))
 - The free map pictures are only for testing and light use. A busy app needs a paid provider ([decision 0005](../decisions/0005-maps-and-places.md)).
 
 ## Log

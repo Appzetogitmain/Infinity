@@ -9,7 +9,7 @@
     </style>
 
     <style name="Dialog" parent="Theme.AppCompat.Light.Dialog.Alert">
-        <item name="colorAccent">#4D14C8</item>
+        <item name="colorAccent">#0F766E</item>
         <item name="dialogCornerRadius">24dp</item>
     </style>
 

@@ -8,16 +8,16 @@ const app = resolve(web, '..')
 const shared = resolve(app, '../../shared')
 const backend = process.env.API_TARGET ?? 'http://localhost:5000'
 
-/** React Native loads images with require(). The browser needs imports. */
-const imageRequires = {
-  name: 'image-requires',
+/** React Native loads images and languages with require(). The browser needs imports. */
+const fileRequires = {
+  name: 'file-requires',
   enforce: 'pre',
   transform(code, id) {
     if (!/\.tsx?$/.test(id) || id.includes('node_modules')) return
     const imports = []
-    let out = code.replace(/require\((['"])([^'"]+\.(?:png|jpe?g|webp|gif))\1\)/g, (_, _quote, file) => {
-      imports.push(`import __image${imports.length} from '${file}'`)
-      return `__image${imports.length - 1}`
+    let out = code.replace(/require\((['"])([^'"]+\.(?:png|jpe?g|webp|gif|json))\1\)/g, (_, _quote, file) => {
+      imports.push(`import __file${imports.length} from '${file}'`)
+      return `__file${imports.length - 1}`
     })
     // The browser calls the backend through this server, so no CORS setup is needed.
     if (id.endsWith('/src/api.ts')) out = out.replace(/createApiClient\('[^']+'\)/, "createApiClient('/api/v1')")
@@ -30,13 +30,14 @@ const extensions = ['.web.tsx', '.web.ts', '.web.js', '.mjs', '.js', '.mts', '.t
 
 export default defineConfig(({ mode }) => ({
   root: web,
-  plugins: [imageRequires],
+  plugins: [fileRequires],
   define: { __DEV__: JSON.stringify(mode !== 'production'), global: 'globalThis' },
   resolve: {
     extensions,
     dedupe: ['react', 'react-dom', 'zod'],
     alias: [
       { find: /^react-native$/, replacement: resolve(web, 'react-native.js') },
+      { find: '@maplibre/maplibre-react-native', replacement: resolve(web, 'maplibre.js') },
       ...['contracts', 'mobile-core', 'mobile-ui', 'tokens'].map((name) => ({
         find: `@shared/${name}`,
         replacement: resolve(shared, name),

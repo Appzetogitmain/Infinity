@@ -48,10 +48,10 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 **Customer app** (`apps/customer-app/src/modules/food`). The Food card on the home page opens it.
 
-- The first page: the address and a greeting on purple, search with "Veg Mode", cuisine circles, "Popular Dishes" and "Pocket Friendly" rows to add a dish at once, and the restaurants with filters (fast, pure veg, open, nearest). The dish rows are built on the phone from the menus of the first 6 open restaurants; the API has no dish feed, ratings or original prices yet.
+- The first page: the address and a greeting, search with "Veg Mode", cuisine circles, then dish rows chosen by the server ("Popular Dishes", "Best Deals", "99 Store", "Pocket Friendly") to add a dish at once, and the restaurants with their rating and filters. Dishes show the price before a discount when there is one.
 - Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
 - The restaurant page: photo on top, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
-- The layout of these screens lives in the module (`parts.tsx`), not in `src/kit`, so other modules keep their look.
+- The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.
 - Coupon, tip, note, cutlery and the full bill from the server. Payment is cash on delivery.
 - Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
 - Addresses and the cart are saved on the phone only. There is no map, so a new address uses the place where the customer is standing.
@@ -62,14 +62,20 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 |---|---|
 | Notifications, push messages, notification templates | `core/notifications` |
 | Refunded payments, payment gateway settings | `core/payments` |
-| Restaurant and partner settlements, cash collection, cash reconciliation | Payout tables |
 | Partner documents, restaurant documents, sign-up documents | File upload |
 | Live map, delivery zones | `core/location` |
-| Ratings and reviews, support tickets, enquiries, complaints, order help | `core/reviews` and support tables |
-| Bulk orders, combos, item brands, Store 99, banners, cashback, refer and earn, support deposit | New Food tables |
+| Support tickets, enquiries, complaints, order help | Support tables |
+| Bulk orders, combos, cashback, refer and earn, support deposit | New Food tables |
 | Admin users and roles | `core/auth` |
 
-- Reports count delivered orders. Payouts are not recorded, so "earned" amounts do not go down when someone is paid.
+- "Banners & Sliders", "Item Brands", "Store 99" and "Ratings & Reviews" work. An admin adds banners (a picture from their computer, the words on it and what a tap opens), makes brands and puts dishes under them, marks dishes for the 99 Store or as recommended, and hides a review, which also takes it out of the restaurant's rating. The words on a banner need migration `20261224170000_food_banner_words`. Customers read active brands at `/brands`.
+- Reports count delivered orders and show what was earned. That does not go down when someone is paid: paid and due amounts are on the settlement pages.
+- "Restaurant Settlements", "Delivery Partner Settlements", "Cash Collection" and "Cash Reconciliation" work. They need migration `20261224200000_food_payouts`. The app moves no money: an admin pays a restaurant, or takes a driver's cash, outside it and records that here.
+  - A restaurant is due what its delivered orders earned (`restaurantPaise`) less the payouts recorded.
+  - A driver takes the customer's cash and keeps the trip pay, with the tip, out of it. Cash in hand is cash collected − trip pay − cash handed in + payouts. When that is below zero the cash did not cover the trip pay, and the difference is due to the driver.
+  - A payout cannot be more than what is due, and a collection not more than the cash in hand, unless the admin allows more and writes a note.
+  - Entries (`food_payouts`) are never changed or deleted. A wrong one is taken back by a new entry with the same amount below zero, once.
+  - Cash Reconciliation shows, for a range of days in Indian time, the orders delivered, cash collected, cash handed in, payouts and the platform's share, day by day, and how everyone stood when the last day ended.
 - Customers can be seen but not blocked here, because the account belongs to the whole app.
 - Texts from the CMS, Business Setup and Brand pages are saved and can be read at `/content/:key`. No app shows them yet.
 
@@ -81,7 +87,7 @@ Contracts: `shared/contracts/food`. Everything below is under `/api/v1/food`.
 | Anyone | Read the texts the admin saved | `/content/:key` |
 | Restaurant owner | Register, set hours, breaks and radius, manage the menu, handle orders | `/partner/restaurants` |
 | Driver | See orders within 10 km, accept one, deliver it with the customer's code | `/driver/offers`, `/driver/orders` |
-| Admin | Approve restaurants, items and add-ons; manage categories, coupons, commission, fees, texts and orders; see reports and customers | `/admin/...` |
+| Admin | Approve restaurants, items and add-ons; manage categories, coupons, commission, fees, texts and orders; see reports and customers; record payouts and cash handed in (`/admin/payouts`) | `/admin/...` |
 
 **Order flow**
 
@@ -108,7 +114,8 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 
 **Not built yet**
 
-- Online payment, wallet and refunds, and paying out restaurants and drivers. Orders are cash on delivery. Each order records who should get what, but no money is moved.
+- Online payment, wallet and refunds. Orders are cash on delivery. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
+- Restaurants and drivers asking for a payout themselves, their bank details, and a limit on the cash a driver may hold.
 - Notifications. The apps must ask for new orders.
 - Delivery zones and surge fees, live tracking, document upload, ratings, search by dish filters.
 - Combos, buy one get one, free gifts, the 99 store, scheduled, bulk and party orders.

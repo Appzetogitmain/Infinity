@@ -10,10 +10,13 @@ import { accountRoutes } from './core/auth/accounts'
 import { developerRoutes } from './core/developer/developer.routes'
 import { healthRoutes } from './core/health/health.routes'
 import { placeRoutes } from './core/location/places'
+import { fileRoutes } from './core/media/files'
 import { driverRoutes } from './core/partners-kyc/drivers'
 import { paymentRoutes, paymentWebhook } from './core/payments/payments'
 import { walletRoutes } from './core/payments/withdrawals'
 import { requireModuleEnabled } from './core/settings/module-flags'
+import { staffRoutes } from './core/staff/staff.routes'
+import { adminSupportRoutes, supportRoutes } from './core/support/support.routes'
 import { errorHandler, notFound } from './middleware/errorHandler'
 import { apiLimiter } from './middleware/rateLimiter'
 import { modules } from './modules'
@@ -30,17 +33,22 @@ app.use(compression())
 
 const api = Router()
 api.use('/health', healthRoutes)
+// Before the request limit: one page of a shop loads many photos.
+api.use('/files', fileRoutes)
 api.use(apiLimiter)
 // Before the JSON reader: the signature is over the exact bytes.
 api.use('/payments/webhook', paymentWebhook)
 api.use(express.json({ limit: '100kb' }))
 api.use('/admin', adminRoutes)
+api.use('/admin/support', adminSupportRoutes)
+api.use('/admin/staff', staffRoutes)
 api.use('/developer', developerRoutes)
 api.use('/accounts', accountRoutes)
 api.use('/driver', driverRoutes)
 api.use('/payments', paymentRoutes)
 api.use('/places', placeRoutes)
 api.use('/wallet', walletRoutes)
+api.use('/support', supportRoutes)
 for (const module of modules) {
   api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)
 }

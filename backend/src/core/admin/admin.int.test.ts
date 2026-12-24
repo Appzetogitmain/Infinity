@@ -10,8 +10,6 @@ const run = randomUUID().slice(0, 8)
 const password = 'test-password-123'
 const admin = `admin-${run}@example.com`
 const developer = `dev-${run}@example.com`
-/** Not built yet. Other test files run at the same time, so a module they use must stay on. */
-const unusedModule = 'laundry'
 
 const signIn = async (panel: string, email: string) => {
   const response = await request(app).post(`/api/v1/${panel}/auth/login`).send({ email, password })
@@ -29,7 +27,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await db.moduleSetting.deleteMany({ where: { moduleId: unusedModule } })
+  await db.moduleSetting.deleteMany()
   await db.category.deleteMany({ where: { slug: { endsWith: run } } })
   await db.adminUser.deleteMany({ where: { email: { in: [admin, developer] } } })
   await db.$disconnect()
@@ -94,8 +92,8 @@ describe('admin and developer panels', () => {
   it('lets a developer switch a module off', async () => {
     const { auth } = await signIn('developer', developer)
     const url = '/api/v1/developer/feature-flags'
-    const changed = await request(app).patch(url).set(auth).send({ [unusedModule]: false }).expect(200)
-    expect(changed.body.data).toContainEqual(expect.objectContaining({ id: unusedModule, enabled: false }))
+    const changed = await request(app).patch(url).set(auth).send({ laundry: false }).expect(200)
+    expect(changed.body.data).toContainEqual(expect.objectContaining({ id: 'laundry', enabled: false }))
     await request(app).patch(url).set(auth).send({ nothing: true }).expect(422)
   })
 })

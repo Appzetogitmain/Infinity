@@ -1,0 +1,29 @@
+/// A role for staff of the admin panel. It limits which modules and page groups its holders may open.
+/// An admin without a role (no row in staff_role_assignments) is an Owner and may open everything.
+model StaffRole {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  name        String                @unique
+  description String                @default("")
+  /// A list of { "module": "food", "groups": ["Orders", "Customers"] }. "groups" is "*" for the whole module.
+  permissions Json                  @default("[]")
+  /// A role that is switched off opens nothing.
+  isActive    Boolean               @default(true) @map("is_active")
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  assignments StaffRoleAssignment[]
+
+  @@map("staff_roles")
+}
+
+/// The one role of an admin. Deleting the row makes the admin an Owner again.
+model StaffRoleAssignment {
+  /// An admin_users id. Not a relation, so the core schema stays as it is; the service joins the two.
+  adminUserId String    @id @map("admin_user_id") @db.Uuid
+  roleId      String    @map("role_id") @db.Uuid
+  role        StaffRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([roleId])
+  @@map("staff_role_assignments")
+}

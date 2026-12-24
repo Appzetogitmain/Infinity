@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react'
 import { Alert, FlatList, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { foodOrderSchema, menuSchema } from '@shared/contracts/food'
+import { foodOrderSchema, menuSchema, reviewSchema } from '@shared/contracts/food'
 import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Appear, Button, Icon, Label, color } from '../../ui'
+import { Appear, Icon, Label } from '../../ui'
 import { BillCard } from './Cart'
 import { describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, steps } from './model'
-import { CancelSheet, Chip, Chips, Failed, FoodMark, Header, IconButton, Notice, Press, SectionTitle, SkeletonList, StatusPill, Tile, Timeline, Words, box, icons, text, tint } from './parts'
+import { box, Btn, CancelSheet, Chip, Chips, f, Failed, Field, FoodMark, Header, IconButton, icons, Notice, Press, SectionTitle, SkeletonList, Stars, StatusPill, text, Tile, Timeline, Words } from './parts'
 import { useFood } from './store'
 import { messageOf, useLoad } from '../../kit/useLoad'
 
@@ -27,9 +27,9 @@ const groups = {
 type Group = keyof typeof groups
 
 export function Orders() {
-  const { back, open } = useFood()
+  const { back, open, tabSpace } = useFood()
   const { bottom } = useSafeAreaInsets()
-  const { data: first, error, reload } = useLoad(fetchFirst, 30_000)
+  const { data: first, error, reload } = useLoad(fetchFirst, 30_000, 'food:orders')
   const [older, setOlder] = useState<FoodOrderDto[]>([])
   const [ended, setEnded] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -91,11 +91,11 @@ export function Orders() {
             </View>
           ) : undefined
         }
-        contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom + tabSpace + 24 }]}
         data={shown}
         keyExtractor={(order) => order.id}
         refreshControl={
-          <RefreshControl colors={[color.purple]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={color.purple} />
+          <RefreshControl colors={[f.red]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={f.red} />
         }
         renderItem={({ item: order, index }) => {
           const live = isLive(order.status)
@@ -105,7 +105,7 @@ export function Orders() {
               <Press onPress={() => open({ name: 'order', id: order.id })} style={styles.card}>
                 <View style={box.between}>
                   <View style={styles.kind}>
-                    <Icon size={12} source={icons.utensils} tint={color.textMuted} />
+                    <Icon size={12} source={icons.utensils} tint={f.sub} />
                     <Label style={styles.kindText}>FOOD · {order.number}</Label>
                   </View>
                   <StatusPill
@@ -139,7 +139,7 @@ export function Orders() {
                   <View style={[styles.go, live && styles.goLive]}>
                     <Label style={[styles.goText, live && styles.goTextLive]}>{live ? 'Track order' : 'View details'}</Label>
                     <View style={styles.right}>
-                      <Icon size={13} source={icons.chevron} tint={live ? color.white : color.purple} />
+                      <Icon size={13} source={icons.chevron} tint={live ? f.white : f.red} />
                     </View>
                   </View>
                 </View>
@@ -208,16 +208,20 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
     setBusy(false)
   }
 
-  const tone = live ? color.purple : isCancelled(order.status) ? color.error : color.success
+  const tone = live ? f.red : isCancelled(order.status) ? f.text : f.success
   const total = order.lines.reduce((sum, line) => sum + line.quantity, 0)
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
       {error && <Words style={text.error}>{error} Showing the last known status.</Words>}
       <View accessibilityLiveRegion="polite" style={[styles.hero, { backgroundColor: tone }]}>
         <View style={box.row}>
           <View style={styles.heroIcon}>
-            <Icon size={18} source={live ? icons.clock : isCancelled(order.status) ? icons.close : icons.check} tint={color.white} />
+            <Icon size={18} source={live ? icons.clock : isCancelled(order.status) ? icons.close : icons.check} tint={f.white} />
           </View>
           <Label style={styles.heroLabel}>Status</Label>
         </View>
@@ -233,6 +237,8 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
           </View>
         )}
       </View>
+
+      {order.status === 'delivered' && <Rate onChanged={onChanged} order={order} />}
 
       {live && order.deliveryOtp && (
         <View accessible style={styles.otp}>
@@ -257,7 +263,7 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
             {order.driver.vehicleNumber !== '' && <Label style={text.small}>{order.driver.vehicleNumber}</Label>}
           </View>
           <Press accessibilityLabel={`Call ${order.driver.name}`} onPress={() => call(order.driver?.phone ?? '')} style={styles.call}>
-            <Icon size={18} source={icons.phone} tint={color.white} />
+            <Icon size={18} source={icons.phone} tint={f.white} />
           </Press>
         </View>
       )}
@@ -280,7 +286,7 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
             <Words style={text.small}>{order.restaurant.address}</Words>
           </View>
           {live && (
-            <IconButton icon={icons.phone} label="Call the restaurant" onPress={() => call(order.restaurant.phone)} tint={color.purple} />
+            <IconButton icon={icons.phone} label="Call the restaurant" onPress={() => call(order.restaurant.phone)} tint={f.red} />
           )}
         </View>
         {order.lines.map((line, i) => (
@@ -324,7 +330,7 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
         </View>
       </View>
 
-      {!live && <Button busy={busy} icon={icons.bag} label="Order again" onPress={() => void again()} />}
+      {!live && <Btn busy={busy} icon={icons.bag} label="Order again" onPress={() => void again()} />}
       {order.next.includes('cancelled_by_customer') && (
         <Press onPress={() => setCancelling(true)} style={styles.cancel}>
           <Label style={styles.cancelText}>Cancel order</Label>
@@ -344,6 +350,66 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
   )
 }
 
+/** Asks once how a delivered order was. After that it shows what the customer said. */
+function Rate({ order, onChanged }: { order: FoodOrderDto; onChanged: () => Promise<void> }) {
+  const [rating, setRating] = useState(0)
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  // Kept here too, so the card does not ask again when the order cannot be read again.
+  const [sent, setSent] = useState<FoodOrderDto['review']>(null)
+  const review = order.review ?? sent
+
+  const submit = async () => {
+    setBusy(true)
+    setProblem('')
+    try {
+      const said = { comment: comment.trim(), rating }
+      await api(`/food/orders/${order.id}/review`, reviewSchema, { body: said, method: 'POST' })
+      setSent(said)
+      await onChanged()
+    } catch (e) {
+      setProblem(messageOf(e))
+    }
+    setBusy(false)
+  }
+
+  if (review) {
+    return (
+      <View style={styles.card}>
+        <Label style={styles.strong}>Your rating</Label>
+        <Stars size={22} value={review.rating} />
+        {review.comment !== '' && <Words>{review.comment}</Words>}
+      </View>
+    )
+  }
+  return (
+    <View style={styles.card}>
+      <Label style={styles.strong}>Rate your experience</Label>
+      <Words style={text.small}>How was your order from {order.restaurant.name}?</Words>
+      <Stars onPick={setRating} size={34} value={rating} />
+      {rating > 0 && (
+        <>
+          <Field
+            label="Add a comment (optional)"
+            maxLength={500}
+            multiline
+            onChangeText={setComment}
+            placeholder="What did you like, and what not?"
+            value={comment}
+          />
+          {problem !== '' && (
+            <View accessibilityLiveRegion="polite">
+              <Words style={text.error}>{problem}</Words>
+            </View>
+          )}
+          <Btn busy={busy} label="Submit" onPress={() => void submit()} />
+        </>
+      )}
+    </View>
+  )
+}
+
 const reasons = ['I ordered by mistake', 'I want to change my order', 'It is taking too long', 'Something else']
 
 const styles = StyleSheet.create({
@@ -351,36 +417,36 @@ const styles = StyleSheet.create({
   rail: { paddingHorizontal: 16, paddingVertical: 10 },
   content: { gap: 12, padding: 16, paddingTop: 4 },
   card: {
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 20,
     borderWidth: 1,
-    boxShadow: '0px 4px 10px #503CB40F',
+    boxShadow: '0px 4px 10px #0000000F',
     gap: 10,
     padding: 14,
   },
   right: { transform: [{ rotate: '-90deg' }] },
-  strong: { color: color.text, fontSize: 14, fontWeight: '700', lineHeight: 19 },
+  strong: { color: f.text, fontSize: 14, fontWeight: '700', lineHeight: 19 },
 
   kind: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  kindText: { color: color.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
-  shop: { color: color.text, fontSize: 16, fontWeight: '700' },
-  dishes: { color: color.textMuted, fontSize: 12, lineHeight: 17, marginTop: 3 },
-  rule: { backgroundColor: color.line, height: 1, marginVertical: 2 },
-  date: { color: color.textMuted, fontSize: 12, fontWeight: '500' },
-  amount: { color: color.text, fontSize: 17, fontWeight: '800' },
+  kindText: { color: f.sub, fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
+  shop: { color: f.text, fontSize: 16, fontWeight: '700' },
+  dishes: { color: f.sub, fontSize: 12, lineHeight: 17, marginTop: 3 },
+  rule: { backgroundColor: f.line, height: 1, marginVertical: 2 },
+  date: { color: f.sub, fontSize: 12, fontWeight: '500' },
+  amount: { color: f.text, fontSize: 17, fontWeight: '800' },
   go: {
     alignItems: 'center',
-    backgroundColor: tint.purple,
+    backgroundColor: f.tint,
     borderRadius: 18,
     flexDirection: 'row',
     gap: 4,
     minHeight: 36,
     paddingHorizontal: 14,
   },
-  goLive: { backgroundColor: color.purple },
-  goText: { color: color.purple, fontSize: 13, fontWeight: '700' },
-  goTextLive: { color: color.white },
+  goLive: { backgroundColor: f.red },
+  goText: { color: f.red, fontSize: 13, fontWeight: '700' },
+  goTextLive: { color: f.white },
 
   hero: { borderRadius: 22, padding: 16 },
   heroIcon: {
@@ -391,53 +457,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 32,
   },
-  heroLabel: { color: color.white, fontSize: 12, fontWeight: '600' },
-  heroTitle: { color: color.white, fontSize: 21, fontWeight: '700', lineHeight: 27, marginTop: 10 },
+  heroLabel: { color: f.white, fontSize: 12, fontWeight: '600' },
+  heroTitle: { color: f.white, fontSize: 21, fontWeight: '700', lineHeight: 27, marginTop: 10 },
   heroText: { color: '#FFFFFFE6', fontSize: 13, marginTop: 2 },
   bars: { flexDirection: 'row', gap: 4, marginTop: 14 },
   bar: { backgroundColor: '#FFFFFF4D', borderRadius: 2, flex: 1, height: 4 },
-  barDone: { backgroundColor: color.white },
+  barDone: { backgroundColor: f.white },
 
   otp: {
     alignItems: 'center',
     backgroundColor: '#FFF9D9',
-    borderColor: color.yellow,
+    borderColor: f.gold,
     borderRadius: 16,
     borderWidth: 1,
     padding: 14,
   },
-  otpLabel: { color: color.textMuted, fontSize: 12 },
-  otpCode: { color: color.navy, fontSize: 32, fontWeight: '700', letterSpacing: 8 },
+  otpLabel: { color: f.sub, fontSize: 12 },
+  otpCode: { color: f.text, fontSize: 32, fontWeight: '700', letterSpacing: 8 },
   otpText: { fontSize: 12, textAlign: 'center' },
 
   initial: {
     alignItems: 'center',
-    backgroundColor: color.purple,
+    backgroundColor: f.red,
     borderRadius: 23,
     height: 46,
     justifyContent: 'center',
     width: 46,
   },
-  initialText: { color: color.white, fontSize: 20, fontWeight: '700' },
+  initialText: { color: f.white, fontSize: 20, fontWeight: '700' },
   call: {
     alignItems: 'center',
-    backgroundColor: color.success,
+    backgroundColor: f.success,
     borderRadius: 21,
     height: 42,
     justifyContent: 'center',
     width: 42,
   },
 
-  line: { alignItems: 'center', borderTopColor: color.line, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingTop: 10 },
-  lineName: { color: color.text, fontSize: 14, fontWeight: '600' },
+  line: { alignItems: 'center', borderTopColor: f.line, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingTop: 10 },
+  lineName: { color: f.text, fontSize: 14, fontWeight: '600' },
 
   cancel: {
     alignItems: 'center',
-    backgroundColor: tint.red,
+    backgroundColor: f.dangerTint,
     borderRadius: 25,
     height: 50,
     justifyContent: 'center',
     marginTop: 6,
   },
-  cancelText: { color: color.error, fontSize: 15, fontWeight: '600' },
+  cancelText: { color: f.danger, fontSize: 15, fontWeight: '600' },
 })

@@ -1,0 +1,59 @@
+/// A support ticket, an enquiry, a complaint or a request for help with an order. Shared by every module.
+/// The conversation is in support_messages.
+model SupportTicket {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  /// Short and readable, such as "T-7KQ2MX". This is what the person and staff quote to each other.
+  number        String           @unique
+  /// "ticket", "enquiry", "complaint" or "order_help".
+  kind          String
+  /// A module id such as "food", or "" when it is about the whole app.
+  module        String           @default("")
+  /// Who opened it. Empty for an enquiry sent without signing in.
+  accountId     String?          @map("account_id") @db.Uuid
+  /// "customer", "partner" or "driver". Empty together with accountId.
+  role          String?
+  /// Name and phone as they were when the ticket was opened, so the list needs no join.
+  name          String           @default("")
+  phone         String           @default("")
+  /// The order it is about. Not a relation: the ticket must stay when an order is archived.
+  orderId       String?          @map("order_id") @db.Uuid
+  /// What a complaint is about, such as "restaurant", "store" or "driver", with the id of that thing.
+  subjectType   String           @default("") @map("subject_type")
+  subjectId     String?          @map("subject_id") @db.Uuid
+  /// A short category the app offers, such as "Late delivery".
+  topic         String           @default("")
+  subject       String
+  /// "open", "in_progress", "resolved" or "closed".
+  status        String           @default("open")
+  /// "low", "normal" or "high".
+  priority      String           @default("normal")
+  /// The admin_users id of the staff member who works on it.
+  assigneeId    String?          @map("assignee_id") @db.Uuid
+  lastMessageAt DateTime         @default(now()) @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  messages      SupportMessage[]
+
+  @@index([module, kind, status, lastMessageAt])
+  @@index([accountId])
+  @@map("support_tickets")
+}
+
+/// One message in a ticket. Rows are never edited.
+model SupportMessage {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  ticketId   String        @map("ticket_id") @db.Uuid
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// "customer", "partner", "driver" or "staff".
+  authorKind String        @map("author_kind")
+  /// An accounts id, or an admin_users id for staff. Empty for an enquiry sent without signing in.
+  authorId   String?       @map("author_id") @db.Uuid
+  authorName String        @default("") @map("author_name")
+  body       String
+  /// A stored file path or an https link. "" is no photo.
+  photo      String        @default("")
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}

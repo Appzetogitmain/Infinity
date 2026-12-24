@@ -1,0 +1,55 @@
+/// Food & Dining (M02): the papers a restaurant or a delivery partner gives at sign-up.
+
+/// A paper that is asked for, such as the food licence or the driving licence. The admin keeps this list.
+model FoodDocumentType {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  /// Who gives it: "restaurant" or "driver".
+  ownerKind    String         @map("owner_kind")
+  name         String
+  description  String         @default("")
+  isRequired   Boolean        @default(true) @map("is_required")
+  /// Switched off: no longer asked for. What was already sent stays.
+  isActive     Boolean        @default(true) @map("is_active")
+  sortOrder    Int            @default(0) @map("sort_order")
+  /// Any of "image", "pdf".
+  allowedKinds String[]       @default(["image", "pdf"]) @map("allowed_kinds")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  documents    FoodDocument[]
+
+  @@index([ownerKind, sortOrder])
+  @@map("food_document_types")
+}
+
+/// A paper that was sent. One for each owner and type: sending it again replaces the file and it waits for review again.
+model FoodDocument {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  typeId          String           @map("type_id") @db.Uuid
+  type            FoodDocumentType @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  /// "restaurant" or "driver", the same as its type.
+  ownerKind       String           @map("owner_kind")
+  /// The id of the restaurant, or the account id of the driver. The service checks that it exists.
+  ownerId         String           @map("owner_id") @db.Uuid
+  /// Where the file is under <storage>/private. Never under "public": a paper is only given to an admin or its owner.
+  filePath        String           @map("file_path")
+  /// The name the file had when it was sent. Only shown, never used as a path.
+  fileName        String           @map("file_name")
+  /// "pending", "approved" or "rejected".
+  status          String           @default("pending")
+  rejectionReason String           @default("") @map("rejection_reason")
+  /// The staff account that answered.
+  reviewedBy      String?          @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  /// The number printed on the paper, such as the licence number.
+  number          String           @default("")
+  /// The last day the paper is valid.
+  expiresOn       DateTime?        @map("expires_on") @db.Date
+  uploadedAt      DateTime         @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([ownerKind, ownerId, typeId])
+  @@index([ownerKind, status, uploadedAt])
+  @@index([typeId])
+  @@map("food_documents")
+}

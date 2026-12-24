@@ -21,6 +21,8 @@ const schema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/i, 'ENCRYPTION_KEY must be 64 hex characters')
     .optional(),
+  /** The folder for uploaded photos. Without it: the folder `storage` beside the backend. */
+  STORAGE_ROOT: z.string().min(1).optional(),
 })
 
 const result = schema.safeParse(process.env)
@@ -45,6 +47,7 @@ export function serverSettings() {
     ['DB_TUNNEL_HOST_KEY', false],
     ['DB_TUNNEL_KEY', true],
     ['ENCRYPTION_KEY', true],
+    ['STORAGE_ROOT', false],
   ] as const
   return Object.fromEntries(
     settings.map(([name, isSecret]) => {

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { Button, Icon, Label, color } from '../../ui'
-import { limitsOf, rupees, toLine } from './model'
+import { Icon, Label } from '../../ui'
+import { Heart } from './Heart'
+import { limitsOf, offOf, rupees, toLine } from './model'
 import type { Item, Shop } from './model'
-import { FoodMark, Photo, Sheet, Stepper, Words, box, icons } from './parts'
+import { box, Btn, f, FoodMark, icons, Photo, Sheet, Stepper, Words } from './parts'
 import { useFood } from './store'
 
 /** One dish: its photo and words, then size, add-ons and quantity. */
@@ -21,7 +22,7 @@ export function Customize({ item, shop, onClose }: { item: Item; shop: Shop; onC
   return (
     <Sheet
       footer={
-        <Button
+        <Btn
           disabled={!canBuy}
           icon={icons.bag}
           label={canBuy ? `Add to cart · ${rupees(line.unitPaise * quantity)}` : shop.isOpen ? 'Not available now' : 'Closed now'}
@@ -42,6 +43,8 @@ export function Customize({ item, shop, onClose }: { item: Item; shop: Shop; onC
           From {shop.name}
         </Label>
         <Label style={styles.price}>{rupees(line.unitPaise)}</Label>
+        {offOf(item) > 0 && addonIds.length === 0 && <Label style={styles.mrp}>{rupees(item.mrpPaise)}</Label>}
+        <Heart id={item.id} kind="item" name={item.name} onWhite />
       </View>
       {item.description !== '' && <Words style={styles.about}>{item.description}</Words>}
 
@@ -121,7 +124,7 @@ function Choice({
         <View style={[styles.ring, on && styles.ringOn]}>{on && <View style={styles.dot} />}</View>
       ) : (
         <View style={[styles.check, on && styles.checkOn]}>
-          {on && <Icon size={14} source={icons.check} tint={color.white} />}
+          {on && <Icon size={14} source={icons.check} tint={f.white} />}
         </View>
       )}
       <Words style={styles.choiceName}>{label}</Words>
@@ -132,34 +135,35 @@ function Choice({
 
 const styles = StyleSheet.create({
   photo: { aspectRatio: 2, borderRadius: 16, width: '100%' },
-  from: { color: color.textMuted, flex: 1, fontSize: 12 },
-  price: { color: color.text, fontSize: 16, fontWeight: '700' },
+  from: { color: f.sub, flex: 1, fontSize: 12 },
+  price: { color: f.text, fontSize: 16, fontWeight: '700' },
+  mrp: { color: f.muted, fontSize: 12, textDecorationLine: 'line-through' },
   about: { fontSize: 14, lineHeight: 20 },
-  group: { color: color.text, fontSize: 14, fontWeight: '700', marginTop: 4 },
+  group: { color: f.text, fontSize: 14, fontWeight: '700', marginTop: 4 },
   hint: { fontSize: 12 },
 
   choice: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 48 },
-  choiceName: { color: color.text, flex: 1, fontSize: 14 },
-  choicePrice: { color: color.textMuted, fontSize: 14, fontWeight: '500' },
+  choiceName: { color: f.text, flex: 1, fontSize: 14 },
+  choicePrice: { color: f.sub, fontSize: 14, fontWeight: '500' },
   ring: {
     alignItems: 'center',
-    borderColor: '#BDB4E6',
+    borderColor: '#9CA3AF',
     borderRadius: 11,
     borderWidth: 2,
     height: 22,
     justifyContent: 'center',
     width: 22,
   },
-  ringOn: { borderColor: color.purple },
-  dot: { backgroundColor: color.purple, borderRadius: 5, height: 10, width: 10 },
+  ringOn: { borderColor: f.red },
+  dot: { backgroundColor: f.red, borderRadius: 5, height: 10, width: 10 },
   check: {
     alignItems: 'center',
-    borderColor: '#BDB4E6',
+    borderColor: '#9CA3AF',
     borderRadius: 6,
     borderWidth: 2,
     height: 22,
     justifyContent: 'center',
     width: 22,
   },
-  checkOn: { backgroundColor: color.purple, borderColor: color.purple },
+  checkOn: { backgroundColor: f.red, borderColor: f.red },
 })

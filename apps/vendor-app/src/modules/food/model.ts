@@ -66,6 +66,31 @@ export function formToHours(form: HoursForm): { hours: OpeningHours } | { wrong:
   return { hours }
 }
 
+/* The same hours as one line of text for each day, for the settings page. */
+
+export type HoursText = Record<Weekday, string>
+
+/** "09:00-15:00, 18:00-23:00". An empty day is closed. */
+export const hoursToText = (hours: OpeningHours) =>
+  Object.fromEntries(
+    weekdays.map((day) => [day, (hours[day] ?? []).map(({ open, close }) => `${open}-${close}`).join(', ')])
+  ) as HoursText
+
+const textTime = '((?:[01]?\\d|2[0-3]):[0-5]\\d)'
+const textSlot = new RegExp(`^${textTime}\\s*(?:-|–|to)\\s*${textTime}$`, 'i')
+
+/** The hours for the API, or the first day that cannot be read. */
+export function textToHours(text: HoursText): { hours: OpeningHours } | { wrong: Weekday } {
+  const hours: OpeningHours = {}
+  for (const day of weekdays) {
+    const parts = text[day].split(',').map((part) => part.trim()).filter(Boolean)
+    const slots = parts.map((part) => textSlot.exec(part))
+    if (slots.length > 5 || slots.some((found) => !found)) return { wrong: day }
+    if (slots.length) hours[day] = slots.map((found) => ({ close: found![2]!.padStart(5, '0'), open: found![1]!.padStart(5, '0') }))
+  }
+  return { hours }
+}
+
 /** One line for a list: "Always open", or "9:00 am – 10:00 pm · 6 days open". */
 export function hoursSummary(hours: OpeningHours) {
   const open = weekdays.filter((day) => hours[day]?.length)

@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useState } from 'react'
+import { driverSchema } from '@shared/contracts/accounts'
+import { ApiRequestError } from '@shared/contracts/http'
+import { api } from './api'
+import type { Driver } from './auth'
+import { locate } from './location'
+import { messageOf } from './useLoad'
+
+/** The server offers no rides to a driver whose last position is older than 90 seconds. */
+const SHARE_EVERY = 25_000
+
+/**
+ * Going online and offline. While online, the position is sent again and again.
+ * TODO: Android stops this when another app is in front for long. That needs a foreground service.
+ */
+export function useDuty(
+  driver: Driver,
+  onDriver: (driver: Driver) => void,
+  /** Our team has withdrawn the approval. */
+  onRefused: () => Promise<void>
+) {
+  const { isOnline } = driver
+  const [since, setSince] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  /** Sends where the driver is now. Throws with the reason. */
+  const share = useCallback(async () => {
+    const location = await locate()
+    onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: true, location }, method: 'PUT' }))
+    setError('')
+  }, [onDriver])
+
+  const change = async (online: boolean) => {
+    setBusy(true)
+    setError('')
+    try {
+      if (online) {
+        await share()
+        setSince(Date.now())
+      } else {
+        onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: false }, method: 'PUT' }))
+      }
+    } catch (e) {
+      setError(messageOf(e))
+    }
+    setBusy(false)
+  }
+
+  useEffect(() => {
+    if (!isOnline) return
+    let isCurrent = true
+    const send = () =>
+      share().catch((e: unknown) => {
+        if (e instanceof ApiRequestError && e.status === 403) return onRefused()
+        if (isCurrent) setError(messageOf(e))
+      })
+    void send()
+    const timer = setInterval(() => void send(), SHARE_EVERY)
+    return () => {
+      isCurrent = false
+      clearInterval(timer)
+    }
+  }, [isOnline, onRefused, share])
+
+  return { busy, change, error, isOnline, share, since }
+}
+export type Duty = ReturnType<typeof useDuty>

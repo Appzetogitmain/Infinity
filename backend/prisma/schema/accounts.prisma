@@ -1,18 +1,21 @@
 /// Customers, partners and drivers who sign in to the apps with a phone code. Staff are in admin_users.
 /// One phone can have one account per role.
 model Account {
-  id        String           @id @default(uuid(7)) @db.Uuid
+  id          String           @id @default(uuid(7)) @db.Uuid
   /// The 10-digit number, without +91 or a leading 0.
-  phone     String
+  phone       String
   /// "customer", "partner" or "driver".
-  role      String
-  name      String           @default("")
-  email     String?
-  isActive  Boolean          @default(true) @map("is_active")
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  sessions  AccountSession[]
-  driver    Driver?
+  role        String
+  name        String           @default("")
+  email       String?
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions    AccountSession[]
+  driver      Driver?
+  wallet      WalletEntry[]
+  withdrawals Withdrawal[]
+  payments    Payment[]
 
   @@unique([phone, role])
   @@map("accounts")
@@ -53,9 +56,15 @@ model Driver {
   account         Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   vehicleType     String    @map("vehicle_type")
   vehicleNumber   String    @map("vehicle_number")
+  vehicleModel    String    @default("") @map("vehicle_model")
+  licenceNumber   String    @default("") @map("licence_number")
+  licenceUntil    DateTime? @map("licence_until") @db.Date
+  insuranceUntil  DateTime? @map("insurance_until") @db.Date
   /// "pending", "approved" or "rejected".
   status          String    @default("pending")
   rejectionReason String    @default("") @map("rejection_reason")
+  /// What an admin allows this driver to do: "ride", "parcel" or "outstation". Food does not check it yet.
+  services        String[]  @default([])
   isOnline        Boolean   @default(false) @map("is_online")
   latitude        Float?
   longitude       Float?

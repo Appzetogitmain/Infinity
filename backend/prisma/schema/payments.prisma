@@ -1,0 +1,60 @@
+/// An online payment. It counts only after our server has checked it with the provider.
+model Payment {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  account           Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  /// Null: the money was added to the balance of the account.
+  orderId           String?   @map("order_id") @db.Uuid
+  order             Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amountPaise       Int       @map("amount_paise")
+  /// "created" or "paid".
+  status            String    @default("created")
+  /// The ids of Razorpay.
+  providerOrderId   String    @unique @map("provider_order_id")
+  providerPaymentId String?   @unique @map("provider_payment_id")
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([accountId, createdAt])
+  @@map("payments")
+}
+
+/// One change of the balance of an account. The balance is the sum. Rows are never edited.
+/// A driver who collected cash owes the commission, so a balance can be below zero.
+model WalletEntry {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  amountPaise Int      @map("amount_paise")
+  /// What it is for, e.g. "ride.cash", "ride.online", "topup", "refund", "withdrawal" or "adjustment".
+  kind        String
+  /// Unique, so the same event can never be booked twice, e.g. "ride:<order id>".
+  reference   String   @unique
+  note        String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([accountId, createdAt])
+  @@map("wallet_entries")
+}
+
+/// A driver or partner asks for their balance. The amount leaves the balance at once and returns if refused.
+model Withdrawal {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  account         Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  amountPaise     Int       @map("amount_paise")
+  /// Where to pay, encrypted with ENCRYPTION_KEY.
+  payTo           String    @map("pay_to")
+  /// "pending", "paid" or "rejected".
+  status          String    @default("pending")
+  rejectionReason String    @default("") @map("rejection_reason")
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([accountId, createdAt])
+  @@map("withdrawals")
+}

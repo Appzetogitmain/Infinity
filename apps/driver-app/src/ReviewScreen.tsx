@@ -12,25 +12,27 @@ import {
   useAnimatedValue,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { Driver } from './auth'
 import { Appear, Button, Card, Icon, Label, color } from './ui'
 
 const stages = [
-  { title: 'Application complete', text: 'We have your details and photos.' },
-  { title: 'Our team is checking', text: 'Your licence, RC and insurance.' },
+  { title: 'Application complete', text: 'We have your details.' },
+  { title: 'Our team is checking', text: 'Your licence, vehicle and insurance.' },
   { title: 'Start driving', text: 'Go online and receive rides near you.' },
 ]
 const NOW = 1
 
-/** The driver has applied and waits for our team. */
+/** The driver has applied and waits for our team, or was refused. */
 export function ReviewScreen({
-  name,
-  onApprove,
+  driver: { name, rejectionReason, status },
+  onChange,
   onLogout,
 }: {
-  name: string
-  onApprove: () => void
+  driver: Driver
+  onChange: () => void
   onLogout: () => void
 }) {
+  const isRefused = status === 'rejected'
   const insets = useSafeAreaInsets()
   const pulse = useAnimatedValue(0)
   useEffect(() => {
@@ -73,44 +75,42 @@ export function ReviewScreen({
             </View>
           </View>
           <Label accessibilityRole="header" style={styles.title}>
-            Almost there, {name.split(' ')[0]}!
+            {isRefused ? 'Please check again' : 'Almost there'}, {name.split(' ')[0]}!
           </Label>
-          <Text style={styles.subtitle}>Your account is under review</Text>
+          <Text style={styles.subtitle}>{isRefused ? 'We could not approve you yet' : 'Your account is under review'}</Text>
         </View>
 
-        <Appear delay={150}>
-          <Card>
-            {stages.map(({ title, text }, i) => (
-              <View key={title} style={styles.stage}>
-                <View style={styles.rail}>
-                  <View style={[styles.dot, i < NOW && styles.dotDone, i === NOW && styles.dotNow]}>
-                    {i < NOW ? (
-                      <Icon size={14} source={require('./images/check.png')} tint={color.white} />
-                    ) : (
-                      <Text style={[styles.number, i === NOW && styles.numberNow]}>{i + 1}</Text>
+        {isRefused && (
+          <Appear delay={150}>
+            <Card title="What our team says">
+              <Text style={styles.text}>{rejectionReason}</Text>
+              <Button label="Change my details" onPress={onChange} />
+            </Card>
+          </Appear>
+        )}
+        {!isRefused && (
+          <Appear delay={150}>
+            <Card>
+              {stages.map(({ title, text }, i) => (
+                <View key={title} style={styles.stage}>
+                  <View style={styles.rail}>
+                    <View style={[styles.dot, i < NOW && styles.dotDone, i === NOW && styles.dotNow]}>
+                      {i < NOW ? (
+                        <Icon size={14} source={require('./images/check.png')} tint={color.white} />
+                      ) : (
+                        <Text style={[styles.number, i === NOW && styles.numberNow]}>{i + 1}</Text>
+                      )}
+                    </View>
+                    {i < stages.length - 1 && (
+                      <View style={[styles.line, i < NOW && styles.lineDone]} />
                     )}
                   </View>
-                  {i < stages.length - 1 && (
-                    <View style={[styles.line, i < NOW && styles.lineDone]} />
-                  )}
+                  <View style={styles.stageText}>
+                    <Text style={[styles.stageTitle, i > NOW && styles.later]}>{title}</Text>
+                    <Text style={styles.text}>{text}</Text>
+                  </View>
                 </View>
-                <View style={styles.stageText}>
-                  <Text style={[styles.stageTitle, i > NOW && styles.later]}>{title}</Text>
-                  <Text style={styles.text}>{text}</Text>
-                </View>
-              </View>
-            ))}
-          </Card>
-        </Appear>
-
-        {/* Approval comes from the admin panel once core/partners-kyc exists. */}
-        {__DEV__ && (
-          <Appear delay={280}>
-            <Card title="Test build">
-              <Text style={styles.text}>
-                Nothing was sent. The admin panel cannot approve drivers yet.
-              </Text>
-              <Button label="Approve me for testing" onPress={onApprove} />
+              ))}
             </Card>
           </Appear>
         )}

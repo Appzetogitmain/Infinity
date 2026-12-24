@@ -5,8 +5,9 @@
 ## Done
 
 - Admin panel: login, dashboard, categories and module pages
-- Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. The other 10 modules show "Coming soon".
+- Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. The other 9 modules show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
+- Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
 - Developer panel: login, system health, module switches and keys
 
 ## In progress
@@ -24,5 +25,6 @@
 ## Log
 
 - 2026-12-24, shubhamjamliya: all Food and Grocery admin pages share one look, from the shared parts above; use them for other modules too. Loading is now a blue spinner with "Loading...", and a small "Updating..." badge while a filter changes. `useLoad` ignores an answer that arrives after a newer request and returns `isUpdating`. The filters of a dashboard stand beside its first heading (`filters` of `MetricGrid`), without a row of their own.
+- 2026-12-24, Aman: added the Taxi section. Admins approve drivers for each service, set all fares and answer withdrawals there. Shared admin parts are in `src/admin/kit.tsx`.
 - 2026-12-24, shubhamjamliya: connected the Food admin pages.
 - 2026-12-23, Ankit: created this file from the state of the code.

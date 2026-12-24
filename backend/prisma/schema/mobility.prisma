@@ -1,0 +1,460 @@
+/// A city where rides are offered.
+model TaxiCity {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  name      String     @unique
+  latitude  Float
+  longitude Float
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  zones     TaxiZone[]
+  fares     TaxiFare[]
+
+  @@map("taxi_cities")
+}
+
+/// An area of a city. A ride starts in a zone, and its fare can depend on it.
+model TaxiZone {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  cityId          String     @map("city_id") @db.Uuid
+  city            TaxiCity   @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  name            String
+  /// Corners as [{ latitude, longitude }], checked against zoneInputSchema.
+  polygon         Json
+  /// Adds the flat surge of the fare rule outside every surge slot.
+  isSurgeOn       Boolean    @default(false) @map("is_surge_on")
+  /// The furthest outstation trip from here. Null is no limit.
+  maxOutstationKm Int?       @map("max_outstation_km")
+  /// An airport or a station. It lies inside a normal zone and only adds its fee.
+  isAirport       Boolean    @default(false) @map("is_airport")
+  airportFeePaise Int        @default(0) @map("airport_fee_paise")
+  isActive        Boolean    @default(true) @map("is_active")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  fares           TaxiFare[]
+
+  @@index([cityId])
+  @@map("taxi_zones")
+}
+
+/// What a customer can choose, such as Mini Cab, Bike or Auto.
+model TaxiVehicleType {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  name           String     @unique
+  /// "ride", "parcel" or both.
+  services       String[]
+  /// The values of drivers.vehicle_type that may take these rides.
+  driverVehicles String[]   @map("driver_vehicles")
+  seats          Int        @default(1)
+  imageUrl       String     @default("") @map("image_url")
+  sortOrder      Int        @default(0) @map("sort_order")
+  /// A driver may ask for this much more, or a multiple of it. 0: no bidding.
+  bidStepPaise   Int        @default(0) @map("bid_step_paise")
+  bidMaxPaise    Int        @default(0) @map("bid_max_paise")
+  isActive       Boolean    @default(true) @map("is_active")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  fares          TaxiFare[]
+  rides          TaxiRide[]
+
+  @@map("taxi_vehicle_types")
+}
+
+/// The price of a vehicle type. The rule of a zone is used before the rule of its city.
+model TaxiFare {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  vehicleTypeId String          @map("vehicle_type_id") @db.Uuid
+  vehicleType   TaxiVehicleType @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
+  cityId        String          @map("city_id") @db.Uuid
+  city          TaxiCity        @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  /// Null is the whole city.
+  zoneId        String?         @map("zone_id") @db.Uuid
+  zone          TaxiZone?       @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  /// "ride" or "parcel". Outstation rates are part of the ride rule.
+  service       String
+  /// Checked against fareRuleSchema.
+  rule          Json
+  isActive      Boolean         @default(true) @map("is_active")
+  updatedBy     String          @map("updated_by") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([cityId, vehicleTypeId, service])
+  @@map("taxi_fares")
+}
+
+/// Higher prices at set times of the week.
+model TaxiSurgeSlot {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  name           String   @default("")
+  zoneIds        String[] @map("zone_ids") @db.Uuid
+  /// Empty is every vehicle type.
+  vehicleTypeIds String[] @map("vehicle_type_ids") @db.Uuid
+  /// 0 is Sunday.
+  days           Int[]
+  startTime      String   @map("start_time")
+  endTime        String   @map("end_time")
+  bps            Int
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("taxi_surge_slots")
+}
+
+/// What can be sent as a parcel, with a price for each weight.
+model TaxiGoodsType {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  /// [{ id, label, pricePaise }], checked against goodsTypeInputSchema.
+  weightSlots Json     @default("[]") @map("weight_slots")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("taxi_goods_types")
+}
+
+/// The ride details of an order. The status is in orders.
+model TaxiRide {
+  orderId          String          @id @map("order_id") @db.Uuid
+  order            Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// "ride", "parcel" or "outstation".
+  service          String
+  vehicleTypeId    String          @map("vehicle_type_id") @db.Uuid
+  vehicleType      TaxiVehicleType @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
+  zoneId           String          @map("zone_id") @db.Uuid
+  driverId         String?         @map("driver_id") @db.Uuid
+  /// The customer while the ride is live, null after. Unique: one live ride per customer.
+  liveCustomerId   String?         @unique @map("live_customer_id") @db.Uuid
+  /// The driver while the ride is live, null after. Unique: one live ride per driver.
+  liveDriverId     String?         @unique @map("live_driver_id") @db.Uuid
+  pickupLatitude   Float           @map("pickup_latitude")
+  pickupLongitude  Float           @map("pickup_longitude")
+  pickupAddress    String          @map("pickup_address")
+  dropLatitude     Float           @map("drop_latitude")
+  dropLongitude    Float           @map("drop_longitude")
+  dropAddress      String          @map("drop_address")
+  stops            Json            @default("[]")
+  distanceMeters   Int             @map("distance_meters")
+  durationMinutes  Int             @map("duration_minutes")
+  /// The fare rule and fare lines of the booking. A later change of the rule does not affect the ride.
+  rule             Json
+  fare             Json
+  waitingPaise     Int             @default(0) @map("waiting_paise")
+  /// A cancellation fee of an earlier ride, collected with this one.
+  duePaise         Int             @default(0) @map("due_paise")
+  /// Added by the customer during the search, or asked by the driver and accepted.
+  boostPaise       Int             @default(0) @map("boost_paise")
+  tipPaise         Int             @default(0) @map("tip_paise")
+  /// Given by a promo code. The platform pays it, not the driver.
+  discountPaise    Int             @default(0) @map("discount_paise")
+  promoId          String?         @map("promo_id") @db.Uuid
+  promo            TaxiPromo?      @relation(fields: [promoId], references: [id], onDelete: Restrict)
+  insurancePaise   Int             @default(0) @map("insurance_paise")
+  /// The name of the plan at booking.
+  insurance        String          @default("")
+  /// The share of the driver, set when the trip is completed.
+  driverPaise      Int             @default(0) @map("driver_paise")
+  parcel           Json?
+  outstation       Json?
+  paymentMethod    String          @map("payment_method")
+  /// "pending" or "paid". Never taken from an app.
+  paymentStatus    String          @default("pending") @map("payment_status")
+  /// Said by the customer to start. Never shown to the driver.
+  startOtp         String          @map("start_otp")
+  startOtpAttempts Int             @default(0) @map("start_otp_attempts")
+  /// Parcels only: said by the receiver.
+  dropOtp          String?         @map("drop_otp")
+  dropOtpAttempts  Int             @default(0) @map("drop_otp_attempts")
+  scheduledFor     DateTime        @map("scheduled_for") @db.Timestamptz(3)
+  searchStartedAt  DateTime?       @map("search_started_at") @db.Timestamptz(3)
+  searchRound      Int             @default(0) @map("search_round")
+  searchedAt       DateTime?       @map("searched_at") @db.Timestamptz(3)
+  acceptedAt       DateTime?       @map("accepted_at") @db.Timestamptz(3)
+  arrivedAt        DateTime?       @map("arrived_at") @db.Timestamptz(3)
+  startedAt        DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt      DateTime?       @map("completed_at") @db.Timestamptz(3)
+  settledAt        DateTime?       @map("settled_at") @db.Timestamptz(3)
+  /// "customer", "driver", "admin" or "system".
+  cancelledBy      String?         @map("cancelled_by")
+  cancelReason     String          @default("") @map("cancel_reason")
+  cancelFeePaise   Int             @default(0) @map("cancel_fee_paise")
+  rating           Int?
+  review           String          @default("")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  offers           TaxiOffer[]
+  messages         TaxiMessage[]
+
+  @@index([driverId, createdAt])
+  @@index([promoId])
+  @@index([zoneId, createdAt])
+  @@map("taxi_rides")
+}
+
+/// A ride shown to a driver. A driver who refused is not asked again for the same ride.
+model TaxiOffer {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  ride           TaxiRide @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  driverId       String   @map("driver_id") @db.Uuid
+  round          Int
+  /// "offered", "bid", "accepted", "rejected", "expired" or "closed".
+  status         String   @default("offered")
+  /// With "bid": what the driver wants above the fare.
+  bidPaise       Int      @default(0) @map("bid_paise")
+  distanceMeters Int      @map("distance_meters")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([orderId, driverId])
+  @@index([driverId, status, expiresAt])
+  @@index([status, expiresAt])
+  @@map("taxi_offers")
+}
+
+/// A cancellation fee that is still owed. It is added to the next completed ride.
+model TaxiDue {
+  orderId            String   @id @map("order_id") @db.Uuid
+  customerId         String   @map("customer_id") @db.Uuid
+  amountPaise        Int      @map("amount_paise")
+  /// The ride that collected it.
+  recoveredByOrderId String?  @map("recovered_by_order_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([customerId, recoveredByOrderId])
+  @@map("taxi_dues")
+}
+
+/// Search radius, waiting times and rules. One row, checked against taxiSettingsSchema.
+model TaxiSetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("taxi_settings")
+}
+
+/// A code that lowers the price of a ride.
+model TaxiPromo {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  code             String     @unique
+  description      String     @default("")
+  /// { type: "percent", bps } or { type: "flat", paise }.
+  discount         Json
+  /// 0 is no limit.
+  maxDiscountPaise Int        @default(0) @map("max_discount_paise")
+  minFarePaise     Int        @default(0) @map("min_fare_paise")
+  /// Empty is every zone or vehicle.
+  zoneIds          String[]   @map("zone_ids") @db.Uuid
+  vehicleTypeIds   String[]   @map("vehicle_type_ids") @db.Uuid
+  isFirstRideOnly  Boolean    @default(false) @map("is_first_ride_only")
+  /// Null is no limit.
+  usageLimit       Int?       @map("usage_limit")
+  perUserLimit     Int?       @map("per_user_limit")
+  startsAt         DateTime?  @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime?  @map("ends_at") @db.Timestamptz(3)
+  isActive         Boolean    @default(true) @map("is_active")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  rides            TaxiRide[]
+
+  @@map("taxi_promos")
+}
+
+/// Cover a customer can add to a ride.
+model TaxiInsurancePlan {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  description String   @default("")
+  pricePaise  Int      @map("price_paise")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("taxi_insurance_plans")
+}
+
+/// Chat between the customer and the driver of one ride.
+model TaxiMessage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  ride      TaxiRide @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  senderId  String   @map("sender_id") @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("taxi_messages")
+}
+
+/// Someone asked for help in an emergency.
+model TaxiSos {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  orderId    String?   @map("order_id") @db.Uuid
+  latitude   Float?
+  longitude  Float?
+  /// The account while the alert is open, null after. Unique: pressing again is the same alert.
+  openFor    String?   @unique @map("open_for") @db.Uuid
+  /// "open", "acknowledged" or "resolved".
+  status     String    @default("open")
+  note       String    @default("")
+  handledBy  String?   @map("handled_by") @db.Uuid
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("taxi_sos")
+}
+
+/// Who to call for a customer or driver in an emergency.
+model TaxiContact {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  name      String
+  phone     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([accountId, phone])
+  @@map("taxi_contacts")
+}
+
+/// A question or complaint about rides.
+model TaxiTicket {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  accountId String              @map("account_id") @db.Uuid
+  orderId   String?             @map("order_id") @db.Uuid
+  category  String
+  /// "open", "in_progress" or "closed".
+  status    String              @default("open")
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  messages  TaxiTicketMessage[]
+
+  @@index([accountId, createdAt])
+  @@index([status, updatedAt])
+  @@map("taxi_tickets")
+}
+
+model TaxiTicketMessage {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  ticketId  String     @map("ticket_id") @db.Uuid
+  ticket    TaxiTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// An account, or a member of staff when isStaff is true.
+  authorId  String     @map("author_id") @db.Uuid
+  isStaff   Boolean    @default(false) @map("is_staff")
+  text      String
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@map("taxi_ticket_messages")
+}
+
+/// The invite code of a customer or driver, and who invited them.
+model TaxiReferral {
+  accountId    String    @id @map("account_id") @db.Uuid
+  code         String    @unique
+  referredById String?   @map("referred_by_id") @db.Uuid
+  /// Set when both got their reward. It is paid once.
+  rewardedAt   DateTime? @map("rewarded_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([referredById])
+  @@map("taxi_referrals")
+}
+
+/// Where a self-drive vehicle is collected and returned.
+model TaxiRentalStore {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  name      String       @unique
+  address   String
+  phone     String
+  latitude  Float
+  longitude Float
+  isActive  Boolean      @default(true) @map("is_active")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  rentals   TaxiRental[]
+
+  @@map("taxi_rental_stores")
+}
+
+/// A kind of vehicle to rent, such as "Swift".
+model TaxiRentalVehicle {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  name            String       @unique
+  description     String       @default("")
+  seats           Int
+  imageUrl        String       @default("") @map("image_url")
+  storeIds        String[]     @map("store_ids") @db.Uuid
+  /// How many of them each store has.
+  unitsPerStore   Int          @default(1) @map("units_per_store")
+  /// Checked against rentalPackageSchema.
+  packages        Json
+  /// The share of the package price that is paid at booking.
+  advanceBps      Int          @default(0) @map("advance_bps")
+  /// Cancelling this long before the pickup is free. Later, this share of the advance is kept.
+  freeCancelHours Int          @default(24) @map("free_cancel_hours")
+  cancelFeeBps    Int          @default(2000) @map("cancel_fee_bps")
+  isActive        Boolean      @default(true) @map("is_active")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  rentals         TaxiRental[]
+
+  @@map("taxi_rental_vehicles")
+}
+
+/// The details of a self-drive rental order. The status is in orders.
+model TaxiRental {
+  orderId            String            @id @map("order_id") @db.Uuid
+  order              Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  vehicleId          String            @map("vehicle_id") @db.Uuid
+  vehicle            TaxiRentalVehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  storeId            String            @map("store_id") @db.Uuid
+  store              TaxiRentalStore   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  /// The package at booking. A later change does not affect the rental.
+  package            Json
+  pickupAt           DateTime          @map("pickup_at") @db.Timestamptz(3)
+  returnAt           DateTime          @map("return_at") @db.Timestamptz(3)
+  advancePaise       Int               @default(0) @map("advance_paise")
+  /// Paid so far, online or at the store.
+  paidPaise          Int               @default(0) @map("paid_paise")
+  refundPaise        Int               @default(0) @map("refund_paise")
+  registrationNumber String            @default("") @map("registration_number")
+  handedOverAt       DateTime?         @map("handed_over_at") @db.Timestamptz(3)
+  returnedAt         DateTime?         @map("returned_at") @db.Timestamptz(3)
+  meterStart         Int?              @map("meter_start")
+  meterEnd           Int?              @map("meter_end")
+  /// Set at the return: package, extra hours and extra kilometres.
+  bill               Json?
+  cancelReason       String            @default("") @map("cancel_reason")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([vehicleId, storeId, pickupAt])
+  @@map("taxi_rentals")
+}
+
+/// A customer wants a price for a rental that is not in the list.
+model TaxiRentalQuote {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  details     String
+  pickupAt    DateTime @map("pickup_at") @db.Timestamptz(3)
+  returnAt    DateTime @map("return_at") @db.Timestamptz(3)
+  /// "pending", "quoted" or "closed".
+  status      String   @default("pending")
+  quotedPaise Int      @default(0) @map("quoted_paise")
+  note        String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([accountId, createdAt])
+  @@index([status, createdAt])
+  @@map("taxi_rental_quotes")
+}

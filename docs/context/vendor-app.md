@@ -41,6 +41,7 @@
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, shubhamjamliya: new login flow in `src/auth` in place of `LoginScreen` and `PartnerTypeScreen`, and all restaurant and seller pages are now opened from the More lists.
 - 2026-12-24, shubhamjamliya: rebuilt the restaurant side around live orders (tabs Home, Orders, Menu, Insights, More) and plugged the Grocery module in as the seller. A module now takes `user` and `onLogout` (`PartnerModuleProps` in `src/partners.tsx`), not `phone` and `account`.
+- 2026-12-24, Ankit: merged shubhamjamliya's unfinished branch `wip/vendor-app-partner`: the new restaurant pages and the grocery seller side. Wrote the part that joins the restaurant pages, and connected the seller side. Login, restaurant orders and "Become a seller" were tried in the browser preview, not on a phone.
 - 2026-12-24, shubhamjamliya: redesigned the app. New native packages `react-native-svg` and `lucide-react-native`: run `npm install` and rebuild.
 - 2026-12-24, shubhamjamliya: added login, the business type screen and the restaurant side. New native packages: run `npm install` and rebuild.
 - 2026-12-23, Ankit: created this file from the state of the code.

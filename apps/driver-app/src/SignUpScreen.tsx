@@ -13,10 +13,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { vehicleArt } from './NightDrive'
 import { PhotoTile } from './PhotoTile'
-import { documents, vehicleTypes } from './modules/mobility/vehicles'
-import type { DocumentId, Vehicle, VehicleType } from './modules/mobility/vehicles'
-import { rules } from './rules'
+import { apply } from './auth'
+import type { Driver } from './auth'
+import { documents, vehicleOf, vehicleTypes } from './modules/mobility/vehicles'
+import type { DocumentId, VehicleType } from './modules/mobility/vehicles'
+import { Problem } from './parts'
+import { fromIsoDate, rules, toIsoDate } from './rules'
 import { Appear, Button, Card, Field, Header, Icon, Label, color } from './ui'
+import { useAction } from './useLoad'
 
 const empty = { name: '', licence: '', licenceExpiry: '', plate: '', model: '', insuranceExpiry: '' }
 type FieldName = keyof typeof empty
@@ -30,7 +34,10 @@ const ruleOf = {
   insuranceExpiry: rules.expiry,
 }
 
-const steps: { title: string; subtitle: string; fields: FieldName[] }[] = [
+// TODO: core/media cannot store files yet. Until it can, our team checks the papers in person.
+const canSendPhotos = false as boolean
+
+const allSteps: { title: string; subtitle: string; fields: FieldName[] }[] = [
   {
     title: 'About you',
     subtitle: 'As written on your driving licence',
@@ -43,19 +50,34 @@ const steps: { title: string; subtitle: string; fields: FieldName[] }[] = [
   },
   { title: 'Your documents', subtitle: 'Our team checks these before your first trip', fields: [] },
 ]
+const steps = canSendPhotos ? allSteps : allSteps.slice(0, 2)
 
-/** Details, vehicle and document photos of a new driver. */
+/** Details, vehicle and document photos of a new driver, or of one who was refused and tries again. */
 export function SignUpScreen({
-  onSubmit,
-  onLogout,
+  driver,
+  onApplied,
+  onLeave,
 }: {
-  onSubmit: (name: string, vehicle: Vehicle) => void
-  onLogout: () => void
+  driver: Driver | null
+  onApplied: (driver: Driver) => void
+  onLeave: () => void
 }) {
   const insets = useSafeAreaInsets()
   const [step, setStep] = useState(0)
-  const [form, setForm] = useState(empty)
-  const [type, setType] = useState<VehicleType>()
+  const [form, setForm] = useState(
+    driver
+      ? {
+          insuranceExpiry: fromIsoDate(driver.insuranceUntil),
+          licence: driver.licenceNumber,
+          licenceExpiry: fromIsoDate(driver.licenceUntil),
+          model: driver.vehicleModel,
+          name: driver.name,
+          plate: driver.vehicleNumber,
+        }
+      : empty
+  )
+  const [type, setType] = useState<VehicleType | undefined>(driver ? vehicleOf(driver.vehicleType).id : undefined)
+  const { busy, error, run } = useAction()
   const [photos, setPhotos] = useState<Partial<Record<DocumentId, string>>>({})
   const [checked, setChecked] = useState(false) // shows what is missing after a tap on the button
 
@@ -73,21 +95,32 @@ export function SignUpScreen({
   const next = () => {
     if (!complete) return setChecked(true)
     if (step < steps.length - 1) return goTo(step + 1)
-    // TODO: send the details and photos to core/partners-kyc once it exists. Nothing leaves the phone now.
-    if (type) onSubmit(form.name.trim(), { model: form.model.trim(), plate: form.plate, type })
+    void run(async () =>
+      onApplied(
+        await apply({
+          insuranceUntil: toIsoDate(form.insuranceExpiry),
+          licenceNumber: form.licence,
+          licenceUntil: toIsoDate(form.licenceExpiry),
+          name: form.name,
+          vehicleModel: form.model,
+          vehicleNumber: form.plate,
+          vehicleType: vehicleTypes.find(({ id }) => id === type)?.server,
+        })
+      )
+    )
   }
 
   const input = (
     field: FieldName,
     props: Omit<ComponentProps<typeof Field>, 'error' | 'onChangeText' | 'valid' | 'value'>
   ) => {
-    const error = ruleOf[field].error(form[field])
+    const wrong = ruleOf[field].error(form[field])
     return (
       <Field
         {...props}
-        error={(checked && error) || undefined}
+        error={(checked && wrong) || undefined}
         onChangeText={(text) => setForm({ ...form, [field]: ruleOf[field].clean(text) })}
-        valid={error === ''}
+        valid={wrong === ''}
         value={form[field]}
       />
     )
@@ -95,7 +128,7 @@ export function SignUpScreen({
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.page}>
-      <Header onBack={step === 0 ? onLogout : () => goTo(step - 1)} subtitle={subtitle} title={title}>
+      <Header onBack={step === 0 ? onLeave : () => goTo(step - 1)} subtitle={subtitle} title={title}>
         <View
           accessibilityLabel={`Step ${step + 1} of ${steps.length}`}
           accessible
@@ -195,7 +228,8 @@ export function SignUpScreen({
         </Appear>
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 14 }]}>
-        <Button label={step === steps.length - 1 ? 'Send for approval' : 'Continue'} onPress={next} />
+        <Problem text={error} />
+        <Button busy={busy} label={step === steps.length - 1 ? 'Send for approval' : 'Continue'} onPress={next} />
       </View>
     </KeyboardAvoidingView>
   )
@@ -265,6 +299,7 @@ const styles = StyleSheet.create({
   error: { color: color.error, fontSize: 13.5, fontWeight: '600' },
   footer: {
     backgroundColor: color.white,
+    gap: 10,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     boxShadow: '0px -4px 18px #3D300014',

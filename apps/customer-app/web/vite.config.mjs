@@ -37,6 +37,7 @@ export default defineConfig(({ mode }) => ({
     dedupe: ['react', 'react-dom', 'zod'],
     alias: [
       { find: /^react-native$/, replacement: resolve(web, 'react-native.js') },
+      { find: 'react-native-razorpay', replacement: resolve(web, 'razorpay.js') },
       { find: '@maplibre/maplibre-react-native', replacement: resolve(web, 'maplibre.jsx') },
       ...['contracts', 'mobile-core', 'mobile-ui', 'tokens'].map((name) => ({
         find: `@shared/${name}`,

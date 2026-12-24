@@ -10,7 +10,10 @@ main() {
   [ "${1:-}" = "--no-pull" ] || git pull --ff-only
 
   docker compose --profile tools build
-  docker compose up -d --wait postgres redis
+  local db=postgres services
+  services="$(docker compose config --services)"
+  grep -qx postgres <<< "$services" || db=postgres-dev # docker-compose.one-db.yml is on
+  docker compose up -d --wait "$db" redis
 
   ./backup.sh before-deploy
   docker compose run --rm migrate

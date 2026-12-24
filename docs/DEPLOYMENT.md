@@ -78,7 +78,15 @@ Check `https://infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"
 0 2 * * * $HOME/infinity/deploy/backup.sh >> $HOME/infinity-backup.log 2>&1
 ```
 
+Each backup is a `.dump` file with the database and a `.files.tar` file with the uploaded photos and documents. `restore.sh` restores only the database. To put the files back: `docker compose exec -T api tar -C /storage -xf - < backups/<file>.files.tar`.
+
 These backups are on the same disk as the database. Also copy `deploy/backups/` to another place, or losing the server loses both.
+
+Uploaded photos and documents are in the Docker volume `storage`, not in these backups. Save them with:
+
+```bash
+docker compose exec -T api tar -C /storage -cf - . > backups/files.tar
+```
 
 **Try it on your own PC:** set `DOMAIN=localhost` in `.env`, remove the `COMPOSE_FILE` line, run `./deploy.sh`, then open `https://localhost/admin`. The browser warns about the certificate, which is normal on a PC.
 
@@ -101,7 +109,7 @@ cd ~/infinity/deploy && ./deploy.sh
 
 It pulls the code, builds, backs up the database, runs migrations and restarts. If the build or a migration fails, the old version keeps running.
 
-**Before customers, partners or drivers can log in:** open Environment & Keys → SMS in the live developer panel and save the SMS India Hub API key, sender ID, DLT template ID and message. The message needs `##var##` where the code goes. Until then login answers "The code could not be sent", and there is no test code on the live server.
+**Before customers, partners or drivers can log in:** open Environment & Keys → SMS in the live developer panel and save the SMS India Hub API key, sender ID, DLT template ID and message. The message needs `##var##` where the code goes. Until then login answers "The code could not be sent". To test without SMS, switch on OTP & Login → Test phones there and list the phones: only those log in, with `123456`. Anyone who knows such a number can open its account, so switch it off before real customers use the apps.
 
 To go back to an older version: `git checkout <commit>`, then `./deploy.sh --no-pull`. Return with `git checkout main`. This does not undo database migrations.
 
@@ -113,7 +121,7 @@ To go back to an older version: `git checkout <commit>`, then `./deploy.sh --no-
    ```bash
    docker compose stop web api worker && ./backup.sh move
    ```
-4. Copy the `move-....dump` file to the new server and run `./restore.sh <file>`.
+4. Copy the `move-....dump` file to the new server and run `./restore.sh <file>`. Before you stop the old API, save its uploaded files as shown under Daily backup. Then load them on the new server: `docker compose exec -T api tar -C /storage -xf - < backups/files.tar`.
 5. Point the two DNS records to the new server, then get certificates there: the Nginx and HTTPS step, or `docker compose restart web` on a server without Nginx.
 6. Check the health address. Keep the old server for a few days.
 
@@ -132,7 +140,7 @@ Run these in `deploy/`.
 | Backup now | `./backup.sh` |
 | Restore | `./restore.sh backups/<file>` |
 
-**Never run `docker compose down -v`.** The `-v` deletes the database.
+**Never run `docker compose down -v`.** The `-v` deletes the database and the uploaded files.
 
 | Problem | Check |
 |---|---|

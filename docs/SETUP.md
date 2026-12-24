@@ -57,11 +57,13 @@ In a second terminal, with a phone or emulator connected:
 npm run android
 ```
 
-To try the Customer or Vendor app in a browser instead, run `npm run web` in the app folder and open http://localhost:5174 (Customer) or http://localhost:5175 (Vendor). It uses the backend on your PC, and is a preview only: check real behaviour on a phone.
+To try an app in a browser instead, run `npm run web` in the app folder and open http://localhost:5174 (Customer), http://localhost:5175 (Vendor) or http://localhost:5176 (Driver). It uses the backend on your PC, and is a preview only: check real behaviour on a phone.
 
 The apps use the live API. To use the backend on your PC, change the address in the app's `src/api.ts` to `http://localhost:5000/api/v1` and run `adb reverse tcp:5000 tcp:5000`. Do not commit that change.
 
-The Customer app logs in through the API, so it needs a backend with the phone login. While no SMS keys are saved, a backend that is not in production accepts the code `123456`. Food also asks for the phone's location. Run `npm install` and `npm run android` again after pulling, because the app has a new native package for location.
+The Customer and Driver apps log in through the API, so they need a backend with the phone login. While no SMS keys are saved, a backend that is not in production accepts the code `123456`. Food, rides and the Driver app also ask for the phone's location. Run `npm install` and `npm run android` again after pulling, because both apps have new native packages for location and payment.
+
+A new driver has to be approved in the admin panel, in the Taxi section, before going online. Rides also need the background worker.
 
 **App Builder:** add the app as a **Git** project with app folder `apps/customer-app`. Folder upload does not work, because it leaves out `shared/`.
 

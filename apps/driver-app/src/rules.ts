@@ -21,6 +21,10 @@ export function parseDate(text: string) {
   return date.getMonth() === month - 1 && date.getDate() === day ? date : undefined
 }
 
+/** DD/MM/YYYY and YYYY-MM-DD, as the server stores it. */
+export const toIsoDate = (text: string) => text.split('/').reverse().join('-')
+export const fromIsoDate = (date: string | null) => date?.split('-').reverse().join('/') ?? ''
+
 export const rules = {
   /** Works with typed, pasted and autofilled numbers, such as "+91 98765 43210". */
   phone: {

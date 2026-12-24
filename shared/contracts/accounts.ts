@@ -49,10 +49,18 @@ export const updateAccountSchema = z
 
 export const driverStatuses = ['pending', 'approved', 'rejected'] as const
 
+/** What an admin can allow a driver to do. Food deliveries are added here when the Driver app has them. */
+export const driverServices = ['ride', 'parcel', 'outstation'] as const
+export const driverServicesSchema = z.object({ services: z.array(z.enum(driverServices)) })
+
 export const driverApplicationSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name.').max(80),
   vehicleType: z.enum(['bicycle', 'scooter', 'motorcycle', 'auto', 'car']),
   vehicleNumber: z.string().trim().toUpperCase().max(15).default(''),
+  vehicleModel: z.string().trim().max(60).default(''),
+  licenceNumber: z.string().trim().toUpperCase().max(20).default(''),
+  licenceUntil: z.iso.date().nullable().default(null),
+  insuranceUntil: z.iso.date().nullable().default(null),
 })
 
 export const locationSchema = z.object({
@@ -71,8 +79,13 @@ export const driverSchema = z.object({
   phone: z.string(),
   vehicleType: z.string(),
   vehicleNumber: z.string(),
+  vehicleModel: z.string(),
+  licenceNumber: z.string(),
+  licenceUntil: z.string().nullable(),
+  insuranceUntil: z.string().nullable(),
   status: z.enum(driverStatuses),
   rejectionReason: z.string(),
+  services: z.array(z.enum(driverServices)),
   isOnline: z.boolean(),
   createdAt: z.iso.datetime(),
 })

@@ -1,0 +1,21 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
+export const icons = {
+  bag: require('./images/briefcase.png') as number,
+  chat: require('./images/message-circle.png') as number,
+  clock: require('./images/clock.png') as number,
+  gift: require('./images/gift.png') as number,
+  headset: require('./images/headset.png') as number,
+  money: require('./images/banknote.png') as number,
+  navigate: require('./images/navigation.png') as number,
+  package: require('./images/package.png') as number,
+  phone: require('../../images/phone.png') as number,
+  plus: require('./images/plus.png') as number,
+  remove: require('./images/trash-2.png') as number,
+  route: require('./images/route.png') as number,
+  send: require('./images/send.png') as number,
+  shield: require('./images/shield-check.png') as number,
+  siren: require('./images/siren.png') as number,
+  star: require('./images/star.png') as number,
+  taxi: require('./images/car-taxi-front.png') as number,
+  x: require('./images/x.png') as number,
+}

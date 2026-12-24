@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
+import { ApiRequestError } from '@shared/contracts/http'
+import { rideOfferSchema, rideSchema } from '@shared/contracts/mobility'
+import type { DriverStep, RideDto, RideOfferDto } from '@shared/contracts/mobility'
+import { api } from '../../api'
+import { messageOf } from '../../useLoad'
+import { isOver, isUnpaid } from './model'
+
+const REFRESH = 5_000
+const root = '/mobility/driver'
+const send = (path: string, body: object = {}) => api(`${root}${path}`, rideSchema, { body, method: 'POST' })
+
+export const loadTrip = (id: string) => api(`${root}/rides/${id}`, rideSchema)
+export const doStep = (id: string, step: DriverStep) => send(`/rides/${id}/step`, step)
+/** The customer wanted to pay online but gave cash. */
+export const takeCash = (id: string) => send(`/rides/${id}/cash`)
+export const acceptOffer = (id: string) => send(`/offers/${id}/accept`)
+export const askMore = (id: string, extraPaise: number) =>
+  api(`${root}/offers/${id}/bid`, z.null(), { body: { extraPaise }, method: 'POST' })
+export const refuseOffer = (id: string) =>
+  api(`${root}/offers/${id}/refuse`, z.null(), { body: {}, method: 'POST' })
+export const giveBack = (id: string, reason: string) =>
+  api(`${root}/rides/${id}/give-back`, z.null(), { body: { reason }, method: 'POST' })
+
+/** The trip `id`, or the one the driver is on. Without a trip, the rides offered to an online driver. */
+async function fetchNow(id: string | undefined, isOnline: boolean) {
+  const ride = id
+    ? await loadTrip(id).catch((e: unknown) => {
+        // Our team gave the trip to someone else.
+        if (e instanceof ApiRequestError && e.status === 404) return null
+        throw e
+      })
+    : await api(`${root}/rides/current`, rideSchema.nullable())
+  const offers = ride || !isOnline ? [] : await api(`${root}/offers`, z.array(rideOfferSchema))
+  return { offers, ride }
+}
+
+/** The trip on the screen and, without one, the rides offered to an online driver. */
+export function useRides(isOnline: boolean) {
+  const [ride, setRide] = useState<RideDto | null>(null)
+  const [offers, setOffers] = useState<RideOfferDto[]>([])
+  const [error, setError] = useState('')
+  const latest = useRef(0)
+  const id = ride?.id
+  /** A finished trip stays until the driver closes it. */
+  const isSettled = ride !== null && isOver(ride) && !isUnpaid(ride)
+
+  const refresh = useCallback(() => {
+    const turn = ++latest.current // an answer that comes late never replaces a newer one
+    return fetchNow(id, isOnline).then(
+      (now) => {
+        if (turn !== latest.current) return
+        setRide(now.ride)
+        setOffers(now.offers)
+        setError('')
+      },
+      (e: unknown) => {
+        if (turn === latest.current) setError(messageOf(e))
+      }
+    )
+  }, [id, isOnline])
+
+  useEffect(() => {
+    if (isSettled) return
+    void refresh()
+    const timer = setInterval(() => void refresh(), REFRESH)
+    return () => clearInterval(timer)
+  }, [isSettled, refresh])
+
+  /** Shows this trip, or none, without waiting for the next refresh. */
+  const show = useCallback((next: RideDto | null) => {
+    latest.current++
+    setRide(next)
+    setOffers([])
+  }, [])
+
+  return { error, offers, refresh, ride, show }
+}
+export type Rides = ReturnType<typeof useRides>

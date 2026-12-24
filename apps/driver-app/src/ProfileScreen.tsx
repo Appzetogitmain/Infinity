@@ -3,7 +3,11 @@ import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { vehicleArt } from './NightDrive'
 import { showPhone } from './auth'
 import type { Driver } from './auth'
-import { vehicleTypes } from './modules/mobility/vehicles'
+import { icons } from './modules/mobility/icons'
+import { serviceNames } from './modules/mobility/model'
+import { useTaxi } from './modules/mobility/store'
+import { vehicleOf } from './modules/mobility/vehicles'
+import { Entry } from './parts'
 import { Appear, Card, Header, Icon, Label, Plate, Row, color } from './ui'
 
 export function ProfileScreen({
@@ -15,7 +19,9 @@ export function ProfileScreen({
   online: boolean
   onLogout: () => void
 }) {
-  const { name = '', phone, vehicle } = driver
+  const { open } = useTaxi()
+  const { name, phone, services } = driver
+  const vehicle = vehicleOf(driver.vehicleType)
   const askLogout = () =>
     Alert.alert(
       'Log out?',
@@ -46,23 +52,17 @@ export function ProfileScreen({
         </Header>
 
         <View style={styles.content}>
-          {vehicle && (
-            <Appear>
-              <Card>
-                <View style={styles.vehicle}>
-                  <Image
-                    resizeMode="contain"
-                    source={vehicleArt[vehicle.type]}
-                    style={styles.vehicleArt}
-                  />
-                  <View style={styles.fill}>
-                    <Label style={styles.model}>{vehicle.model}</Label>
-                    <Plate number={vehicle.plate} />
-                  </View>
+          <Appear>
+            <Card>
+              <View style={styles.vehicle}>
+                <Image resizeMode="contain" source={vehicleArt[vehicle.id]} style={styles.vehicleArt} />
+                <View style={styles.fill}>
+                  <Label style={styles.model}>{driver.vehicleModel || vehicle.label}</Label>
+                  <Plate number={driver.vehicleNumber} />
                 </View>
-              </Card>
-            </Appear>
-          )}
+              </View>
+            </Card>
+          </Appear>
           <Appear delay={90}>
             <Card title="Account">
               <Row
@@ -70,15 +70,17 @@ export function ProfileScreen({
                 label="Mobile number"
                 value={`+91 ${showPhone(phone)}`}
               />
-              {vehicle && (
-                <Row
-                  icon={require('./images/car.png')}
-                  label="Vehicle type"
-                  value={vehicleTypes.find(({ id }) => id === vehicle.type)?.label ?? ''}
-                />
-              )}
+              <Row icon={require('./images/car.png')} label="Vehicle type" value={vehicle.label} />
+              <Row
+                icon={icons.route}
+                label="You can take"
+                value={services.map((service) => serviceNames[service]).join(', ') || 'Nothing yet. Ask our team.'}
+              />
             </Card>
           </Appear>
+          <Entry icon={icons.shield} onPress={() => open({ name: 'safety' })} text="Emergency help and people you trust" title="Safety" />
+          <Entry icon={icons.headset} onPress={() => open({ name: 'help' })} text="Write to our team" title="Help" />
+          <Entry icon={icons.gift} onPress={() => open({ name: 'invite' })} text="Bring another driver" title="Invite a driver" />
           <Appear delay={180}>
             <Pressable
               accessibilityRole="button"

@@ -38,7 +38,7 @@ test('today counts only orders of today, and sales only when delivered', () => {
   const now = new Date(2026, 11, 24, 15)
   const order = (status, day) => ({ status, createdAt: new Date(2026, 11, day, 10).toISOString(), restaurantPaise: status === 'delivered' ? 9000 : null, bill: { itemsPaise: 10000 } })
   const list = [order('created', 24), order('delivered', 24), order('cancelled_by_admin', 24), order('delivered', 23)]
-  assert.deepEqual(m.today(list, now), { completed: 1, orders: 2, salesPaise: 9000 })
+  assert.deepEqual(m.today(list, now), { completed: 1, earnedPaise: 9000, orders: 2, salesPaise: 10000 })
   assert.equal(m.stageOf('reached_drop'), 'out')
   assert.equal(m.stageOf('cancelled_by_customer'), 'cancelled')
 })

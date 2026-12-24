@@ -1,32 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BackHandler, Pressable, StyleSheet, Text as NativeText, Vibration, View } from 'react-native'
-import { foodOrderSchema, ownedRestaurantSchema } from '@shared/contracts/food'
+import { BackHandler, Pressable, StyleSheet, View } from 'react-native'
+import { ownedRestaurantSchema, ownerMenuSchema } from '@shared/contracts/food'
 import type { ItemDto, OwnedRestaurantDto } from '@shared/contracts/food'
-import { Boxes, Compass, House, ShoppingBag, Store } from 'lucide-react-native'
+import { Boxes, Compass, Hammer, House, ShoppingBag, Store } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { api } from '../../api'
-import { colors, fs } from '../../theme'
-import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text } from '../../ui'
-import { useLoad } from '../../useLoad'
+import { colors } from '../../theme'
+import { Box, Button, Choices, Empty, Failed, Loading, Page, Strong, Tabs, Text, Toasts, useNow, useSay } from '../../ui'
+import { messageOf, useLoad } from '../../useLoad'
 import { Home } from './Home'
+import type { SaveShop } from './Home'
 import { ItemForm } from './ItemForm'
 import { Menu } from './Menu'
-import { filters, OrderPage, Orders } from './Orders'
-import type { Filter } from './Orders'
+import { mergeOrders } from './model'
+import type { OrderTab } from './model'
+import { OrderAlert } from './OrderAlert'
+import { OrderPage, Orders } from './Orders'
 import { Register } from './Register'
 import { Settings } from './Settings'
+import { loadHistory, useOrders } from './useOrders'
 
 const listSchema = z.array(ownedRestaurantSchema)
 const fetchMine = () => api('/food/partner/restaurants', listSchema)
 const tabs = [['home', 'Home', House], ['inventory', 'Inventory', Boxes], ['orders', 'Orders', ShoppingBag], ['outlets', 'Outlets', Store], ['explore', 'Explore', Compass]] as const
 type Tab = (typeof tabs)[number][0]
+/** Pages that Home links to and that are not built yet. */
+const soon = { analytics: 'Analytics', offers: 'Offers', reports: 'Reports', reviews: 'Reviews' } as const
 /** A page over the tabs. */
-export type Sheet = { name: 'order'; id: string } | { name: 'item'; item?: ItemDto } | { name: 'register'; shop?: OwnedRestaurantDto }
+export type Sheet = { name: 'order'; id: string } | { name: 'soon'; page: keyof typeof soon } | { name: 'item'; item?: ItemDto } | { name: 'register'; shop?: OwnedRestaurantDto }
 
 /** Food & Dining (M02) for restaurant owners. */
 export function Food({ phone, account }: { phone: string; account: ReactNode }) {
-  const { data: shops, error, reload } = useLoad(fetchMine, 60_000)
+  const { data: shops, error, reload, change } = useLoad(fetchMine, 60_000)
   const [shopId, setShopId] = useState<string>()
   const [sheet, setSheet] = useState<Sheet>()
   const close = useCallback(() => setSheet(undefined), [])
@@ -79,111 +86,169 @@ export function Food({ phone, account }: { phone: string; account: ReactNode }) 
     )
   }
   return (
-    <Approved
-      account={account}
-      key={shop.id}
-      onChoose={setShopId}
-      onClose={close}
-      onSheet={setSheet}
-      reload={reload}
-      sheet={sheet}
-      shop={shop}
-      shops={shops}
-    />
+    <Toasts>
+      <Approved
+        account={account}
+        key={shop.id}
+        onChoose={setShopId}
+        onClose={close}
+        onSheet={setSheet}
+        onShown={(shown) => change((all) => all.map((one) => (one.id === shop.id ? { ...one, ...shown } : one)))}
+        reload={reload}
+        sheet={sheet}
+        shop={shop}
+        shops={shops}
+      />
+    </Toasts>
   )
 }
 
-const ordersSchema = z.array(foodOrderSchema)
-
-function Approved({ shop, shops, sheet, account, reload, onChoose, onSheet, onClose }: {
+function Approved({ shop, shops, sheet, account, reload, onShown, onChoose, onSheet, onClose }: {
   shop: OwnedRestaurantDto
   shops: OwnedRestaurantDto[]
   sheet: Sheet | undefined
   account: ReactNode
   reload: () => Promise<void>
+  /** Shows a change to the restaurant before the server has answered. */
+  onShown: (shown: Partial<OwnedRestaurantDto>) => void
   onChoose: (id: string) => void
   onSheet: (sheet: Sheet) => void
   onClose: () => void
 }) {
+  const { bottom } = useSafeAreaInsets()
+  const say = useSay()
+  const now = useNow()
   const [tab, setTab] = useState<Tab>('home')
-  const [filter, setFilter] = useState<Filter>('all')
-  const load = useCallback(() => api(`/food/partner/restaurants/${shop.id}/orders?limit=100`, ordersSchema), [shop.id])
-  const { data: orders = [], error, reload: reloadOrders } = useLoad(load, 10_000)
-  const seen = useRef(new Set<string>())
+  const [orderTab, setOrderTab] = useState<OrderTab>('new')
+  const [closed, setClosed] = useState<readonly string[]>([]) // new orders whose alert was closed
+  const base = `/food/partner/restaurants/${shop.id}`
+
+  // Loaded here and not on the pages, so that a new order rings on every tab. It does not ring over the dish and restaurant forms.
+  const live = useOrders(shop.id, say)
+  const fetchHistory = useCallback(() => loadHistory(shop.id), [shop.id])
+  const { data: history, reload: reloadHistory } = useLoad(fetchHistory, 5 * 60_000)
+  const fetchMenu = useCallback(() => api(`${base}/menu`, ownerMenuSchema), [base])
+  const { data: menu, reload: reloadMenu } = useLoad(fetchMenu, 5 * 60_000)
+  const orders = mergeOrders(live.orders ?? [], history?.orders ?? [])
   const waiting = orders.filter(({ status }) => status === 'created')
+  const queue = waiting.filter(({ id }) => !closed.includes(id)).reverse() // the longest wait first
 
-  // Vibrates once for each new order, whichever tab is open.
-  useEffect(() => {
-    const fresh = orders.filter(({ id, status }) => status === 'created' && !seen.current.has(id))
-    if (fresh.length) Vibration.vibrate([0, 500, 200, 500])
-    for (const { id } of fresh) seen.current.add(id)
-  }, [orders])
+  const save: SaveShop = async (body, shown) => {
+    if (shown) onShown(shown)
+    let message = ''
+    try {
+      await api(base, ownedRestaurantSchema, { body, method: 'PATCH' })
+    } catch (e) {
+      message = messageOf(e)
+    }
+    await reload() // also takes back what was shown when the server refused
+    return message
+  }
+  const open = (id: string) => {
+    setClosed((ids) => [...ids, id])
+    onSheet({ id, name: 'order' })
+  }
+  const choose = (next: Tab) => {
+    if (next === 'home') void reloadMenu() // it may have changed on the Inventory page
+    setTab(next)
+  }
 
-  if (sheet?.name === 'order') return <OrderPage id={sheet.id} onBack={() => { onClose(); void reloadOrders() }} shopId={shop.id} />
+  const page =
+    sheet?.name === 'order' ? (
+      <OrderPage live={live} onBack={onClose} order={orders.find(({ id }) => id === sheet.id)} />
+    ) : sheet?.name === 'soon' ? (
+      <Page flush onBack={onClose} title={soon[sheet.page]}>
+        <Empty icon={Hammer}>This page is not ready yet. We are still building it.</Empty>
+      </Page>
+    ) : tab === 'home' ? (
+      <Home
+        history={history}
+        live={live}
+        menu={menu}
+        now={now}
+        onGo={(to) => (to === 'orders' || to === 'inventory' ? choose(to) : onSheet({ name: 'soon', page: to }))}
+        onOpen={open}
+        onRefresh={() => Promise.all([reload(), live.reload(), reloadHistory(), reloadMenu()])}
+        onSave={save}
+        orders={orders}
+        shop={shop}
+      />
+    ) : tab === 'orders' ? (
+      <Orders
+        isComplete={history?.isComplete ?? false}
+        live={live}
+        now={now}
+        onOnline={() => void save({ isAcceptingOrders: true }).then((message) => message && say(message))}
+        onOpen={open}
+        onTab={setOrderTab}
+        orders={orders}
+        shop={shop}
+        tab={orderTab}
+      />
+    ) : (
+      <Page flush key={tab} title={tabs.find(([id]) => id === tab)![1]}>
+        {tab === 'inventory' ? (
+          <Menu onOpen={(item) => onSheet({ item, name: 'item' })} shopId={shop.id} />
+        ) : tab === 'outlets' ? (
+          <>
+            {shops.map((other) => (
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: other.id === shop.id }} key={other.id} onPress={() => onChoose(other.id)}>
+                <Box>
+                  <Strong>{other.name}</Strong>
+                  <Text tone="muted">{[other.addressLine, other.area, other.city].filter(Boolean).join(', ')}</Text>
+                  <Text tone={other.id === shop.id ? 'success' : 'muted'}>{other.id === shop.id ? 'Open now on this phone' : 'Tap to switch'}</Text>
+                </Box>
+              </Pressable>
+            ))}
+            <Button label="Add another restaurant" onPress={() => onSheet({ name: 'register' })} />
+          </>
+        ) : (
+          <Settings onChanged={reload} shop={shop}>
+            {account}
+          </Settings>
+        )}
+      </Page>
+    )
 
-  const open = (id: string) => onSheet({ id, name: 'order' })
   return (
-    <Page
-      bar={<Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />}
-      key={tab}
-      title={tabs.find(([id]) => id === tab)![1]}
-      {...(tab === 'home'
-        ? {
-            header: (
-              <View style={styles.brand}>
-                <View style={styles.logo}>
-                  <NativeText style={styles.logoText}>{shop.name.slice(0, 1).toUpperCase()}</NativeText>
-                </View>
-                <View style={styles.brandText}>
-                  <NativeText numberOfLines={1} style={styles.name}>{shop.name}</NativeText>
-                  <View style={styles.status}>
-                    <NativeText style={styles.sub}>{shop.area || shop.city}</NativeText>
-                    <View style={[styles.dot, { backgroundColor: shop.isOpen ? '#4ADE80' : '#94A3B8' }]} />
-                    <NativeText style={styles.sub}>{shop.isOpen ? 'Online' : 'Offline'}</NativeText>
-                  </View>
-                </View>
-              </View>
-            ),
-          }
-        : {})}
-      {...(tab === 'orders' ? { tail: <Choices dark label="Show" onPress={setFilter} options={filters} value={filter} /> } : {})}
-    >
-      {!shop.isActive && <Text tone="danger">An admin has switched this restaurant off. Customers cannot see it.</Text>}
-      {tab === 'home' ? (
-        <Home error={error} onAllOrders={() => setTab('orders')} onOpen={open} onOrdersChanged={reloadOrders} onShopChanged={reload} orders={orders} shop={shop} />
-      ) : tab === 'inventory' ? (
-        <Menu onOpen={(item) => onSheet({ item, name: 'item' })} shopId={shop.id} />
-      ) : tab === 'orders' ? (
-        <Orders error={error} filter={filter} onChanged={reloadOrders} onOpen={open} orders={orders} shop={shop} />
-      ) : tab === 'outlets' ? (
-        <>
-          {shops.map((other) => (
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: other.id === shop.id }} key={other.id} onPress={() => onChoose(other.id)}>
-              <Box>
-                <Strong>{other.name}</Strong>
-                <Text tone="muted">{[other.addressLine, other.area, other.city].filter(Boolean).join(', ')}</Text>
-                <Text tone={other.id === shop.id ? 'success' : 'muted'}>{other.id === shop.id ? 'Open now on this phone' : 'Tap to switch'}</Text>
-              </Box>
-            </Pressable>
-          ))}
-          <Button label="Add another restaurant" onPress={() => onSheet({ name: 'register' })} />
-        </>
-      ) : (
-        <Settings onChanged={reload} shop={shop}>
-          {account}
-        </Settings>
+    <View style={styles.shell}>
+      <View style={styles.fill}>
+        {page}
+      </View>
+      {!shop.isActive && (
+        <View style={styles.off}>
+          <Text tone="danger">An admin has switched this restaurant off. Customers cannot see it.</Text>
+        </View>
       )}
-    </Page>
+      <View style={[styles.bar, { paddingBottom: Math.max(bottom, 10) }]}>
+        <Tabs
+          badges={{ orders: waiting.length }}
+          onChange={(next) => {
+            onClose()
+            choose(next)
+          }}
+          tabs={tabs}
+          value={tab}
+        />
+      </View>
+      {/* It lies over the top of the page, where an open order has its back button. */}
+      {sheet?.name !== 'order' && (
+        <OrderAlert
+          isBusy={queue[0] !== undefined && live.busy.has(queue[0].id)}
+          onAccept={(order) => void live.move(order, 'confirmed')}
+          onClose={({ id }) => setClosed((ids) => [...ids, id])}
+          onView={({ id }) => open(id)}
+          queue={queue}
+          vibrate
+        />
+      )}
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  brand: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 56 },
-  brandText: { flex: 1 },
-  logo: { alignItems: 'center', backgroundColor: colors.primary, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 16, borderWidth: 2, height: 52, justifyContent: 'center', width: 52 },
-  logoText: { color: colors.white, fontSize: fs.title, fontWeight: '700' },
-  name: { color: colors.white, fontSize: fs.section, fontWeight: '600' },
-  status: { alignItems: 'center', flexDirection: 'row', gap: 6 },
-  dot: { borderRadius: 3, height: 6, width: 6 },
-  sub: { color: 'rgba(255,255,255,0.82)', fontSize: fs.label, fontWeight: '600' },
+  shell: { backgroundColor: colors.bg, flex: 1 },
+  fill: { flex: 1 },
+  bar: { paddingHorizontal: 16, paddingTop: 6 },
+  off: { paddingHorizontal: 16, paddingTop: 8 },
 })

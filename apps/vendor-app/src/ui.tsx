@@ -1,10 +1,11 @@
-import { useId } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text as NativeText, TextInput, View,
+  ActivityIndicator, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch,
+  Text as NativeText, TextInput, View,
 } from 'react-native'
 import type { TextInputProps } from 'react-native'
-import { ArrowLeft } from 'lucide-react-native'
+import { ArrowLeft, ArrowRight, ChevronRight, Search, Star, X } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
@@ -28,6 +29,16 @@ export function Gradient() {
   )
 }
 
+/** The time now, read again every `every` milliseconds. For "waiting 2m" and breaks that end by themselves. */
+export function useNow(every = 15_000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), every)
+    return () => clearInterval(timer)
+  }, [every])
+  return now
+}
+
 /** A page under the teal bar. The content scrolls, and moves up for the keyboard. */
 export function Page({
   title,
@@ -36,10 +47,13 @@ export function Page({
   tail,
   bar,
   float,
+  overlay,
+  onRefresh,
+  flush = false,
   children,
 }: {
   title: string
-  onBack?: () => void
+  onBack?: (() => void) | undefined
   /** Replaces the title, for the home page. */
   header?: ReactNode
   /** Extra content inside the bar, such as filter chips. */
@@ -48,9 +62,16 @@ export function Page({
   bar?: ReactNode
   /** Stays above the content, such as an add button. */
   float?: ReactNode
+  /** Covers the whole page, such as a `Sheet`. */
+  overlay?: ReactNode
+  /** Pulling the content down calls this. */
+  onRefresh?: (() => Promise<unknown>) | undefined
+  /** Something else, such as the tab bar, already keeps clear of the bottom edge of the phone. */
+  flush?: boolean
   children: ReactNode
 }) {
   const { top, bottom } = useSafeAreaInsets()
+  const [refreshing, setRefreshing] = useState(false)
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.page}>
       <View style={[styles.header, { paddingTop: top + 8 }]}>
@@ -69,20 +90,34 @@ export function Page({
       </View>
       <View style={styles.fill}>
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: (bar ? 0 : bottom) + (float ? 88 : 24) }]}
+          contentContainerStyle={[styles.content, { paddingBottom: (bar || flush ? 0 : bottom) + (float ? 88 : 24) }]}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                colors={[colors.primary]}
+                onRefresh={() => {
+                  setRefreshing(true)
+                  void onRefresh().finally(() => setRefreshing(false))
+                }}
+                refreshing={refreshing}
+                tintColor={colors.primary}
+              />
+            ) : undefined
+          }
         >
           {children}
         </ScrollView>
         {float}
       </View>
       {bar && <View style={[styles.barWrap, { paddingBottom: Math.max(bottom, 10) }]}>{bar}</View>}
+      {overlay}
     </KeyboardAvoidingView>
   )
 }
 
 /** The floating bar with the main pages. */
-export function Tabs<T extends string>({ tabs, value, onChange, badges }: { tabs: readonly (readonly [T, string, LucideIcon])[]; value: T; onChange: (tab: T) => void; badges?: Partial<Record<T, number>> }) {
+export function Tabs<T extends string>({ tabs, value, onChange, badges }: { tabs: readonly (readonly [T, string, LucideIcon])[]; value: T | undefined; onChange: (tab: T) => void; badges?: Partial<Record<T, number>> }) {
   return (
     <View accessibilityRole="tablist" style={styles.tabs}>
       {tabs.map(([id, label, Icon]) => {
@@ -90,7 +125,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, badges }: { tabs
         const tint = on ? colors.white : 'rgba(255,255,255,0.65)'
         const badge = badges?.[id] ?? 0
         return (
-          <Pressable accessibilityLabel={label} accessibilityRole="tab" accessibilityState={{ selected: on }} key={id} onPress={() => onChange(id)} style={[styles.tab, on && styles.tabOn]}>
+          <Pressable accessibilityLabel={badge > 0 ? `${label}, ${badge} new` : label} accessibilityRole="tab" accessibilityState={{ selected: on }} key={id} onPress={() => onChange(id)} style={[styles.tab, on && styles.tabOn]}>
             <View>
               <Icon color={tint} size={22} strokeWidth={on ? 2.5 : 2} />
               {badge > 0 && (
@@ -114,26 +149,67 @@ export const Text = ({ tone = 'body', size = 'body', children }: { tone?: keyof 
   <NativeText style={[{ color: tones[tone], fontSize: sizes[size] }, size === 'title' && styles.bold]}>{children}</NativeText>
 )
 
-export function Button({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
+const buttonTones = {
+  primary: { bg: colors.primary, fg: colors.white, edge: colors.primary },
+  soft: { bg: colors.soft, fg: colors.primary, edge: colors.line },
+  danger: { bg: colors.dangerSoft, fg: colors.danger, edge: '#F5B5B5' },
+} as const
+
+/** `busy` shows a spinner and refuses taps, so one tap is one request. */
+export function Button({ label, onPress, disabled = false, tone = 'primary', icon: Icon, busy = false }: {
+  label: string
+  onPress: () => void
+  disabled?: boolean
+  tone?: keyof typeof buttonTones
+  icon?: LucideIcon | undefined
+  busy?: boolean
+}) {
+  const { bg, fg, edge } = buttonTones[tone]
+  const off = disabled || busy
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityState={{ busy, disabled: off }}
+      disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, (pressed || disabled) && styles.pressed]}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: edge }, (pressed || off) && styles.pressed]}
     >
-      <NativeText style={styles.buttonText}>{label}</NativeText>
+      {busy ? <ActivityIndicator color={fg} size="small" /> : Icon ? <Icon color={fg} size={16} /> : null}
+      <NativeText numberOfLines={1} style={[styles.buttonText, { color: fg }]}>{label}</NativeText>
     </Pressable>
   )
 }
 
-export function Input({ label, error, ...props }: Omit<TextInputProps, 'style'> & { label: string; error?: string }) {
+export function Input({ label, error, ...props }: Omit<TextInputProps, 'style'> & { label: string; error?: string | undefined }) {
   return (
     <View style={styles.field}>
       <NativeText style={styles.label}>{label}</NativeText>
-      <TextInput accessibilityLabel={label} placeholderTextColor={colors.textMuted} style={[styles.input, error ? styles.inputError : null]} {...props} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={colors.textMuted} style={[styles.input, props.multiline && styles.inputTall, error ? styles.inputError : null]} {...props} />
       {error ? <Text size="caption" tone="danger">{error}</Text> : null}
+    </View>
+  )
+}
+
+/** A search field with a clear button. */
+export function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
+  return (
+    <View style={styles.search}>
+      <Search color={colors.textMuted} size={18} />
+      <TextInput
+        accessibilityLabel={label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        onChangeText={onChange}
+        placeholder={label}
+        placeholderTextColor={colors.textMuted}
+        style={styles.searchInput}
+        value={value}
+      />
+      {value !== '' && (
+        <Pressable accessibilityLabel="Clear the search" accessibilityRole="button" hitSlop={10} onPress={() => onChange('')}>
+          <X color={colors.textMuted} size={16} />
+        </Pressable>
+      )}
     </View>
   )
 }
@@ -148,6 +224,29 @@ export function Box({ children, onPress, alert }: { children: ReactNode; onPress
     </Pressable>
   )
 }
+
+/** A white card with a title and, when given, a link on the right such as "View all". */
+export function Card({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children: ReactNode }) {
+  return (
+    <View style={styles.box}>
+      <View style={styles.row}>
+        <NativeText accessibilityRole="header" style={styles.cardTitle}>{title}</NativeText>
+        {action && onAction && (
+          <Pressable accessibilityLabel={action} accessibilityRole="button" hitSlop={10} onPress={onAction} style={styles.cardLink}>
+            <NativeText style={styles.linkText}>{action}</NativeText>
+            <ArrowRight color={colors.primary} size={13} />
+          </Pressable>
+        )}
+      </View>
+      {children}
+    </View>
+  )
+}
+
+/** The small heading over a group of cards. */
+export const Heading = ({ children }: { children: string }) => (
+  <NativeText accessibilityRole="header" style={styles.heading}>{children}</NativeText>
+)
 
 export const Row = ({ children }: { children: ReactNode }) => <View style={styles.row}>{children}</View>
 export const Fill = ({ children }: { children: ReactNode }) => <View style={styles.fill}>{children}</View>
@@ -198,6 +297,34 @@ export function Choices<T extends string>({ label, options, value, onPress, dark
   )
 }
 
+/** A pill with the choices side by side. The chosen one is solid. A number after the name is shown as a count. */
+export function Segment<T extends string>({ options, value, onChange }: { options: readonly (readonly [T, string, number?])[]; value: T; onChange: (id: T) => void }) {
+  return (
+    <View accessibilityRole="tablist" style={styles.segment}>
+      {options.map(([id, label, count]) => {
+        const on = id === value
+        return (
+          <Pressable
+            accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            key={id}
+            onPress={() => onChange(id)}
+            style={[styles.segmentButton, on && styles.segmentOn]}
+          >
+            <NativeText numberOfLines={1} style={[styles.segmentText, on && styles.segmentTextOn]}>{label}</NativeText>
+            {count !== undefined && count > 0 && (
+              <View style={[styles.count, on && styles.countOn]}>
+                <NativeText style={[styles.countText, on && styles.countTextOn]}>{count > 99 ? '99+' : count}</NativeText>
+              </View>
+            )}
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
 export const Toggle = ({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) => (
   <Switch
     accessibilityLabel={label}
@@ -208,6 +335,156 @@ export const Toggle = ({ label, value, onChange, disabled }: { label: string; va
     value={value}
   />
 )
+
+const tagTones = {
+  neutral: [colors.surfaceLight, colors.textSecondary],
+  success: [colors.soft, colors.primary],
+  warning: [colors.warningSoft, colors.warning],
+  danger: [colors.dangerSoft, colors.danger],
+  info: [colors.infoSoft, colors.info],
+} as const
+
+/** A small label, such as "Waiting for approval". */
+export const Tag = ({ label, tone = 'neutral' }: { label: string; tone?: keyof typeof tagTones }) => (
+  <View style={[styles.tag, { backgroundColor: tagTones[tone][0] }]}>
+    <NativeText style={[styles.tagText, { color: tagTones[tone][1] }]}>{label}</NativeText>
+  </View>
+)
+
+/** A photo, or an icon on a soft square when there is none. `image` is a full address. */
+export function Thumb({ image, size, icon: Icon, radius = 14 }: { image: string; size: number; icon: LucideIcon; radius?: number }) {
+  const box = { borderRadius: radius, height: size, width: size }
+  return image ? (
+    <Image accessibilityIgnoresInvertColors source={{ uri: image }} style={box} />
+  ) : (
+    <View style={[box, styles.noPhoto]}>
+      <Icon color={colors.primary} size={Math.round(size * 0.38)} />
+    </View>
+  )
+}
+
+const dietTints: Record<string, string> = { egg: colors.amber, non_veg: colors.danger, veg: colors.success }
+const dietNames: Record<string, string> = { egg: 'Contains egg', non_veg: 'Non-vegetarian', veg: 'Vegetarian' }
+
+/** The square with a dot that marks a dish as veg, egg or non-veg. */
+export function VegMark({ type }: { type: string }) {
+  const tint = dietTints[type] ?? colors.textMuted
+  return (
+    <View accessibilityLabel={dietNames[type] ?? type} accessible style={[styles.veg, { borderColor: tint }]}>
+      <View style={[styles.vegDot, { backgroundColor: tint }]} />
+    </View>
+  )
+}
+
+/** Five stars, `value` of them filled. */
+export const Stars = ({ value, size = 14 }: { value: number; size?: number }) => (
+  <View accessibilityLabel={`${value} of 5 stars`} accessible style={styles.stars}>
+    {[1, 2, 3, 4, 5].map((n) => (
+      <Star color={colors.amber} fill={n <= Math.round(value) ? colors.amber : 'transparent'} key={n} size={size} />
+    ))}
+  </View>
+)
+
+/** A line of a settings list: icon, title, a line under it, and an arrow. `soon` marks a page that is not built. */
+export function MenuRow({ icon: Icon, title, sub, onPress, soon = false, danger = false }: {
+  icon: LucideIcon
+  title: string
+  sub?: string | undefined
+  onPress?: (() => void) | undefined
+  soon?: boolean
+  danger?: boolean
+}) {
+  const tint = danger ? colors.danger : soon ? colors.textMuted : colors.primary
+  return (
+    <Pressable
+      accessibilityLabel={soon ? `${title}, coming soon` : title}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: soon || !onPress }}
+      disabled={soon || !onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}
+    >
+      <View style={styles.menuIcon}>
+        <Icon color={tint} size={18} />
+      </View>
+      <View style={styles.fill}>
+        <NativeText style={[styles.menuTitle, danger && styles.dangerText, soon && styles.mutedText]}>{title}</NativeText>
+        {sub ? <NativeText style={styles.menuSub}>{sub}</NativeText> : null}
+      </View>
+      {soon ? <Tag label="Coming soon" /> : onPress ? <ChevronRight color={colors.textMuted} size={18} /> : null}
+    </Pressable>
+  )
+}
+
+/** False around a page that is kept but hidden, such as a tab that is not open. */
+export const Shown = createContext(true)
+
+/**
+ * A panel that slides over the bottom of a page. Give it to the page's `overlay`, so it covers the page and not only a card.
+ * The phone's back button closes it.
+ */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const isShown = useContext(Shown)
+  useEffect(() => {
+    if (!isShown) return
+    const button = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose()
+      return true
+    })
+    return () => button.remove()
+  }, [onClose, isShown])
+  return (
+    <View style={styles.sheetWrap}>
+      <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={styles.scrim} />
+      <View accessibilityViewIsModal style={styles.sheet}>
+        <View style={styles.row}>
+          <NativeText accessibilityRole="header" numberOfLines={2} style={styles.sheetTitle}>{title}</NativeText>
+          <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.sheetClose}>
+            <X color={colors.textSecondary} size={18} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      </View>
+    </View>
+  )
+}
+
+type Say = (text: string, tone?: 'danger' | 'success') => void
+const SayContext = createContext<Say>(() => {})
+/** Shows a short message over whatever is open, for example when the server refuses a change. */
+export const useSay = () => useContext(SayContext)
+
+/** Put this around the screens that use `useSay`. The message goes away by itself, or on a tap. */
+export function Toasts({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<{ text: string; tone: 'danger' | 'success' }>()
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const say = useCallback<Say>((text, tone = 'danger') => {
+    clearTimeout(timer.current)
+    setToast({ text, tone })
+    timer.current = setTimeout(() => setToast(undefined), 5000)
+  }, [])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <SayContext.Provider value={say}>
+      <View style={styles.fill}>
+        {children}
+        {toast && (
+          <Pressable
+            accessibilityLabel={`${toast.text} Close`}
+            accessibilityLiveRegion="assertive"
+            accessibilityRole="alert"
+            onPress={() => setToast(undefined)}
+            style={[styles.toast, toast.tone === 'success' && styles.toastGood]}
+          >
+            <NativeText style={styles.toastText}>{toast.text}</NativeText>
+          </Pressable>
+        )}
+      </View>
+    </SayContext.Provider>
+  )
+}
 
 export const Loading = () => (
   <View accessibilityLabel="Loading" accessible style={styles.notice}>
@@ -278,8 +555,8 @@ const styles = StyleSheet.create({
     top: -6,
   },
   badgeText: { color: colors.white, fontSize: fs.meta, fontWeight: '700' },
-  button: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 22, justifyContent: 'center', minHeight: 44, paddingHorizontal: 24 },
-  buttonText: { color: colors.white, fontSize: fs.body, fontWeight: '600' },
+  button: { alignItems: 'center', borderRadius: 22, borderWidth: 1, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 44, paddingHorizontal: 20 },
+  buttonText: { fontSize: fs.body, fontWeight: '600' },
   field: { gap: 4 },
   label: { color: colors.textSecondary, fontSize: fs.secondary, fontWeight: '600' },
   input: {
@@ -292,15 +569,32 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 14,
   },
+  inputTall: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   inputError: { borderColor: colors.danger },
+  search: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 24,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    height: 46,
+    paddingHorizontal: 14,
+  },
+  searchInput: { color: colors.text, flex: 1, fontSize: fs.card, padding: 0 },
   box: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 20, borderWidth: 1, gap: 8, padding: 14, ...shadow },
   boxAlert: { borderColor: '#F3B1B1' },
+  cardTitle: { color: colors.text, flex: 1, fontSize: fs.card, fontWeight: '700' },
+  cardLink: { alignItems: 'center', flexDirection: 'row', gap: 4 },
+  heading: { color: colors.deep, fontSize: fs.card, fontWeight: '700', marginTop: 4 },
   pressed: { opacity: 0.55 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   strong: { color: colors.text, fontSize: fs.card, fontWeight: '600' },
   link: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 32 },
   linkText: { color: colors.primary, fontSize: fs.body, fontWeight: '600' },
   dangerText: { color: colors.danger },
+  mutedText: { color: colors.textSecondary },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chipLine: { gap: 8 },
   chip: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 18, borderWidth: 1, height: 36, justifyContent: 'center', paddingHorizontal: 14 },
@@ -311,6 +605,34 @@ const styles = StyleSheet.create({
   chipTextOn: { color: colors.white },
   chipTextDark: { color: 'rgba(255,255,255,0.92)' },
   chipTextDarkOn: { color: colors.deep },
+  segment: { backgroundColor: colors.surfaceLight, borderRadius: 22, flexDirection: 'row', padding: 4 },
+  segmentButton: { alignItems: 'center', borderRadius: 18, flex: 1, flexDirection: 'row', gap: 6, height: 36, justifyContent: 'center', paddingHorizontal: 4 },
+  segmentOn: { backgroundColor: colors.deep },
+  segmentText: { color: colors.textSecondary, flexShrink: 1, fontSize: fs.secondary, fontWeight: '600' },
+  segmentTextOn: { color: colors.white },
+  count: { alignItems: 'center', backgroundColor: colors.border, borderRadius: 9, height: 18, justifyContent: 'center', minWidth: 18, paddingHorizontal: 4 },
+  countOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  countText: { color: colors.textSecondary, fontSize: fs.meta, fontWeight: '700' },
+  countTextOn: { color: colors.white },
+  tag: { alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  tagText: { fontSize: fs.meta, fontWeight: '700' },
+  noPhoto: { alignItems: 'center', backgroundColor: colors.soft, justifyContent: 'center' },
+  veg: { alignItems: 'center', borderRadius: 3, borderWidth: 1.5, height: 14, justifyContent: 'center', width: 14 },
+  vegDot: { borderRadius: 3, height: 6, width: 6 },
+  stars: { flexDirection: 'row', gap: 2 },
+  menuRow: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 48, paddingVertical: 6 },
+  menuIcon: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 12, height: 36, justifyContent: 'center', width: 36 },
+  menuTitle: { color: colors.text, fontSize: fs.body, fontWeight: '600' },
+  menuSub: { color: colors.textSecondary, fontSize: fs.label, marginTop: 2 },
+  sheetWrap: { inset: 0, justifyContent: 'flex-end', position: 'absolute', zIndex: 20 },
+  scrim: { backgroundColor: 'rgba(6, 44, 43, 0.5)', inset: 0, position: 'absolute' },
+  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 8, maxHeight: '88%', paddingHorizontal: 16, paddingTop: 16 },
+  sheetTitle: { color: colors.text, flex: 1, fontSize: fs.section, fontWeight: '700' },
+  sheetClose: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
+  sheetBody: { gap: 12, paddingBottom: 20, paddingTop: 4 },
+  toast: { backgroundColor: colors.danger, borderRadius: 16, bottom: 96, left: 16, padding: 14, position: 'absolute', right: 16, zIndex: 40, ...shadow },
+  toastGood: { backgroundColor: colors.deep },
+  toastText: { color: colors.white, fontSize: fs.body, fontWeight: '600' },
   notice: { alignItems: 'stretch', gap: 12, paddingHorizontal: 24, paddingVertical: 36 },
   emptyArt: { alignItems: 'center', alignSelf: 'center', backgroundColor: colors.soft, borderRadius: 42, height: 84, justifyContent: 'center', width: 84 },
   emptyText: { color: colors.textSecondary, fontSize: fs.body, textAlign: 'center' },

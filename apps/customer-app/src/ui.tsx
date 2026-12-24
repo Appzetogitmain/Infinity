@@ -15,7 +15,7 @@ import {
 } from 'react-native'
 import type { GestureResponderEvent, TextProps } from 'react-native'
 
-/** Colours of the approved home page mockup. The brand colour in shared/tokens is teal. */
+/** Colours of the approved home page mockup. shared/tokens uses the same purple. */
 export const color = {
   page: '#F6F5FE',
   white: '#FFFFFF',

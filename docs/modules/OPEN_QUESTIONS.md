@@ -5,8 +5,10 @@ Each question must be answered before work on that module starts. Write the answ
 ## M01: Mobility & Transport
 
 - [ ] Who owns fare/pricing rules (base fare, surge, outstation per-km)?
-- [ ] Driver KYC, licence and vehicle document verification: in-house or vendor?
-- [ ] Which mobility sub-categories are in MVP (suggest Mini Cab + Bike + Auto first)?
+- [x] Driver KYC, licence and vehicle document verification: in-house or vendor?
+  - 2026-12-23: in-house. Our admin team checks documents by hand at first.
+- [x] Which mobility sub-categories are in MVP (suggest Mini Cab + Bike + Auto first)?
+  - 2026-12-23: Mini Cab, Bike and Auto. Deliveries come later.
 
 ## M02: Food & Dining
 

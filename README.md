@@ -17,6 +17,7 @@ One platform for many services: three mobile apps, one web app and one API.
 3. [Database rules](docs/DATABASE.md): which database to use and what needs permission
 4. [Architecture](docs/ARCHITECTURE.md): how the parts fit and who owns what
 5. [Module specs](docs/modules/): features, notes and open questions for each of the 12 modules
+6. [Project context](docs/context/README.md): what is done, in progress and blocked
 
 To put it on a server, see [Deployment](docs/DEPLOYMENT.md).
 

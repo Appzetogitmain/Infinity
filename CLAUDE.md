@@ -11,6 +11,15 @@ Follow `docs/TEAM_RULES.md` and `docs/ARCHITECTURE.md`. Most important:
 - This repository is public: never commit secrets, passwords or customer data.
 - Before finishing, run `npm run typecheck`, `npm run lint` and the tests in each project you changed. In `backend`, run `npm run test:unit`; run `npm test` only with a separate local database, because it deletes data.
 
+## Project context: required for every task
+
+`docs/context/` is the team's shared progress record. Follow `docs/context/README.md`.
+
+- **Before work:** get the latest code, then read the context file for the area you will change.
+- **After work:** if you changed anything in the project, update that context file before you say the task is finished. Do this without being asked, and include it in the same commit as the code.
+- Updating context files is always allowed, even when you work in only one module.
+- Never write secrets, customer data or private client matters there.
+
 ## Database
 
 Read `docs/DATABASE.md` before any database work. Use only the development database `infinity_dev`, which `npm run dev` connects to by itself.

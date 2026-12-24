@@ -5,7 +5,7 @@ import { ApiRequestError, createApiClient } from '@shared/contracts/http'
 
 const client = createApiClient(import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1')
 
-type Options = { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown }
 
 /** The API client and sign-in of one panel. Admin and developer never share a session. */
 function createSession(panel: 'admin' | 'developer') {
@@ -30,10 +30,10 @@ function createSession(panel: 'admin' | 'developer') {
     }
   }
 
-  async function request<T extends z.ZodType>(path: string, schema: T, options: Options = {}) {
+  async function send<T extends z.ZodType>(path: string, schema: T, options: Options = {}) {
     const token = read()?.token
     try {
-      return await client(`/${panel}${path}`, schema, {
+      return await client(path, schema, {
         ...options,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
@@ -43,9 +43,15 @@ function createSession(panel: 'admin' | 'developer') {
     }
   }
 
+  const request = <T extends z.ZodType>(path: string, schema: T, options?: Options) =>
+    send(`/${panel}${path}`, schema, options)
+
   return {
     panel,
     request,
+    /** The part of a module's API that belongs to this panel, such as /food/admin/orders. */
+    moduleRequest: <T extends z.ZodType>(module: string, path: string, schema: T, options?: Options) =>
+      send(`/${module}/${panel}${path}`, schema, options),
     /** The signed-in account, or undefined. Re-renders on sign-in and sign-out. */
     useUser(): Staff | undefined {
       const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key))

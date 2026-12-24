@@ -21,6 +21,8 @@ export const services = [
   ['laundry', 'Laundry', 'Lifestyle', 'Clean', '#6422CE'],
 ] as const
 
+export type ModuleId = (typeof services)[number][0]
+
 const art = {
   mobility: require('./images/mobility.jpg'),
   food: require('./images/food.jpg'),
@@ -36,26 +38,40 @@ const art = {
   laundry: require('./images/laundry.jpg'),
 }
 
-/** The cards open nothing until their module is built. `soon` turns one gray under a red slip. */
+/** A card opens nothing until its module is built. `soon` turns one gray under a red slip. */
 export function ServiceCard({
   service: [id, title, subtitle, badge, tint],
   soon = false,
+  onPress,
   style,
 }: {
   service: (typeof services)[number]
   soon?: boolean
+  onPress?: () => void
   style: ViewStyle
 }) {
   const card = (
     <Card
       art={<Image source={art[id]} style={styles.cover} />}
       badge={badge}
-      style={soon ? styles.fill : style}
+      style={soon || onPress ? styles.fill : style}
       subtitle={subtitle}
       tint={tint}
       title={title}
     />
   )
+  if (onPress) {
+    return (
+      <Pressable
+        accessibilityLabel={`${t(title)}, ${t(subtitle)}`}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [style, pressed && styles.pressed]}
+      >
+        {card}
+      </Pressable>
+    )
+  }
   if (!soon) return card
   return (
     <View style={[style, styles.soon]}>

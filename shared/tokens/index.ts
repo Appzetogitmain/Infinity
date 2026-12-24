@@ -1,13 +1,13 @@
 /** Design tokens. The only place where colours, spacing and radii are defined. */
 export const colors = {
-  primary: '#0F766E',
-  primaryPressed: '#115E59',
+  primary: '#4D14C8',
+  primaryPressed: '#3A0F99',
   onPrimary: '#FFFFFF',
-  background: '#F6F8F9',
+  background: '#F6F5FE',
   surface: '#FFFFFF',
-  text: '#122B40',
-  textMuted: '#52616E',
-  border: '#D5DCE1',
+  text: '#00002B',
+  textMuted: '#535084',
+  border: '#E1DBFA',
   danger: '#B42318',
   success: '#157347',
 } as const

@@ -1,14 +1,13 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { LoginInput } from '@contracts/admin'
 import { db } from '../../config/database'
 import { ApiError } from '../../utils/ApiError'
 import { recordAudit } from '../audit/audit'
 import { hashPassword, verifyPassword } from './password'
+import { hashToken, newToken } from './tokens'
 
 export type Panel = 'admin' | 'developer'
 const HOURS = 12
-
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /** Compared against when the email is unknown, so both failures take the same time. */
 const dummyHash = hashPassword(randomBytes(16).toString('hex'))
@@ -24,7 +23,7 @@ export async function login(panel: Panel, { email, password }: LoginInput) {
     throw new ApiError(401, 'Email or password is incorrect.', 'INVALID_LOGIN')
   }
 
-  const token = randomBytes(32).toString('base64url')
+  const token = newToken()
   await db.adminSession.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } })
   await db.adminSession.create({
     data: {

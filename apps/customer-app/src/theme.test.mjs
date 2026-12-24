@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { colors } from '../../../shared/tokens/index.ts'
 import { recolor, themes } from './theme.ts'
 
-test('the themes are the brand and the colours of the cards', () => {
-  assert.equal(themes.Infinity, colors.primary)
+test('the themes are the colours of the cards', () => {
   const code = readFileSync(new URL('./ServiceCard.tsx', import.meta.url), 'utf8')
   for (const [name, tint] of Object.entries(themes)) {
     if (name === 'Infinity' || name === 'Grocery') continue // Grocery is darker than its card

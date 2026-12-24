@@ -22,7 +22,7 @@ model Category {
   updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([parentId])
-  @@map("categories")
+  @@map("modules")
 }
 
 /// One row for every ride, order, booking or job in any module.
@@ -38,6 +38,7 @@ model Order {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   events         OrderEvent[]
+  food           FoodOrder?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])
@@ -112,4 +113,14 @@ model ModuleSetting {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("module_settings")
+}
+
+/// Keys and credentials saved from the developer panel. Values are encrypted with ENCRYPTION_KEY.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("app_settings")
 }

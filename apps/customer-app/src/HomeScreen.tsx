@@ -24,6 +24,7 @@ import { t } from './language'
 import voice from './NativeVoice'
 import { search } from './search'
 import { MoreCard, ServiceCard, services } from './ServiceCard'
+import type { ModuleId } from './ServiceCard'
 import { Appear, Icon, Label, Text, art, color, themed, tone } from './ui'
 
 /** The accent in the second title line is yellow. In other languages, the whole line is. */
@@ -72,7 +73,16 @@ type HeaderProps = {
 const roundSlop = { bottom: 10, left: 4, right: 4, top: 10 }
 
 /** Home page from the approved mockup. More opens the page with all services. */
-export function HomeScreen(props: HeaderProps) {
+export function HomeScreen({
+  isInFront,
+  openerOf,
+  ...props
+}: HeaderProps & {
+  /** False while another page covers this one, so its search box cannot take the keyboard. */
+  isInFront: boolean
+  /** What a card does. Undefined until its module is built. */
+  openerOf: (id: ModuleId) => (() => void) | undefined
+}) {
   const { onOpen } = props
   const [query, setQuery] = useState('')
 
@@ -97,7 +107,7 @@ export function HomeScreen(props: HeaderProps) {
           showsVerticalScrollIndicator={false}
         >
           <Header {...props} />
-          <Search onChange={setQuery} query={query} />
+          <Search editable={isInFront} onChange={setQuery} query={query} />
           {query.trim() === '' ? (
             <>
               <Banners />
@@ -105,13 +115,18 @@ export function HomeScreen(props: HeaderProps) {
                 {services
                   .filter(([id]) => id !== 'laundry') // More takes its place
                   .map((service) => (
-                    <ServiceCard key={service[0]} service={service} style={styles.gridCard} />
+                    <ServiceCard
+                      key={service[0]}
+                      onPress={openerOf(service[0])}
+                      service={service}
+                      style={styles.gridCard}
+                    />
                   ))}
                 <MoreCard onPress={(event) => onOpen('services', event)} style={styles.gridCard} />
               </View>
             </>
           ) : (
-            <Results query={query.trim()} />
+            <Results openerOf={openerOf} query={query.trim()} />
           )}
         </ScrollView>
       </SafeAreaView>
@@ -194,7 +209,15 @@ function usePlaceholder(typed: boolean) {
 }
 
 /** Search by typing or by voice. */
-function Search({ query, onChange }: { query: string; onChange: (query: string) => void }) {
+function Search({
+  editable,
+  query,
+  onChange,
+}: {
+  editable: boolean
+  query: string
+  onChange: (query: string) => void
+}) {
   const input = useRef<TextInputInstance>(null)
   const placeholder = usePlaceholder(query !== '')
 
@@ -214,6 +237,7 @@ function Search({ query, onChange }: { query: string; onChange: (query: string) 
       <TextInput
         accessibilityLabel={t('Search services')}
         cursorColor={color.brand}
+        editable={editable}
         maxFontSizeMultiplier={1.2}
         maxLength={60}
         onChangeText={onChange}
@@ -237,7 +261,13 @@ function Search({ query, onChange }: { query: string; onChange: (query: string) 
   )
 }
 
-function Results({ query }: { query: string }) {
+function Results({
+  query,
+  openerOf,
+}: {
+  query: string
+  openerOf: (id: ModuleId) => (() => void) | undefined
+}) {
   const ids = search(query)
   const found = services.filter(([id]) => ids.includes(id))
   return (
@@ -253,7 +283,12 @@ function Results({ query }: { query: string }) {
       <Appear key={ids.join()}>
         <View style={styles.found}>
           {found.map((service) => (
-            <ServiceCard key={service[0]} service={service} style={styles.foundCard} />
+            <ServiceCard
+              key={service[0]}
+              onPress={openerOf(service[0])}
+              service={service}
+              style={styles.foundCard}
+            />
           ))}
         </View>
       </Appear>

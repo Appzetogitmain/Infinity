@@ -16,6 +16,11 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().nonnegative().default(0),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  /** Encrypts the keys saved from the developer panel. Without it they cannot be saved. */
+  ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i, 'ENCRYPTION_KEY must be 64 hex characters')
+    .optional(),
 })
 
 const result = schema.safeParse(process.env)
@@ -26,3 +31,27 @@ if (!result.success) {
 /** The only place that reads process.env. */
 export const env = result.data
 export const isProduction = env.NODE_ENV === 'production'
+
+/** backend/.env for the developer panel, read only. Secret values never leave the server. */
+export function serverSettings() {
+  const settings = [
+    ['NODE_ENV', false],
+    ['PORT', false],
+    ['CLIENT_URLS', false],
+    ['TRUST_PROXY', false],
+    ['DATABASE_URL', true],
+    ['REDIS_URL', true],
+    ['DB_TUNNEL', false],
+    ['DB_TUNNEL_HOST_KEY', false],
+    ['DB_TUNNEL_KEY', true],
+    ['ENCRYPTION_KEY', true],
+  ] as const
+  return Object.fromEntries(
+    settings.map(([name, isSecret]) => {
+      const raw = process.env[name] ?? ''
+      const value = isSecret ? '' : raw
+      const masked = isSecret && raw ? '•••••••• (hidden)' : ''
+      return [name, { value, masked, isSet: raw !== '', isSecret, readOnly: true }]
+    })
+  )
+}

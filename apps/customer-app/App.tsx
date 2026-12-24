@@ -11,17 +11,23 @@ import { countUnread, NotificationsScreen } from './src/NotificationsScreen'
 import { OfflineScreen } from './src/OfflineScreen'
 import { ProfileScreen } from './src/ProfileScreen'
 import { Under } from './src/RevealScreen'
+import type { ModuleId } from './src/ServiceCard'
 import { ServicesScreen } from './src/ServicesScreen'
 import { Splash } from './src/Splash'
 import { TabBar } from './src/TabBar'
 import { WalletScreen } from './src/WalletScreen'
+import { onSessionExpired } from './src/api'
 import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { applyLanguage, t } from './src/language'
+import { FoodModule } from './src/modules/food'
 import { titleOf } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
+
+/** Modules whose card opens. */
+const built: readonly ModuleId[] = ['food']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -35,6 +41,9 @@ export default function App() {
   const [tabs, setTabs] = useState<{ name: 'history' | 'services'; from: Point; key: number }[]>([])
   const [page, setPage] = useState<{ name: 'location' | 'profile' | 'wallet'; from: Point }>()
   const [notifications, setNotifications] = useState<Point>() // over the page it opens from
+  const [module, setModule] = useState<ModuleId>()
+  const covered = (page ?? notifications ?? module) !== undefined
+  const openerOf = (id: ModuleId) => (built.includes(id) ? () => setModule(id) : undefined)
 
   // Someone who logged in before goes straight to the home page.
   useEffect(() => {
@@ -77,6 +86,8 @@ export default function App() {
       return Alert.alert(t('Could not log out'), t('Please try again.'))
     }
     setPage(undefined)
+    setNotifications(undefined)
+    setModule(undefined)
     setTabs([])
     applyTheme()
     applyLanguage()
@@ -85,17 +96,22 @@ export default function App() {
     setLocating(true)
   }
 
+  // The server ended the session, for example because the account was blocked.
+  useEffect(() => onSessionExpired(() => void logout()))
+
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       {user && (
-        <View aria-hidden={login || locating || (page ?? notifications) !== undefined} style={styles.fill}>
-          <Under covered={(page ?? notifications) !== undefined}>
+        <View aria-hidden={login || locating || covered} style={styles.fill}>
+          <Under covered={covered}>
             <View aria-hidden={tabs.length > 0} style={styles.fill}>
               <HomeScreen
+                isInFront={!covered && tabs.length === 0}
                 locating={locating}
                 name={user.name}
                 onOpen={open}
+                openerOf={openerOf}
                 pin={pin}
                 place={user.place ? titleOf(user.place) : user.city}
                 unread={countUnread(user)}
@@ -106,7 +122,7 @@ export default function App() {
               return (
                 <View aria-hidden={i < tabs.length - 1} key={key} style={StyleSheet.absoluteFill}>
                   {name === 'services' ? (
-                    <ServicesScreen from={from} onClose={close} />
+                    <ServicesScreen from={from} onClose={close} openerOf={openerOf} />
                   ) : (
                     <HistoryScreen
                       from={from}
@@ -121,6 +137,7 @@ export default function App() {
           </Under>
         </View>
       )}
+      {user && module === 'food' && <FoodModule onClose={() => setModule(undefined)} user={user} />}
       {user && page?.name === 'profile' && (
         <ProfileScreen
           from={page.from}

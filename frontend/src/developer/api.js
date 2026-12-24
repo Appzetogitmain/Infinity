@@ -1,6 +1,6 @@
 /* The calls the Aodo pages make, answered by Infinity's backend. */
 import { z } from "zod"
-import { developerAccountsSchema, developerOverviewSchema, moduleFlagsSchema } from "@shared/contracts/admin"
+import { developerAccountsSchema, developerOverviewSchema, envSettingsSchema, moduleFlagsSchema, serverSettingsSchema } from "@shared/contracts/admin"
 import { developerSession } from "../shell/session"
 
 const flagsOf = (modules) => Object.fromEntries(modules.map((m) => [m.id, m.enabled]))
@@ -45,13 +45,25 @@ export const developerAPI = {
   setImageStorage: notBuilt,
 }
 
-const empty = (data) => ({ data: { success: true, data } })
+/* The shape the page expects from Aodo's HTTP client, including for errors. */
+const envCall = async (options) => {
+  try {
+    return { data: { success: true, data: await developerSession.request("/env-settings", envSettingsSchema, options) } }
+  } catch (error) {
+    throw Object.assign(error, { response: { data: { message: error.message } } })
+  }
+}
+/* backend/.env is shown read only: it is edited in the file itself. */
+const noServerEnv = async () => { throw Object.assign(new Error("Not available"), { response: { status: 403 } }) }
+const serverEnv = async () => ({ data: { success: true, data: await developerSession.request("/server-env", serverSettingsSchema) } })
+const noReload = async () => { throw Object.assign(new Error(NOT_BUILT), { response: { data: { message: "Reload is not needed: saved keys are stored right away." } } }) }
+
 export const developerEnvAPI = {
-  getEnvSettings: async () => empty({ keys: {}, canSave: false }),
-  getServerEnv: async () => empty({}),
-  updateEnvSettings: notBuilt,
-  updateServerEnv: notBuilt,
-  reloadServers: notBuilt,
+  getEnvSettings: () => envCall(),
+  getServerEnv: serverEnv,
+  updateEnvSettings: (body) => envCall({ method: "PATCH", body }),
+  updateServerEnv: noServerEnv,
+  reloadServers: noReload,
 }
 
 export const errText = (err, fallback) => (z.instanceof(Error).safeParse(err).success ? err.message : fallback)

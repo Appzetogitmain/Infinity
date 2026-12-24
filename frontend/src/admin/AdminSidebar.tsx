@@ -1,7 +1,8 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { groups, links, moduleTabs, type AdminLink } from './menu'
+import { groups, links, moduleTabs, type AdminGroup, type AdminLink } from './menu'
+import type { ModuleAdmin } from './moduleAdmin'
 import { moduleAdmins, pathOf } from './modules'
 
 type Props = {
@@ -12,38 +13,136 @@ type Props = {
   onToggleCollapse: () => void
 }
 
+type Entry = AdminLink | AdminGroup
+type Section = { heading: string; entries: Entry[] }
+
+/** A module's menu under its headings. Without headings: its buttons, then one section named after it. */
+function moduleSections(admin: ModuleAdmin, name: string): Section[] {
+  const top: AdminLink[] = admin.links.map((l) => ({ to: pathOf(admin.id, l.slug), label: l.label, icon: l.icon }))
+  const folders: AdminGroup[] = admin.groups.map(({ label, icon, pages }) => ({
+    label,
+    icon,
+    items: pages.map((p) => ({ to: pathOf(admin.id, p.slug), label: p.label })),
+  }))
+  if (!admin.headings) return [{ heading: '', entries: top }, { heading: name, entries: folders }]
+
+  const all: Entry[] = [...top, ...folders]
+  const listed = admin.headings.flatMap(([, labels]) => labels)
+  const sections = admin.headings.map(([heading, labels]) => ({
+    heading,
+    entries: labels.flatMap((label) => all.filter((entry) => entry.label === label)),
+  }))
+  // Anything not listed goes under the last heading, so a new menu item never disappears.
+  sections.at(-1)?.entries.push(...all.filter((entry) => !listed.includes(entry.label)))
+  return sections
+}
+
 const row =
-  'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-white'
-const idle = 'text-neutral-100 hover:bg-[#111111] hover:text-white'
+  'flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-base font-bold focus-visible:outline-2 focus-visible:outline-white'
 
 export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollapse }: Props) {
   const { pathname } = useLocation()
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  // The group last opened or closed, and the page it was done on. One group is open at a time.
+  const [choice, setChoice] = useState<{ label: string; path: string }>()
   const narrow = collapsed && !open
   const activeModule = modules.find((m) => `${pathname}/`.startsWith(`${pathOf(m.id, '')}/`))
+  const brand = activeModule ? `Infinity ${moduleTabs[activeModule.id]?.short ?? activeModule.name}` : 'Infinity'
   const text = narrow ? '' : query.trim().toLowerCase()
   const matches = (label: string) => label.toLowerCase().includes(text)
 
   const admin = activeModule && moduleAdmins[activeModule.id]
-  const moduleLinks: AdminLink[] = !activeModule
-    ? links
+  const menu: Section[] = !activeModule
+    ? [{ heading: '', entries: links }, { heading: 'Management', entries: groups }]
     : admin
-      ? admin.links.map((l) => ({ to: pathOf(admin.id, l.slug), label: l.label, icon: l.icon }))
-      : [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }]
-  const menuGroups = !activeModule
-    ? groups
-    : (admin?.groups ?? []).map(({ label, icon, pages }) => ({
-        label,
-        icon,
-        items: pages.map((p) => ({ to: pathOf(activeModule.id, p.slug), label: p.label })),
-      }))
-  const shownGroups = menuGroups
-    .map((group) => ({
-      ...group,
-      items: matches(group.label) ? group.items : group.items.filter((i) => matches(i.label)),
+      ? moduleSections(admin, activeModule.name)
+      : [{ heading: '', entries: [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }] }]
+
+  const shown = menu
+    .map(({ heading, entries }) => ({
+      heading,
+      entries: entries.flatMap((entry): Entry[] => {
+        if (matches(entry.label)) return [entry]
+        if (!('items' in entry)) return []
+        const items = entry.items.filter((item) => matches(item.label))
+        return items.length ? [{ ...entry, items }] : []
+      }),
     }))
-    .filter((group) => group.items.length)
+    .filter((section) => section.entries.length)
+
+  const holds = (group: AdminGroup) => group.items.some((item) => item.to === pathname)
+  const folders = menu.flatMap((section) => section.entries).filter((entry) => 'items' in entry)
+  // The last choice stands on the same page, or while its group still holds the page shown.
+  const keep = choice && (choice.path === pathname || folders.some((g) => g.label === choice.label && holds(g)))
+  const openGroup = keep ? choice.label : folders.find(holds)?.label
+
+  const renderLink = ({ to, label, icon: Icon }: AdminLink) => {
+    const active = pathname === to
+    return (
+      <Link
+        key={label}
+        to={to}
+        onClick={onClose}
+        title={label}
+        aria-current={active ? 'page' : undefined}
+        className={`${row} ${active ? 'border-white/15 bg-white/10 text-white' : 'border-transparent text-neutral-100 hover:bg-white/5'} ${narrow ? 'justify-center' : ''}`}
+      >
+        <Icon size={16} className={`shrink-0 ${active ? 'text-white' : 'text-neutral-300'}`} />
+        {!narrow && <span className="truncate">{label}</span>}
+      </Link>
+    )
+  }
+
+  const renderGroup = (group: AdminGroup) => {
+    const { label, icon: Icon, items } = group
+    const current = holds(group)
+    const isOpen = !narrow && (Boolean(text) || openGroup === label)
+    return (
+      <div key={label}>
+        <button
+          type="button"
+          title={label}
+          aria-expanded={isOpen}
+          onClick={() => {
+            if (narrow) onToggleCollapse()
+            setChoice({ label: isOpen ? '' : label, path: pathname })
+          }}
+          className={`${row} w-full border-transparent text-left hover:bg-[#111111] ${current ? 'text-white' : 'text-neutral-100'} ${narrow ? 'justify-center' : ''}`}
+        >
+          <Icon size={16} className={`shrink-0 ${current ? 'text-white' : 'text-neutral-300'}`} />
+          {!narrow && (
+            <>
+              <span className="flex-1 truncate">{label}</span>
+              <ChevronDown size={16} className={`shrink-0 text-neutral-300 ${isOpen ? '' : '-rotate-90'}`} />
+            </>
+          )}
+        </button>
+        {isOpen && (
+          <div className="my-1 ml-5 space-y-1 pl-3">
+            {items.map((item) => {
+              const active = item.to === pathname
+              return (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  onClick={() => {
+                    // The page shown now, not item.to: the route changes a render later than this.
+                    setChoice({ label, path: pathname })
+                    onClose()
+                  }}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-8 items-center gap-2 rounded-md px-3 py-1.5 text-base font-bold ${active ? 'bg-white/10 text-white' : 'text-neutral-100 hover:bg-[#111111] hover:text-white'}`}
+                >
+                  <span className={`size-1.5 shrink-0 rounded-full ${active ? 'scale-125 bg-white' : 'bg-neutral-400'}`} />
+                  <span className="flex-1 truncate">{item.label}</span>
+                </Link>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <aside
@@ -52,14 +151,14 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
       <div className="shrink-0 border-b border-neutral-700/60 p-3">
         <div className={`mb-3 flex items-center ${narrow ? 'flex-col gap-2' : 'justify-between'}`}>
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-white/5 text-2xl ring-1 ring-white/10">
+            <span className={`flex shrink-0 items-center justify-center rounded-lg text-2xl ${narrow ? 'size-10 bg-white/5 ring-1 ring-white/10' : 'size-12'}`}>
               ∞
             </span>
             {!narrow && (
               <>
                 <span aria-hidden="true" className="h-9 w-px bg-neutral-700" />
                 <span className="min-w-0">
-                  <span className="block truncate text-base leading-tight font-bold">Infinity</span>
+                  <span className="block truncate text-base leading-tight font-bold">{brand}</span>
                   <span className="block truncate text-xs text-neutral-400">System admin</span>
                 </span>
               </>
@@ -93,7 +192,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
                     to={`/admin/modules/${module.id}`}
                     onClick={onClose}
                     title={module.name}
-                    className={`flex h-6 items-center justify-center truncate rounded px-0.5 text-[9px] font-bold tracking-wide uppercase ${module.id === activeModule?.id ? `${moduleTabs[module.id]?.color} text-white` : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
+                    className={`flex h-5 min-w-0 items-center justify-center truncate rounded px-0.5 text-[8px] leading-none font-bold tracking-wide uppercase ${module.id === activeModule?.id ? `${moduleTabs[module.id]?.color} text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]` : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
                   >
                     {moduleTabs[module.id]?.short ?? module.name}
                   </Link>
@@ -102,94 +201,54 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
               <Link
                 to="/admin"
                 onClick={onClose}
-                className={`flex h-6 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-bold tracking-wide uppercase ${activeModule ? 'border-red-600/50 text-red-400 hover:bg-red-600/15' : 'border-red-600 bg-red-600 text-white'}`}
+                className={`flex h-6 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-bold tracking-wide uppercase ${activeModule ? 'border-red-600/50 text-red-400 hover:bg-red-600/15 hover:text-red-300' : 'border-red-600 bg-red-600 text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]'}`}
               >
                 <Settings size={12} /> Global
               </Link>
             </div>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-300" />
               <input
                 aria-label="Search menu"
                 placeholder="Search Menu..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#262626] bg-[#111111] pr-3 pl-9 text-sm text-white placeholder:text-neutral-400 focus:border-white/40 focus:ring-2 focus:ring-white/40 focus:outline-none"
+                className={`h-10 w-full rounded-lg border border-[#262626] bg-[#111111] pl-9 text-sm text-white placeholder:text-neutral-400 focus:border-white/40 focus:ring-2 focus:ring-white/40 focus:outline-none ${query ? 'pr-9' : 'pr-3'}`}
               />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery('')}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-neutral-300 hover:text-white"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
           </>
         )}
       </div>
 
-      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 pt-3 pb-6 [scrollbar-color:#ffffff29_transparent]">
-        {moduleLinks
-          .filter((item) => matches(item.label))
-          .map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              onClick={onClose}
-              title={label}
-              aria-current={pathname === to ? 'page' : undefined}
-              className={`${row} ${pathname === to ? 'bg-white/10 text-white' : idle} ${narrow ? 'justify-center' : ''}`}
-            >
-              <Icon size={16} className="shrink-0 text-neutral-300" />
-              {!narrow && <span className="truncate">{label}</span>}
-            </Link>
-          ))}
-
-        {shownGroups.length > 0 && (
-          <div className="mt-4 space-y-0.5 border-t border-neutral-800/60 pt-4">
-            {!narrow && <p className="mb-2 px-3 py-2 text-base font-semibold text-neutral-300">{activeModule?.name ?? 'Management'}</p>}
-            {shownGroups.map(({ label, icon: Icon, items }) => {
-              const current = items.some((item) => item.to === pathname)
-              const isOpen = !narrow && (Boolean(text) || (expanded[label] ?? current))
-              return (
-                <div key={label}>
-                  <button
-                    type="button"
-                    title={label}
-                    aria-expanded={isOpen}
-                    onClick={() => {
-                      if (narrow) onToggleCollapse()
-                      setExpanded({ ...expanded, [label]: !isOpen })
-                    }}
-                    className={`${row} w-full text-left ${idle} ${narrow ? 'justify-center' : ''}`}
-                  >
-                    <Icon size={16} className={`shrink-0 ${current ? 'text-white' : 'text-neutral-300'}`} />
-                    {!narrow && (
-                      <>
-                        <span className="flex-1 truncate">{label}</span>
-                        <ChevronDown size={16} className={`text-neutral-300 transition-transform ${isOpen ? '' : '-rotate-90'}`} />
-                      </>
-                    )}
-                  </button>
-                  {isOpen && (
-                    <div className="my-1 ml-5 space-y-1 pl-3">
-                      {items.map((item) => {
-                        const active = item.to === pathname
-                        return (
-                          <Link
-                            key={item.to}
-                            to={item.to}
-                            onClick={onClose}
-                            aria-current={active ? 'page' : undefined}
-                            className={`flex min-h-8 items-center gap-2 rounded-md px-3 py-1.5 text-base font-bold ${active ? 'bg-white/10 text-white' : idle}`}
-                          >
-                            <span className={`size-1.5 shrink-0 rounded-full ${active ? 'scale-125 bg-white' : 'bg-neutral-400'}`} />
-                            <span className="truncate">{item.label}</span>
-                          </Link>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-3 pb-6 [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] [scrollbar-color:#ffffff29_transparent] [scrollbar-width:thin]">
+        {!shown.length && (
+          <div className="px-3 py-12">
+            <p className="text-sm font-medium text-neutral-100">No menu items found</p>
+            <p className="mt-2 text-sm text-neutral-300">Try a different search term</p>
           </div>
         )}
+        {shown.map(({ heading, entries }, index) => (
+          <div key={heading || 'top'} className={index ? 'mt-4 border-t border-neutral-800/60 pt-4' : ''}>
+            {!narrow && heading && <p className="mb-2 px-3 py-2 text-base font-semibold text-neutral-300">{heading}</p>}
+            <div className="space-y-0.5">
+              {entries.map((entry) => ('items' in entry ? renderGroup(entry) : renderLink(entry)))}
+            </div>
+          </div>
+        ))}
       </nav>
+      {/* Ends the list cleanly above the bottom edge, as in the Aodo sidebar. */}
+      <div aria-hidden="true" className="pointer-events-none relative z-10 -mt-6 h-6 shrink-0 bg-black" />
     </aside>
   )
 }

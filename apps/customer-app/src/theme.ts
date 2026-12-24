@@ -4,7 +4,7 @@
  * own pictures (pictures.ts).
  */
 export const themes = {
-  Infinity: '#0F766E', // the brand, as on the card More
+  Infinity: '#0F766E', // as on the card More
   Mobility: '#5421E0',
   Food: '#E2336A',
   Grocery: '#0C9E13',

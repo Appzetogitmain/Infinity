@@ -29,6 +29,7 @@ const palette = () => ({
   page: tone('#F3FCF9'),
   white: '#FFFFFF',
   brand: themes[theme],
+  purple: themes[theme], // the name the modules use for the main colour
   navy: '#00004A',
   text: '#00001A',
   textMuted: '#4A6070',

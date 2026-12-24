@@ -6,8 +6,10 @@ import { pinoHttp } from 'pino-http'
 import { env } from './config/env'
 import { logger } from './config/logger'
 import { adminRoutes } from './core/admin/admin.routes'
+import { accountRoutes } from './core/auth/accounts'
 import { developerRoutes } from './core/developer/developer.routes'
 import { healthRoutes } from './core/health/health.routes'
+import { driverRoutes } from './core/partners-kyc/drivers'
 import { requireModuleEnabled } from './core/settings/module-flags'
 import { errorHandler, notFound } from './middleware/errorHandler'
 import { apiLimiter } from './middleware/rateLimiter'
@@ -29,6 +31,8 @@ api.use(apiLimiter)
 api.use(express.json({ limit: '100kb' }))
 api.use('/admin', adminRoutes)
 api.use('/developer', developerRoutes)
+api.use('/accounts', accountRoutes)
+api.use('/driver', driverRoutes)
 for (const module of modules) {
   api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)
 }

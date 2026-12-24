@@ -2,11 +2,13 @@ import { Router } from 'express'
 import { db } from '../../config/database'
 import { authRoutes, requireStaff } from '../auth/auth.routes'
 import { categoryRoutes } from '../catalog/categories.routes'
+import { adminDriverRoutes } from '../partners-kyc/drivers'
 import { getModuleFlags } from '../settings/module-flags'
 
 export const adminRoutes = Router()
   .use(authRoutes('admin'))
   .use('/categories', requireStaff('admin'), categoryRoutes)
+  .use('/drivers', requireStaff('admin'), adminDriverRoutes)
   .get('/overview', requireStaff('admin'), async (_req, res) => {
     const [orders, categories, staff, modules] = await Promise.all([
       db.order.count(),

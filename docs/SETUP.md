@@ -21,6 +21,10 @@ For daily work, use the team's shared database instead of a local one: see [Shar
 Open http://localhost:5000/api/v1/health. It should say `"status":"ok"`.
 Run the background worker in a second terminal with `npm run dev:worker`.
 
+Phone login and saved keys need `ENCRYPTION_KEY` in `backend/.env`. With a local database, create one with the command in `.env.example`. On the shared database everyone needs the same value, so ask Aman.
+
+While no SMS keys are saved in the developer panel, every phone number logs in to a development server with the code `123456`.
+
 ## 2. Web
 
 ```bash
@@ -29,7 +33,7 @@ npm install
 npm run dev
 ```
 
-One server serves all three panels: http://localhost:5173/admin, http://localhost:5173/vendor and http://localhost:5173/developer. Its settings are in `frontend/.env`.
+One server serves all three panels: http://localhost:5173/admin, http://localhost:5173/vendor and http://localhost:5173/developer. Copy `frontend/.env.example` to `frontend/.env` to change the API address.
 
 Both admin and developer panels need an account. Create one from `backend/` with a password of 10 characters or more (leave out `--developer` for admin only):
 
@@ -53,7 +57,11 @@ In a second terminal, with a phone or emulator connected:
 npm run android
 ```
 
+To try the Customer or Vendor app in a browser instead, run `npm run web` in the app folder and open http://localhost:5174 (Customer) or http://localhost:5175 (Vendor). It uses the backend on your PC, and is a preview only: check real behaviour on a phone.
+
 The apps use the live API. To use the backend on your PC, change the address in the app's `src/api.ts` to `http://localhost:5000/api/v1` and run `adb reverse tcp:5000 tcp:5000`. Do not commit that change.
+
+The Customer app logs in through the API, so it needs a backend with the phone login. While no SMS keys are saved, a backend that is not in production accepts the code `123456`. Food also asks for the phone's location. Run `npm install` and `npm run android` again after pulling, because the app has a new native package for location.
 
 **App Builder:** add the app as a **Git** project with app folder `apps/customer-app`. Folder upload does not work, because it leaves out `shared/`.
 

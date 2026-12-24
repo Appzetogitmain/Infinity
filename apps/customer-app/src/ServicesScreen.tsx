@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { spacing } from '@shared/tokens'
 import { RevealScreen, rise } from './RevealScreen'
 import { ServiceCard, services } from './ServiceCard'
+import type { ModuleId } from './ServiceCard'
 import { tabBarHeight } from './TabBar'
 
 /** Every other service is marked as coming soon. */
@@ -11,9 +12,11 @@ const ready: string[] = ['mobility', 'food']
 /** Opens below the tab bar, which stays visible. */
 export function ServicesScreen({
   from,
+  openerOf,
   onClose,
 }: {
   from: { x: number; y: number }
+  openerOf: (id: ModuleId) => (() => void) | undefined
   onClose: () => void
 }) {
   const insets = useSafeAreaInsets()
@@ -32,6 +35,7 @@ export function ServicesScreen({
             {services.map((service) => (
               <ServiceCard
                 key={service[0]}
+                onPress={openerOf(service[0])}
                 service={service}
                 soon={!ready.includes(service[0])}
                 style={styles.card}

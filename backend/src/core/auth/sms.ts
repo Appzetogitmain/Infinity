@@ -1,0 +1,78 @@
+import { isProduction } from '../../config/env'
+import { logger } from '../../config/logger'
+import { ApiError } from '../../utils/ApiError'
+import { getAppSettings } from '../settings/app-settings'
+
+const URL_SMS_INDIA_HUB = 'http://cloud.smsindiahub.in/vendorsms/pushsms.aspx'
+const APP_NAME = 'Infinity'
+
+/**
+ * Puts the code into the DLT-approved text. The last ##var## is the code and any earlier one
+ * is the app name. ##otp## and ##app## also work.
+ */
+export function renderTemplate(template: string, code: string) {
+  const text = template.replace(/##otp##/gi, code).replace(/##app##/gi, APP_NAME)
+  const total = text.match(/##var##/gi)?.length ?? 0
+  let index = 0
+  return text.replace(/##var##/gi, () => (++index === total ? code : APP_NAME))
+}
+
+type Gateway = { apiKey: string; senderId: string; templateId: string; template: string }
+
+/** The gateway from the developer panel, or undefined while it is not set up. */
+export async function smsGateway(): Promise<Gateway | undefined> {
+  const { keys } = await getAppSettings()
+  const get = (name: string) => keys[name]?.value.trim() ?? ''
+  const provider = get('SMS_PROVIDER') || 'smsindiahub'
+  if (provider !== 'smsindiahub') {
+    logger.warn({ provider }, 'Only SMS India Hub is supported for login codes')
+    return undefined
+  }
+  const gateway = {
+    apiKey: get('SMS_INDIA_HUB_API_KEY'),
+    senderId: get('SMS_INDIA_HUB_SENDER_ID'),
+    templateId: get('SMS_INDIA_HUB_DLT_TEMPLATE_ID'),
+    template: get('SMS_INDIA_HUB_OTP_TEMPLATE'),
+  }
+  const isComplete = gateway.apiKey && gateway.senderId && gateway.templateId && /##(var|otp)##/i.test(gateway.template)
+  return isComplete ? gateway : undefined
+}
+
+/** Never logs the key, the code or the full phone number. */
+export async function sendCode(gateway: Gateway, phone: string, code: string) {
+  const url = new URL(URL_SMS_INDIA_HUB)
+  url.search = new URLSearchParams({
+    APIKey: gateway.apiKey,
+    msisdn: `91${phone}`,
+    sid: gateway.senderId,
+    msg: renderTemplate(gateway.template, code),
+    fl: '0',
+    dlttemplateid: gateway.templateId,
+  }).toString()
+
+  let answer = ''
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+    answer = response.ok ? await response.text() : `HTTP ${response.status}`
+  } catch {
+    answer = 'no answer'
+  }
+  let accepted = false
+  let errorCode: unknown
+  try {
+    errorCode = (JSON.parse(answer) as { ErrorCode?: unknown }).ErrorCode
+    accepted = String(errorCode) === '000'
+  } catch {
+    accepted = /success/i.test(answer) && !/fail|error|invalid/i.test(answer)
+  }
+  if (!accepted) {
+    logger.error({ phone: `***${phone.slice(-4)}`, errorCode }, 'The SMS gateway did not accept a login code')
+    throw smsUnavailable()
+  }
+}
+
+export const smsUnavailable = () =>
+  new ApiError(503, 'The code could not be sent. Please try again later.', 'SMS_UNAVAILABLE')
+
+/** Used only without a gateway, and never in production. */
+export const TEST_CODE = isProduction ? undefined : '123456'

@@ -1,7 +1,7 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { groups, links, moduleTabs, type AdminGroup, type AdminLink } from './menu'
+import { groups, links, moduleNames, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
 import { moduleAdmins, pathOf } from './modules'
 
@@ -47,7 +47,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const [choice, setChoice] = useState<{ label: string; path: string }>()
   const narrow = collapsed && !open
   const activeModule = modules.find((m) => `${pathname}/`.startsWith(`${pathOf(m.id, '')}/`))
-  const brand = activeModule ? `Infinity ${moduleTabs[activeModule.id]?.short ?? activeModule.name}` : 'Infinity'
+  const brand = activeModule ? `Infinity ${moduleNames[activeModule.id] ?? activeModule.name}` : 'Infinity'
   const text = narrow ? '' : query.trim().toLowerCase()
   const matches = (label: string) => label.toLowerCase().includes(text)
 
@@ -181,31 +181,13 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
 
         {!narrow && (
           <>
-            <div className="mb-3 space-y-1.5">
-              <div
-                aria-label="Switch admin module"
-                className="grid grid-cols-4 gap-0.5 rounded-lg border border-[#262626] bg-[#111111] p-0.5"
-              >
-                {modules.map((module) => (
-                  <Link
-                    key={module.id}
-                    to={`/admin/modules/${module.id}`}
-                    onClick={onClose}
-                    title={module.name}
-                    className={`flex h-5 min-w-0 items-center justify-center truncate rounded px-0.5 text-[8px] leading-none font-bold tracking-wide uppercase ${module.id === activeModule?.id ? `${moduleTabs[module.id]?.color} text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]` : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
-                  >
-                    {moduleTabs[module.id]?.short ?? module.name}
-                  </Link>
-                ))}
-              </div>
-              <Link
-                to="/admin"
-                onClick={onClose}
-                className={`flex h-6 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-bold tracking-wide uppercase ${activeModule ? 'border-red-600/50 text-red-400 hover:bg-red-600/15 hover:text-red-300' : 'border-red-600 bg-red-600 text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]'}`}
-              >
-                <Settings size={12} /> Global
-              </Link>
-            </div>
+            <Link
+              to="/admin"
+              onClick={onClose}
+              className={`mb-3 flex h-6 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-bold tracking-wide uppercase ${activeModule ? 'border-red-600/50 text-red-400 hover:bg-red-600/15 hover:text-red-300' : 'border-red-600 bg-red-600 text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]'}`}
+            >
+              <Settings size={12} /> Global
+            </Link>
 
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-300" />

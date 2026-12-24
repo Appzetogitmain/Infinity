@@ -51,18 +51,18 @@ export const pending = allPages.filter(
   (item) => item.to !== '/admin' && item.to !== '/admin/categories'
 )
 
-/** Tab label and colour of each module in the sidebar switcher. */
-export const moduleTabs: Record<string, { short: string; color: string }> = {
-  mobility: { short: 'Rides', color: 'bg-red-500' },
-  food: { short: 'Food', color: 'bg-orange-500' },
-  grocery: { short: 'Grocery', color: 'bg-green-500' },
-  'home-services': { short: 'Home', color: 'bg-violet-500' },
-  repairs: { short: 'Repairs', color: 'bg-amber-600' },
-  healthcare: { short: 'Health', color: 'bg-sky-500' },
-  fitness: { short: 'Fitness', color: 'bg-lime-600' },
-  'pet-care': { short: 'Pets', color: 'bg-pink-500' },
-  warehousing: { short: 'Storage', color: 'bg-stone-500' },
-  b2b: { short: 'B2B', color: 'bg-indigo-500' },
-  beauty: { short: 'Beauty', color: 'bg-fuchsia-500' },
-  laundry: { short: 'Laundry', color: 'bg-cyan-600' },
+/** Short name of each module, for the header dropdown and the sidebar title. */
+export const moduleNames: Record<string, string> = {
+  mobility: 'Rides',
+  food: 'Food',
+  grocery: 'Grocery',
+  'home-services': 'Home',
+  repairs: 'Repairs',
+  healthcare: 'Health',
+  fitness: 'Fitness',
+  'pet-care': 'Pets',
+  warehousing: 'Storage',
+  b2b: 'B2B',
+  beauty: 'Beauty',
+  laundry: 'Laundry',
 }

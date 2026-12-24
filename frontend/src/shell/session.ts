@@ -1,11 +1,17 @@
 import { useSyncExternalStore } from 'react'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { sessionSchema, staffSchema, type LoginInput, type Staff } from '@shared/contracts/admin'
-import { ApiRequestError, createApiClient } from '@shared/contracts/http'
+import { fileUrl, uploadedFileSchema } from '@shared/contracts/files'
+import { ApiRequestError, createApiClient, errorSchema } from '@shared/contracts/http'
 
-const client = createApiClient(import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1')
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1'
+const client = createApiClient(API_BASE)
 
-type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown }
+/** The address of a photo. Photos kept on our server are stored as a path, without the address of the API. */
+export const photoUrl = (image: string) => fileUrl(API_BASE, image)
+
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }
+const uploadedSchema = z.object({ success: z.literal(true), data: uploadedFileSchema })
 
 /** The API client and sign-in of one panel. Admin and developer never share a session. */
 function createSession(panel: 'admin' | 'developer') {
@@ -52,6 +58,30 @@ function createSession(panel: 'admin' | 'developer') {
     /** The part of a module's API that belongs to this panel, such as /food/admin/orders. */
     moduleRequest: <T extends z.ZodType>(module: string, path: string, schema: T, options?: Options) =>
       send(`/${module}/${panel}${path}`, schema, options),
+    /**
+     * Keeps a photo on the server and returns the path to save with the thing it belongs to.
+     * `folder` says what it is for, such as "food/banners". The API client only sends JSON, so this sends the file itself.
+     */
+    async upload(file: File, folder: string) {
+      const token = read()?.token
+      const form = new FormData()
+      form.append('folder', folder)
+      form.append('file', file)
+      const response = await fetch(`${API_BASE}/files`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      })
+      const json: unknown = await response.json().catch(() => undefined)
+      const failure = errorSchema.safeParse(json)
+      if (failure.success) {
+        if (token && response.status === 401) write()
+        throw new ApiRequestError(response.status, failure.data.message, failure.data.code, failure.data.fieldErrors)
+      }
+      const saved = uploadedSchema.safeParse(json)
+      if (!saved.success) throw new ApiRequestError(response.status, 'The photo could not be saved.', 'BAD_RESPONSE')
+      return saved.data.data.path
+    },
     /** The signed-in account, or undefined. Re-renders on sign-in and sign-out. */
     useUser(): Staff | undefined {
       const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key))

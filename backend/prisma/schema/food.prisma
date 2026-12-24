@@ -20,6 +20,10 @@ model FoodRestaurant {
   fssaiNumber       String         @map("fssai_number")
   gstNumber         String         @default("") @map("gst_number")
   coverImage        String         @default("") @map("cover_image")
+  logo              String         @default("")
+  /// The stars of all its reviews added up, and how many there are. The average is one divided by the other.
+  ratingSum         Int            @default(0) @map("rating_sum")
+  ratingCount       Int            @default(0) @map("rating_count")
   prepMinutes       Int            @default(30) @map("prep_minutes")
   /// Hours by weekday: { "Monday": [{ "open": "09:00", "close": "22:00" }] }. {} means always open.
   openingHours      Json           @default("{}") @map("opening_hours")
@@ -44,6 +48,7 @@ model FoodRestaurant {
   addons            FoodAddon[]
   orders            FoodOrder[]
   coupons           FoodCoupon[]
+  reviews           FoodReview[]
 
   @@index([ownerId])
   @@index([status, city])
@@ -77,6 +82,8 @@ model FoodItem {
   description      String          @default("")
   image            String          @default("")
   pricePaise       Int             @map("price_paise")
+  /// The price before the discount, shown struck through. 0: no discount.
+  mrpPaise         Int             @default(0) @map("mrp_paise")
   /// Empty: use the restaurant's setting.
   priceIncludesGst Boolean?        @map("price_includes_gst")
   /// "veg", "egg" or "non_veg".
@@ -87,6 +94,12 @@ model FoodItem {
   isDeleted        Boolean         @default(false) @map("is_deleted")
   /// The order does not pay a delivery fee when every item has this. Set by the admin.
   isFreeDelivery   Boolean         @default(false) @map("is_free_delivery")
+  /// Shown first in "Popular dishes".
+  isRecommended    Boolean         @default(false) @map("is_recommended")
+  /// Listed in the 99 Store. The price is still the price of the dish.
+  inStore99        Boolean         @default(false) @map("in_store_99")
+  brandId          String?         @map("brand_id") @db.Uuid
+  brand            FoodBrand?      @relation(fields: [brandId], references: [id], onDelete: SetNull)
   minQuantity      Int             @default(1) @map("min_quantity")
   /// 0 is no limit of its own.
   maxQuantity      Int             @default(0) @map("max_quantity")
@@ -110,6 +123,7 @@ model FoodItem {
   @@index([restaurantId, approvalStatus])
   @@index([categoryId])
   @@index([approvalStatus, createdAt])
+  @@index([brandId])
   @@map("food_items")
 }
 
@@ -237,6 +251,7 @@ model FoodOrder {
   deliveredAt     DateTime?       @map("delivered_at") @db.Timestamptz(3)
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   items           FoodOrderItem[]
+  review          FoodReview?
 
   @@index([restaurantId, createdAt])
   @@index([driverId, createdAt])
@@ -261,4 +276,111 @@ model FoodOrderItem {
 
   @@index([orderId])
   @@map("food_order_items")
+}
+
+/// A brand of dishes, such as a chain, for "Shop by brand".
+model FoodBrand {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  name      String
+  logo      String     @default("")
+  isActive  Boolean    @default(true) @map("is_active")
+  sortOrder Int        @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  items     FoodItem[]
+
+  @@map("food_brands")
+}
+
+/// A picture on the first page of Food in the customer app.
+model FoodBanner {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  title        String    @default("")
+  /// The words drawn over the picture. All of them may be empty.
+  badge        String    @default("")
+  subtitle     String    @default("")
+  /// The words on the button, such as "Order now". Empty: no button.
+  ctaText      String    @default("") @map("cta_text")
+  /// Where the words stand: "top", "center" or "bottom", then "-", then "left", "center" or "right".
+  textPosition String    @default("center-left") @map("text_position")
+  /// The colour of the badge and the button as "#RRGGBB". Empty: the app's own colour.
+  accentColor  String    @default("") @map("accent_color")
+  image        String
+  /// What a tap opens: "none", "restaurant" (an id), "category" (an id) or "search" (words).
+  linkType     String    @default("none") @map("link_type")
+  linkValue    String    @default("") @map("link_value")
+  isActive     Boolean   @default(true) @map("is_active")
+  sortOrder    Int       @default(0) @map("sort_order")
+  startsAt     DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive, sortOrder])
+  @@map("food_banners")
+}
+
+/// What a customer saved: a restaurant or a dish.
+model FoodFavorite {
+  customerId String   @map("customer_id") @db.Uuid
+  /// "restaurant" or "item"
+  kind       String
+  targetId   String   @map("target_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([customerId, kind, targetId])
+  @@map("food_favorites")
+}
+
+/// What a customer said about a delivered order. One for each order.
+model FoodReview {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  orderId      String         @unique @map("order_id") @db.Uuid
+  order        FoodOrder      @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  restaurantId String         @map("restaurant_id") @db.Uuid
+  restaurant   FoodRestaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  customerId   String         @map("customer_id") @db.Uuid
+  customerName String         @map("customer_name")
+  /// 1 to 5
+  rating       Int
+  comment      String         @default("")
+  /// An admin can hide a review. It then no longer counts.
+  isHidden     Boolean        @default(false) @map("is_hidden")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, createdAt])
+  @@index([customerId])
+  @@map("food_reviews")
+}
+
+/// Money that moved between the platform and a restaurant or a driver, outside the orders.
+/// Rows are only added. A mistake is taken back by a new row that points at the wrong one.
+model FoodPayout {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  /// "restaurant" or "driver".
+  party       String
+  /// The restaurant's id, or the driver's account id.
+  partyId     String      @map("party_id") @db.Uuid
+  /// "pay_out": the platform paid the party. "collect": the party handed cash to the platform.
+  direction   String
+  /// Above zero. A row that takes another back holds that row's amount below zero, so a plain sum is right.
+  amountPaise Int         @map("amount_paise")
+  /// "cash", "bank" or "upi".
+  method      String
+  reference   String      @default("")
+  note        String      @default("")
+  /// The days the payment is for, when the admin says so.
+  periodFrom  DateTime?   @map("period_from") @db.Date
+  periodTo    DateTime?   @map("period_to") @db.Date
+  /// The row this one takes back. A row can be taken back once.
+  reversesId  String?     @unique @map("reverses_id") @db.Uuid
+  reverses    FoodPayout? @relation("FoodPayoutReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy  FoodPayout? @relation("FoodPayoutReversal")
+  /// The staff member who recorded it.
+  createdBy   String      @map("created_by") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([party, partyId, createdAt])
+  @@index([createdAt])
+  @@map("food_payouts")
 }

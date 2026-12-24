@@ -15,6 +15,8 @@ export function usePages<Route>() {
     return {
       open: (page: Route) => show((now) => [...now, page]),
       back: () => show((now) => now.slice(0, -1)),
+      /** Back to the first page of the module. */
+      home: () => show(() => []),
       /** Shows this page with only the first page of the module behind it. */
       reset: (page: Route) => show(() => [page]),
     }

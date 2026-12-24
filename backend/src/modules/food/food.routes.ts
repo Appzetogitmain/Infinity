@@ -5,14 +5,20 @@ import * as c from '@contracts/food'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
+import * as banners from './banners.service'
+import * as brands from './brands.service'
 import { getContent, saveContent } from './content.service'
 import * as coupons from './coupons.service'
+import { documentAdminRoutes, documentDriverRoutes, documentPartnerRoutes } from './documents.routes'
+import * as feed from './feed.service'
 import * as menu from './menu.service'
 import * as orders from './orders.service'
+import * as payouts from './payouts.service'
 import { priceCart } from './quote.service'
 import * as reports from './reports.service'
 import * as restaurants from './restaurants.service'
 import { getSettings, saveSettings } from './settings.service'
+import { zoneAdminRoutes, zonePublicRoutes } from './zones.routes'
 
 /** Sends what the function returns. */
 const send =
@@ -38,7 +44,22 @@ const customerRoutes = Router()
   .get('/offers', send((req) => coupons.offers(parse(c.listOffersSchema, req.query).restaurantId)))
   .get('/restaurants', send((req) => restaurants.browse(parse(c.browseRestaurantsSchema, req.query))))
   .get('/restaurants/:id', send((req) => menu.customerMenu(param(req, 'id'))))
-  .use(['/quote', '/orders'], requireAccount('customer'))
+  .get('/restaurants/:id/reviews', send((req) => feed.reviews(param(req, 'id'))))
+  .get('/dishes', send((req) => feed.dishes(parse(c.browseDishesSchema, req.query))))
+  .get('/banners', send(() => feed.banners()))
+  .get('/brands', send(() => brands.browse()))
+  .use(zonePublicRoutes)
+  .use(['/quote', '/orders', '/favorites'], requireAccount('customer'))
+  .get('/favorites', send((_req, res) => feed.favorites(accountOf(res).id)))
+  .put('/favorites', send((req, res) => feed.saveFavorite(accountOf(res).id, parse(c.favoriteSchema, req.body))))
+  .delete(
+    '/favorites/:kind/:id',
+    send((req, res) => feed.removeFavorite(accountOf(res).id, parse(c.favoriteSchema, req.params)))
+  )
+  .post(
+    '/orders/:id/review',
+    send((req, res) => feed.addReview(accountOf(res).id, param(req, 'id'), parse(c.reviewInputSchema, req.body)), 201)
+  )
   .post('/quote', send(async (req, res) => (await priceCart(accountOf(res).id, parse(c.cartSchema, req.body))).quote))
   .post(
     '/orders',
@@ -75,6 +96,7 @@ const partnerRoutes = Router()
     send((req, res) => restaurants.register(accountOf(res).id, parse(c.createRestaurantSchema, req.body)), 201)
   )
   .use('/restaurants/:restaurantId', ownsRestaurant)
+  .use('/restaurants/:restaurantId', documentPartnerRoutes)
   .put(
     '/restaurants/:restaurantId',
     send((req, res) => restaurants.resubmit(accountOf(res).id, shop(req), parse(c.createRestaurantSchema, req.body)))
@@ -134,6 +156,7 @@ const driver = (res: Response) => orders.driverScope(accountOf(res).id)
 
 const driverRoutes = Router()
   .use(requireAccount('driver'))
+  .use(documentDriverRoutes)
   .get('/offers', send((_req, res) => orders.offers(accountOf(res).id)))
   .post('/orders/:id/accept', send((req, res) => orders.accept(accountOf(res).id, param(req, 'id'))))
   .get('/orders', send((req, res) => orders.list(driver(res), parse(c.listOrdersSchema, req.query))))
@@ -150,6 +173,8 @@ const admin = (res: Response) => orders.adminScope(staff(res))
 
 const adminRoutes = Router()
   .use(requireStaff('admin'))
+  .use(documentAdminRoutes)
+  .use(zoneAdminRoutes)
   .get('/summary', send(() => orders.summary()))
   .get('/report', send((req) => reports.report(parse(c.foodReportQuerySchema, req.query).days)))
   .get('/customers', send((req) => reports.customers(parse(c.listFoodCustomersSchema, req.query))))
@@ -180,6 +205,14 @@ const adminRoutes = Router()
     '/items/:id',
     send((req, res) => menu.setFreeDelivery(param(req, 'id'), staff(res), parse(c.freeDeliverySchema, req.body).isFreeDelivery))
   )
+  .put(
+    '/items/:id/flags',
+    send((req, res) => menu.setItemFlags(param(req, 'id'), staff(res), parse(c.itemFlagsSchema, req.body)))
+  )
+  .put(
+    '/items/:id/brand',
+    send((req, res) => menu.setItemBrand(param(req, 'id'), staff(res), parse(c.itemBrandSchema, req.body).brandId))
+  )
   .post('/items/:id/decision', send((req, res) => menu.decideItem(param(req, 'id'), staff(res), parse(decisionSchema, req.body))))
   .get('/addons', send((req) => menu.listAddons(parse(waitingFilter, req.query).waiting)))
   .post(
@@ -189,6 +222,28 @@ const adminRoutes = Router()
   .get('/coupons', send(() => coupons.list()))
   .post('/coupons', send((req, res) => coupons.save(null, staff(res), parse(c.couponInputSchema, req.body)), 201))
   .put('/coupons/:id', send((req, res) => coupons.save(param(req, 'id'), staff(res), parse(c.couponInputSchema, req.body))))
+  .get('/banners', send(() => banners.list()))
+  .post('/banners', send((req, res) => banners.save(null, staff(res), parse(c.bannerInputSchema, req.body)), 201))
+  .put('/banners/:id', send((req, res) => banners.save(param(req, 'id'), staff(res), parse(c.bannerInputSchema, req.body))))
+  .delete('/banners/:id', send((req, res) => banners.remove(param(req, 'id'), staff(res))))
+  .get('/brands', send(() => brands.list()))
+  .post('/brands', send((req, res) => brands.save(null, staff(res), parse(c.brandInputSchema, req.body)), 201))
+  .put('/brands/:id', send((req, res) => brands.save(param(req, 'id'), staff(res), parse(c.brandInputSchema, req.body))))
+  .delete('/brands/:id', send((req, res) => brands.remove(param(req, 'id'), staff(res))))
+  .get('/reviews', send((req) => feed.adminReviews(parse(c.listAdminReviewsSchema, req.query).restaurantId)))
+  .put(
+    '/reviews/:id/hidden',
+    send((req, res) => feed.setReviewHidden(param(req, 'id'), staff(res), parse(c.reviewHiddenSchema, req.body).isHidden))
+  )
+  .get('/payouts/restaurants', send(() => payouts.restaurants()))
+  .get('/payouts/drivers', send(() => payouts.drivers()))
+  .get('/payouts/reconciliation', send((req) => payouts.reconciliation(parse(c.reconciliationQuerySchema, req.query))))
+  .get('/payouts', send((req) => payouts.ledger(parse(c.listPayoutsSchema, req.query))))
+  .post('/payouts', send((req, res) => payouts.record(staff(res), parse(c.payoutInputSchema, req.body)), 201))
+  .post(
+    '/payouts/:id/reverse',
+    send((req, res) => payouts.reverse(param(req, 'id'), staff(res), parse(c.reversePayoutSchema, req.body)), 201)
+  )
   .get('/orders', send((req, res) => orders.list(admin(res), parse(c.listOrdersSchema, req.query))))
   .get('/orders/:id', send((req, res) => orders.get(admin(res), param(req, 'id'))))
   .post(

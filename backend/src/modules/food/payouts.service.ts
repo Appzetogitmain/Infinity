@@ -12,13 +12,21 @@ import {
   type ReconciliationQuery,
   type restaurantBalancesSchema,
   type RestaurantBalance,
+  type RestaurantEarnings,
+  type RestaurantEarningsQuery,
+  restaurantPayoutSchema,
   type reversePayoutSchema,
 } from '@contracts/food'
+import type { PayoutEntries, PayoutEntriesQuery } from '@contracts/food/finance'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { addUp, dayRange, driverBalance, limitOf, movementProblem, reconcile, restaurantBalance, type LedgerDay, type OrderDay } from './payouts'
+import { periodRange } from './finance'
+import {
+  addUp, dayRange, driverBalance, earningDays, limitOf, movementProblem, reconcile, restaurantBalance,
+  type EarningDay, type LedgerDay, type OrderDay,
+} from './payouts'
 import { sum } from './reports.service'
 
 /**
@@ -175,6 +183,42 @@ export async function ledger({ party, partyId, before: earlier, limit }: z.infer
   return toDtos(rows)
 }
 
+/** The rows of every restaurant, or of every driver, page by page. */
+export async function entries({ party, direction, search, page, limit, ...days }: PayoutEntriesQuery): Promise<PayoutEntries> {
+  const words = { contains: search, mode: 'insensitive' } as const
+  const people = { select: { id: true, name: true, phone: true } } as const
+  const find = (where: { id: { in: string[] } } | { OR: ({ name: typeof words } | { phone: { contains: string } })[] }) =>
+    party === 'restaurant' ? db.foodRestaurant.findMany({ where, ...people }) : db.account.findMany({ where, ...people })
+
+  const { start, end } = periodRange(days)
+  const where: Prisma.FoodPayoutWhereInput = { party, direction, createdAt: { gte: start, lt: end } }
+  if (search) {
+    const named = await find({ OR: [{ name: words }, { phone: { contains: search } }] })
+    where.OR = [{ reference: words }, { partyId: { in: named.map(({ id }) => id) } }]
+  }
+
+  const [rows, sums] = await Promise.all([
+    db.foodPayout.findMany({
+      where,
+      include: withReversal,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    db.foodPayout.aggregate({ where, _count: true, _sum: { amountPaise: true } }),
+  ])
+  const owners = new Map((await find({ id: { in: [...new Set(rows.map((row) => row.partyId))] } })).map((owner) => [owner.id, owner]))
+  return {
+    rows: (await toDtos(rows)).map((row) => ({
+      ...row,
+      partyName: owners.get(row.partyId)?.name ?? '',
+      partyPhone: owners.get(row.partyId)?.phone ?? '',
+    })),
+    total: sums._count,
+    totalPaise: sums._sum.amountPaise ?? 0,
+  }
+}
+
 /** Two admins working on the same party wait for each other, so both cannot pay out the same balance. */
 const lock = (tx: Client, party: string, partyId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`food_payout|${party}|${partyId}`}))`
@@ -247,6 +291,57 @@ export async function reverse(id: string, staffId: string, { note }: z.infer<typ
 /* ---------- Reconciliation ---------- */
 
 const indianDay = (at: Prisma.Sql) => Prisma.sql`to_char(${at} AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')`
+
+/* ---------- One restaurant, for its owner ---------- */
+
+/** The owner's list is one page: the newest rows. The sums above it count every row. */
+const OWN_ROWS = 200
+
+/**
+ * What one restaurant earned, was paid and is still owed, its ledger, and its delivered orders day by day.
+ * The route checks that the restaurant is the caller's own before this runs.
+ */
+export async function earnings(restaurantId: string, { from, to }: RestaurantEarningsQuery): Promise<RestaurantEarnings> {
+  const { start, end } = dayRange(from, to)
+  const [balances, rows, known] = await Promise.all([
+    restaurantBalances({ id: restaurantId }),
+    db.foodPayout.findMany({
+      where: { party: 'restaurant', partyId: restaurantId },
+      include: withReversal,
+      orderBy: { createdAt: 'desc' },
+      take: OWN_ROWS,
+    }),
+    db.$queryRaw<EarningDay[]>`
+      SELECT ${indianDay(deliveredAt)} AS "day", COUNT(*)::int AS "orders",
+        ${sum(Prisma.sql`(f.bill->>'itemsPaise')::bigint`)} AS "foodPaise",
+        ${sum(Prisma.sql`f.commission_paise`)} AS "commissionPaise", ${sum(Prisma.sql`f.restaurant_paise`)} AS "restaurantPaise"
+      FROM food_orders f
+      JOIN orders o ON o.id = f.order_id
+      WHERE ${delivered} AND f.restaurant_id = ${restaurantId}::uuid AND ${deliveredAt} >= ${start} AND ${deliveredAt} < ${end}
+      GROUP BY 1`,
+  ])
+  // A restaurant without a delivered order and without a payout has no balance row yet.
+  const { earnedPaise, paidPaise, duePaise, overpaidPaise } = balances[0] ?? restaurantBalance(0, 0)
+  return {
+    earnedPaise,
+    paidPaise,
+    duePaise,
+    overpaidPaise,
+    // The owner is not told which staff member recorded a row: the schema leaves that out.
+    payouts: rows.map((row) =>
+      restaurantPayoutSchema.parse({
+        ...row,
+        periodFrom: dayOf(row.periodFrom),
+        periodTo: dayOf(row.periodTo),
+        isReversed: !!row.reversedBy,
+        createdAt: row.createdAt.toISOString(),
+      })
+    ),
+    from,
+    to,
+    ...earningDays(from, to, known),
+  }
+}
 
 /** What was delivered, collected and paid on each day, and how everyone stood when the last day ended. */
 export async function reconciliation({ from, to }: ReconciliationQuery): Promise<Reconciliation> {

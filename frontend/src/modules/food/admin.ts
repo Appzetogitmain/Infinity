@@ -9,26 +9,34 @@ import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
 import { BrandsPage } from './admin/Brands'
 import { BrandPage, BusinessSetupPage, textPages, type TextPage } from './admin/Content'
+import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOrders'
+import { CashbackPage } from './admin/Cashback'
+import { CategoriesPage } from './admin/Categories'
 import { CouponsPage } from './admin/Coupons'
 import { DocumentReviewsPage, PartnerDocumentsPage, SignUpDocumentsPage } from './admin/Documents'
 import { LiveMapPage } from './admin/LiveMap'
+import { LiveOperationsPage } from './admin/LiveOperations'
 import { DeliveryZonesPage } from './admin/Zones'
 import { BlockedCustomersPage, CustomersPage } from './admin/Customers'
 import { DriversPage, DriverRequestsPage } from './admin/Drivers'
-import { AddonsPage, CategoriesPage, FoodApprovalsPage, ItemsPage, StockPage, Store99Page, VariantsPage } from './admin/Menu'
-import {
-  AllOrdersPage, AssignmentsPage, DeliveredOrdersPage, DeliveryHistoryPage, ExpensesPage, OrderReportPage, PaymentsPage,
-  PendingOrdersPage,
-} from './admin/Orders'
+import { AddonsPage, CombosPage, FoodApprovalsPage, ItemsPage, StockPage, Store99Page, VariantsPage } from './admin/Menu'
+import { ExpensesPage, OrderReportPage, TransactionHistoryPage } from './admin/OrderReports'
+import { AllOrdersPage, AssignmentsPage, DeliveredOrdersPage, DeliveryHistoryPage, PendingOrdersPage } from './admin/Orders'
+import { OfflinePaymentsPage, PaymentGatewayPage, PaymentsPage, RefundedPaymentsPage } from './admin/Payments'
 import { CashCollectionPage, CashReconciliationPage, DriverSettlementsPage, RestaurantSettlementsPage } from './admin/Payouts'
 import {
-  BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage, LiveOperationsPage,
-  PaymentsOverviewPage, PerformancePage, RestaurantSalesPage, RevenuePage, TaxPage,
+  BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage,
+  PaymentsOverviewPage, RestaurantSalesPage, RevenuePage, TaxPage,
 } from './admin/Reports'
+import { NotificationChannelsPage, PushMessagesPage } from './admin/MessageSettings'
+import { NotificationsPage } from './admin/Notifications'
+import { PerformancePage } from './admin/Performance'
+import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
 import { CancellationPage, FeeSettingsPage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
+import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
 /* Pages, columns and fields copied from the Aodo Food admin. A page with `Content` is connected to the API. */
 const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']): ModulePageSpec => ({
@@ -37,12 +45,6 @@ const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']
   columns: 'SI;Order ID;Order Date;Order OTP;Customer;Restaurant;Food Items;Total Amount;Payment Type;Payment Status;Order Status;Actions',
   action: 'Export',
   Content,
-})
-const payments = (slug: string, label: string): ModulePageSpec => ({
-  slug,
-  label,
-  columns: 'SI;Order ID;Date;Customer;Restaurant;Amount;Payment Type;Payment Status;Actions',
-  action: 'Export',
 })
 const connected = (slug: string, label: string, Content: ModulePageSpec['Content']): ModulePageSpec => ({ slug, label, Content })
 const text = (slug: TextPage, label: string) => connected(`cms/${slug}`, label, textPages[slug])
@@ -76,7 +78,7 @@ export const foodAdmin: ModuleAdmin = {
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
-    { slug: 'broadcast-notification', label: 'Notifications', icon: Bell, fields: 'Title;Message*;Target;Recipients', columns: 'Title;Message;Target;Recipients;Date;Action', action: 'Send' },
+    { slug: 'broadcast-notification', label: 'Notifications', icon: Bell, Content: NotificationsPage },
   ],
   groups: [
     {
@@ -87,9 +89,9 @@ export const foodAdmin: ModuleAdmin = {
         orders('orders/all', 'All Orders', AllOrdersPage),
         orders('orders/pending', 'Pending Orders', PendingOrdersPage),
         orders('orders/delivered', 'Delivered Orders', DeliveredOrdersPage),
-        orders('orders/bulk', 'Bulk Orders'),
-        orders('orders/bulk-waiting', 'Bulk: Waiting for Store'),
-        orders('orders/bulk-no-rider', 'Bulk: No Rider Found'),
+        orders('orders/bulk', 'Bulk Orders', BulkOrdersPage),
+        orders('orders/bulk-waiting', 'Bulk: Waiting for Store', BulkWaitingPage),
+        orders('orders/bulk-no-rider', 'Bulk: No Rider Found', BulkNoRiderPage),
       ],
     },
     {
@@ -112,7 +114,7 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'foods/variants', label: 'Food Variants', Content: VariantsPage },
         { slug: 'item-brands', label: 'Item Brands', Content: BrandsPage },
         { slug: 'addons', label: 'Add-ons', Content: AddonsPage },
-        { slug: 'combos', label: 'Combo Offers', columns: 'Combo;Restaurant;Includes;Price;Status;Created;Actions', action: 'Add Combo' },
+        { slug: 'combos', label: 'Combo Offers', Content: CombosPage },
         { slug: 'store-99', label: 'Store 99', Content: Store99Page },
         { slug: 'stock', label: 'Dish Availability', Content: StockPage },
         { slug: 'food-approval', label: 'Food Approvals', Content: FoodApprovalsPage },
@@ -149,9 +151,9 @@ export const foodAdmin: ModuleAdmin = {
       pages: [
         connected('payments/overview', 'Overview', PaymentsOverviewPage),
         connected('payments/all', 'All Payments', PaymentsPage),
-        connected('payments/offline', 'Offline Payments', PaymentsPage),
-        payments('payments/refunded', 'Refunded Payments'),
-        { slug: 'platform-settings/integrations', label: 'Payment Gateway Settings', fields: 'Gateway;Key ID;Key Secret;Webhook Secret', action: 'Save' },
+        connected('payments/offline', 'Offline Payments', OfflinePaymentsPage),
+        connected('payments/refunded', 'Refunded Payments', RefundedPaymentsPage),
+        { slug: 'platform-settings/integrations', label: 'Payment Gateway Settings', Content: PaymentGatewayPage },
       ],
     },
     {
@@ -160,11 +162,12 @@ export const foodAdmin: ModuleAdmin = {
       pages: [
         connected('finance', 'Overview', FinanceOverviewPage),
         { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', Content: RestaurantSettlementsPage },
+        { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', Content: WithdrawalRequestsPage },
         { slug: 'delivery-withdrawal', label: 'Delivery Partner Settlements', Content: DriverSettlementsPage },
         { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', Content: CashReconciliationPage },
         { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
         { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },
-        { slug: 'transaction-report', label: 'Transaction History', Content: OrderReportPage },
+        { slug: 'transaction-report', label: 'Transaction History', Content: TransactionHistoryPage },
       ],
     },
     {
@@ -173,8 +176,8 @@ export const foodAdmin: ModuleAdmin = {
       pages: [
         { slug: 'banners', label: 'Banners & Sliders', Content: BannersPage },
         { slug: 'coupons', label: 'Coupons & Discounts', Content: CouponsPage },
-        { slug: 'cashback', label: 'Cashback Offers', fields: 'Title;Cashback type;Times per customer;Start date;End date', action: 'Save' },
-        { slug: 'referral-settings', label: 'Refer & Earn', fields: 'Max credits per referrer;Restaurant referral limit', action: 'Save' },
+        { slug: 'cashback', label: 'Cashback Offers', Content: CashbackPage },
+        { slug: 'referral-settings', label: 'Refer & Earn', Content: ReferralPage },
       ],
     },
     {
@@ -234,8 +237,8 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'platform-settings/brand', label: 'Brand & Contact', Content: BrandPage },
         { slug: 'fee-settings', label: 'Order Configuration' },
         { slug: 'order-cancellation', label: 'Cancellation Policies', Content: CancellationPage },
-        { slug: 'push-messages', label: 'Push Messages', fields: 'Order placed*;Order accepted*;Out for delivery*;Delivered*', action: 'Save' },
-        { slug: 'notification-channels', label: 'Notification Templates', tabs: 'Customer;Restaurant;Delivery partner', columns: 'Event;Push;SMS;Email' },
+        { slug: 'push-messages', label: 'Push Messages', Content: PushMessagesPage },
+        { slug: 'notification-channels', label: 'Notification Templates', Content: NotificationChannelsPage },
         { slug: 'cms/about-us', label: 'Legal & Policy Pages' },
         { slug: 'management/admins', label: 'Admin Users & Roles', Content: AdminUsers },
       ],

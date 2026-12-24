@@ -146,3 +146,42 @@ export function priceOf({ packs }: Pick<ProductDto, 'packs'>) {
 /** How much less than the MRP, in whole percent. 0 when there is no MRP to show. */
 export const percentOff = ({ pricePaise, mrpPaise }: Pick<PackDto, 'pricePaise' | 'mrpPaise'>) =>
   mrpPaise > pricePaise ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100) : 0
+
+/* ---------- Insights and earnings ---------- */
+
+const DAY = 24 * 60 * 60_000
+/** India is 5:30 ahead of UTC all year. */
+const INDIA = 5.5 * 60 * 60_000
+
+/** The day in India at a moment, such as 2026-12-24. The server counts its days the same way. */
+export const dayInIndia = (at: number) => new Date(at + INDIA).toISOString().slice(0, 10)
+
+export const periods = [['today', 'Today'], ['week', '7 days'], ['month', '30 days']] as const
+export type Period = (typeof periods)[number][0]
+const periodDays: Record<Period, number> = { today: 1, week: 7, month: 30 }
+
+/** The first and the last day of a period that ends today, both counted in. */
+export const rangeOf = (period: Period, now = Date.now()) => ({ from: dayInIndia(now - (periodDays[period] - 1) * DAY), to: dayInIndia(now) })
+
+/** "2026-12-24" → "24 Dec" */
+export function showDay(day: string) {
+  const [, month, date] = day.split('-')
+  return `${Number(date)} ${months[Number(month) - 1]}`
+}
+
+/** 24 Dec 2026, on the phone's own clock. */
+export function showDateOnly(iso: string) {
+  const at = new Date(iso)
+  return `${at.getDate()} ${months[at.getMonth()]} ${at.getFullYear()}`
+}
+
+/** How much of `whole` is `part`, from 0 to 100. */
+export const percentOf = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+
+/** "12 orders", "1 order" */
+export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+
+/* ---------- Reviews ---------- */
+
+/** A seller sees who wrote a review by first name only. */
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'Customer'

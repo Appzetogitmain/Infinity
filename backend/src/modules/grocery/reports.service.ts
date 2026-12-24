@@ -1,45 +1,56 @@
 import type { z } from 'zod'
-import type { Bill } from '@contracts/grocery'
-import {
-  LIST_CAP,
-  type DayRange,
-  type GroceryCustomerList,
-  type GroceryOrderList,
-  type GroceryReport,
-  type listGroceryCustomersSchema,
-  type listGroceryOrdersSchema,
-  type OrderList,
-} from '@contracts/grocery/reports'
+import type { Bill, GroceryState } from '@contracts/grocery'
+import type { DeskList, DeskMonth, DeskSummary, findOrdersSchema, OrderPage, SellerSales, statusCountsQuerySchema } from '@contracts/grocery/admin-desk'
+import type { DayRange, GroceryReport } from '@contracts/grocery/reports'
 import { db } from '@/config/database'
 import { Prisma } from '@/generated/prisma/client'
-import { cancelledStates } from './grocery.flow'
+import { fillMonths, lastMonths } from './desk.rules'
+import { cancelledStates, finalStates } from './grocery.flow'
 import * as orders from './orders.service'
-import { dayRange, taxSplit, toStoreSales, totals } from './totals'
+import { averageRating, dayRange, taxSplit, toStoreSales, totals } from './totals'
 
 const module = 'grocery'
 
 /* ---------- Order lists ---------- */
 
-const lists: Record<OrderList, Prisma.GroceryOrderWhereInput> = {
+const inStatus = (status: GroceryState): Prisma.GroceryOrderWhereInput => ({ order: { status } })
+const lists: Record<DeskList, Prisma.GroceryOrderWhereInput> = {
   all: {},
-  delivered: { order: { status: 'delivered' } },
-  with_delivery_partner: { order: { status: 'reached_pickup' } },
+  live: { order: { status: { notIn: finalStates } } },
+  created: inStatus('created'),
+  confirmed: inStatus('confirmed'),
+  preparing: inStatus('preparing'),
+  ready_for_pickup: inStatus('ready_for_pickup'),
+  with_delivery_partner: inStatus('reached_pickup'),
+  picked_up: { order: { status: { in: ['picked_up', 'reached_drop'] } } },
+  delivered: inStatus('delivered'),
   cancelled: { order: { status: { in: cancelledStates } } },
-  cancelled_by_customer: { order: { status: 'cancelled_by_customer' } },
+  cancelled_by_customer: inStatus('cancelled_by_customer'),
   payment_due: { paymentStatus: 'due' },
   paid: { paymentStatus: 'paid' },
   cash: { paymentMethod: 'cash' },
+  payment_failed: { paymentStatus: 'failed' },
+  refund_pending: { paymentStatus: 'refund_pending' },
+  refunded: { paymentStatus: 'refunded' },
   free_delivery: { order: { status: 'delivered' }, bill: { path: ['waivedDeliveryPaise'], gt: 0 } },
 }
 
-/** The newest orders of one list. One more than the cap is read, to know whether some are left out. */
-export async function orderList(
+/** One page of a list with the admin's filters on it. */
+export function findOrders(
   staffId: string,
-  { list, ...days }: z.infer<typeof listGroceryOrdersSchema>
-): Promise<GroceryOrderList> {
-  const where = { AND: [lists[list], { order: { createdAt: dayRange(days) } }] }
-  const rows = await orders.list({ ...orders.adminScope(staffId), where }, { limit: LIST_CAP + 1 })
-  return { orders: rows.slice(0, LIST_CAP), hasMore: rows.length > LIST_CAP }
+  { list, search, storeId, paymentStatus, minPaise, maxPaise, page, limit, ...days }: z.infer<typeof findOrdersSchema>
+): Promise<OrderPage> {
+  const contains = { contains: search, mode: 'insensitive' } as const
+  const where: Prisma.GroceryOrderWhereInput = {
+    AND: [
+      lists[list],
+      { storeId, paymentStatus, order: { createdAt: dayRange(days), totalPaise: { gte: minPaise, lte: maxPaise } } },
+      search
+        ? { OR: [{ number: contains }, { customerName: contains }, { customerPhone: contains }, { store: { name: contains } }] }
+        : {},
+    ],
+  }
+  return orders.listPage({ ...orders.adminScope(staffId), where }, page, limit)
 }
 
 /* ---------- Report ---------- */
@@ -48,11 +59,21 @@ export async function orderList(
 const sum = (value: Prisma.Sql) => Prisma.sql`COALESCE(SUM(${value}), 0)::float8`
 const line = (name: keyof Bill) => sum(Prisma.sql`(g.bill->>${name}::text)::bigint`)
 
+/** How many orders placed in the period are in each status. */
+export async function statusCounts({ storeId, ...days }: z.infer<typeof statusCountsQuerySchema>): Promise<Record<string, number>> {
+  const rows = await db.order.groupBy({
+    by: ['status'],
+    where: { module, createdAt: dayRange(days), ...(storeId ? { grocery: { storeId } } : {}) },
+    _count: true,
+  })
+  return Object.fromEntries(rows.map(({ status, _count }) => [status, _count]))
+}
+
 /** Money and numbers for the admin's reports. Money is counted from delivered orders placed in the period. */
 export async function report(days: DayRange): Promise<GroceryReport> {
   const { gte, lt } = dayRange(days)
-  const [statuses, stores] = await Promise.all([
-    db.order.groupBy({ by: ['status'], where: { module, createdAt: dayRange(days) }, _count: true }),
+  const [byStatus, stores] = await Promise.all([
+    statusCounts(days),
     db.$queryRaw<Parameters<typeof toStoreSales>[0][]>`
       SELECT s.id AS "id", s.name AS "name", s.rating_sum AS "ratingSum", s.rating_count AS "ratingCount",
         COUNT(*)::int AS "orders",
@@ -72,42 +93,71 @@ export async function report(days: DayRange): Promise<GroceryReport> {
       ORDER BY "totalPaise" DESC`,
   ])
   const sums = totals(stores)
-  return {
-    byStatus: Object.fromEntries(statuses.map(({ status, _count }) => [status, _count])),
-    stores: stores.map(toStoreSales),
-    totals: sums,
-    tax: taxSplit(sums),
-  }
+  return { byStatus, stores: stores.map(toStoreSales), totals: sums, tax: taxSplit(sums) }
 }
 
-/* ---------- Customers ---------- */
+/** Every approved store with what it sold in the period, by name. */
+export async function sellerSales(days: DayRange): Promise<SellerSales[]> {
+  const [{ stores: sold }, stores] = await Promise.all([
+    report(days),
+    db.groceryStore.findMany({ where: { approvalStatus: 'approved' }, include: { _count: { select: { products: true } } }, orderBy: { name: 'asc' }, take: 1000 }),
+  ])
+  const byId = new Map(sold.map((store) => [store.id, store]))
+  return stores.map((store) => ({
+    ...totals([]),
+    id: store.id,
+    name: store.name,
+    rating: averageRating(store.ratingSum, store.ratingCount),
+    ratingCount: store.ratingCount,
+    ...byId.get(store.id),
+    image: store.image,
+    isActive: store.isActive,
+    products: store._count.products,
+  }))
+}
 
-type CustomerRow = Omit<GroceryCustomerList['customers'][number], 'firstOrderAt'> & { firstOrderAt: Date }
+/* ---------- Dashboard ---------- */
 
-/**
- * Customers who ordered groceries. An account may have no name yet, so the name on the latest order is used then.
- * The search is over the finished rows, so it never changes what is counted for a customer.
- */
-export async function customers({ search }: z.infer<typeof listGroceryCustomersSchema>): Promise<GroceryCustomerList> {
-  const wanted = `%${search.replace(/[\\%_]/g, '\\$&')}%`
-  const rows = await db.$queryRaw<CustomerRow[]>`
-    SELECT * FROM (
-      SELECT a.id AS "id", a.phone AS "phone",
-        COALESCE(NULLIF(a.name, ''), (ARRAY_AGG(g.customer_name ORDER BY o.created_at DESC))[1]) AS "name",
-        COUNT(*)::int AS "orders",
-        ${sum(Prisma.sql`CASE WHEN o.status = 'delivered' THEN o.total_paise END`)} AS "spentPaise",
-        MIN(o.created_at) AS "firstOrderAt"
-      FROM orders o
-      JOIN grocery_orders g ON g.order_id = o.id
-      JOIN accounts a ON a.id = o.customer_id
-      WHERE o.module = ${module}
-      GROUP BY a.id
-    ) AS c
-    ${search ? Prisma.sql`WHERE c."name" ILIKE ${wanted} OR c."phone" LIKE ${wanted}` : Prisma.empty}
-    ORDER BY c."firstOrderAt" DESC
-    LIMIT ${LIST_CAP + 1}`
+const MONTHS = 12
+
+async function byMonth(): Promise<DeskMonth[]> {
+  const months = lastMonths(new Date(), MONTHS)
+  const rows = await db.$queryRaw<DeskMonth[]>`
+    SELECT TO_CHAR(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS "month", COUNT(*)::int AS "orders",
+      ${sum(Prisma.sql`CASE WHEN o.status = 'delivered' THEN o.total_paise END`)} AS "revenuePaise",
+      ${sum(Prisma.sql`CASE WHEN o.status = 'delivered' THEN g.commission_paise END`)} AS "commissionPaise"
+    FROM orders o
+    JOIN grocery_orders g ON g.order_id = o.id
+    WHERE o.module = ${module} AND o.created_at >= ${dayRange({ from: `${months[0]}-01` }).gte}
+    GROUP BY 1`
+  return fillMonths(months, rows, { orders: 0, revenuePaise: 0, commissionPaise: 0 })
+}
+
+export async function dashboard(days: DayRange): Promise<DeskSummary> {
+  const [sales, months, stores, storeRequests, drivers, driverRequests, products, outOfStock, customers, recent] = await Promise.all([
+    report(days),
+    byMonth(),
+    db.groceryStore.count({ where: { approvalStatus: 'approved' } }),
+    db.groceryStore.count({ where: { approvalStatus: 'pending' } }),
+    db.driver.count({ where: { status: 'approved' } }),
+    db.driver.count({ where: { status: 'pending' } }),
+    db.groceryProduct.count({ where: { approvalStatus: 'approved' } }),
+    db.groceryPack.count({ where: { stock: 0 } }),
+    db.order.groupBy({ by: ['customerId'], where: { module } }),
+    db.groceryOrder.findMany({ include: { order: true }, orderBy: { createdAt: 'desc' }, take: 8 }),
+  ])
   return {
-    customers: rows.slice(0, LIST_CAP).map((row) => ({ ...row, firstOrderAt: row.firstOrderAt.toISOString() })),
-    hasMore: rows.length > LIST_CAP,
+    byStatus: sales.byStatus,
+    totals: sales.totals,
+    months,
+    now: { stores, storeRequests, drivers, driverRequests, products, outOfStock, customers: customers.length },
+    recent: recent.map((row) => ({
+      id: row.orderId,
+      number: row.number,
+      status: row.order.status as GroceryState,
+      customerName: row.customerName,
+      totalPaise: Number(row.order.totalPaise),
+      createdAt: row.createdAt.toISOString(),
+    })),
   }
 }

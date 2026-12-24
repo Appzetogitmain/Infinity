@@ -19,6 +19,14 @@ export const DOCUMENT_MAX_MB = 5
 
 /* ---------- The list of papers that are asked for ---------- */
 
+/** What must be sent beside the file. The defaults are for an API from before these could be asked. */
+const askedFields = {
+  askNumber: z.boolean().default(false),
+  /** What the number is called, such as "Licence number". Empty: the name of the document and "number". */
+  numberLabel: z.string().trim().max(60).default(''),
+  askExpiry: z.boolean().default(false),
+}
+
 const typeFields = {
   name: z.string().trim().min(2, 'Enter the name of the document.').max(60),
   /** Shown under the name in the app, such as "Both sides, clearly readable". */
@@ -32,6 +40,7 @@ const typeFields = {
     .array(z.enum(documentFileKinds))
     .min(1, 'Allow a photo, a PDF or both.')
     .transform((kinds) => documentFileKinds.filter((kind) => kinds.includes(kind))),
+  ...askedFields,
 }
 
 export const documentTypeInputSchema = z.object({ ownerKind: z.enum(documentOwnerKinds), ...typeFields })
@@ -50,8 +59,13 @@ export const documentTypeSchema = z.object({
   isActive: z.boolean(),
   sortOrder: z.number().int(),
   allowedKinds: z.array(z.enum(documentFileKinds)),
+  ...askedFields,
 })
 export type DocumentTypeDto = z.infer<typeof documentTypeSchema>
+
+/** The documents of one list in their new order, the first one first. */
+export const documentTypeOrderSchema = z.object({ ownerKind: z.enum(documentOwnerKinds), ids: z.array(z.uuid()).min(1).max(500) })
+export type DocumentTypeOrder = z.infer<typeof documentTypeOrderSchema>
 
 export const listDocumentTypesSchema = z.object({ ownerKind: z.enum(documentOwnerKinds).optional() })
 
@@ -95,6 +109,7 @@ export const requiredDocumentSchema = z.object({
   description: z.string(),
   isRequired: z.boolean(),
   allowedKinds: z.array(z.enum(documentFileKinds)),
+  ...askedFields,
   document: ownDocumentSchema.nullable(),
 })
 export type RequiredDocumentDto = z.infer<typeof requiredDocumentSchema>

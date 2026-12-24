@@ -1,22 +1,25 @@
-import type { z } from 'zod'
 import type { Decision } from '@contracts/accounts'
 import {
   addonInputSchema,
   itemInputSchema,
   type AddonInput,
-  type categoryInputSchema,
   type ItemDto,
   type ItemFlags,
   type ItemInput,
   type MenuDto,
   type MenuItemDto,
 } from '@contracts/food'
+import type { DietScope } from '@contracts/food/categories'
+import { menuListLimit, type AdminAddonDto, type AdminItemDto } from '@contracts/food/menu-admin'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
-import { Prisma, type FoodAddon, type FoodCategory } from '@/generated/prisma/client'
+import { Prisma, type FoodAddon } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { dietProblem, shownCategory } from './categories'
+import { toCategoryDto } from './categories.service'
 import { isServedNow } from './hours'
 import { toRestaurantDto } from './restaurants.service'
+import { checkShelfPrice } from './store99.service'
 
 /**
  * New items and add-ons wait for an admin. A change to an approved one waits in `pendingEdit`
@@ -27,12 +30,13 @@ const itemParts = {
   addons: true,
   restaurant: { select: { name: true } },
   brand: { select: { name: true } },
+  category: { select: { name: true } },
 } satisfies Prisma.FoodItemInclude
 type ItemRow = Prisma.FoodItemGetPayload<{ include: typeof itemParts }>
 
 type Approval = ItemDto['approvalStatus']
 
-const toItemDto = (row: ItemRow): ItemDto => ({
+const toItemDto = (row: ItemRow): AdminItemDto => ({
   id: row.id,
   restaurantId: row.restaurantId,
   restaurantName: row.restaurant.name,
@@ -68,6 +72,9 @@ const toItemDto = (row: ItemRow): ItemDto => ({
   approvalStatus: row.approvalStatus as Approval,
   rejectionReason: row.rejectionReason,
   pendingEdit: row.pendingEdit ? itemInputSchema.parse(row.pendingEdit) : null,
+  categoryName: row.category.name,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
 })
 
 const toAddonDto = (row: FoodAddon) => ({
@@ -80,22 +87,24 @@ const toAddonDto = (row: FoodAddon) => ({
   pendingEdit: row.pendingEdit ? addonInputSchema.parse(row.pendingEdit) : null,
 })
 
-const toCategoryDto = ({ id, restaurantId, name, image, isActive, sortOrder }: FoodCategory) => ({
-  id,
-  restaurantId,
-  name,
-  image,
-  isActive,
-  sortOrder,
+const withRestaurant = { restaurant: { select: { name: true } } } satisfies Prisma.FoodAddonInclude
+const toAdminAddonDto = (row: Prisma.FoodAddonGetPayload<{ include: typeof withRestaurant }>): AdminAddonDto => ({
+  ...toAddonDto(row),
+  restaurantId: row.restaurantId,
+  restaurantName: row.restaurant.name,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
 })
 
-const getItem = async (id: string) =>
+export const getItem = async (id: string) =>
   toItemDto(await db.foodItem.findUniqueOrThrow({ where: { id }, include: itemParts }))
+export const getAddon = async (id: string) =>
+  toAdminAddonDto(await db.foodAddon.findUniqueOrThrow({ where: { id }, include: withRestaurant }))
 
 /* ---------- Customer ---------- */
 
 /** What a customer may see and buy, and the parts needed to show it. */
-export const onSale = { approvalStatus: 'approved', isDeleted: false, category: { isActive: true } } satisfies Prisma.FoodItemWhereInput
+export const onSale = { approvalStatus: 'approved', isDeleted: false, category: shownCategory } satisfies Prisma.FoodItemWhereInput
 export const menuParts = {
   variants: itemParts.variants,
   category: true,
@@ -149,7 +158,7 @@ export async function customerMenu(restaurantId: string): Promise<MenuDto> {
 export async function ownerMenu(restaurantId: string) {
   const [categories, items, addons] = await Promise.all([
     db.foodCategory.findMany({
-      where: { OR: [{ restaurantId }, { restaurantId: null, isActive: true }] },
+      where: { OR: [{ restaurantId }, { restaurantId: null, ...shownCategory }] },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     }),
     db.foodItem.findMany({ where: { restaurantId, isDeleted: false }, include: itemParts, orderBy: { name: 'asc' } }),
@@ -159,24 +168,29 @@ export async function ownerMenu(restaurantId: string) {
 }
 
 /** An item can only use categories and add-ons its restaurant may use. */
-async function checkLinks(restaurantId: string, { categoryId, addonIds }: ItemInput) {
+export async function checkLinks(restaurantId: string, { categoryId, addonIds, foodType }: ItemInput) {
   const ids = [...new Set(addonIds)]
   const [category, addons] = await Promise.all([
-    db.foodCategory.count({ where: { id: categoryId, OR: [{ restaurantId }, { restaurantId: null }] } }),
+    // One that still waits for an admin is fine: its dishes show once both are approved.
+    db.foodCategory.findFirst({
+      where: { id: categoryId, OR: [{ restaurantId }, { restaurantId: null }], approvalStatus: { not: 'rejected' } },
+    }),
     db.foodAddon.count({ where: { id: { in: ids }, restaurantId, isDeleted: false } }),
   ])
   if (!category) throw ApiError.validation({ categoryId: 'Choose a category of this restaurant.' })
+  const problem = dietProblem(category.dietScope as DietScope, foodType)
+  if (problem) throw ApiError.validation({ categoryId: problem })
   if (addons !== ids.length) throw ApiError.validation({ addonIds: 'Choose add-ons of this restaurant.' })
 }
 
-const itemData = ({ variants, addonIds, ...fields }: ItemInput) => ({
+export const itemData = ({ variants, addonIds, ...fields }: ItemInput) => ({
   ...fields,
   variants: { create: variants.map((variant, sortOrder) => ({ ...variant, sortOrder })) },
   addons: { create: [...new Set(addonIds)].map((addonId) => ({ addonId })) },
 })
 
 /** Replaces the live version, with its sizes and add-ons. */
-const applyItem = (tx: Prisma.TransactionClient, id: string, input: ItemInput, extra: Prisma.FoodItemUncheckedUpdateInput) => {
+export const applyItem = (tx: Prisma.TransactionClient, id: string, input: ItemInput, extra: Prisma.FoodItemUncheckedUpdateInput) => {
   const { variants, addons, ...fields } = itemData(input)
   return tx.foodItem.update({
     where: { id },
@@ -243,41 +257,10 @@ export const setAddonAvailable = (restaurantId: string, id: string, isAvailable:
   changeAddon(restaurantId, id, () => ({ isAvailable }))
 export const removeAddon = (restaurantId: string, id: string) => changeAddon(restaurantId, id, () => ({ isDeleted: true }))
 
-/* ---------- Categories: shared ones (null) belong to the admin ---------- */
-
-type CategoryInput = z.infer<typeof categoryInputSchema>
-
-export const listSharedCategories = async () =>
-  (
-    await db.foodCategory.findMany({ where: { restaurantId: null }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
-  ).map(toCategoryDto)
-
-/** The categories customers choose from on the first food page. Empty ones are left out. */
-export const browseCategories = async () =>
-  (
-    await db.foodCategory.findMany({
-      where: {
-        restaurantId: null,
-        isActive: true,
-        items: { some: { approvalStatus: 'approved', isDeleted: false, restaurant: { status: 'approved', isActive: true } } },
-      },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    })
-  ).map(toCategoryDto)
-
-export const createCategory = async (restaurantId: string | null, input: CategoryInput) =>
-  toCategoryDto(await db.foodCategory.create({ data: { restaurantId, ...input } }))
-
-export async function updateCategory(restaurantId: string | null, id: string, input: CategoryInput) {
-  const { count } = await db.foodCategory.updateMany({ where: { id, restaurantId }, data: input })
-  if (!count) throw ApiError.notFound('Category')
-  return toCategoryDto(await db.foodCategory.findUniqueOrThrow({ where: { id } }))
-}
-
 /* ---------- Admin ---------- */
 
 /** "waiting" is everything an admin has to answer: new ones and changes to approved ones. */
-const waiting = { OR: [{ approvalStatus: 'pending' }, { pendingEdit: { not: Prisma.DbNull } }] }
+export const waiting = { OR: [{ approvalStatus: 'pending' }, { pendingEdit: { not: Prisma.DbNull } }] }
 
 export const listItems = async (onlyWaiting: boolean) =>
   (
@@ -285,7 +268,7 @@ export const listItems = async (onlyWaiting: boolean) =>
       where: { isDeleted: false, ...(onlyWaiting ? waiting : {}) },
       include: itemParts,
       orderBy: { updatedAt: 'desc' },
-      take: 500,
+      take: menuListLimit,
     })
   ).map(toItemDto)
 
@@ -293,10 +276,11 @@ export const listAddons = async (onlyWaiting: boolean) =>
   (
     await db.foodAddon.findMany({
       where: { isDeleted: false, ...(onlyWaiting ? waiting : {}) },
+      include: withRestaurant,
       orderBy: { updatedAt: 'desc' },
-      take: 500,
+      take: menuListLimit,
     })
-  ).map(toAddonDto)
+  ).map(toAdminAddonDto)
 
 const nothingWaiting = () => ApiError.conflict('Nothing is waiting for approval here.', 'NOTHING_WAITING')
 const refused = (isNew: boolean, reason: string) => ({
@@ -323,7 +307,7 @@ export async function decideItem(id: string, staffId: string, answer: Decision) 
 }
 
 export async function decideAddon(id: string, staffId: string, answer: Decision) {
-  const addon = await db.$transaction(async (tx) => {
+  await db.$transaction(async (tx) => {
     const row = await tx.foodAddon.findFirst({ where: { id, isDeleted: false } })
     if (!row) throw ApiError.notFound('Add-on')
     const isNew = row.approvalStatus === 'pending'
@@ -334,13 +318,13 @@ export async function decideAddon(id: string, staffId: string, answer: Decision)
       rejectionReason: '',
       pendingEdit: Prisma.DbNull,
     }
-    return tx.foodAddon.update({
+    await tx.foodAddon.update({
       where: { id },
       data: answer.decision === 'approve' ? approved : refused(isNew, answer.reason),
     })
   })
   await recordAudit(staffId, `food.addon.${answer.decision}`, 'food_addon', id)
-  return toAddonDto(addon)
+  return getAddon(id)
 }
 
 export async function setFreeDelivery(id: string, staffId: string, isFreeDelivery: boolean) {
@@ -352,6 +336,7 @@ export async function setFreeDelivery(id: string, staffId: string, isFreeDeliver
 
 /** "Recommended" and the 99 Store mark. Only an admin sets them, and they work at once. */
 export async function setItemFlags(id: string, staffId: string, flags: ItemFlags) {
+  if (flags.inStore99) await checkShelfPrice(await getItem(id))
   const { count } = await db.foodItem.updateMany({ where: { id, isDeleted: false }, data: flags })
   if (!count) throw ApiError.notFound('Item')
   await recordAudit(staffId, 'food.item.flags', 'food_item', id, flags)

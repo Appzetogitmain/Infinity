@@ -6,6 +6,7 @@ import {
   type DocumentDto,
   type DocumentTypeDto,
   type DocumentTypeInput,
+  type DocumentTypeOrder,
   type DocumentTypeUpdate,
   type ListDocuments,
   type OwnDocumentDto,
@@ -17,7 +18,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { storageRoot } from '@/core/media/files'
 import type { FoodDocument, FoodDocumentType } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { fileLabel, formatOfBytes, formatOfPath, hasExpired, kindWords, partsOf, storedPath, type Owner } from './documents.rules'
+import { fileLabel, formatOfBytes, formatOfPath, hasExpired, kindWords, missingDetails, partsOf, storedPath, type Owner } from './documents.rules'
 
 /**
  * Papers are private (licences, PAN cards), so they are kept beside the public photos, not among them:
@@ -64,6 +65,15 @@ export async function updateType(id: string, staffId: string, input: DocumentTyp
   return toTypeDto(await db.foodDocumentType.findUniqueOrThrow({ where: { id } }))
 }
 
+/** Puts the papers of one list in the order given. */
+export async function orderTypes(staffId: string, { ownerKind, ids }: DocumentTypeOrder) {
+  await db.$transaction(
+    ids.map((id, sortOrder) => db.foodDocumentType.updateMany({ where: { id, ownerKind }, data: { sortOrder } }))
+  )
+  await recordAudit(staffId, 'food.document_type.order', 'food_document_type', undefined, { ownerKind, ids })
+  return listTypes(ownerKind)
+}
+
 /** Only a type nobody has sent a paper for can go. Any other is switched off, so its papers keep their name. */
 export async function removeType(id: string, staffId: string) {
   const { count } = await db.foodDocumentType.deleteMany({ where: { id, documents: { none: {} } } })
@@ -98,12 +108,16 @@ export async function listRequired(owner: Owner): Promise<RequiredDocumentDto[]>
   ])
   return types.map((type) => {
     const document = sent.find((row) => row.typeId === type.id)
+    const { name, description, isRequired, allowedKinds, askNumber, numberLabel, askExpiry } = toTypeDto(type)
     return {
       typeId: type.id,
-      name: type.name,
-      description: type.description,
-      isRequired: type.isRequired,
-      allowedKinds: toTypeDto(type).allowedKinds,
+      name,
+      description,
+      isRequired,
+      allowedKinds,
+      askNumber,
+      numberLabel,
+      askExpiry,
       document: document ? toOwnDto(document) : null,
     }
   })
@@ -121,6 +135,8 @@ export async function upload(owner: Owner, input: UploadDocument, file: { buffer
   if (!format || !type.allowedKinds.includes(format.kind)) {
     throw ApiError.validation({ file: `Send ${kindWords(type.allowedKinds)}.` })
   }
+  const missing = missingDetails(type, input)
+  if (Object.keys(missing).length) throw ApiError.validation(missing)
   if (input.expiresOn && hasExpired(input.expiresOn, new Date())) {
     throw ApiError.validation({ expiresOn: 'This document has expired.' })
   }
@@ -165,6 +181,17 @@ export async function fileOf(id: string, owner?: Owner) {
 }
 
 /* ---------- Admin ---------- */
+
+/** An admin sends a paper for a restaurant. It waits for review like one the owner sent. */
+export async function uploadAsAdmin(staffId: string, restaurantId: string, input: UploadDocument, file: Parameters<typeof upload>[2]) {
+  const document = await upload({ kind: 'restaurant', id: restaurantId }, input, file)
+  await recordAudit(staffId, 'food.document.upload', 'food_document', document.id, { restaurantId, typeId: input.typeId })
+  return document
+}
+
+/** Removes the files of papers whose rows are already gone. A file that is missing is no problem. */
+export const removeFiles = (filePaths: string[]) =>
+  Promise.all(filePaths.map(async (filePath) => rm(placeOf(filePath), { force: true }).catch(() => undefined)))
 
 type Sent = FoodDocument & { type: FoodDocumentType }
 

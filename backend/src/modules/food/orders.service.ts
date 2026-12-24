@@ -18,6 +18,7 @@ import { readyDriver } from '@/core/partners-kyc/drivers'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { share } from './bill'
+import { bulkTerms, refusedOrders } from './bulk.service'
 import { cancelledStates, cancelProblem, finalStates, foodFlow as flow, isCancelled, mayMove, nextStates, waitingForDriver } from './food.flow'
 import type { Actor } from './food.flow'
 import { distanceKm, judgeCoupon } from './pricing'
@@ -143,6 +144,13 @@ export async function list({ viewer, where }: Scope, { status, group, before, li
   return toDtos(rows, viewer)
 }
 
+/** These orders, in the order of `ids`. */
+export async function listByIds({ viewer, where }: Scope, ids: string[]) {
+  const rows = await db.foodOrder.findMany({ where: { AND: [where, { orderId: { in: ids } }] }, include: parts })
+  const orders = new Map((await toDtos(rows, viewer)).map((order) => [order.id, order]))
+  return ids.flatMap((id) => orders.get(id) ?? [])
+}
+
 /* ---------- Placing ---------- */
 
 /** No 0/O or 1/I, so the number can be read out on the phone. */
@@ -193,6 +201,8 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
     throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')
   }
 
+  const bulk = await bulkTerms({ itemsPaise, lines: quote.lines })
+
   const { id } = await createOrder({
     module,
     flow,
@@ -226,6 +236,7 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
           },
         },
       })
+      if (bulk) await tx.foodBulkOrder.create({ data: { orderId: order.id, ...bulk } })
     },
   })
   return get(customerScope(customer.id), id)
@@ -314,7 +325,7 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
 
 /** Accepted orders near the driver that nobody has taken, nearest first. */
 export async function offers(accountId: string) {
-  const { latitude, longitude, locatedAt } = await readyDriver(accountId)
+  const { latitude, longitude, locatedAt, vehicleType } = await readyDriver(accountId)
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
@@ -324,7 +335,10 @@ export async function offers(accountId: string) {
     orderBy: { createdAt: 'asc' },
     take: 500,
   })
+  // A bulk order can be limited to bigger vehicles.
+  const refused = await refusedOrders(vehicleType, rows.map((row) => row.orderId))
   const near = rows
+    .filter((row) => !refused.has(row.orderId))
     .map((row) => ({ row, km: distanceKm(row.restaurant, { latitude, longitude }) }))
     .filter(({ km }) => km <= OFFER_KM)
     .sort((a, b) => a.km - b.km)
@@ -339,7 +353,10 @@ export async function offers(accountId: string) {
 
 /** Only one driver gets the order, even when several tap at the same moment. */
 export async function accept(accountId: string, id: string) {
-  await readyDriver(accountId)
+  const { vehicleType } = await readyDriver(accountId)
+  if ((await refusedOrders(vehicleType, [id])).has(id)) {
+    throw ApiError.conflict('This bulk order needs a different vehicle.', 'VEHICLE_NOT_ALLOWED')
+  }
   const { count } = await db.foodOrder.updateMany({
     where: { orderId: id, driverId: null, order: { status: { in: waitingForDriver } } },
     data: { driverId: accountId },
@@ -353,15 +370,20 @@ export async function accept(accountId: string, id: string) {
 /** Cancels orders the restaurant never answered. Runs every minute in the worker. */
 export async function cancelUnanswered() {
   const { unansweredMinutes } = await getSettings()
-  const rows = await db.foodOrder.findMany({
-    where: { order: { status: 'created' }, createdAt: { lt: new Date(Date.now() - unansweredMinutes * 60_000) } },
-    select: { orderId: true },
-    take: 100,
-  })
+  // A bulk order can have its own time to answer.
+  const rows = await db.$queryRaw<{ orderId: string; isBulk: boolean }[]>`
+    SELECT f.order_id AS "orderId", b.approval_minutes IS NOT NULL AS "isBulk"
+    FROM food_orders f
+    JOIN orders o ON o.id = f.order_id
+    LEFT JOIN food_bulk_orders b ON b.order_id = f.order_id
+    WHERE o.status = 'created'
+      AND f.created_at < ${new Date()}::timestamptz - make_interval(mins => COALESCE(b.approval_minutes, ${unansweredMinutes}::int))
+    ORDER BY f.created_at
+    LIMIT 100`
   let cancelled = 0
-  for (const { orderId } of rows) {
+  for (const { orderId, isBulk } of rows) {
     try {
-      const reason = 'The restaurant did not answer in time.'
+      const reason = isBulk ? 'The restaurant did not approve the bulk order in time.' : 'The restaurant did not answer in time.'
       await changeStatus({ viewer: 'system', where: {} }, orderId, { to: 'cancelled_by_admin', reason })
       cancelled++
     } catch (error) {

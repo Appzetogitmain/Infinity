@@ -1,0 +1,63 @@
+/// Grocery (M03): the history of stock counts and of price adjustments. Money is whole paise.
+
+/// A stock count that a person changed. Sales and cancelled orders are not here: they are read from the orders.
+model GroceryStockChange {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// Kept when the pack is removed, so there is no relation.
+  packId    String   @map("pack_id") @db.Uuid
+  delta     Int
+  /// The count after the change. Empty: it is no longer counted.
+  after     Int?
+  /// "manual", "bulk", "sheet", "form" or "seller".
+  reason    String
+  /// The staff account, or the seller's account when the reason is "seller".
+  actorId   String   @map("actor_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([packId, createdAt])
+  @@map("grocery_stock_changes")
+}
+
+/// One price adjustment: the prices of many products changed by the same percent. Undoing one adds a row of its own.
+model GroceryPriceRun {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  /// Made by the page for one press of the button, so a second press is the same run.
+  key             String                @unique @db.Uuid
+  /// Hundredths of a percent: -1000 is 10% less.
+  percentBps      Int                   @map("percent_bps")
+  /// Empty is every store, city or category. The names are kept as they were.
+  storeId         String?               @map("store_id") @db.Uuid
+  storeName       String                @default("") @map("store_name")
+  city            String                @default("")
+  categoryId      String?               @map("category_id") @db.Uuid
+  categoryName    String                @default("") @map("category_name")
+  productsChanged Int                   @map("products_changed")
+  /// Left as they were.
+  productsSkipped Int                   @map("products_skipped")
+  /// Set on the row of an undo: the run it took back.
+  revertsId       String?               @unique @map("reverts_id") @db.Uuid
+  revertedAt      DateTime?             @map("reverted_at") @db.Timestamptz(3)
+  staffId         String                @map("staff_id") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  items           GroceryPriceRunItem[]
+
+  @@index([createdAt])
+  @@map("grocery_price_runs")
+}
+
+/// The price of one pack before and after a run.
+model GroceryPriceRunItem {
+  runId           String          @map("run_id") @db.Uuid
+  run             GroceryPriceRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  packId          String          @map("pack_id") @db.Uuid
+  productId       String          @map("product_id") @db.Uuid
+  pricePaise      Int             @map("price_paise")
+  mrpPaise        Int             @map("mrp_paise")
+  /// The product's price_adjust_bps before the run.
+  adjustBps       Int             @map("adjust_bps")
+  afterPricePaise Int             @map("after_price_paise")
+  afterMrpPaise   Int             @map("after_mrp_paise")
+
+  @@id([runId, packId])
+  @@map("grocery_price_run_items")
+}

@@ -77,11 +77,23 @@ export const documentAdminRoutes = Router()
     '/document-types',
     send((req, res) => documents.createType(staff(res), parse(c.documentTypeInputSchema, req.body)), 201)
   )
+  // Before the route with an id, which would take "order" for one.
+  .put('/document-types/order', send((req, res) => documents.orderTypes(staff(res), parse(c.documentTypeOrderSchema, req.body))))
   .put(
     '/document-types/:id',
     send((req, res) => documents.updateType(param(req, 'id'), staff(res), parse(c.documentTypeUpdateSchema, req.body)))
   )
   .delete('/document-types/:id', send((req, res) => documents.removeType(param(req, 'id'), staff(res))))
+  /** The papers of one restaurant, with those that are still missing. */
+  .get('/restaurants/:id/documents', send((req) => documents.listRequired({ kind: 'restaurant', id: param(req, 'id') })))
+  .post(
+    '/restaurants/:id/documents',
+    uploadSingle('file', 'document', c.DOCUMENT_MAX_MB),
+    send((req, res) => {
+      if (!req.file) throw ApiError.validation({ file: 'Choose a file.' })
+      return documents.uploadAsAdmin(staff(res), param(req, 'id'), parse(c.uploadDocumentSchema, req.body), req.file)
+    }, 201)
+  )
   .get('/documents', send((req) => documents.listAll(parse(c.listDocumentsSchema, req.query))))
   .post(
     '/documents/:id/decision',

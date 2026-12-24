@@ -6,7 +6,9 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Done
 
-- Admin panel page layouts only. They show no data and save nothing, because no backend exists for this module.
+- Grocery API: stores, catalog, cart, orders with cash on delivery, saved items, ratings, the seller side and the admin side. Details in [the spec](../../modules/M03-grocery.md#what-is-built).
+- Customer app and the seller side of the Vendor app
+- Every admin page is connected to the API, in the same design as our other app. Some save things that no app uses yet. Reading was checked; saving was not tried in a browser.
 
 ## In progress
 
@@ -14,16 +16,22 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Next
 
+- Try the save, approve and delete buttons of the admin pages with a real admin login
+- Connect coupons, campaigns and banners to the Customer app and to checkout
+- A Withdraw page and document upload for sellers in the Vendor app
+- Decide how a store pays commission on a cash order, and who pays for a coupon
 - Get the open questions answered
-- Agree the contracts in `shared/contracts/grocery`
 
 ## Blocked
 
 - 3 [open questions](../../modules/OPEN_QUESTIONS.md) need answers
-- Customer and partner login does not exist in core yet
+- Grocery orders have no delivery partner yet: stores deliver themselves, so the delivery money pages are empty
 
 ## Log
 
+- 2026-12-24, shubhamjamliya: all Grocery admin pages have the design of our other app and are connected, with a dashboard of coloured boxes. New: sellers and approvals, admin catalog, stock with history and a sheet to upload, price adjustment with preview and revert, seller withdrawals and methods, coupons, campaigns, banners, cashback, subscribers, feedback and safety reports. **A product that a seller adds or changes now waits for an admin**, and customers see only approved ones; the Vendor app shows this. `GET /lists/customers` is replaced by `GET /customers`. Blocking a customer here blocks the account in the whole app. Three migrations that only add are applied to the development database: `20261226106000_grocery_catalog`, `..107000_grocery_desk` and `..108000_grocery_withdrawals_and_marketing`; without them the Grocery API fails. Each page was opened in a browser with a stand-in login and read-only answers from the development database. No save, approve or delete button was tried, no real admin login was used, and the integration tests were not run.
+- 2026-12-24, shubhamjamliya: sellers can add many products from a pasted list (`partner-extra.*`), see their storefront, and add or switch stores. `npm run db:import` now gives each store a made-up owner, so someone can log in as the seller; the 11 sample stores in the development database have one.
+- 2026-12-24, shubhamjamliya: the seller side of the Vendor app (`apps/vendor-app/src/modules/grocery`) has a "More" tab with four pages: Insights (today, 7 or 30 days: orders, sales, average order, cancelled, orders and sales by day as bars, best sellers and products that sold nothing), Sales and earnings (items total, commission, the store's share and cash collected, in total and day by day; it says that payouts are not recorded for stores yet and shows no balance), Ratings and reviews, and Help and support (the seller's `grocery` tickets through core support, with a new request and a conversation that is read again every 10 seconds). New API: `GET /grocery/partner/stores/:storeId/insights?from&to` (India days, both needed, at most 90; counted from the store's own orders, at most 20,000; the sums are `insightsOf` in `partner.service.ts`, tested in `tests/insights.test.ts`). Typecheck, lint and unit tests pass; the route was not run against a database and the pages were not yet looked at on a phone or in a browser.
 - 2026-12-24, shubhamjamliya: the support screen is in the Grocery admin menu (Support Tickets, Contact Messages, Seller Complaints) and the new lists route is mounted.
 - 2026-12-24, shubhamjamliya: connected 17 more Grocery admin pages without a new table: Assigned to Delivery, Cancellation Requests, Cancelled, the seven Payments & Refunds lists, the Transaction, Order, Seller Sales, Tax and Expense reports, Customer List and Seller Commission. New API under `/grocery/admin`: `GET /report`, `GET /lists/orders` and `GET /lists/customers` (`admin-lists.routes.ts`, `reports.service.ts`, `totals.ts`, contracts in `shared/contracts/grocery/reports.ts`), with date filters in India days, lists of at most 500 rows and "Export" to CSV in the browser. "Payment Failed", "Refund Pending" and "Refunded" are honest empty pages until online payment exists. The router must be mounted in the admin routes of `grocery.routes.ts`. Typecheck, lint and unit tests pass; the two SQL queries were not run against a database yet.
 - 2026-12-24, shubhamjamliya: Grocery has saved items and ratings like Food: hearts on products and stores, a "Saved" page with a Wishlist tab, "Rate your experience" on a delivered order and a reviews sheet on the store page. Migration `20261224180000_grocery_extras` (rating totals on stores, `grocery_favorites`, `grocery_reviews`) is applied to the development database. No admin page hides a grocery review yet.

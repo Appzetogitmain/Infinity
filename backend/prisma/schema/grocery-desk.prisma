@@ -1,0 +1,66 @@
+/// Grocery (M03): what people tell us, and customers who may not pay cash.
+
+/// Someone who asked for news by mail. Needs no account.
+model GrocerySubscriber {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  email     String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("grocery_subscribers")
+}
+
+/// How someone rated the app itself, not an order.
+model GroceryFeedback {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  /// "customer", "partner" or "driver".
+  role      String
+  /// 1 to 5
+  rating    Int
+  comment   String   @default("")
+  category  String   @default("")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([accountId])
+  @@map("grocery_feedback")
+}
+
+/// An emergency or safety report from an app. Staff follow it up in the admin panel.
+model GrocerySafetyReport {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  /// "customer", "partner" or "driver".
+  role        String
+  /// Name and phone as they were when it was sent.
+  name        String   @default("")
+  phone       String
+  category    String   @default("")
+  description String
+  /// The order it is about. Not a relation: the report must stay when an order is archived.
+  orderId     String?  @map("order_id") @db.Uuid
+  orderNumber String   @default("") @map("order_number")
+  latitude    Float?
+  longitude   Float?
+  /// "open", "in_progress" or "resolved".
+  status      String   @default("open")
+  /// "critical", "high", "medium" or "low".
+  priority    String   @default("medium")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([accountId])
+  @@map("grocery_safety_reports")
+}
+
+/// A customer who may not order groceries with cash on delivery. No row: allowed.
+model GroceryCashBlock {
+  customerId String   @id @map("customer_id") @db.Uuid
+  /// The staff member who blocked it.
+  blockedBy  String   @map("blocked_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("grocery_cash_blocks")
+}

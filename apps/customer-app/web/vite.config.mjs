@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 const web = dirname(fileURLToPath(import.meta.url))
 const app = resolve(web, '..')
 const shared = resolve(app, '../../shared')
-const backend = process.env.API_TARGET ?? 'http://localhost:5000'
+const backend = process.env.API_TARGET ?? 'https://infinitysuperaap.com'
 
 /** React Native loads images and languages with require(). The browser needs imports. */
 const fileRequires = {

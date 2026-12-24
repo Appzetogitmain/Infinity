@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { Alert, StatusBar } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { HomeScreen } from './src/HomeScreen'
-import { LoginScreen } from './src/LoginScreen'
-import { PartnerTypeScreen } from './src/PartnerTypeScreen'
-import type { PartnerType } from './src/PartnerTypeScreen'
 import { onSessionExpired } from './src/api'
 import { clearUser, loadUser } from './src/auth'
 import type { User } from './src/auth'
+import { AuthFlow } from './src/auth/index' // './src/auth' alone is the saved login
+import type { PartnerType } from './src/partners'
 import { readSaved, storage } from './src/storage'
 import { Loading } from './src/ui'
 import { forgetLoaded } from './src/useLoad'
@@ -48,12 +47,16 @@ export default function App() {
       <StatusBar barStyle="dark-content" />
       {user === undefined ? (
         <Loading />
-      ) : !type ? (
-        <PartnerTypeScreen onChoose={chooseType} />
-      ) : user ? (
+      ) : user && type ? (
         <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
       ) : (
-        <LoginScreen onChangeType={() => chooseType(undefined)} onLogin={setUser} />
+        <AuthFlow
+          onDone={(next, kind) => {
+            setUser(next)
+            chooseType(kind)
+          }}
+          user={user}
+        />
       )}
     </SafeAreaProvider>
   )

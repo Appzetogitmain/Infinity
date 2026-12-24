@@ -104,12 +104,20 @@ export async function save(id: string | null, staffId: string, input: ZoneInput)
   return (await toDtos([zone]))[0]!
 }
 
-/** Really deleted: nothing else points at a zone. Orders keep their own address. */
+/** Really deleted, unless an approved restaurant stands inside it. Orders keep their own address. */
 export async function remove(id: string, staffId: string) {
-  const zone = await db.foodZone.findUnique({ where: { id }, select: { name: true, city: true } })
+  const zone = await db.foodZone.findUnique({ where: { id } })
+  if (!zone) throw ApiError.notFound('Zone')
+  const { restaurantCount } = (await toDtos([zone]))[0]!
+  if (restaurantCount) {
+    throw ApiError.conflict(
+      `${restaurantCount === 1 ? 'A restaurant is' : `${restaurantCount} restaurants are`} still in this zone. Switch it off instead.`,
+      'ZONE_IN_USE'
+    )
+  }
   const { count } = await db.foodZone.deleteMany({ where: { id } })
-  if (!zone || !count) throw ApiError.notFound('Zone')
-  await recordAudit(staffId, 'food.zone.delete', 'food_zone', id, zone)
+  if (!count) throw ApiError.notFound('Zone')
+  await recordAudit(staffId, 'food.zone.delete', 'food_zone', id, { name: zone.name, city: zone.city })
 }
 
 /** Online drivers for the live map. Their phone numbers are for admins only. */

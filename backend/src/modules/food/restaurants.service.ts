@@ -14,9 +14,11 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { FoodRestaurant } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { inCategory, shownCategory } from './categories'
 import { closedReason } from './hours'
 import { distanceKm } from './pricing'
 import { getSettings } from './settings.service'
+import { check } from './zones.service'
 
 export function toRestaurantDto(row: FoodRestaurant, km: number | null = null): RestaurantDto {
   const reason = closedReason(row)
@@ -69,6 +71,8 @@ export const radiusOf = (row: { serviceRadiusKm: number | null }, maxRadiusKm: n
 /* ---------- Customer ---------- */
 
 export async function browse({ latitude, longitude, search, categoryId, pureVeg }: z.infer<typeof browseRestaurantsSchema>) {
+  // Once an admin has drawn an active zone, a place outside every zone has no restaurants.
+  if (latitude !== undefined && longitude !== undefined && !(await check({ latitude, longitude })).isServed) return []
   const contains = { contains: search, mode: 'insensitive' } as const
   const onSale = { approvalStatus: 'approved', isDeleted: false }
   const rows = await db.foodRestaurant.findMany({
@@ -76,7 +80,7 @@ export async function browse({ latitude, longitude, search, categoryId, pureVeg 
       status: 'approved',
       isActive: true,
       ...(pureVeg ? { isPureVeg: true } : {}),
-      ...(categoryId ? { items: { some: { categoryId, ...onSale } } } : {}),
+      ...(categoryId ? { items: { some: { ...onSale, category: { ...shownCategory, ...inCategory(categoryId) } } } } : {}),
       ...(search ? { OR: [{ name: contains }, { items: { some: { name: contains, ...onSale } } }] } : {}),
     },
     orderBy: { name: 'asc' },

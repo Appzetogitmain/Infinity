@@ -1,8 +1,10 @@
-import type { CategoryDto, CategoryInput, ProductDto, ProductInput, ShelfDto } from '@contracts/grocery'
+import type { CategoryDto, CategoryInput, ProductDto, ShelfDto } from '@contracts/grocery'
+import type { AdminProductInput } from '@contracts/grocery/products'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { GroceryCategory, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { recordStock } from './stock.service'
 import { onShelf, toStoreDto } from './stores.service'
 
 const toCategoryDto = ({ id, parentId, name, image, isActive, sortOrder }: GroceryCategory): CategoryDto => ({
@@ -81,35 +83,76 @@ export const listProducts = async (storeId?: string) =>
     toProductDto
   )
 
-/** Packs that keep their id keep their place in carts. Those left out are removed. */
-export async function saveProduct(id: string | null, staffId: string, { packs, ...input }: ProductInput) {
-  const [store, category, old] = await Promise.all([
-    db.groceryStore.findUnique({ where: { id: input.storeId } }),
-    db.groceryCategory.findUnique({ where: { id: input.categoryId } }),
-    id ? db.groceryProduct.findUnique({ where: { id }, include: withPacks }) : null,
-  ])
-  if (!store) throw ApiError.validation({ storeId: 'Choose a store.' })
-  if (!category) throw ApiError.validation({ categoryId: 'Choose a category.' })
-  if (id && !old) throw ApiError.notFound('Product')
-  const own = new Set(old?.packs.map((p) => p.id))
-  if (packs.some((p) => p.id && !own.has(p.id))) throw ApiError.validation({ packs: 'A pack size is not of this product.' })
+/** Nobody else changes the product until this transaction ends. */
+export const lockProduct = (tx: Prisma.TransactionClient, id: string) =>
+  tx.$executeRaw`SELECT id FROM grocery_products WHERE id = ${id}::uuid FOR UPDATE`
 
-  const rows = packs.map((pack, sortOrder) => ({ ...pack, sortOrder }))
-  const newPack = ({ label, pricePaise, mrpPaise, stock, sortOrder }: (typeof rows)[number]) =>
-    ({ label, pricePaise, mrpPaise, stock, sortOrder })
-  const row = await db.groceryProduct.upsert({
-    where: { id: id ?? '00000000-0000-0000-0000-000000000000' },
-    create: { ...input, packs: { create: rows.map(newPack) } },
-    update: {
-      ...input,
-      packs: {
-        deleteMany: { id: { notIn: rows.flatMap((p) => p.id ?? []) } },
-        update: rows.flatMap(({ id: packId, ...pack }) => (packId ? [{ where: { id: packId }, data: pack }] : [])),
-        create: rows.filter((p) => !p.id).map(newPack),
-      },
-    },
-    include: withPacks,
+/** What is left out keeps its value. */
+type PackFields = { id?: string; label: string; pricePaise: number; mrpPaise: number; stock?: number | null; sku?: string; lowStockAt?: number | null }
+
+/**
+ * Makes the packs of a product the ones given, in this order. Packs that keep their id keep their place in carts.
+ * Those left out are removed. A pack without `stock` keeps its count.
+ */
+export async function writePacks(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  packs: PackFields[],
+  by: { reason: 'form' | 'seller'; actorId: string }
+) {
+  const live = await tx.groceryPack.findMany({ where: { productId } })
+  const stockOf = new Map(live.map((pack) => [pack.id, pack.stock]))
+  await tx.groceryPack.deleteMany({ where: { productId, id: { notIn: packs.flatMap((pack) => pack.id ?? []) } } })
+  for (const [sortOrder, { id, stock, ...pack }] of packs.entries()) {
+    if (id && stockOf.has(id)) {
+      await tx.groceryPack.update({ where: { id }, data: { ...pack, stock, sortOrder } })
+      if (stock !== undefined) await recordStock(tx, { packId: id, before: stockOf.get(id)!, after: stock, ...by })
+    } else {
+      await tx.groceryPack.create({ data: { ...pack, id, productId, stock: stock ?? null, sortOrder } })
+    }
+  }
+}
+
+export const requirePacksOf = (sent: { id?: string }[], own: Set<string>) => {
+  if (sent.some((pack) => pack.id && !own.has(pack.id))) throw ApiError.validation({ packs: 'A pack size is not of this product.' })
+}
+
+/** A product saved by an admin is live at once. A seller's change that waits is left as it is. */
+export async function saveProduct(
+  id: string | null,
+  staffId: string,
+  { packs, ...input }: Omit<AdminProductInput, 'packs'> & { packs: PackFields[] }
+) {
+  const row = await db.$transaction(async (tx) => {
+    if (id) await lockProduct(tx, id)
+    const store = await tx.groceryStore.findUnique({ where: { id: input.storeId } })
+    const category = await tx.groceryCategory.findUnique({ where: { id: input.categoryId } })
+    const old = id ? await tx.groceryProduct.findUnique({ where: { id }, include: withPacks }) : null
+    if (!store) throw ApiError.validation({ storeId: 'Choose a seller.' })
+    if (!category) throw ApiError.validation({ categoryId: 'Choose a category.' })
+    if (id && !old) throw ApiError.notFound('Product')
+    if (old && old.storeId !== input.storeId) throw ApiError.validation({ storeId: 'A product stays with its seller.' })
+    requirePacksOf(packs, new Set(old?.packs.map((pack) => pack.id)))
+
+    const { id: productId } = old
+      ? await tx.groceryProduct.update({ where: { id: old.id }, data: input })
+      : await tx.groceryProduct.create({ data: input })
+    await writePacks(tx, productId, packs, { reason: 'form', actorId: staffId })
+    return tx.groceryProduct.findUniqueOrThrow({ where: { id: productId }, include: withPacks })
   })
-  await recordAudit(staffId, id ? 'grocery.product.update' : 'grocery.product.create', 'grocery_product', row.id, input)
+  await recordAudit(staffId, id ? 'grocery.product.update' : 'grocery.product.create', 'grocery_product', row.id, { ...input, packs })
   return toProductDto(row)
+}
+
+/** A product that was ordered before is part of those orders, so it is only switched off. */
+export async function removeProduct(id: string) {
+  if (await db.groceryOrderItem.findFirst({ where: { productId: id }, select: { id: true } })) {
+    await db.groceryProduct.updateMany({ where: { id }, data: { isAvailable: false } })
+    return { deleted: false }
+  }
+  await db.$transaction([
+    db.groceryFavorite.deleteMany({ where: { kind: 'product', targetId: id } }),
+    db.groceryProduct.deleteMany({ where: { id } }),
+  ])
+  return { deleted: true }
 }

@@ -34,6 +34,7 @@
 
 ## Log
 
+- 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, shubhamjamliya: `useLoad` takes a key as third argument; data loaded under a key is remembered while the app runs, so a module that is opened again shows at once and refreshes quietly. `makeLook` also gives `TabBar`, the floating bar at the bottom of a module. `FoodModule` and `GroceryModule` take `onProfile`, which the bar's Profile button calls.
 - 2026-12-24, shubhamjamliya: `makeLook` in `src/kit/look.tsx` now also gives `Banners`, a strip of pictures that slides by itself.
 - 2026-12-24, shubhamjamliya: photos kept on our server are stored as a path. Show them through `Photo` in `src/kit`, or `photoUrl` in `src/api.ts`, which put the API address in front. The same was done in the Vendor app and the admin panel.

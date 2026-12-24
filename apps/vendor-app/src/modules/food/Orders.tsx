@@ -135,7 +135,7 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
   const reject = useReject(live)
   if (!order) {
     return (
-      <Page flush onBack={onBack} title="Order">
+      <Page onBack={onBack} title="Order">
         {live.orders ? <Empty icon={ShoppingBag}>This order is no longer in your list.</Empty> : live.error ? <Failed error={live.error} onRetry={() => void live.reload()} /> : <Loading />}
       </Page>
     )
@@ -180,7 +180,6 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
           </View>
         )
       }
-      flush
       onBack={onBack}
       overlay={reject.sheet}
       title={`Order #${order.number}`}

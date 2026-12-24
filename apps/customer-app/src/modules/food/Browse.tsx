@@ -22,7 +22,6 @@ import { useLoad } from '../../kit/useLoad'
 const shopsSchema = z.array(restaurantSchema)
 const categoriesSchema = z.array(foodCategorySchema)
 const ordersSchema = z.array(foodOrderSchema)
-const fetchCategories = () => api('/food/categories', categoriesSchema)
 
 const PAGE = 15
 const hints = ['Pizza', 'Burger', 'Biryani', 'Fries', 'Paneer tikka', 'Momos']
@@ -100,7 +99,12 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
   // Remembered under the place and the filters, so coming back to Food shows the page at once.
   const at = `${latitude},${longitude}|${categoryId}|${vegMode}`
   const shops = useLoad(fetchShops, 0, `food:shops:${at}|${search}`)
-  const categories = useLoad(fetchCategories, 0, 'food:categories')
+  // Some categories are only for the zone the customer is in.
+  const fetchCategories = useCallback(
+    () => api(`/food/categories${latitude === undefined ? '' : `?latitude=${latitude}&longitude=${longitude}`}`, categoriesSchema),
+    [latitude, longitude]
+  )
+  const categories = useLoad(fetchCategories, 0, `food:categories:${latitude},${longitude}`)
   // Extras from the admin. The page is whole without them, so they never show an error.
   const adminBanners = useLoad(fetchBanners, 0, 'food:banners')
   const brands = useLoad(fetchBrands, 0, 'food:brands')

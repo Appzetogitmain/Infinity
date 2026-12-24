@@ -68,3 +68,25 @@ test('"ago" counts minutes for an hour', () => {
   assert.equal(m.ago('2026-12-24T10:29:40.000Z', now), 'Just now')
   assert.equal(m.ago('2026-12-24T10:18:00.000Z', now), '12 min ago')
 })
+
+test('a period ends today in India and counts both days in', () => {
+  // 11 pm on 23 December in UTC is already the 24th in India.
+  const now = Date.parse('2026-12-23T23:00:00.000Z')
+  assert.equal(m.dayInIndia(now), '2026-12-24')
+  assert.equal(m.dayInIndia(Date.parse('2026-12-23T18:29:59.000Z')), '2026-12-23')
+  assert.deepEqual(m.rangeOf('today', now), { from: '2026-12-24', to: '2026-12-24' })
+  assert.deepEqual(m.rangeOf('week', now), { from: '2026-12-18', to: '2026-12-24' })
+  assert.deepEqual(m.rangeOf('month', now), { from: '2026-11-25', to: '2026-12-24' })
+})
+
+test('days, shares and names for the reports', () => {
+  assert.equal(m.showDay('2026-12-04'), '4 Dec')
+  assert.equal(m.showDay('2026-01-31'), '31 Jan')
+  assert.equal(m.percentOf(1, 3), 33)
+  assert.equal(m.percentOf(5, 0), 0)
+  assert.equal(m.plural(1, 'order'), '1 order')
+  assert.equal(m.plural(0, 'order'), '0 orders')
+  assert.equal(m.plural(2, 'reply', 'replies'), '2 replies')
+  assert.equal(m.firstName('  Asha  Verma '), 'Asha')
+  assert.equal(m.firstName(''), 'Customer')
+})

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
-import { categorySchema, productSchema } from '@shared/contracts/grocery'
+import { categorySchema } from '@shared/contracts/grocery'
 import type { CategoryDto, PackDto, ProductDto } from '@shared/contracts/grocery'
 import { LOW_STOCK } from '@shared/contracts/grocery/partner'
+import { sellerProductSchema } from '@shared/contracts/grocery/products'
+import type { SellerProductDto } from '@shared/contracts/grocery/products'
 import { Minus, Plus, ShoppingBasket } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
@@ -14,7 +16,7 @@ import { percentOff, priceOf, productStock, rupees, stockLabels, stockOf, toStoc
 import type { Stock } from './model'
 
 export type StockFilter = 'all' | 'in' | 'low' | 'out'
-const productsSchema = z.array(productSchema)
+const productsSchema = z.array(sellerProductSchema)
 const categoriesSchema = z.array(categorySchema)
 const tones: Record<Stock, string> = { in: colors.success, low: colors.warning, out: colors.danger, free: colors.textSecondary }
 /** Taps on − and + are sent together once they stop. */
@@ -37,14 +39,14 @@ export function Products({ storeId, stock, onStock, onOpen }: {
   )
   // Stock goes down with every order, so the counts are loaded again now and then.
   const { data, error, reload } = useLive(load, 20_000)
-  const { put, drop, apply } = usePatches<ProductDto>()
+  const { put, drop, apply } = usePatches<SellerProductDto>()
   const [categoryId, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState('')
 
   /** What the server answered is shown until the list has it too. */
   const saved = useCallback(
-    async (product: ProductDto) => {
+    async (product: SellerProductDto) => {
       put(product)
       await reload()
       drop(product.id)
@@ -64,11 +66,11 @@ export function Products({ storeId, stock, onStock, onOpen }: {
   }
 
   /** The switch moves at once and moves back when the server refuses. */
-  const setAvailable = async (product: ProductDto, isAvailable: boolean) => {
+  const setAvailable = async (product: SellerProductDto, isAvailable: boolean) => {
     put({ ...product, isAvailable })
     setFailed('')
     try {
-      await saved(await api(`${base}/products/${product.id}`, productSchema, { body: { isAvailable }, method: 'PATCH' }))
+      await saved(await api(`${base}/products/${product.id}`, sellerProductSchema, { body: { isAvailable }, method: 'PATCH' }))
     } catch (e) {
       setFailed(messageOf(e))
       drop(product.id)
@@ -128,11 +130,12 @@ export function Products({ storeId, stock, onStock, onOpen }: {
                     {off > 0 && <NativeText style={styles.off}>  {off}% off</NativeText>}
                   </NativeText>
                   <NativeText style={[styles.sub, styles.bold, { color: tones[state] }]}>{stockLabels[state]}</NativeText>
+                  <Approval product={product} />
                 </Fill>
               </Pressable>
               <View style={styles.live}>
                 <Toggle label={`Sell ${product.name}`} onChange={(on) => void setAvailable(product, on)} value={product.isAvailable} />
-                <NativeText style={styles.sub}>{product.isAvailable ? 'Live' : 'Off'}</NativeText>
+                <NativeText style={styles.sub}>{!product.isAvailable ? 'Off' : product.approvalStatus === 'approved' ? 'Live' : 'Not live'}</NativeText>
               </View>
             </Row>
             {product.packs.map((pack) => (
@@ -145,6 +148,18 @@ export function Products({ storeId, stock, onStock, onOpen }: {
   )
 }
 
+/** Whether an admin still has to approve the product or its last change. Nothing when all is approved. */
+function Approval({ product: { approvalStatus, edit, rejectionReason } }: { product: SellerProductDto }) {
+  const isRejected = approvalStatus === 'rejected' || edit === 'rejected'
+  if (approvalStatus === 'approved' && !edit) return null
+  const what = approvalStatus === 'approved' ? 'Your change' : 'This product'
+  return (
+    <NativeText style={[styles.sub, { color: isRejected ? colors.danger : colors.warning }]}>
+      {isRejected ? `${what} was not approved. ${rejectionReason}` : `${what} is waiting for approval.`}
+    </NativeText>
+  )
+}
+
 function matches(product: ProductDto, filter: StockFilter) {
   const state = productStock(product, LOW_STOCK)
   return filter === 'all' || (filter === 'in' ? state === 'in' || state === 'free' : state === filter)
@@ -154,7 +169,7 @@ function matches(product: ProductDto, filter: StockFilter) {
  * One pack size with its count. − and + change the number at once and send it when the taps stop.
  * Tapping the number opens a box to type the count, or to stop counting.
  */
-function PackRow({ pack, product, base, onSaved }: { pack: PackDto; product: string; base: string; onSaved: (product: ProductDto) => Promise<void> }) {
+function PackRow({ pack, product, base, onSaved }: { pack: PackDto; product: string; base: string; onSaved: (product: SellerProductDto) => Promise<void> }) {
   const [draft, setDraft] = useState<{ stock: number | null }>()
   const [typed, setTyped] = useState<string>()
   const [error, setError] = useState('')
@@ -169,7 +184,7 @@ function PackRow({ pack, product, base, onSaved }: { pack: PackDto; product: str
   const send = async (next: number | null) => {
     waiting.current = undefined
     try {
-      const saved = await api(path, productSchema, { body: { stock: next }, method: 'PATCH' })
+      const saved = await api(path, sellerProductSchema, { body: { stock: next }, method: 'PATCH' })
       setError('')
       void onSaved(saved)
     } catch (e) {
@@ -192,7 +207,7 @@ function PackRow({ pack, product, base, onSaved }: { pack: PackDto; product: str
     () => () => {
       clearTimeout(timer.current)
       const left = waiting.current
-      if (left) void api(path, productSchema, { body: left, method: 'PATCH' }).then(onSaved, () => {})
+      if (left) void api(path, sellerProductSchema, { body: left, method: 'PATCH' }).then(onSaved, () => {})
     },
     [path, onSaved]
   )

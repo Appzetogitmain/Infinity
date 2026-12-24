@@ -28,7 +28,13 @@ model GroceryStore {
   /// Hundredths of a percent: 1550 is 15.5%.
   commissionBps     Int              @default(0) @map("commission_bps")
   isAcceptingOrders Boolean          @default(true) @map("is_accepting_orders")
+  /// Customers see it. Only ever true for an approved store.
   isActive          Boolean          @default(true) @map("is_active")
+  /// "pending", "approved" or "rejected". A store that registers itself is pending.
+  approvalStatus    String           @default("approved") @map("approval_status")
+  rejectionReason   String           @default("") @map("rejection_reason")
+  /// When it was last sent for approval. Empty: an admin added it.
+  requestedAt       DateTime?        @map("requested_at") @db.Timestamptz(3)
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   products          GroceryProduct[]
@@ -36,6 +42,7 @@ model GroceryStore {
   reviews           GroceryReview[]
 
   @@index([isActive])
+  @@index([approvalStatus])
   @@map("grocery_stores")
 }
 
@@ -58,22 +65,32 @@ model GroceryCategory {
 }
 
 model GroceryProduct {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  storeId     String          @map("store_id") @db.Uuid
-  store       GroceryStore    @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  categoryId  String          @map("category_id") @db.Uuid
-  category    GroceryCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  name        String
-  brand       String          @default("")
-  description String          @default("")
-  image       String          @default("")
-  isAvailable Boolean         @default(true) @map("is_available")
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  packs       GroceryPack[]
+  id              String          @id @default(uuid(7)) @db.Uuid
+  storeId         String          @map("store_id") @db.Uuid
+  store           GroceryStore    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  categoryId      String          @map("category_id") @db.Uuid
+  category        GroceryCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name            String
+  brand           String          @default("")
+  description     String          @default("")
+  image           String          @default("")
+  isAvailable     Boolean         @default(true) @map("is_available")
+  /// "pending", "approved" or "rejected". A product a seller adds is pending. Customers see approved ones only.
+  approvalStatus  String          @default("approved") @map("approval_status")
+  rejectionReason String          @default("") @map("rejection_reason")
+  /// A seller's change to an approved product, checked against pendingEditSchema. The live product is sold as it is until an admin answers.
+  pendingEdit     Json?           @map("pending_edit")
+  /// When the product or its change was last sent for approval.
+  requestedAt     DateTime?       @map("requested_at") @db.Timestamptz(3)
+  /// What all price adjustments together did to its prices, in hundredths of a percent: -1000 is 10% less.
+  priceAdjustBps  Int             @default(0) @map("price_adjust_bps")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  packs           GroceryPack[]
 
   @@index([storeId, categoryId])
   @@index([categoryId])
+  @@index([approvalStatus, requestedAt])
   @@map("grocery_products")
 }
 
@@ -87,9 +104,14 @@ model GroceryPack {
   mrpPaise   Int            @default(0) @map("mrp_paise")
   /// Empty: not counted.
   stock      Int?
+  /// At or below this it is low. Empty: the usual level, LOW_STOCK.
+  lowStockAt Int?           @map("low_stock_at")
+  /// The seller's own code for it.
+  sku        String         @default("")
   sortOrder  Int            @default(0) @map("sort_order")
 
   @@index([productId])
+  @@index([sku])
   @@map("grocery_packs")
 }
 

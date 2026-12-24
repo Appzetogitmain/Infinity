@@ -25,5 +25,6 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-24, shubhamjamliya: copied the 127 sample Food and Grocery photos into the live file volume (`/storage/public`) and checked them against the originals. Nothing was deployed, and the live database was not touched: it has no restaurants, stores or products yet.
 - 2026-12-24, shubhamjamliya: before the next deploy, the API needs a folder that survives restarts for uploaded photos (`STORAGE_ROOT`, a Docker volume). Without it photos stored as `/files/public/…` do not show on the live site. Nothing was deployed.
 - 2026-12-23, Ankit: created this file from the state of the code.

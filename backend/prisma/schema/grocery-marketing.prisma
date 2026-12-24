@@ -1,0 +1,91 @@
+/// Grocery & Daily Needs (M03): coupons, banners, campaigns and cashback offers. Money is whole paise.
+/// Days are text such as "2026-12-24", a day in India. Empty: no first or no last day.
+
+model GroceryCoupon {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  code             String   @unique
+  /// Empty: works at every store.
+  storeId          String?  @map("store_id") @db.Uuid
+  /// "percent" or "flat".
+  discountType     String   @map("discount_type")
+  percentBps       Int      @default(0) @map("percent_bps")
+  flatPaise        Int      @default(0) @map("flat_paise")
+  /// 0 is no cap.
+  maxDiscountPaise Int      @default(0) @map("max_discount_paise")
+  minOrderPaise    Int      @default(0) @map("min_order_paise")
+  isFirstOrderOnly Boolean  @default(false) @map("is_first_order_only")
+  usageLimit       Int?     @map("usage_limit")
+  perUserLimit     Int?     @map("per_user_limit")
+  usedCount        Int      @default(0) @map("used_count")
+  startDay         String?  @map("start_day")
+  endDay           String?  @map("end_day")
+  showInCart       Boolean  @default(true) @map("show_in_cart")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([storeId])
+  @@map("grocery_coupons")
+}
+
+model GroceryBanner {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  title     String
+  image     String
+  /// "none", "store" or "category".
+  linkType  String   @default("none") @map("link_type")
+  linkId    String?  @map("link_id") @db.Uuid
+  startDay  String?  @map("start_day")
+  endDay    String?  @map("end_day")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive, sortOrder])
+  @@map("grocery_banners")
+}
+
+/// A period with a name. A "product" one sells one pack at its own price in that period.
+model GroceryCampaign {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// "basic" or "product".
+  kind       String
+  title      String
+  startDay   String   @map("start_day")
+  endDay     String   @map("end_day")
+  /// "09:00", the time in India on each of its days.
+  startTime  String   @map("start_time")
+  endTime    String   @map("end_time")
+  packId     String?  @map("pack_id") @db.Uuid
+  pricePaise Int      @default(0) @map("price_paise")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([kind, createdAt])
+  @@index([packId])
+  @@map("grocery_campaigns")
+}
+
+/// Money back after a delivered order. Nothing pays it out until customers have a wallet.
+model GroceryCashbackOffer {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  title            String
+  /// "percent" or "flat".
+  discountType     String   @map("discount_type")
+  percentBps       Int      @default(0) @map("percent_bps")
+  flatPaise        Int      @default(0) @map("flat_paise")
+  /// 0 is no cap.
+  maxDiscountPaise Int      @default(0) @map("max_discount_paise")
+  minOrderPaise    Int      @default(0) @map("min_order_paise")
+  perUserLimit     Int?     @map("per_user_limit")
+  isFirstOrderOnly Boolean  @default(false) @map("is_first_order_only")
+  startDay         String?  @map("start_day")
+  endDay           String?  @map("end_day")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("grocery_cashback_offers")
+}

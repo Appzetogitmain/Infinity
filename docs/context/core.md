@@ -27,6 +27,7 @@
 
 ## Log
 
+- 2026-12-24, shubhamjamliya: new contracts for the Food and Grocery admin pages in `shared/contracts/food` and `shared/contracts/grocery`, and seven migrations that only add, applied to the development database (`20261226100000` to `20261226108000`, listed in the Food and Grocery logs). Pull before you run `prisma migrate`, or Prisma will not know them. Needs the head's review.
 - 2026-12-24, shubhamjamliya: migration `20261224220000_staff_roles` is applied to the development database. `requireModuleAccess` exists but is attached to no route, so a role limits nothing yet.
 - 2026-12-24, shubhamjamliya: staff accounts and roles added in `backend/src/core/staff` (API at `/api/v1/admin/staff`, contract `shared/contracts/staff.ts`, screen `AdminUsersPage` in `frontend/src/admin/staff`). A role lists the modules and page groups its holders may open; an admin without a role is an Owner, opens everything and is the only one who manages admins and roles. Migration `20261224220000_staff_roles` (`staff_roles`, `staff_role_assignments`) is written but **not applied**. `requireModuleAccess(moduleId)` is not attached to any route yet and no module page shows the screen yet, so roles limit nothing so far. Needs the head's review.
 - 2026-12-24, shubhamjamliya: migration `20261224190000_support` (`support_tickets`, `support_messages`) is applied to the development database. The admin screen is in `frontend/src/admin/support`; no module page shows it yet.

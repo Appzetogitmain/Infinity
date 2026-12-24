@@ -44,18 +44,42 @@ Restaurant commission, delivery charges, sponsored listings, advertising, subscr
 
 ## What is built
 
-The API works and is tested. The apps are not connected to it yet.
+The API works and is tested. Customers can order in the Customer app. The restaurant and driver apps are not connected yet: until they are, an admin can accept an order and mark it ready, but only a driver can deliver it.
 
-These admin pages work with the API: dashboard, order overview, all, pending and delivered orders, transaction and order reports, restaurants, joining requests, commission, categories, food items, variants, add-ons, dish availability, food approvals, delivery partners, join requests, coupons, fees and order cancellation. The other Food pages show the "Screen only" notice. Their code is in `frontend/src/modules/food/admin`.
+**Customer app** (`apps/customer-app/src/modules/food`). The Food card on the home page opens it.
+
+- Restaurants near the address, categories, search, "Open now" and "Pure veg".
+- The menu with sizes, add-ons and offers. One cart holds dishes from one restaurant.
+- Coupon, tip, note, cutlery and the full bill from the server. Payment is cash on delivery.
+- Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
+- Addresses and the cart are saved on the phone only. There is no map, so a new address uses the place where the customer is standing.
+
+**Admin panel** (`frontend/src/modules/food/admin`). All Food pages work with the API, except these, which show the "Screen only" notice:
+
+| Page | Needs |
+|---|---|
+| Notifications, push messages, notification templates | `core/notifications` |
+| Refunded payments, payment gateway settings | `core/payments` |
+| Restaurant and partner settlements, cash collection, cash reconciliation | Payout tables |
+| Partner documents, restaurant documents, sign-up documents | File upload |
+| Live map, delivery zones | `core/location` |
+| Ratings and reviews, support tickets, enquiries, complaints, order help | `core/reviews` and support tables |
+| Bulk orders, combos, item brands, Store 99, banners, cashback, refer and earn, support deposit | New Food tables |
+| Admin users and roles | `core/auth` |
+
+- Reports count delivered orders. Payouts are not recorded, so "earned" amounts do not go down when someone is paid.
+- Customers can be seen but not blocked here, because the account belongs to the whole app.
+- Texts from the CMS, Business Setup and Brand pages are saved and can be read at `/content/:key`. No app shows them yet.
 
 Contracts: `shared/contracts/food`. Everything below is under `/api/v1/food`.
 
 | Who | Can do | Path |
 |---|---|---|
-| Customer | Find restaurants, see the menu, price a cart, order, follow and cancel | `/restaurants`, `/quote`, `/orders` |
+| Customer | Find restaurants, categories and offers, see the menu, price a cart, order, follow and cancel | `/restaurants`, `/categories`, `/offers`, `/quote`, `/orders` |
+| Anyone | Read the texts the admin saved | `/content/:key` |
 | Restaurant owner | Register, set hours, breaks and radius, manage the menu, handle orders | `/partner/restaurants` |
 | Driver | See orders within 10 km, accept one, deliver it with the customer's code | `/driver/offers`, `/driver/orders` |
-| Admin | Approve restaurants, items and add-ons; manage categories, coupons, commission, fees and orders | `/admin/...` |
+| Admin | Approve restaurants, items and add-ons; manage categories, coupons, commission, fees, texts and orders; see reports and customers | `/admin/...` |
 
 **Order flow**
 

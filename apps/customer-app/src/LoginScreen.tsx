@@ -19,7 +19,7 @@ import {
 import type { GestureResponderEvent, TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoginHero } from './LoginHero'
-import { TEST_CODE, checkOtp, sendOtp, showPhone, toPhone } from './auth'
+import { TEST_CODE, checkOtp, saveName, sendOtp, showPhone, toPhone } from './auth'
 import type { User } from './auth'
 import { Appear, Button, Icon, Label, Reveal, color } from './ui'
 
@@ -43,15 +43,17 @@ export function LoginScreen({
   const [phone, setPhone] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [code, setCode] = useState('')
-  const [verified, setVerified] = useState(false)
+  const [user, setUser] = useState<User>() // once the code is accepted
+  const verified = user !== undefined
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [wait, setWait] = useState(0)
-  const [welcome, setWelcome] = useState({ x: 0, y: 0, shown: false })
+  const [welcome, setWelcome] = useState({ x: 0, y: 0, name: '', shown: false })
   const phoneInput = useRef<TextInputInstance>(null)
   const codeInput = useRef<TextInputInstance>(null)
   const nameInput = useRef<TextInputInstance>(null)
+  const checking = useRef(false) // a digit typed during a check must not use up another try
 
   const hero = useAnimatedValue(0) // logo and services come in
   const sheet = useAnimatedValue(0) // form rises, its parts follow one after another
@@ -132,34 +134,44 @@ export function LoginScreen({
   }
 
   const enterCode = async (text: string) => {
+    if (checking.current || verified) return
     const next = text.replace(/\D/g, '').slice(0, OTP_LENGTH)
     setCode(next)
     setError('')
-    if (next.length < OTP_LENGTH || busy || verified) return
+    if (next.length < OTP_LENGTH) return
+    checking.current = true
     setBusy(true)
-    const correct = await checkOtp(phone, next).catch(() => false)
-    setBusy(false)
-    if (correct) {
-      setVerified(true)
-      setTimeout(() => goTo(NAME), 750) // time to see the boxes turn green
-    } else {
+    try {
+      const found = await checkOtp(phone, next)
+      setUser(found)
+      // Time to see the boxes turn green. Someone who has a name already is not asked again.
+      setTimeout(() => (found.name ? enter(found) : goTo(NAME)), 750)
+    } catch (e) {
       setCode('')
-      fail('Wrong OTP. Please try again.')
+      fail(e instanceof Error ? e.message : 'Wrong OTP. Please try again.')
     }
+    checking.current = false
+    setBusy(false)
   }
 
   const finish = (event?: GestureResponderEvent) => {
-    if (!nameValid || welcome.shown) return
+    if (!nameValid || !user || welcome.shown) return
+    const named = { ...user, name: name.trim() }
+    void saveName(named.name).catch(() => {}) // if it fails, the next login asks again
+    enter(named, event)
+  }
+
+  const enter = (known: User, event?: GestureResponderEvent) => {
     Keyboard.dismiss()
     const { pageX = width / 2, pageY = height * 0.6 } = event?.nativeEvent ?? {}
-    setWelcome({ x: pageX, y: pageY, shown: true })
+    setWelcome({ x: pageX, y: pageY, name: known.name.split(/\s+/)[0] ?? '', shown: true })
     Animated.timing(reveal, {
       duration: 620,
       easing: Easing.inOut(Easing.cubic),
       toValue: 1,
       useNativeDriver: true,
     }).start(() => {
-      onLogin({ phone, name: name.trim() })
+      onLogin(known)
       Animated.timing(fade, {
         delay: 1300,
         duration: 420,
@@ -433,7 +445,7 @@ export function LoginScreen({
       {welcome.shown && (
         <>
           <Reveal at={reveal} x={welcome.x} y={welcome.y} />
-          <Welcome name={firstName ?? ''} />
+          <Welcome name={welcome.name} />
         </>
       )}
     </Animated.View>

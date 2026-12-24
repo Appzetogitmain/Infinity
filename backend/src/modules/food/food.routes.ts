@@ -5,10 +5,12 @@ import * as c from '@contracts/food'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
+import { getContent, saveContent } from './content.service'
 import * as coupons from './coupons.service'
 import * as menu from './menu.service'
 import * as orders from './orders.service'
 import { priceCart } from './quote.service'
+import * as reports from './reports.service'
 import * as restaurants from './restaurants.service'
 import { getSettings, saveSettings } from './settings.service'
 
@@ -23,6 +25,7 @@ const send =
 const param = (req: Request, name: string) => parse(z.object({ [name]: z.uuid() }), req.params)[name] as string
 const keySchema = z.object({ 'idempotency-key': z.string().min(8).max(100) })
 const statusFilter = z.object({ status: z.enum(c.approvalStatuses).optional() })
+const contentKey = (req: Request) => parse(z.object({ key: z.enum(c.foodContentKeys) }), req.params).key
 const waitingFilter = z.object({ waiting: z.stringbool().default(false) })
 
 /* ---------- Customer: browsing needs no login ---------- */
@@ -30,6 +33,9 @@ const waitingFilter = z.object({ waiting: z.stringbool().default(false) })
 const customer = (_req: Request, res: Response) => orders.customerScope(accountOf(res).id)
 
 const customerRoutes = Router()
+  .get('/categories', send(() => menu.browseCategories()))
+  .get('/content/:key', send((req) => getContent(contentKey(req))))
+  .get('/offers', send((req) => coupons.offers(parse(c.listOffersSchema, req.query).restaurantId)))
   .get('/restaurants', send((req) => restaurants.browse(parse(c.browseRestaurantsSchema, req.query))))
   .get('/restaurants/:id', send((req) => menu.customerMenu(param(req, 'id'))))
   .use(['/quote', '/orders'], requireAccount('customer'))
@@ -145,6 +151,13 @@ const admin = (res: Response) => orders.adminScope(staff(res))
 const adminRoutes = Router()
   .use(requireStaff('admin'))
   .get('/summary', send(() => orders.summary()))
+  .get('/report', send((req) => reports.report(parse(c.foodReportQuerySchema, req.query).days)))
+  .get('/customers', send((req) => reports.customers(parse(c.listFoodCustomersSchema, req.query))))
+  .get('/content/:key', send((req) => getContent(contentKey(req))))
+  .put(
+    '/content/:key',
+    send((req, res) => saveContent(contentKey(req), parse(c.foodContentSchemas[contentKey(req)], req.body), staff(res)))
+  )
   .get('/settings', send(() => getSettings()))
   .put('/settings', send((req, res) => saveSettings(parse(c.foodSettingsSchema, req.body), staff(res))))
   .get('/restaurants', send((req) => restaurants.listAll(parse(statusFilter, req.query).status)))

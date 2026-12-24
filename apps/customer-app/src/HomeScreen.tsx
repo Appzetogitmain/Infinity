@@ -94,15 +94,25 @@ const tabs = [
   { name: 'More', icon: require('./images/more.png') },
 ]
 
-/** Home page from the approved mockup. The cards open nothing until their module is built. */
+export type ModuleId = (typeof cards)[number][0]
+
+/** Home page from the approved mockup. A card opens nothing until its module is in `built`. */
 export function HomeScreen({
   name,
+  built,
+  isInFront,
+  onOpen,
   onProfile,
 }: {
   name: string
+  built: readonly ModuleId[]
+  /** False while a module covers this page, so its search box cannot take the keyboard. */
+  isInFront: boolean
+  onOpen: (module: ModuleId) => void
   onProfile: (event: GestureResponderEvent) => void
 }) {
   const [query, setQuery] = useState('')
+  const openerOf = (id: ModuleId) => (built.includes(id) ? () => onOpen(id) : undefined)
 
   // The back button ends the search instead of closing the app.
   useEffect(() => {
@@ -125,18 +135,18 @@ export function HomeScreen({
           showsVerticalScrollIndicator={false}
         >
           <Header name={name} onProfile={onProfile} />
-          <Search onChange={setQuery} query={query} />
+          <Search editable={isInFront} onChange={setQuery} query={query} />
           {query.trim() === '' ? (
             <>
               <Banners />
               <View style={styles.grid}>
                 {cards.map((card) => (
-                  <Card card={card} key={card[0]} style={styles.gridCard} />
+                  <Card card={card} key={card[0]} onPress={openerOf(card[0])} style={styles.gridCard} />
                 ))}
               </View>
             </>
           ) : (
-            <Results query={query.trim()} />
+            <Results openerOf={openerOf} query={query.trim()} />
           )}
         </ScrollView>
       </SafeAreaView>
@@ -148,12 +158,25 @@ export function HomeScreen({
 function Card({
   card: [id, title, subtitle, badge, tint],
   style,
+  onPress,
 }: {
   card: (typeof cards)[number]
   style: ViewStyle
+  onPress: (() => void) | undefined
 }) {
   return (
-    <View style={[styles.card, style, { boxShadow: `0px 4px 8px -2px ${tint}40` }]}>
+    <Pressable
+      accessibilityLabel={`${title}, ${subtitle}`}
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.card,
+        style,
+        { boxShadow: `0px 4px 8px -2px ${tint}40` },
+        pressed && styles.pressed,
+      ]}
+    >
       <Image source={art[id]} style={styles.cover} />
       <View style={styles.cardEdge} />
       <Label style={[styles.badge, { backgroundColor: tint }]}>{badge}</Label>
@@ -161,7 +184,7 @@ function Card({
         <Label style={styles.cardTitle}>{title}</Label>
         <Label style={styles.cardSubtitle}>{subtitle}</Label>
       </View>
-    </View>
+    </Pressable>
   )
 }
 
@@ -207,7 +230,15 @@ function Header({
 }
 
 /** Search by typing or by voice. */
-function Search({ query, onChange }: { query: string; onChange: (query: string) => void }) {
+function Search({
+  editable,
+  query,
+  onChange,
+}: {
+  editable: boolean
+  query: string
+  onChange: (query: string) => void
+}) {
   const input = useRef<TextInputInstance>(null)
 
   const speak = async () => {
@@ -226,6 +257,7 @@ function Search({ query, onChange }: { query: string; onChange: (query: string) 
       <TextInput
         accessibilityLabel="Search services"
         cursorColor={color.purple}
+        editable={editable}
         maxFontSizeMultiplier={1.2}
         maxLength={60}
         onChangeText={onChange}
@@ -249,7 +281,13 @@ function Search({ query, onChange }: { query: string; onChange: (query: string) 
   )
 }
 
-function Results({ query }: { query: string }) {
+function Results({
+  query,
+  openerOf,
+}: {
+  query: string
+  openerOf: (id: ModuleId) => (() => void) | undefined
+}) {
   const ids = search(query)
   const found = cards.filter(([id]) => ids.includes(id))
   return (
@@ -263,7 +301,7 @@ function Results({ query }: { query: string }) {
       <Appear key={ids.join()}>
         <View style={styles.found}>
           {found.map((card) => (
-            <Card card={card} key={card[0]} style={styles.foundCard} />
+            <Card card={card} key={card[0]} onPress={openerOf(card[0])} style={styles.foundCard} />
           ))}
         </View>
       </Appear>

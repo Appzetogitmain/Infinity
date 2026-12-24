@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { foodOrderSchema, type FoodOrderDto, type FoodState } from '@shared/contracts/food'
 import { LoadState } from '../../../shell/Page'
@@ -8,14 +8,16 @@ import { ActionError, api, Badge, DataTable, dateTime, rupees, smallButton, Two,
 const PAGE = 50
 const ordersSchema = z.array(foodOrderSchema)
 
-function useOrders(status?: FoodState) {
+type Filter = { status?: FoodState; group?: 'live' | 'discounted' }
+
+function useOrders({ status, group }: Filter = {}) {
   const fetchPage = useCallback(
     (before?: string) =>
       api(
-        `/orders?${new URLSearchParams({ limit: String(PAGE), ...(status ? { status } : {}), ...(before ? { before } : {}) })}`,
+        `/orders?${new URLSearchParams({ limit: String(PAGE), ...(status ? { status } : {}), ...(group ? { group } : {}), ...(before ? { before } : {}) })}`,
         ordersSchema
       ),
-    [status]
+    [status, group]
   )
   const fetchFirst = useCallback(async () => {
     const orders = await fetchPage()
@@ -32,8 +34,8 @@ function useOrders(status?: FoodState) {
 const searchText = (order: FoodOrderDto) =>
   [order.number, order.customer.name, order.customer.phone, order.restaurant.name].join(' ')
 
-function OrdersPage({ status }: { status?: FoodState }) {
-  const { loadMore, ...state } = useOrders(status)
+export function OrdersPage(filter: Filter) {
+  const { loadMore, ...state } = useOrders(filter)
   const [openId, setOpenId] = useState<string>()
   const more = useAction()
 
@@ -211,30 +213,20 @@ export const AllOrdersPage = () => <OrdersPage />
 export const PendingOrdersPage = () => <OrdersPage status="created" />
 export const DeliveredOrdersPage = () => <OrdersPage status="delivered" />
 
-export function OrderReportPage() {
-  const { loadMore, ...state } = useOrders()
+/** A plain table over orders, for reports and lists. */
+function OrderTable({ filter, columns, cells }: { filter?: Filter; columns: string[]; cells: (order: FoodOrderDto) => ReactNode[] }) {
+  const { loadMore, ...state } = useOrders(filter)
   const more = useAction()
   return (
     <LoadState {...state}>
       {({ orders, hasMore }) => (
         <>
           <DataTable
-            columns={['Order ID', 'Restaurant', 'Customer Name', 'Item Amount', 'Coupon Discount', 'GST', 'Delivery Charge', 'Platform Fee', 'Order Amount', 'Status']}
+            columns={columns}
             rows={orders.map((order) => ({
               key: order.id,
-              search: searchText(order),
-              cells: [
-                order.number,
-                order.restaurant.name,
-                order.customer.name,
-                rupees(order.bill.itemsPaise),
-                rupees(order.bill.discountPaise),
-                rupees(order.bill.gstPaise + order.bill.platformFeeGstPaise),
-                rupees(order.bill.deliveryPaise),
-                rupees(order.bill.platformFeePaise),
-                rupees(order.bill.totalPaise),
-                <Badge value={order.status} />,
-              ],
+              search: `${searchText(order)} ${order.driver?.name ?? ''}`,
+              cells: cells(order),
             }))}
           />
           {hasMore && (
@@ -248,3 +240,86 @@ export function OrderReportPage() {
     </LoadState>
   )
 }
+
+export const OrderReportPage = () => (
+  <OrderTable
+    columns={['Order ID', 'Restaurant', 'Customer Name', 'Item Amount', 'Coupon Discount', 'GST', 'Delivery Charge', 'Platform Fee', 'Order Amount', 'Status']}
+    cells={(order) => [
+      order.number,
+      order.restaurant.name,
+      order.customer.name,
+      rupees(order.bill.itemsPaise),
+      rupees(order.bill.discountPaise),
+      rupees(order.bill.gstPaise + order.bill.platformFeeGstPaise),
+      rupees(order.bill.deliveryPaise),
+      rupees(order.bill.platformFeePaise),
+      rupees(order.bill.totalPaise),
+      <Badge value={order.status} />,
+    ]}
+  />
+)
+
+/** Every order is cash on delivery until online payments exist, so both payment lists use it. */
+export const PaymentsPage = () => (
+  <OrderTable
+    columns={['Order ID', 'Date', 'Customer', 'Restaurant', 'Amount', 'Payment Type', 'Payment Status']}
+    cells={(order) => [
+      order.number,
+      dateTime(order.createdAt),
+      <Two top={order.customer.name} bottom={order.customer.phone} />,
+      order.restaurant.name,
+      rupees(order.bill.totalPaise),
+      words(order.paymentMethod),
+      words(order.paymentStatus),
+    ]}
+  />
+)
+
+const driverOf = (order: FoodOrderDto) =>
+  order.driver ? <Two top={order.driver.name} bottom={order.driver.phone} /> : 'Not assigned'
+
+export const AssignmentsPage = () => (
+  <OrderTable
+    filter={{ group: 'live' }}
+    columns={['Order ID', 'Ordered at', 'Restaurant', 'Partner', 'Distance', 'Status']}
+    cells={(order) => [
+      order.number,
+      dateTime(order.createdAt),
+      order.restaurant.name,
+      driverOf(order),
+      `${order.distanceKm} km`,
+      <Badge value={order.status} />,
+    ]}
+  />
+)
+
+export const DeliveryHistoryPage = () => (
+  <OrderTable
+    filter={{ status: 'delivered' }}
+    columns={['Order ID', 'Partner', 'Restaurant', 'Distance', 'Earning', 'Delivered at']}
+    cells={(order) => [
+      order.number,
+      driverOf(order),
+      order.restaurant.name,
+      `${order.distanceKm} km`,
+      rupees(order.riderPayPaise ?? 0),
+      dateTime(order.events.at(-1)?.at ?? order.createdAt),
+    ]}
+  />
+)
+
+/** What the platform gave away: coupons and free delivery on delivered orders. */
+export const ExpensesPage = () => (
+  <OrderTable
+    filter={{ group: 'discounted' }}
+    columns={['Order ID', 'Date & Time', 'Customer', 'Coupon Discount', 'Free Delivery', 'Total Expense']}
+    cells={({ number, createdAt, customer, bill }) => [
+      number,
+      dateTime(createdAt),
+      customer.name,
+      rupees(bill.discountPaise),
+      rupees(bill.waivedDeliveryPaise),
+      rupees(bill.discountPaise + bill.waivedDeliveryPaise),
+    ]}
+  />
+)

@@ -239,6 +239,19 @@ export const listSharedCategories = async () =>
     await db.foodCategory.findMany({ where: { restaurantId: null }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
   ).map(toCategoryDto)
 
+/** The categories customers choose from on the first food page. Empty ones are left out. */
+export const browseCategories = async () =>
+  (
+    await db.foodCategory.findMany({
+      where: {
+        restaurantId: null,
+        isActive: true,
+        items: { some: { approvalStatus: 'approved', isDeleted: false, restaurant: { status: 'approved', isActive: true } } },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    })
+  ).map(toCategoryDto)
+
 export const createCategory = async (restaurantId: string | null, input: CategoryInput) =>
   toCategoryDto(await db.foodCategory.create({ data: { restaurantId, ...input } }))
 

@@ -211,6 +211,8 @@ export const browseRestaurantsSchema = z
     latitude: z.coerce.number().min(-90).max(90).optional(),
     longitude: z.coerce.number().min(-180).max(180).optional(),
     search: text(60).optional(),
+    /** Only restaurants that sell something in this category. */
+    categoryId: z.uuid().optional(),
     pureVeg: flag,
   })
   .refine((q) => (q.latitude === undefined) === (q.longitude === undefined), {
@@ -374,6 +376,14 @@ export const couponInputSchema = z
 export const couponSchema = z.object({ ...couponInputSchema.shape, id: z.uuid(), usedCount: z.number().int() })
 export type CouponDto = z.infer<typeof couponSchema>
 
+/** A coupon as customers see it before they order. */
+export const offerSchema = couponSchema.pick({
+  code: true, discountType: true, percentBps: true, flatPaise: true, maxDiscountPaise: true, minOrderPaise: true,
+  isFirstOrderOnly: true, endsAt: true,
+})
+export type OfferDto = z.infer<typeof offerSchema>
+export const listOffersSchema = z.object({ restaurantId: z.uuid() })
+
 /* ---------- Cart, quote and order ---------- */
 
 export const addressSchema = z.object({
@@ -487,6 +497,8 @@ export type FoodOrderDto = z.infer<typeof foodOrderSchema>
 
 export const listOrdersSchema = z.object({
   status: z.enum(foodStates).optional(),
+  /** "live" is not finished yet. "discounted" was delivered with a coupon or free delivery. */
+  group: z.enum(['live', 'discounted']).optional(),
   /** Orders older than this one, for the next page. */
   before: z.iso.datetime().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -522,3 +534,119 @@ export const foodSummarySchema = z.object({
 })
 export type FoodSummary = z.infer<typeof foodSummarySchema>
 
+
+/** Leave `days` out for all time. */
+export const foodReportQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(3650).optional() })
+const money = z.number().int()
+
+export const foodReportSchema = z.object({
+  /** Orders placed in the period, by status. A status with none is left out. */
+  byStatus: z.partialRecord(z.enum(foodStates), z.number().int()),
+  /** Delivered orders of each restaurant that has any. */
+  restaurants: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      orders: z.number().int(),
+      dishes: z.number().int(),
+      itemsPaise: money,
+      packagingPaise: money,
+      discountPaise: money,
+      gstPaise: money,
+      deliveryPaise: money,
+      waivedDeliveryPaise: money,
+      platformFeePaise: money,
+      platformFeeGstPaise: money,
+      totalPaise: money,
+      /** Who gets what. */
+      restaurantPaise: money,
+      commissionPaise: money,
+      platformPaise: money,
+    })
+  ),
+  /** Delivered orders of each delivery partner who has any. */
+  riders: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      phone: z.string(),
+      deliveries: z.number().int(),
+      earnedPaise: money,
+      cashPaise: money,
+      /** From order to delivery, all orders together. */
+      minutes: z.number(),
+      overAnHour: z.number().int(),
+    })
+  ),
+  customers: z.object({
+    total: z.number().int(),
+    new: z.number().int(),
+    ordered: z.number().int(),
+    /** Got more than one order in the period. */
+    repeat: z.number().int(),
+  }),
+  /** How things are at this moment, whatever the period. */
+  now: z.object({
+    cashDuePaise: money,
+    overAnHour: z.number().int(),
+    ridersOnline: z.number().int(),
+    restaurantsOpen: z.number().int(),
+  }),
+})
+export type FoodReport = z.infer<typeof foodReportSchema>
+
+export const listFoodCustomersSchema = z.object({
+  blocked: z.stringbool().default(false),
+  search: z.string().trim().max(80).default(''),
+  /** Customers who joined before this one, for the next page. */
+  before: z.iso.datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+export const foodCustomerSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  phone: z.string(),
+  isActive: z.boolean(),
+  orders: z.number().int(),
+  spentPaise: money,
+  createdAt: z.iso.datetime(),
+})
+export type FoodCustomer = z.infer<typeof foodCustomerSchema>
+
+/* ---------- Texts the admin writes. Anyone may read them. ---------- */
+
+const pageSchema = z.object({ title: text(120).default(''), content: text(50_000).default('') })
+const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email.')]).default('')
+
+export const foodContentSchemas = {
+  'about-us': pageSchema,
+  'terms-and-conditions': pageSchema,
+  'privacy-policy': pageSchema,
+  'cancellation-policy': pageSchema,
+  'refund-policy': pageSchema,
+  'delivery-policy': pageSchema,
+  faq: pageSchema,
+  'how-it-works': pageSchema,
+  'restaurant-partner-terms': pageSchema,
+  'delivery-partner-terms': pageSchema,
+  'commission-policy': pageSchema,
+  'packaging-policy': pageSchema,
+  'business-setup': z.object({
+    companyName: text(120).default(''),
+    email: optionalEmail,
+    phone: text(20).default(''),
+    region: text(80).default(''),
+    address: text(300).default(''),
+    state: text(80).default(''),
+    pincode: text(10).default(''),
+  }),
+  brand: z.object({
+    brandName: text(80).default(''),
+    logoUrl: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'Enter a link that starts with https://.' })]).default(''),
+    supportEmail: optionalEmail,
+    supportPhone: text(20).default(''),
+    address: text(300).default(''),
+  }),
+}
+export type FoodContentKey = keyof typeof foodContentSchemas
+export const foodContentKeys = Object.keys(foodContentSchemas) as [FoodContentKey, ...FoodContentKey[]]

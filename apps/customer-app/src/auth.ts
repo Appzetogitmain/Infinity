@@ -1,21 +1,27 @@
-import { createAsyncStorage } from '@react-native-async-storage/async-storage'
+import { accountSchema, accountSessionSchema, otpSentSchema } from '@shared/contracts/accounts'
+import { z } from 'zod'
+import { api, setToken } from './api'
+import { readSaved, storage } from './storage'
 
-export type User = { phone: string; name: string }
-
-const storage = createAsyncStorage('infinity')
+export type User = { phone: string; name: string; token: string }
 
 /** The user who logged in on this phone before, if any. */
 export async function loadUser() {
-  const saved = await storage.getItem('user')
-  return saved ? (JSON.parse(saved) as User) : null
+  const user = await readSaved<User>('user')
+  if (!user?.token) return null // saved by a test build from before the login was connected
+  setToken(user.token)
+  return user
 }
 
 export function saveUser(user: User) {
   return storage.setItem('user', JSON.stringify(user))
 }
 
-export function clearUser() {
-  return storage.removeItem('user')
+/** Logs out here even when the server cannot be reached. */
+export async function clearUser() {
+  void api('/accounts/logout', z.null(), { method: 'POST' }).catch(() => {})
+  await storage.clear()
+  setToken('')
 }
 
 /** Works with typed, pasted and autofilled numbers, such as "+91 98765 43210" or "098765 43210". */
@@ -31,14 +37,23 @@ export function showPhone(phone: string) {
   return phone.length > 5 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone
 }
 
-// TODO: the backend has no login yet (backend/src/core/auth). Until these two functions call it,
-// no SMS is sent and only test builds can log in, with this code. Release builds refuse.
+/** The code a backend on your own PC accepts. The live server sends a real SMS instead. */
 export const TEST_CODE = '123456'
 
-export async function sendOtp(phone: string) {
-  if (!__DEV__) throw new Error(`Login is not available yet, so no OTP was sent to ${phone}.`)
+export function sendOtp(phone: string) {
+  return api('/accounts/customer/otp', otpSentSchema, { method: 'POST', body: { phone } })
 }
 
-export async function checkOtp(phone: string, code: string) {
-  return __DEV__ && phone.length === 10 && code === TEST_CODE
+/** Logs in. The name is empty for a new user. Throws with the reason when the code is refused. */
+export async function checkOtp(phone: string, code: string): Promise<User> {
+  const { token, account } = await api('/accounts/customer/login', accountSessionSchema, {
+    method: 'POST',
+    body: { phone, code },
+  })
+  setToken(token)
+  return { phone, name: account.name, token }
+}
+
+export function saveName(name: string) {
+  return api('/accounts/me', accountSchema, { method: 'PATCH', body: { name } })
 }

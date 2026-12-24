@@ -1,7 +1,8 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { foodOrderSchema, foodSettingsSchema, menuSchema, quoteSchema } from '@contracts/food'
+import { z } from 'zod'
+import { foodCustomerSchema, foodOrderSchema, foodReportSchema, foodSettingsSchema, menuSchema, quoteSchema } from '@contracts/food'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -233,6 +234,68 @@ describe('food', () => {
     await call('post', `/orders/${both[winner]!.body.data.id}/cancel`, [customer, second][winner], {}).expect(200)
     expect(await db.foodCoupon.findUnique({ where: { code } })).toMatchObject({ usedCount: 0 })
     expect((await quote({ couponCode: code })).coupon).toMatchObject({ isApplied: true })
+  })
+
+  it('shows customers the shared categories and only the offers they can use here', async () => {
+    const categories = (await call('get', '/categories').expect(200)).body.data as { id: string; name: string }[]
+    const category = (await db.foodItem.findUniqueOrThrow({ where: { id: itemId } })).categoryId!
+    expect(categories.some(({ id }) => id === category)).toBe(true)
+    const found = async (id: string) =>
+      ((await call('get', `/restaurants?categoryId=${id}`).expect(200)).body.data as { id: string }[]).some((r) => r.id === restaurantId)
+    expect(await found(category)).toBe(true)
+    expect(await found(randomUUID())).toBe(false)
+
+    const [open, ended] = [`O${randomInt(1e6)}`, `E${randomInt(1e6)}`]
+    const coupon = { discountType: 'flat', flatPaise: 5_000 }
+    await call('post', '/admin/coupons', admin, { ...coupon, code: open }).expect(201)
+    await call('post', '/admin/coupons', admin, { ...coupon, code: ended, isActive: false }).expect(201)
+    const codes = ((await call('get', `/offers?restaurantId=${restaurantId}`).expect(200)).body.data as { code: string }[]).map((o) => o.code)
+    expect(codes).toContain(open)
+    expect(codes).not.toContain(ended)
+  })
+
+  it('adds up the reports from what was delivered', async () => {
+    await call('get', '/admin/report', customer).expect(401)
+    const report = foodReportSchema.parse((await call('get', '/admin/report?days=1', admin).expect(200)).body.data)
+    const rows = await db.foodOrder.findMany({ where: { restaurantId, order: { status: 'delivered' } }, include: { order: true } })
+    const add = (pick: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + pick(row), 0)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(report.restaurants.find(({ id }) => id === restaurantId)).toMatchObject({
+      orders: rows.length,
+      totalPaise: add((r) => Number(r.order.totalPaise)),
+      gstPaise: add((r) => (r.bill as { gstPaise: number }).gstPaise),
+      restaurantPaise: add((r) => r.restaurantPaise!),
+      commissionPaise: add((r) => r.commissionPaise!),
+    })
+    expect(report.riders.find(({ id }) => id === driver.id)).toMatchObject({
+      deliveries: rows.length, earnedPaise: add((r) => r.riderPayPaise), cashPaise: add((r) => Number(r.order.totalPaise)),
+    })
+    expect(report.byStatus.delivered).toBeGreaterThanOrEqual(rows.length)
+
+    const live = (await call('get', '/admin/orders?group=live', admin).expect(200)).body.data as { status: string }[]
+    expect(live.some(({ status }) => status === 'delivered' || status.startsWith('cancelled'))).toBe(false)
+    await call('get', '/admin/orders?group=discounted', admin).expect(200)
+  })
+
+  it('lists customers with their orders, and finds them by phone', async () => {
+    const { customerId } = await db.order.findFirstOrThrow({ where: { module: 'food', status: 'delivered' }, orderBy: { createdAt: 'desc' } })
+    const { phone } = await db.account.findUniqueOrThrow({ where: { id: customerId } })
+    const find = async (query: string) =>
+      z.array(foodCustomerSchema).parse((await call('get', `/admin/customers?${query}`, admin).expect(200)).body.data)
+    const [found] = await find(`search=${phone}`)
+    expect(found).toMatchObject({ id: customerId, isActive: true })
+    expect(found!.spentPaise).toBeGreaterThan(0)
+    expect(await find(`search=${phone}&blocked=true`)).toEqual([])
+    expect(await find('search=%25')).toEqual([])
+  })
+
+  it('keeps the texts an admin writes, and lets everyone read them', async () => {
+    const page = { title: 'Refunds', content: 'Within 5 days.' }
+    await call('put', '/admin/content/refund-policy', owner, page).expect(401)
+    await call('put', '/admin/content/refund-policy', admin, page).expect(200)
+    expect((await call('get', '/content/refund-policy').expect(200)).body.data).toEqual(page)
+    await call('get', '/content/default').expect(422)
+    await call('put', '/admin/content/brand', admin, { logoUrl: 'javascript:alert(1)' }).expect(422)
   })
 
   it('refuses an old price and a closed restaurant', async () => {

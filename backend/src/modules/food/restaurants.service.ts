@@ -65,21 +65,23 @@ export const radiusOf = (row: { serviceRadiusKm: number | null }, maxRadiusKm: n
 
 /* ---------- Customer ---------- */
 
-export async function browse({ latitude, longitude, search, pureVeg }: z.infer<typeof browseRestaurantsSchema>) {
+export async function browse({ latitude, longitude, search, categoryId, pureVeg }: z.infer<typeof browseRestaurantsSchema>) {
   const contains = { contains: search, mode: 'insensitive' } as const
+  const onSale = { approvalStatus: 'approved', isDeleted: false }
   const rows = await db.foodRestaurant.findMany({
     where: {
       status: 'approved',
       isActive: true,
       ...(pureVeg ? { isPureVeg: true } : {}),
-      ...(search
-        ? { OR: [{ name: contains }, { items: { some: { name: contains, approvalStatus: 'approved', isDeleted: false } } }] }
-        : {}),
+      ...(categoryId ? { items: { some: { categoryId, ...onSale } } } : {}),
+      ...(search ? { OR: [{ name: contains }, { items: { some: { name: contains, ...onSale } } }] } : {}),
     },
     orderBy: { name: 'asc' },
     take: 500,
   })
-  if (latitude === undefined || longitude === undefined) return rows.map((row) => toRestaurantDto(row))
+  if (latitude === undefined || longitude === undefined) {
+    return rows.map((row) => toRestaurantDto(row)).sort((a, b) => Number(b.isOpen) - Number(a.isOpen))
+  }
 
   const { maxRadiusKm } = await getSettings()
   return rows

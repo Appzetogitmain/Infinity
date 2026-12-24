@@ -3,10 +3,19 @@ import {
   Megaphone, Settings, ShoppingBag, Store, Users, Utensils, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
+import { BrandPage, BusinessSetupPage, textPages, type TextPage } from './admin/Content'
 import { CouponsPage } from './admin/Coupons'
+import { BlockedCustomersPage, CustomersPage } from './admin/Customers'
 import { DriversPage, DriverRequestsPage } from './admin/Drivers'
 import { AddonsPage, CategoriesPage, FoodApprovalsPage, ItemsPage, StockPage, VariantsPage } from './admin/Menu'
-import { AllOrdersPage, DeliveredOrdersPage, OrderReportPage, PendingOrdersPage } from './admin/Orders'
+import {
+  AllOrdersPage, AssignmentsPage, DeliveredOrdersPage, DeliveryHistoryPage, ExpensesPage, OrderReportPage, PaymentsPage,
+  PendingOrdersPage,
+} from './admin/Orders'
+import {
+  BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage, LiveOperationsPage,
+  PaymentsOverviewPage, PerformancePage, RestaurantSalesPage, RevenuePage, TaxPage,
+} from './admin/Reports'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { CancellationPage, FeeSettingsPage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
@@ -25,8 +34,8 @@ const payments = (slug: string, label: string): ModulePageSpec => ({
   columns: 'SI;Order ID;Date;Customer;Restaurant;Amount;Payment Type;Payment Status;Actions',
   action: 'Export',
 })
-const overview = (slug: string, label: string, cards: string): ModulePageSpec => ({ slug, label, cards })
-const text = (slug: string, label: string): ModulePageSpec => ({ slug: `cms/${slug}`, label, fields: 'Title;Content*', action: 'Save' })
+const connected = (slug: string, label: string, Content: ModulePageSpec['Content']): ModulePageSpec => ({ slug, label, Content })
+const text = (slug: TextPage, label: string) => connected(`cms/${slug}`, label, textPages[slug])
 
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
@@ -51,7 +60,7 @@ export const foodAdmin: ModuleAdmin = {
       Content: DashboardPage,
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
-    { slug: 'status-monitor', label: 'Live Operations', icon: Activity, cards: 'Live orders;Preparing;Out for delivery;Riders online;Restaurants open;Delayed orders' },
+    { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
     { slug: 'broadcast-notification', label: 'Notifications', icon: Bell, fields: 'Title;Message*;Target;Recipients', columns: 'Title;Message;Target;Recipients;Date;Action', action: 'Send' },
   ],
   groups: [
@@ -102,10 +111,10 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'delivery-partners/join-request', label: 'Joining Requests', Content: DriverRequestsPage },
         { slug: 'delivery-partners/documents', label: 'Partner Documents', columns: 'Partner;Document;Requested;Status;Action' },
         { slug: 'zone-setup/delivery-boy-view', label: 'Live Map' },
-        { slug: 'delivery-partners/assignments', label: 'Order Assignments', columns: 'Order ID;Restaurant;Partner;Assigned at;Status;Action' },
+        { slug: 'delivery-partners/assignments', label: 'Order Assignments', Content: AssignmentsPage },
         { slug: 'delivery-partners/order-help', label: 'Order Help Requests', tabs: 'Open;In progress;Resolved;Closed', columns: 'Order ID;Partner;Issue;Status;Date;Action' },
-        { slug: 'delivery-partners/history', label: 'Delivery History', columns: 'Order ID;Partner;Restaurant;Distance;Earning;Status;Date' },
-        { slug: 'delivery-partners/performance', label: 'Performance & Ratings', columns: 'SI;Partner;Deliveries;Acceptance;Rating;Reviews' },
+        { slug: 'delivery-partners/history', label: 'Delivery History', Content: DeliveryHistoryPage },
+        { slug: 'delivery-partners/performance', label: 'Performance & Ratings', Content: PerformancePage },
         { slug: 'cash-limit-settlement', label: 'Cash Collection', columns: '#;Date;Partner;ID;Amount;Status;Razorpay', action: 'Record Payment' },
       ],
     },
@@ -113,9 +122,9 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Customers',
       icon: Users,
       pages: [
-        { slug: 'customers', label: 'All Customers', columns: 'Sl;Name;Contact Information;Total Order;Total Order Amount;Joining Date;Active/Inactive;Actions', action: 'Export' },
+        { slug: 'customers', label: 'All Customers', Content: CustomersPage },
         { slug: 'customers/complaints', label: 'Customer Complaints', columns: 'Id;Customer;Order ID;Issue;Status;Date;Action' },
-        { slug: 'customers/blocked', label: 'Blocked Customers', columns: 'Sl;Name;Contact;Blocked on;Reason;Actions' },
+        { slug: 'customers/blocked', label: 'Blocked Customers', Content: BlockedCustomersPage },
         { slug: 'support-deposits', label: 'Application Support Deposit', columns: 'Name;Contact;Amount;Status;Date;Action' },
       ],
     },
@@ -123,9 +132,9 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Payments',
       icon: CreditCard,
       pages: [
-        overview('payments/overview', 'Overview', 'Total collected;Pending;Failed;Refunded'),
-        payments('payments/all', 'All Payments'),
-        payments('payments/offline', 'Offline Payments'),
+        connected('payments/overview', 'Overview', PaymentsOverviewPage),
+        connected('payments/all', 'All Payments', PaymentsPage),
+        connected('payments/offline', 'Offline Payments', PaymentsPage),
         payments('payments/refunded', 'Refunded Payments'),
         { slug: 'platform-settings/integrations', label: 'Payment Gateway Settings', fields: 'Gateway;Key ID;Key Secret;Webhook Secret', action: 'Save' },
       ],
@@ -134,12 +143,12 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Finance & Settlements',
       icon: Wallet,
       pages: [
-        overview('finance', 'Overview', 'Restaurant payable;Partner payable;Commission;Tax collected'),
+        connected('finance', 'Overview', FinanceOverviewPage),
         { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', tabs: 'Pending;Approved;Rejected', columns: 'SI;Amount;Restaurant Name;Restaurant ID;Request Time;Status;Action' },
         { slug: 'delivery-withdrawal', label: 'Delivery Partner Settlements', tabs: 'Pending;Approved;Rejected', columns: '#;Amount;Delivery Partner;ID;Request Time;Status;Action' },
         { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', columns: 'Partner;Collected;Deposited;Difference;Date' },
-        { slug: 'finance/commissions', label: 'Commission Reports', columns: 'Restaurant;Orders;Order Amount;Commission;Date' },
-        { slug: 'finance/tax', label: 'Tax & GST', columns: 'SI;Income Source;Total Income;Total Tax;Action' },
+        { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
+        { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },
         { slug: 'transaction-report', label: 'Transaction History', Content: OrderReportPage },
       ],
     },
@@ -165,14 +174,14 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Reports & Analytics',
       icon: ChartNoAxesCombined,
       pages: [
-        overview('reports/overview', 'Business Overview', 'Total orders;Gross revenue;Commission;Customers'),
+        connected('reports/overview', 'Business Overview', BusinessOverviewPage),
         { slug: 'order-report/regular', label: 'Order Reports', Content: OrderReportPage },
-        { slug: 'restaurant-report', label: 'Restaurant Sales', columns: 'SL;Restaurant Name;Total Food;Total Order;Total Order Amount;Total Discount Given;Total Admin Commission;Total VAT/TAX;Average Ratings', action: 'Export' },
-        overview('reports/revenue', 'Revenue & Commission', 'Gross revenue;Commission;Platform fee;Delivery fee'),
-        overview('reports/delivery', 'Delivery Performance', 'Delivered;Average time;Late orders;Active riders'),
-        overview('reports/customers', 'Customer Analytics', 'Total customers;New;Repeat;Average order value'),
-        { slug: 'expense-report', label: 'Expense Reports', columns: 'SI;Order ID;Date & Time;Expense Type;Amount;Customer', action: 'Export' },
-        { slug: 'tax-report', label: 'Tax Reports', columns: 'SI;Income Source;Total Income;Total Tax;Action', action: 'Export' },
+        { slug: 'restaurant-report', label: 'Restaurant Sales', Content: RestaurantSalesPage },
+        connected('reports/revenue', 'Revenue & Commission', RevenuePage),
+        connected('reports/delivery', 'Delivery Performance', DeliveryReportPage),
+        connected('reports/customers', 'Customer Analytics', CustomerReportPage),
+        { slug: 'expense-report', label: 'Expense Reports', Content: ExpensesPage },
+        { slug: 'tax-report', label: 'Tax Reports', Content: TaxPage },
       ],
     },
     {
@@ -206,8 +215,8 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Settings & Configuration',
       icon: Settings,
       pages: [
-        { slug: 'business-setup', label: 'Business Setup', fields: 'Company name;Email;Region;Phone;Address*;State;Pincode', action: 'Save' },
-        { slug: 'platform-settings/brand', label: 'Brand & Contact', fields: 'Brand name;Logo URL;Support email;Support phone;Address*', action: 'Save' },
+        { slug: 'business-setup', label: 'Business Setup', Content: BusinessSetupPage },
+        { slug: 'platform-settings/brand', label: 'Brand & Contact', Content: BrandPage },
         { slug: 'fee-settings', label: 'Order Configuration' },
         { slug: 'order-cancellation', label: 'Cancellation Policies', Content: CancellationPage },
         { slug: 'push-messages', label: 'Push Messages', fields: 'Order placed*;Order accepted*;Out for delivery*;Delivered*', action: 'Save' },

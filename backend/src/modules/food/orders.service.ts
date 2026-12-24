@@ -116,10 +116,23 @@ async function find({ where }: Scope, orderId: string) {
 
 export const get = async (scope: Scope, id: string) => (await toDtos([await find(scope, id)], scope.viewer))[0]!
 
-export async function list({ viewer, where }: Scope, { status, before, limit }: z.infer<typeof listOrdersSchema>) {
+const groups: Record<'live' | 'discounted', Prisma.FoodOrderWhereInput> = {
+  live: { order: { status: { notIn: finalStates } } },
+  discounted: {
+    order: { status: 'delivered' },
+    OR: [{ couponId: { not: null } }, { bill: { path: ['waivedDeliveryPaise'], gt: 0 } }],
+  },
+}
+
+export async function list({ viewer, where }: Scope, { status, group, before, limit }: z.infer<typeof listOrdersSchema>) {
   const rows = await db.foodOrder.findMany({
     where: {
-      AND: [where, status ? { order: { status } } : {}, before ? { createdAt: { lt: new Date(before) } } : {}],
+      AND: [
+        where,
+        status ? { order: { status } } : {},
+        group ? groups[group] : {},
+        before ? { createdAt: { lt: new Date(before) } } : {},
+      ],
     },
     include: parts,
     orderBy: { createdAt: 'desc' },

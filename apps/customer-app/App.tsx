@@ -2,18 +2,25 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, StatusBar, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { HomeScreen } from './src/HomeScreen'
+import type { ModuleId } from './src/HomeScreen'
 import { LoginScreen } from './src/LoginScreen'
 import { OfflineScreen } from './src/OfflineScreen'
 import { ProfileScreen } from './src/ProfileScreen'
 import { Splash } from './src/Splash'
+import { onSessionExpired } from './src/api'
 import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
+import { FoodModule } from './src/modules/food'
+
+/** Modules whose card on the home page opens. */
+const built: readonly ModuleId[] = ['food']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
   const hideSplash = useCallback(() => setShowSplash(false), [])
   const [user, setUser] = useState<User | null>()
   const [login, setLogin] = useState(false)
+  const [module, setModule] = useState<ModuleId>()
   const [profile, setProfile] = useState<{ x: number; y: number }>() // opens from this point
 
   // Someone who logged in before goes straight to the home page.
@@ -33,23 +40,31 @@ export default function App() {
       return Alert.alert('Could not log out', 'Please try again.')
     }
     setProfile(undefined)
+    setModule(undefined)
     setUser(null)
     setLogin(true)
   }
+
+  // The server ended the session, for example because the account was blocked.
+  useEffect(() => onSessionExpired(() => void logout()))
 
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       {user && (
-        <View aria-hidden={login || profile !== undefined} style={styles.fill}>
+        <View aria-hidden={login || profile !== undefined || module !== undefined} style={styles.fill}>
           <HomeScreen
+            built={built}
+            isInFront={module === undefined}
             name={user.name}
+            onOpen={setModule}
             onProfile={({ nativeEvent: { pageX = 0, pageY = 0 } }) =>
               setProfile({ x: pageX, y: pageY })
             }
           />
         </View>
       )}
+      {user && module === 'food' && <FoodModule onClose={() => setModule(undefined)} user={user} />}
       {user && profile && (
         <ProfileScreen
           from={profile}

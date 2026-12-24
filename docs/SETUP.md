@@ -59,6 +59,8 @@ npm run android
 
 The apps use the live API. To use the backend on your PC, change the address in the app's `src/api.ts` to `http://localhost:5000/api/v1` and run `adb reverse tcp:5000 tcp:5000`. Do not commit that change.
 
+The Customer app logs in through the API, so it needs a backend with the phone login. While no SMS keys are saved, a backend that is not in production accepts the code `123456`. Food also asks for the phone's location. Run `npm install` and `npm run android` again after pulling, because the app has a new native package for location.
+
 **App Builder:** add the app as a **Git** project with app folder `apps/customer-app`. Folder upload does not work, because it leaves out `shared/`.
 
 ## Checks before a pull request

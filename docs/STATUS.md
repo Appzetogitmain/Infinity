@@ -9,7 +9,7 @@ Last updated: 2026-12-23. Update this page in the same change as the code it des
 | Part | State | Where |
 |---|---|---|
 | Staff login for the admin and developer panels | Works | `core/auth/sessions.ts` |
-| Phone login for customers, partners and drivers | Works. No app uses it yet. | `core/auth/accounts.ts`, `otp.ts`, `sms.ts` |
+| Phone login for customers, partners and drivers | Works. The Customer app uses it. | `core/auth/accounts.ts`, `otp.ts`, `sms.ts` |
 | Driver applications, approval and online status | Works. No document upload yet. | `core/partners-kyc/drivers.ts` |
 | Orders and their history | Works | `core/orders` |
 | Categories, module on/off switches, audit log | Works | `core/catalog`, `core/settings`, `core/audit` |
@@ -24,7 +24,7 @@ Last updated: 2026-12-23. Update this page in the same change as the code it des
 | Part | State |
 |---|---|
 | Admin panel: login, dashboard, categories | Works |
-| Admin panel: Food pages | 21 pages work with the API, listed in [M02](modules/M02-food.md). The others are screens only. |
+| Admin panel: Food pages | Most pages work with the API. [M02](modules/M02-food.md) lists the ones that are still screens only. |
 | Admin panel: Grocery pages | Screens only |
 | Admin panel: other pages | Show "coming soon" |
 | Developer panel: login, module switches, keys, mobile app keys, image storage, developers | Works |
@@ -34,11 +34,12 @@ Last updated: 2026-12-23. Update this page in the same change as the code it des
 
 | App | State |
 |---|---|
-| Customer | Splash, login, home, profile and offline screens. Login uses a test code on the phone and does not call the API yet. |
+| Customer | Splash, login, home, profile and offline screens. Login uses the API. The Food card opens Food & Dining: find a restaurant, order and follow the order. The other cards do not open yet. Tested on an Android emulator, not on iOS. |
 | Vendor, Driver | Start screen only |
 
 ## Waiting
 
+- **Customer login on the live site.** The new Customer app needs the phone login of this backend, so login fails on the live API until it is deployed and the SMS keys are saved in the developer panel.
 - **Migration `20261224090000_accounts_and_food`** adds 14 tables and changes no existing one. It ran on `infinity_dev` on 23 December 2026. It has not run on the live database: the next deployment runs it there.
 - **The head's approval** for the changes in `core`, `prisma` and `shared`: see [decision 0003](decisions/0003-phone-login-and-food.md).
 - **The worker's repeating job** that cancels unanswered food orders. The job itself is tested. Its one-minute schedule has not been tried with Redis yet.

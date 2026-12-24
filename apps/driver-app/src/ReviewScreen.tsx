@@ -12,7 +12,9 @@ import {
   useAnimatedValue,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { vehiclePhoto } from './Vehicles'
 import type { Driver } from './auth'
+import { vehicleOf } from './modules/mobility/vehicles'
 import { Appear, Button, Card, Icon, Label, color } from './ui'
 
 const stages = [
@@ -24,7 +26,7 @@ const NOW = 1
 
 /** The driver has applied and waits for our team, or was refused. */
 export function ReviewScreen({
-  driver: { name, rejectionReason, status },
+  driver: { name, rejectionReason, status, vehicleType },
   onChange,
   onLogout,
 }: {
@@ -70,9 +72,7 @@ export function ReviewScreen({
                 },
               ]}
             />
-            <View style={styles.disc}>
-              <Image source={require('./images/hourglass.png')} style={styles.art} />
-            </View>
+            <Image resizeMode="contain" source={vehiclePhoto[vehicleOf(vehicleType).id]} style={styles.art} />
           </View>
           <Label accessibilityRole="header" style={styles.title}>
             {isRefused ? 'Please check again' : 'Almost there'}, {name.split(' ')[0]}!
@@ -142,17 +142,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 132,
   },
-  disc: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF1F',
-    borderColor: '#FFFFFF47',
-    borderRadius: 66,
-    borderWidth: 1.2,
-    height: 132,
-    justifyContent: 'center',
-    width: 132,
-  },
-  art: { height: 78, width: 78 },
+  art: { height: 150, width: 236 },
   title: { color: color.white, fontSize: 27, fontWeight: '800' },
   subtitle: { color: '#E6DFC9', fontSize: 15, marginTop: 3 },
 

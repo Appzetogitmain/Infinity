@@ -17,7 +17,7 @@ import {
 } from 'react-native'
 import type { TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { NightDrive } from './NightDrive'
+import { VehicleShow } from './Vehicles'
 import { TEST_CODE, checkOtp, sendOtp, showPhone } from './auth'
 import type { Session } from './auth'
 import { rules } from './rules'
@@ -29,7 +29,7 @@ const OTP = 1
 const OTP_LENGTH = 6
 const RESEND_SECONDS = 30
 
-/** Mobile number, then OTP, below a night city that the driver's vehicles pass through. */
+/** Mobile number, then OTP, below the city at night and the vehicles of the app. */
 export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }) {
   const insets = useSafeAreaInsets()
   const [step, setStep] = useState(PHONE)
@@ -157,9 +157,9 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
             <Label style={styles.headline}>
               Earn <Text style={styles.accent}>Every</Text> Day.
             </Label>
-            <Label style={styles.tagline}>Cab • Bike • Auto</Label>
+            <Label style={styles.tagline}>Cab • Auto • Bike</Label>
           </Animated.View>
-          <NightDrive moving />
+          <VehicleShow />
         </View>
 
         <Animated.View
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   screen: { backgroundColor: color.night, flex: 1, overflow: 'hidden' },
   background: { height: '100%', position: 'absolute', width: '100%' },
-  hero: { flex: 1, marginBottom: -28 }, // the road runs on behind the round corners of the sheet
+  hero: { flex: 1, marginBottom: -28 }, // the picture runs on behind the round corners of the sheet
   headline: {
     color: color.white,
     fontSize: 33,

@@ -4,12 +4,14 @@
 
 ## Done
 
-- Own "night drive" design: charcoal and taxi yellow colours in `src/ui.tsx`, an animated splash with sound, and a moving night city on login and home. Artwork sources are in `design/driver`.
+- Own "night drive" design: charcoal and taxi yellow colours in `src/ui.tsx`, an animated splash with sound, and a moving night city on login. Artwork sources are in `design/driver`.
+- Cab, auto and bike pictures supplied by Ankit, with turning wheels on login and home (`src/Vehicles.tsx`). `design/driver/vehicles.py` cuts them out of the original.
+- Home shows a map with the driver, and the pickup of an offer. Trip pages have the map on top (`map` of `Page` in `src/parts.tsx`). All other pages have the light `Header` in `src/ui.tsx`; do not add coloured header blocks.
 - Field checks for licence, vehicle number and dates, prices and trip steps, with tests (`npm test`)
 
 ## In progress
 
-These parts use the backend and work in the browser preview. The debug Android build works too, but nothing was tried on a phone yet, and the branch `feature/M01-taxi` is not merged.
+These parts use the backend and work in the browser preview. On an Android phone every screen was seen with made-up answers; with the real backend only login and sign-up were tried.
 
 - Login by phone code. The driver is remembered on the phone.
 - Sign-up in 2 steps: driver and vehicle (Mini Cab, Bike, Auto). The answer comes from the admin panel, and a refused driver sees the reason and can apply again.
@@ -32,6 +34,8 @@ These parts use the backend and work in the browser preview. The debug Android b
 
 ## Log
 
+- 2026-12-24, Ankit: new look with real vehicle pictures, map home, map on trip pages and a light header everywhere. `src/map.ts` and `src/StreetMap.tsx` follow the customer app's map, so fix map bugs in both. A full ride with the real backend comes next.
+- 2026-12-24, Ankit: tried login and sign-up on an Android 14 phone with a backend on a PC and `infinity_dev`. Rides come next.
 - 2026-12-24, Aman: tried every screen in the browser preview against a local backend, and built the app for Android.
 - 2026-12-24, Aman: connected the app to the backend and added rides, earnings and help. The test approval button is gone: approve drivers in the admin panel. Added a browser preview (`npm run web`, port 5176). New native packages: run `npm install` and rebuild.
 - 2026-12-23, Ankit: redesigned the whole app with its own colours and splash. The login page has no logo. The Driver app no longer uses the shared purple on purpose.

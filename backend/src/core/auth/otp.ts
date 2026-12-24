@@ -12,6 +12,7 @@ const COOLDOWN = 30_000
 const MAX_PER_HOUR = 5
 const MAX_ATTEMPTS = 5
 
+const sent = { expiresInSeconds: LIFETIME / 1000, resendAfterSeconds: COOLDOWN / 1000 }
 const tooMany = (message: string, code: string) => new ApiError(429, message, code)
 
 /** The code is short, so it is stored as a keyed hash. A copy of the database does not reveal it. */
@@ -22,9 +23,11 @@ function hashCode(purpose: string, phone: string, code: string) {
 
 /** Sends a new code. The one before it stops working. */
 export async function requestOtp(purpose: string, phone: string) {
-  const isTest = await isTestPhone(phone)
-  const gateway = isTest ? undefined : await smsGateway()
-  if (!gateway && !isTest && !canSkipSms) throw smsUnavailable()
+  // The team shares the test phones, so the limits do not apply to them. Nothing is stored or sent.
+  if (await isTestPhone(phone)) return sent
+
+  const gateway = await smsGateway()
+  if (!gateway && !canSkipSms) throw smsUnavailable()
   const code = gateway ? String(randomInt(10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0') : FIXED_CODE
   const codeHash = hashCode(purpose, phone, code)
 
@@ -58,15 +61,18 @@ export async function requestOtp(purpose: string, phone: string) {
       throw error
     }
   } else {
-    const reason = isTest ? 'This is a test phone' : 'SMS is not set up'
-    logger.warn({ phone: `***${phone.slice(-4)}` }, `${reason}: this login uses the fixed code`)
+    logger.warn({ phone: `***${phone.slice(-4)}` }, 'SMS is not set up: this login uses the fixed code')
   }
-  return { expiresInSeconds: LIFETIME / 1000, resendAfterSeconds: COOLDOWN / 1000 }
+  return sent
 }
 
 /** Uses up the code, or throws. A code works once. */
 export async function checkOtp(purpose: string, phone: string, code: string) {
   const wrong = () => new ApiError(400, 'This code is wrong or has expired.', 'OTP_WRONG')
+  if (await isTestPhone(phone)) {
+    if (code !== FIXED_CODE) throw wrong()
+    return
+  }
   const live = { purpose, phone, consumedAt: null, expiresAt: { gt: new Date() } }
   const challenge = await db.otpChallenge.findFirst({ where: live, orderBy: { createdAt: 'desc' } })
   if (!challenge) throw wrong()

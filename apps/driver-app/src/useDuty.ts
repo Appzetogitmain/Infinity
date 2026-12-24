@@ -4,6 +4,7 @@ import { ApiRequestError } from '@shared/contracts/http'
 import { api } from './api'
 import type { Driver } from './auth'
 import { locate } from './location'
+import { vehicleOf } from './modules/mobility/vehicles'
 import { messageOf } from './useLoad'
 
 /** The server offers no rides to a driver whose last position is older than 90 seconds. */
@@ -23,10 +24,12 @@ export function useDuty(
   const [since, setSince] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [place, setPlace] = useState<{ latitude: number; longitude: number }>()
 
   /** Sends where the driver is now. Throws with the reason. */
   const share = useCallback(async () => {
     const location = await locate()
+    setPlace(location)
     onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: true, location }, method: 'PUT' }))
     setError('')
   }, [onDriver])
@@ -63,6 +66,6 @@ export function useDuty(
     }
   }, [isOnline, onRefused, share])
 
-  return { busy, change, error, isOnline, share, since }
+  return { busy, change, error, isOnline, place, share, since, vehicle: vehicleOf(driver.vehicleType).id }
 }
 export type Duty = ReturnType<typeof useDuty>

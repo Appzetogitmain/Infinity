@@ -9,6 +9,22 @@ These apply to every developer and every AI assistant.
 > - Ask Ankit before `npm run db:migrate` or `npm run db:deploy`. A change that the live code does not know can break the site. Only add tables and columns, and push the migration to `main` first.
 > - The old live database `infinity` is switched off, not deleted. The rules below still apply to both.
 
+## One database for everyone
+
+Rule from Ankit, 2026-12-24: **do not create another database** for development or for testing the apps, on your PC or on the server. Everyone uses `infinity_dev`, the one `npm run dev` connects to by itself.
+
+To test the apps, use these phones. On a developer's PC they log in with `123456`, no SMS is sent, and there is no limit on codes:
+
+| App | Phone |
+|---|---|
+| Customer | 9999900001 |
+| Driver | 9999900002 |
+| Vendor | 9999900003 |
+
+They are shared, so do not block or delete these accounts. The live server accepts test phones only when `TEST_PHONES` is set in `deploy/.env` there, which needs Ankit's permission. Use other numbers for that, because these are public.
+
+## The two databases on the server
+
 There are two databases on our server. They have separate containers, networks and passwords.
 
 | | Development | Live |
@@ -56,7 +72,7 @@ Ask first and wait for a clear yes. Permission covers that one action only.
 
 ## Tests
 
-`npm test` and `npm run test:integration` delete data. Run them only with a separate local database (see [Setup](SETUP.md)) or in CI. `npm run test:unit` needs no database and is always safe.
+`npm test` and `npm run test:integration` delete data. **Never run them on `infinity_dev`.** GitHub runs them for every push with its own temporary database, so do not create one on your PC. `npm run test:unit` needs no database and is always safe.
 
 ## If the connection fails
 

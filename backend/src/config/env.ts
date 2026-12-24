@@ -21,6 +21,11 @@ const schema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/i, 'ENCRYPTION_KEY must be 64 hex characters')
     .optional(),
+  /**
+   * Phones that log in to every app with 123456, without an SMS. Left out, a developer's PC uses
+   * the numbers in core/auth/sms.ts and the live server has none.
+   */
+  TEST_PHONES: list.optional(),
   /** The folder for uploaded photos. Without it: the folder `storage` beside the backend. */
   STORAGE_ROOT: z.string().min(1).optional(),
 })
@@ -48,6 +53,7 @@ export function serverSettings() {
     ['DB_TUNNEL_KEY', true],
     ['ENCRYPTION_KEY', true],
     ['STORAGE_ROOT', false],
+    ['TEST_PHONES', false],
   ] as const
   return Object.fromEntries(
     settings.map(([name, isSecret]) => {

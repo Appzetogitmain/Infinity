@@ -6,7 +6,7 @@
 
 - Order engine: create, read and change status, with history and duplicate protection
 - Staff login for the admin and developer panels
-- Phone login for customers, partners and drivers (`core/auth/accounts.ts`, `otp.ts`, `sms.ts`). Phones listed under Test phones in the developer panel log in with `123456`, without an SMS.
+- Phone login for customers, partners and drivers (`core/auth/accounts.ts`, `otp.ts`, `sms.ts`). Phones listed under Test phones in the developer panel log in with `123456`, without an SMS. So do the team's [test phones](../DATABASE.md) on a developer's PC.
 - Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload.
 - Online payments with Razorpay, a balance for customers and drivers, and withdrawals (`core/payments`). A module joins with `registerPayable`. See [decision 0004](../decisions/0004-payments-and-balance.md). Not tested with real Razorpay keys.
 - Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Not tested with a real Google key.
@@ -33,6 +33,7 @@
 
 ## Log
 
+- 2026-12-24, Ankit: one fixed test phone for each app, in `core/auth/sms.ts`. Test phones now have no limit on codes and store nothing. `TEST_PHONES` in `deploy/.env` turns numbers on for the live server, because the keys of the developer panel are off there. Not deployed. Rule: nobody creates another database, see [Database rules](../DATABASE.md).
 - 2026-12-24, Aman: the backend now follows OTP & Login → Test phones of the developer panel. Until now only the page existed. It works on the live server after a deploy and needs no new app. Default OTP and the limits on the same page still do nothing. Switch Test phones off before real customers use the apps. Needs the head's review.
 - 2026-12-24, Ankit: the admin database test now switches Laundry off instead of Food, because the Food tests run at the same time and failed now and then. When Laundry gets database tests, give this test its own database.
 - 2026-12-24, shubhamjamliya: migration `20261224220000_staff_roles` is applied to the development database. `requireModuleAccess` exists but is attached to no route, so a role limits nothing yet.

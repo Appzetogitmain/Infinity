@@ -70,8 +70,10 @@ function Offer({
           {offer.paymentMethod === 'cash' ? 'in cash' : 'online'}.
         </Label>
       </View>
-      <Stop label={`Pickup, ${distance(offer.metersToPickup)} away`} place={offer.pickup.address} />
-      <Stop label={`Drop, trip of ${distance(offer.distanceMeters)}`} place={offer.drop.address} />
+      <View>
+        <Stop hasNext label={`Pickup, ${distance(offer.metersToPickup)} away`} place={offer.pickup.address} />
+        <Stop isDrop label={`Drop, trip of ${distance(offer.distanceMeters)}`} place={offer.drop.address} />
+      </View>
       <Problem text={error} />
       {askedPaise === null ? (
         <>
@@ -109,11 +111,18 @@ function Offer({
   )
 }
 
-export function Stop({ label, place }: { label: string; place: string }) {
+/** One place of a trip. A line joins it to the next one. */
+export function Stop({ label, place, hasNext = false, isDrop = false }: { label: string; place: string; hasNext?: boolean; isDrop?: boolean }) {
   return (
-    <View accessible>
-      <Label style={shared.muted}>{label}</Label>
-      <Words style={styles.place}>{place}</Words>
+    <View accessible style={styles.stop}>
+      <View style={styles.rail}>
+        <View style={[styles.dot, isDrop && styles.dropDot]} />
+        {hasNext && <View style={styles.join} />}
+      </View>
+      <View style={[shared.fill, hasNext && styles.apart]}>
+        <Label style={shared.muted}>{label}</Label>
+        <Words style={styles.place}>{place}</Words>
+      </View>
     </View>
   )
 }
@@ -123,4 +132,10 @@ const styles = StyleSheet.create({
   time: { backgroundColor: color.night, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5 },
   timeText: { color: color.yellow, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '800' },
   place: { fontWeight: '600' },
+  stop: { flexDirection: 'row', gap: 12 },
+  rail: { alignItems: 'center', paddingTop: 4, width: 14 },
+  dot: { borderColor: color.success, borderRadius: 7, borderWidth: 4, height: 14, width: 14 },
+  dropDot: { borderColor: color.error, borderRadius: 3 },
+  join: { backgroundColor: color.line, flex: 1, marginTop: 4, width: 2 },
+  apart: { paddingBottom: 14 },
 })

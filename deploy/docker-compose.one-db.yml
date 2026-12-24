@@ -13,6 +13,7 @@ services:
       CLIENT_URLS: https://${DOMAIN}
       REDIS_URL: redis://redis:6379
       STORAGE_ROOT: /storage
+      TEST_PHONES: ${TEST_PHONES:-}
       DATABASE_URL: postgresql://infinity_dev:${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in deploy/.env}@postgres-dev:5432/infinity_dev
     networks: [default, dev-db]
     depends_on: !override

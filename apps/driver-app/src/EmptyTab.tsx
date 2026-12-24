@@ -1,10 +1,10 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { Image, StyleSheet, Text, View } from 'react-native'
-import { Appear, Header, Label, color } from './ui'
+import { StyleSheet, Text, View } from 'react-native'
+import { icons } from './modules/mobility/icons'
+import { Appear, Header, Icon, Label, color } from './ui'
 
 const tabs = {
   trips: {
-    art: require('./images/map.png') as number,
+    art: icons.route,
     heading: 'No trips yet',
     subtitle: 'Every ride you complete',
     text: 'Go online and take your first ride. Its route, time and fare will be saved here.',
@@ -21,7 +21,7 @@ export function EmptyTab({ tab }: { tab: keyof typeof tabs }) {
       <View style={styles.center}>
         <Appear>
           <View style={styles.disc}>
-            <Image source={art} style={styles.art} />
+            <Icon size={58} source={art} tint={color.amber} />
           </View>
         </Appear>
         <Appear delay={90}>
@@ -45,7 +45,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 160,
   },
-  art: { height: 96, width: 96 },
   heading: { color: color.text, fontSize: 22, fontWeight: '800', textAlign: 'center' },
   text: {
     color: color.textMuted,

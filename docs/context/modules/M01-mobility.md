@@ -14,12 +14,11 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## In progress
 
-- All of this is on `feature/M01-taxi` and is not merged into `main` yet. The branch has the new Customer app of `main` from 2026-12-24.
+- Trying a full ride on phones. Everything is on `main`, and the migration is on `infinity_dev`.
 
 ## Next
 
 - Review by the head: core, database, `shared/contracts` and payments changed
-- Apply the migration `20261224160000_mobility_and_payments` to the development database, after the team agrees. It is not applied yet, so the taxi API does not work there.
 - Try both apps on a phone: location permission, vibration, the payment screen and Google Maps cannot be checked in the browser preview
 - Test with a real Google key and Razorpay test keys
 - Push notifications. Until then the apps ask the server every few seconds.
@@ -33,6 +32,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
+- 2026-12-24, Ankit: corrected this page. The taxi work is merged and its migration is on `infinity_dev`.
 - 2026-12-24, Aman: merged `main` into the branch, with the Food and Grocery work. `20261224160000_mobility_and_payments` also applies after the newer migrations that the development database already has. Booking a ride from the new home page works in the browser preview. Run `npm install` in `apps/customer-app` and rebuild.
 - 2026-12-24, Aman: tried the whole Driver app and built both Android apps. The taxi tests no longer switch off the drivers of other test files.
 - 2026-12-24, Aman: built the taxi module for the backend, both apps and the admin panel, following the team's existing taxi product. It needs a review and a migration before anyone else can use it.

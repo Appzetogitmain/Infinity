@@ -4,26 +4,24 @@ You need Node 22.13 or newer, Git and Docker Desktop. For the apps you also need
 
 ## 1. Backend
 
+Everyone uses the shared database `infinity_dev`. Do not create one of your own. Read the [Database rules](DATABASE.md) first, and get your access lines as described in [Shared development database](DEV_DATABASE.md).
+
 From the project folder:
 
 ```bash
-docker compose up -d
+docker compose up -d redis
 cd backend
-cp .env.example .env
+cp .env.example .env   # then put your access lines in it
 npm install
-npm run db:deploy
-npm run db:seed
 npm run dev
 ```
-
-For daily work, use the team's shared database instead of a local one: see [Shared development database](DEV_DATABASE.md). Read the [Database rules](DATABASE.md) first.
 
 Open http://localhost:5000/api/v1/health. It should say `"status":"ok"`.
 Run the background worker in a second terminal with `npm run dev:worker`.
 
-Phone login and saved keys need `ENCRYPTION_KEY` in `backend/.env`. With a local database, create one with the command in `.env.example`. On the shared database everyone needs the same value, so ask Aman.
+Phone login and saved keys need `ENCRYPTION_KEY` in `backend/.env`. Everyone needs the same value, so ask Aman.
 
-While no SMS keys are saved in the developer panel, every phone number logs in to a development server with the code `123456`.
+While no SMS keys are saved in the developer panel, every phone number logs in to a development server with the code `123456`. The [test phones](DATABASE.md) always do.
 
 ## 2. Web
 

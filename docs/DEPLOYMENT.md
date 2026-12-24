@@ -80,6 +80,12 @@ Check `https://infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"
 
 These backups are on the same disk as the database. Also copy `deploy/backups/` to another place, or losing the server loses both.
 
+Uploaded photos and documents are in the Docker volume `storage`, not in these backups. Save them with:
+
+```bash
+docker compose exec -T api tar -C /storage -cf - . > backups/files.tar
+```
+
 **Try it on your own PC:** set `DOMAIN=localhost` in `.env`, remove the `COMPOSE_FILE` line, run `./deploy.sh`, then open `https://localhost/admin`. The browser warns about the certificate, which is normal on a PC.
 
 ## 2. Deploy new code
@@ -113,7 +119,7 @@ To go back to an older version: `git checkout <commit>`, then `./deploy.sh --no-
    ```bash
    docker compose stop web api worker && ./backup.sh move
    ```
-4. Copy the `move-....dump` file to the new server and run `./restore.sh <file>`.
+4. Copy the `move-....dump` file to the new server and run `./restore.sh <file>`. Before you stop the old API, save its uploaded files as shown under Daily backup. Then load them on the new server: `docker compose exec -T api tar -C /storage -xf - < backups/files.tar`.
 5. Point the two DNS records to the new server, then get certificates there: the Nginx and HTTPS step, or `docker compose restart web` on a server without Nginx.
 6. Check the health address. Keep the old server for a few days.
 
@@ -132,7 +138,7 @@ Run these in `deploy/`.
 | Backup now | `./backup.sh` |
 | Restore | `./restore.sh backups/<file>` |
 
-**Never run `docker compose down -v`.** The `-v` deletes the database.
+**Never run `docker compose down -v`.** The `-v` deletes the database and the uploaded files.
 
 | Problem | Check |
 |---|---|

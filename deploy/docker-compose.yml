@@ -15,6 +15,7 @@ x-backend-env: &backend-env
   DATABASE_URL: postgresql://infinity:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/infinity
   REDIS_URL: redis://redis:6379
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in deploy/.env}
+  STORAGE_ROOT: /storage
 
 x-needs-data: &needs-data
   postgres: { condition: service_healthy }
@@ -37,6 +38,7 @@ services:
     build: { context: .., dockerfile: backend/Dockerfile, target: runtime }
     image: infinity-backend
     environment: *backend-env
+    volumes: ['storage:/storage'] # uploaded photos and documents
     depends_on: *needs-data
     healthcheck:
       test:
@@ -95,6 +97,7 @@ services:
 
 volumes:
   postgres-data:
+  storage:
   redis-data:
   caddy-data:
   caddy-config:

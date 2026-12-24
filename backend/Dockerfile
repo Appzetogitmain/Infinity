@@ -26,5 +26,7 @@ FROM base AS runtime
 ENV NODE_ENV=production
 COPY --from=production-packages /repo/backend/node_modules ./node_modules
 COPY --from=tools /repo/backend/dist ./dist
+# A new Docker volume takes over this owner, so the API may write to it.
+RUN mkdir /storage && chown node:node /storage
 USER node
 CMD ["node", "dist/server.js"]

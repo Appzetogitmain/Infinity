@@ -8,7 +8,7 @@
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test src/search.test.mjs src/modules/food/model.test.mjs",
+    "test": "node --test src/search.test.mjs src/modules/food/model.test.mjs src/modules/mobility/model.test.mjs",
     "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets",
     "web": "vite --config web/vite.config.mjs"
   },
@@ -26,6 +26,7 @@
     "@react-native-community/netinfo": "12.1.2",
     "react": "19.2.3",
     "react-native": "0.87.1",
+    "react-native-razorpay": "3.0.0",
     "react-native-safe-area-context": "5.10.1",
     "zod": "4.6.7"
   },

@@ -5,7 +5,7 @@ import { ApiRequestError, createApiClient } from '@shared/contracts/http'
 
 const client = createApiClient(import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1')
 
-type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown }
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown; headers?: Record<string, string> }
 
 /** The API client and sign-in of one panel. Admin and developer never share a session. */
 function createSession(panel: 'admin' | 'developer') {
@@ -35,7 +35,7 @@ function createSession(panel: 'admin' | 'developer') {
     try {
       return await client(path, schema, {
         ...options,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       })
     } catch (error) {
       if (token && error instanceof ApiRequestError && error.status === 401) write()

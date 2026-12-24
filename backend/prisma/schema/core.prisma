@@ -39,6 +39,9 @@ model Order {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   events         OrderEvent[]
   food           FoodOrder?
+  taxi           TaxiRide?
+  taxiRental     TaxiRental?
+  payments       Payment[]
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

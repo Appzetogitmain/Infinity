@@ -11,9 +11,10 @@ import { onSessionExpired } from './src/api'
 import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { FoodModule } from './src/modules/food'
+import { MobilityModule } from './src/modules/mobility'
 
 /** Modules whose card on the home page opens. */
-const built: readonly ModuleId[] = ['food']
+const built: readonly ModuleId[] = ['mobility', 'food']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -64,6 +65,7 @@ export default function App() {
           />
         </View>
       )}
+      {user && module === 'mobility' && <MobilityModule onClose={() => setModule(undefined)} user={user} />}
       {user && module === 'food' && <FoodModule onClose={() => setModule(undefined)} user={user} />}
       {user && profile && (
         <ProfileScreen

@@ -4,11 +4,16 @@ Each question must be answered before work on that module starts. Write the answ
 
 ## M01: Mobility & Transport
 
-- [ ] Who owns fare/pricing rules (base fare, surge, outstation per-km)?
+- [x] Who owns fare/pricing rules (base fare, surge, outstation per-km)?
+  - 2026-12-24: our admins. They set every taxi fare in the Taxi section of the admin panel, including the parcel fee. The delivery fee of Food stays on its own page.
 - [x] Driver KYC, licence and vehicle document verification: in-house or vendor?
   - 2026-12-23: in-house. Our admin team checks documents by hand at first.
 - [x] Which mobility sub-categories are in MVP (suggest Mini Cab + Bike + Auto first)?
   - 2026-12-23: Mini Cab, Bike and Auto. Deliveries come later.
+- [x] One Driver app or a separate app for deliveries?
+  - 2026-12-24: one app, rides first. An admin approves a driver for each service, so food deliveries can be added later.
+- [x] Cash only, or online payment too?
+  - 2026-12-24: online payment too, with Razorpay, built in core for every module.
 
 ## M02: Food & Dining
 

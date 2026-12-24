@@ -4,6 +4,7 @@ import {
   decisionSchema,
   driverApplicationSchema,
   driverPresenceSchema,
+  driverServicesSchema,
   driverStatuses,
   type DriverDto,
 } from '@contracts/accounts'
@@ -15,14 +16,20 @@ import { recordAudit } from '../audit/audit'
 import { accountOf, requireAccount } from '../auth/accounts'
 import { staffOf } from '../auth/auth.routes'
 
+const dayOf = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null
 const toDriverDto = (driver: Driver & { account: Account }): DriverDto => ({
   accountId: driver.accountId,
   name: driver.account.name,
   phone: driver.account.phone,
   vehicleType: driver.vehicleType,
   vehicleNumber: driver.vehicleNumber,
+  vehicleModel: driver.vehicleModel,
+  licenceNumber: driver.licenceNumber,
+  licenceUntil: dayOf(driver.licenceUntil),
+  insuranceUntil: dayOf(driver.insuranceUntil),
   status: driver.status as DriverDto['status'],
   rejectionReason: driver.rejectionReason,
+  services: driver.services as DriverDto['services'],
   isOnline: driver.isOnline,
   createdAt: driver.createdAt.toISOString(),
 })
@@ -30,11 +37,14 @@ const toDriverDto = (driver: Driver & { account: Account }): DriverDto => ({
 const find = (accountId: string) =>
   db.driver.findUnique({ where: { accountId }, include: { account: true } })
 
-/** The driver, only when an admin has approved them and they are online. For taking a job. */
-export async function readyDriver(accountId: string) {
+/** The driver, only when an admin has approved them (for this service) and they are online. For taking a job. */
+export async function readyDriver(accountId: string, service?: DriverDto['services'][number]) {
   const driver = await db.driver.findUnique({ where: { accountId } })
   if (driver?.status !== 'approved') {
     throw new ApiError(403, 'Your driver account is not approved yet.', 'DRIVER_NOT_APPROVED')
+  }
+  if (service && !driver.services.includes(service)) {
+    throw new ApiError(403, 'You are not approved for this service.', 'SERVICE_NOT_APPROVED')
   }
   if (!driver.isOnline) throw ApiError.conflict('Go online first.', 'DRIVER_OFFLINE')
   return driver
@@ -49,7 +59,12 @@ export const driverRoutes = Router()
   })
   .put('/application', async (req, res) => {
     const accountId = accountOf(res).id
-    const { name, ...vehicle } = parse(driverApplicationSchema, req.body)
+    const { name, licenceUntil, insuranceUntil, ...rest } = parse(driverApplicationSchema, req.body)
+    const vehicle = {
+      ...rest,
+      licenceUntil: licenceUntil && new Date(licenceUntil),
+      insuranceUntil: insuranceUntil && new Date(insuranceUntil),
+    }
     if ((await find(accountId))?.status === 'approved') {
       throw ApiError.conflict('Your account is already approved.', 'ALREADY_APPROVED')
     }
@@ -83,7 +98,17 @@ export const adminDriverRoutes = Router()
       orderBy: { createdAt: 'desc' },
       take: 200,
     })
+    // Licence numbers are private, so every look is recorded.
+    if (drivers.length) await recordAudit(staffOf(res).id, 'driver.list', 'driver')
     res.json({ success: true, data: drivers.map(toDriverDto) })
+  })
+  .put('/:id/services', async (req, res) => {
+    const { id } = parse(idSchema, req.params)
+    const services = [...new Set(parse(driverServicesSchema, req.body).services)]
+    const { count } = await db.driver.updateMany({ where: { accountId: id }, data: { services } })
+    if (!count) throw ApiError.notFound('Driver')
+    await recordAudit(staffOf(res).id, 'driver.services', 'driver', id, { services })
+    res.json({ success: true, data: toDriverDto((await find(id))!) })
   })
   .post('/:id/decision', async (req, res) => {
     const { id } = parse(idSchema, req.params)

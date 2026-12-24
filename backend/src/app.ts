@@ -9,7 +9,10 @@ import { adminRoutes } from './core/admin/admin.routes'
 import { accountRoutes } from './core/auth/accounts'
 import { developerRoutes } from './core/developer/developer.routes'
 import { healthRoutes } from './core/health/health.routes'
+import { placeRoutes } from './core/location/places'
 import { driverRoutes } from './core/partners-kyc/drivers'
+import { paymentRoutes, paymentWebhook } from './core/payments/payments'
+import { walletRoutes } from './core/payments/withdrawals'
 import { requireModuleEnabled } from './core/settings/module-flags'
 import { errorHandler, notFound } from './middleware/errorHandler'
 import { apiLimiter } from './middleware/rateLimiter'
@@ -28,11 +31,16 @@ app.use(compression())
 const api = Router()
 api.use('/health', healthRoutes)
 api.use(apiLimiter)
+// Before the JSON reader: the signature is over the exact bytes.
+api.use('/payments/webhook', paymentWebhook)
 api.use(express.json({ limit: '100kb' }))
 api.use('/admin', adminRoutes)
 api.use('/developer', developerRoutes)
 api.use('/accounts', accountRoutes)
 api.use('/driver', driverRoutes)
+api.use('/payments', paymentRoutes)
+api.use('/places', placeRoutes)
+api.use('/wallet', walletRoutes)
 for (const module of modules) {
   api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)
 }

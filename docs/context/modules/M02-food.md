@@ -6,7 +6,9 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Done
 
-- Admin panel page layouts only. They show no data and save nothing, because no backend exists for this module.
+- Food API: restaurants, menu, quote, orders, coupons, fees, reports and saved texts. Details in [the spec](../../modules/M02-food.md#what-is-built).
+- Customer app: ordering with cash on delivery and order tracking
+- Admin panel pages connected to the API, except those marked "Screen only"
 
 ## In progress
 
@@ -14,14 +16,15 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Next
 
+- Connect the Vendor and Driver apps
 - Get the open questions answered
-- Agree the contracts in `shared/contracts/food`
 
 ## Blocked
 
-- 3 [open questions](../../modules/OPEN_QUESTIONS.md) need answers
-- Customer and partner login does not exist in core yet
+- 3 [open questions](../../modules/OPEN_QUESTIONS.md) still need a decision. The first version uses temporary answers.
+- Restaurants and drivers have no app for Food yet, so an order cannot be delivered from the apps
 
 ## Log
 
+- 2026-12-24, shubhamjamliya: built the Food API, the Customer app screens and the admin pages.
 - 2026-12-23, Ankit: created this file from the state of the code.

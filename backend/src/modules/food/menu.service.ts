@@ -6,8 +6,10 @@ import {
   type AddonInput,
   type categoryInputSchema,
   type ItemDto,
+  type ItemFlags,
   type ItemInput,
   type MenuDto,
+  type MenuItemDto,
 } from '@contracts/food'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -24,6 +26,7 @@ const itemParts = {
   variants: { orderBy: { sortOrder: 'asc' } },
   addons: true,
   restaurant: { select: { name: true } },
+  brand: { select: { name: true } },
 } satisfies Prisma.FoodItemInclude
 type ItemRow = Prisma.FoodItemGetPayload<{ include: typeof itemParts }>
 
@@ -38,6 +41,7 @@ const toItemDto = (row: ItemRow): ItemDto => ({
   description: row.description,
   image: row.image,
   pricePaise: row.pricePaise,
+  mrpPaise: row.mrpPaise,
   priceIncludesGst: row.priceIncludesGst,
   foodType: row.foodType as ItemDto['foodType'],
   dietaryTags: row.dietaryTags,
@@ -49,6 +53,10 @@ const toItemDto = (row: ItemRow): ItemDto => ({
   mealTimes: row.mealTimes,
   isAvailable: row.isAvailable,
   isFreeDelivery: row.isFreeDelivery,
+  isRecommended: row.isRecommended,
+  inStore99: row.inStore99,
+  brandId: row.brandId,
+  brandName: row.brand?.name ?? '',
   variants: row.variants.map(({ id, name, pricePaise, minQuantity, maxQuantity }) => ({
     id,
     name,
@@ -86,42 +94,47 @@ const getItem = async (id: string) =>
 
 /* ---------- Customer ---------- */
 
+/** What a customer may see and buy, and the parts needed to show it. */
+export const onSale = { approvalStatus: 'approved', isDeleted: false, category: { isActive: true } } satisfies Prisma.FoodItemWhereInput
+export const menuParts = {
+  variants: itemParts.variants,
+  category: true,
+  addons: { include: { addon: true } },
+} satisfies Prisma.FoodItemInclude
+type MenuRow = Prisma.FoodItemGetPayload<{ include: typeof menuParts }>
+
+export const toMenuItem = (item: MenuRow): MenuItemDto => ({
+  id: item.id,
+  name: item.name,
+  description: item.description,
+  image: item.image,
+  pricePaise: item.pricePaise,
+  // A dish with sizes is sold at the price of the size, so it shows no discount of its own.
+  mrpPaise: item.variants.length === 0 && item.mrpPaise > item.pricePaise ? item.mrpPaise : 0,
+  foodType: item.foodType as ItemDto['foodType'],
+  dietaryTags: item.dietaryTags,
+  minQuantity: item.minQuantity,
+  maxQuantity: item.maxQuantity,
+  isAvailable: item.isAvailable && isServedNow(item),
+  isFreeDelivery: item.isFreeDelivery,
+  isRecommended: item.isRecommended,
+  inStore99: item.inStore99,
+  variants: item.variants.map(({ id, name, pricePaise, minQuantity, maxQuantity }) => ({ id, name, pricePaise, minQuantity, maxQuantity })),
+  addons: item.addons
+    .map(({ addon }) => addon)
+    .filter((addon) => addon.approvalStatus === 'approved' && addon.isAvailable && !addon.isDeleted)
+    .map(({ id, name, pricePaise }) => ({ id, name, pricePaise })),
+})
+
 export async function customerMenu(restaurantId: string): Promise<MenuDto> {
   const restaurant = await db.foodRestaurant.findFirst({ where: { id: restaurantId, status: 'approved', isActive: true } })
   if (!restaurant) throw ApiError.notFound('Restaurant')
-  const items = await db.foodItem.findMany({
-    where: { restaurantId, approvalStatus: 'approved', isDeleted: false, category: { isActive: true } },
-    include: { variants: itemParts.variants, category: true, addons: { include: { addon: true } } },
-    orderBy: { name: 'asc' },
-  })
+  const items = await db.foodItem.findMany({ where: { restaurantId, ...onSale }, include: menuParts, orderBy: { name: 'asc' } })
   const categories = new Map<string, MenuDto['categories'][number] & { sortOrder: number }>()
   for (const item of items) {
     const { id, name, image, sortOrder } = item.category
     if (!categories.has(id)) categories.set(id, { id, name, image, sortOrder, items: [] })
-    categories.get(id)!.items.push({
-      id: item.id,
-      name: item.name,
-      description: item.description,
-      image: item.image,
-      pricePaise: item.pricePaise,
-      foodType: item.foodType as ItemDto['foodType'],
-      dietaryTags: item.dietaryTags,
-      minQuantity: item.minQuantity,
-      maxQuantity: item.maxQuantity,
-      isAvailable: item.isAvailable && isServedNow(item),
-      isFreeDelivery: item.isFreeDelivery,
-      variants: item.variants.map(({ id, name, pricePaise, minQuantity, maxQuantity }) => ({
-        id,
-        name,
-        pricePaise,
-        minQuantity,
-        maxQuantity,
-      })),
-      addons: item.addons
-        .map(({ addon }) => addon)
-        .filter((addon) => addon.approvalStatus === 'approved' && addon.isAvailable && !addon.isDeleted)
-        .map(({ id, name, pricePaise }) => ({ id, name, pricePaise })),
-    })
+    categories.get(id)!.items.push(toMenuItem(item))
   }
   return {
     restaurant: toRestaurantDto(restaurant),
@@ -334,5 +347,22 @@ export async function setFreeDelivery(id: string, staffId: string, isFreeDeliver
   const { count } = await db.foodItem.updateMany({ where: { id, isDeleted: false }, data: { isFreeDelivery } })
   if (!count) throw ApiError.notFound('Item')
   await recordAudit(staffId, 'food.item.free_delivery', 'food_item', id, { isFreeDelivery })
+  return getItem(id)
+}
+
+/** "Recommended" and the 99 Store mark. Only an admin sets them, and they work at once. */
+export async function setItemFlags(id: string, staffId: string, flags: ItemFlags) {
+  const { count } = await db.foodItem.updateMany({ where: { id, isDeleted: false }, data: flags })
+  if (!count) throw ApiError.notFound('Item')
+  await recordAudit(staffId, 'food.item.flags', 'food_item', id, flags)
+  return getItem(id)
+}
+
+/** Puts a dish under a brand, or under none. */
+export async function setItemBrand(id: string, staffId: string, brandId: string | null) {
+  if (brandId && !(await db.foodBrand.count({ where: { id: brandId } }))) throw ApiError.notFound('Brand')
+  const { count } = await db.foodItem.updateMany({ where: { id, isDeleted: false }, data: { brandId } })
+  if (!count) throw ApiError.notFound('Item')
+  await recordAudit(staffId, 'food.item.brand', 'food_item', id, { brandId })
   return getItem(id)
 }

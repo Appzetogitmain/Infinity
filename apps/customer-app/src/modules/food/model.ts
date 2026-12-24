@@ -37,6 +37,10 @@ export type Cart = {
 export const lowestPrice = (item: Item) =>
   item.variants.length ? Math.min(...item.variants.map((v) => v.pricePaise)) : item.pricePaise
 
+/** Percent off the price before the discount, or 0. Dishes with sizes show none. */
+export const offOf = (item: Pick<Item, 'pricePaise' | 'mrpPaise' | 'variants'>) =>
+  item.variants.length === 0 && item.mrpPaise > item.pricePaise ? Math.round(((item.mrpPaise - item.pricePaise) / item.mrpPaise) * 100) : 0
+
 export const needsChoice = (item: Item) => item.variants.length > 0 || item.addons.length > 0
 
 export function limitsOf(item: Item, variantId: string | null) {

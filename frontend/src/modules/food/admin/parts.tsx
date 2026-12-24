@@ -3,12 +3,12 @@ import type { z } from 'zod'
 import type { Decision } from '@shared/contracts/accounts'
 import { ApiRequestError } from '@shared/contracts/http'
 import { Text } from '@shared/web-ui'
-import { adminSession } from '../../../shell/session'
+import { adminSession, photoUrl } from '../../../shell/session'
 
 export const api = <T extends z.ZodType>(
   path: string,
   schema: T,
-  options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown }
+  options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }
 ) => adminSession.moduleRequest('food', path, schema, options)
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
@@ -122,6 +122,9 @@ export const Two = ({ top, bottom }: { top: ReactNode; bottom?: ReactNode }) => 
   </div>
 )
 
+/** Small print under a table or cards that says how to read them. */
+export const Note = ({ children }: { children: ReactNode }) => <p className="text-xs text-neutral-500">{children}</p>
+
 /** Approve, or reject with a reason that the owner will see. */
 export function Decide({ busy, onDecide }: { busy: boolean; onDecide: (decision: Decision) => void }) {
   const [reason, setReason] = useState<string>()
@@ -170,6 +173,52 @@ export function Field({ label, note, children }: { label: string; note?: string;
       {children}
       {note && <span className="text-xs font-normal text-neutral-500">{note}</span>}
     </label>
+  )
+}
+
+/** A stored photo in a table row. */
+export const Photo = ({ src, wide = false }: { src: string; wide?: boolean }) =>
+  src ? (
+    <img src={photoUrl(src)} alt="" className={`${wide ? 'h-10 w-20' : 'size-10'} rounded-lg object-cover`} />
+  ) : (
+    <span className="text-neutral-400">—</span>
+  )
+
+/** Chooses a picture from this computer. It is sent to the server at once and `onChange` gets the path to save. */
+export function PhotoInput({
+  label,
+  folder,
+  value,
+  onChange,
+}: {
+  label: string
+  /** What the photo is for, such as "food/banners". */
+  folder: string
+  value: string
+  onChange: (path: string) => void
+}) {
+  const { run, busy, error } = useAction()
+  return (
+    <div className="space-y-1">
+      <Field label={label} note={busy ? 'Sending the photo…' : 'JPG, PNG or WebP, up to 5 MB'}>
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          disabled={busy}
+          className={`${control} py-2 file:mr-3 file:rounded file:border-0 file:bg-neutral-100 file:px-2 file:py-0.5 file:text-xs`}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) void run(async () => onChange(await adminSession.upload(file, folder)))
+          }}
+        />
+      </Field>
+      {value && (
+        <button type="button" className="text-xs text-neutral-500 underline" onClick={() => onChange('')}>
+          Remove the photo
+        </button>
+      )}
+      <ActionError error={error} />
+    </div>
   )
 }
 

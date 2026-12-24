@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, StatusBar, StyleSheet, View } from 'react-native'
+import { Alert, Dimensions, StatusBar, StyleSheet, View } from 'react-native'
 import type { GestureResponderEvent, ViewInstance } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { HistoryScreen } from './src/HistoryScreen'
@@ -21,13 +21,14 @@ import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { applyLanguage, t } from './src/language'
 import { FoodModule } from './src/modules/food'
+import { GroceryModule } from './src/modules/grocery'
 import { titleOf } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
 
 /** Modules whose card opens. */
-const built: readonly ModuleId[] = ['food']
+const built: readonly ModuleId[] = ['food', 'grocery']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -42,6 +43,12 @@ export default function App() {
   const [page, setPage] = useState<{ name: 'location' | 'profile' | 'wallet'; from: Point }>()
   const [notifications, setNotifications] = useState<Point>() // over the page it opens from
   const [module, setModule] = useState<ModuleId>()
+  const closeModule = useCallback(() => setModule(undefined), [])
+  // From the Profile button of a module's bar, at the bottom right of the screen.
+  const openProfileFromBar = useCallback(() => {
+    const { height, width } = Dimensions.get('window')
+    setPage({ name: 'profile', from: { x: Math.min(width, 430) * 0.85, y: height - 40 } })
+  }, [])
   const covered = (page ?? notifications ?? module) !== undefined
   const openerOf = (id: ModuleId) => (built.includes(id) ? () => setModule(id) : undefined)
 
@@ -76,6 +83,7 @@ export default function App() {
       setTabs((old) => (old.at(-1)?.name === name ? old : [...old.slice(-1), { name, from, key }]))
       setPage(undefined)
       setNotifications(undefined)
+      setModule(undefined) // the profile may have been opened from a module
     } else setPage({ name, from })
   }
 
@@ -137,7 +145,12 @@ export default function App() {
           </Under>
         </View>
       )}
-      {user && module === 'food' && <FoodModule onClose={() => setModule(undefined)} user={user} />}
+      {user && module === 'food' && (
+        <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
+      )}
+      {user && module === 'grocery' && (
+        <GroceryModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
+      )}
       {user && page?.name === 'profile' && (
         <ProfileScreen
           from={page.from}

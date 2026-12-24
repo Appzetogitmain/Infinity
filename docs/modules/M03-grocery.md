@@ -44,7 +44,24 @@ Product margin where inventory is owned, merchant commission, delivery charges, 
 
 ## What is built
 
-Only the admin screens, without data. The API is not started.
+The API (`backend/src/modules/grocery`), the admin screens and the Grocery pages of the Customer app: stores, the catalog, the cart, orders and their tracking.
+
+Saved items and ratings, the same as in Food:
+
+- **Saved items (wishlist).** A heart on every product and store saves it for the customer (`grocery_favorites`). The Customer app shows them on the "Saved" page, the Wishlist tab of the bar at the bottom. API: `GET /grocery/favorites`, `PUT /grocery/favorites`, `DELETE /grocery/favorites/:kind/:id`, where kind is `store` or `product`.
+- **Ratings and reviews.** A customer rates a delivered order once, with 1 to 5 stars and an optional comment (`grocery_reviews`). It is added to the store's `rating_sum` and `rating_count` in the same transaction; the store's rating is one divided by the other, with one decimal. API: `POST /grocery/orders/:id/review` and `GET /grocery/stores/:id/reviews` (no login). The store sends `rating` and `ratingCount`, the order sends `review`.
+- A review has an `is_hidden` mark that takes it out of the list. No admin screen sets it yet, and hiding does not take its stars out of the store's totals yet.
+- The migration `20261224180000_grocery_extras` adds the two tables and the two columns.
+
+Admin lists and reports. They are read from the orders, stores and customers that exist; no table was added for them:
+
+- **API**, all under `/grocery/admin` and for admins only: `GET /report` (sums of delivered orders: by store, all together, and the tax by source; plus how many orders are in each status), `GET /lists/orders?list=...` (the newest orders of one list: `all`, `delivered`, `with_delivery_partner`, `cancelled`, `cancelled_by_customer`, `payment_due`, `paid`, `cash`, `free_delivery`) and `GET /lists/customers?search=...` (customers who ordered groceries). `from` and `to` are days in India such as `2026-12-24`, both counted in. A list gives at most 500 rows and says with `hasMore` that some were left out. The routes are in `admin-lists.routes.ts`, the queries in `reports.service.ts`, the sums in `totals.ts` and the contracts in `shared/contracts/grocery/reports.ts`.
+- **Order Management:** "Assigned to Delivery" (orders a delivery partner reached the store for; empty until the delivery app is connected to Grocery), "Cancellation Requests" (orders the customer cancelled, with the reason; a customer cancels without asking, so nothing waits for an answer) and "Cancelled" (who cancelled, why and when).
+- **Payments & Refunds:** all, pending (cash still to collect), successful (collected) and offline payments are lists of orders. "Payment Failed", "Refund Pending" and "Refunded" say why they are empty: every order is cash on delivery.
+- **Reports:** Transaction Report, Order Report, Seller Sales Report, Tax Report, and the Expense Report (delivery fees the platform waived). Money is counted from delivered orders placed in the days chosen. No GST is charged on the delivery fee, and GST on the commission is not worked out yet.
+- **Customer List:** name, phone, orders, total of delivered orders and the first order date.
+- **Seller Commission:** each store's rate, changed in the row with the store update (`PUT /grocery/admin/stores/:id`). A change applies to new orders only.
+- "Export" on these pages saves the rows shown as a CSV file, made in the browser.
 
 ## Open questions
 

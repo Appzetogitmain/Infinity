@@ -13,7 +13,7 @@
 - 249 languages, in the app itself, so a change is instant and needs no internet
 - Search of services on the home screen, and voice search on Android
 - The logged-in user is remembered on the phone
-- The Food card opens the Food module
+- The Food and Grocery cards open their modules
 
 ## In progress
 
@@ -23,7 +23,7 @@
 
 - Open each other module from its home card when the module is built: add it to `built` in `App.tsx`
 - Use one address book. The location page keeps its addresses with the user, the modules use `src/kit/addressBook.ts`
-- Give `src/kit` and the Food module the themes and languages. They are in English and take the teal of the default theme
+- Give `src/kit` and the Food and Grocery modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked
 - Have the translations read by speakers. Only Hindi was read and corrected
 
 ## Blocked
@@ -34,8 +34,14 @@
 
 ## Log
 
+- 2026-12-24, Ankit: merged the Food and Grocery work with the new home page, themes and languages. The Profile button of a module opens the new profile page.
 - 2026-12-24, ajaypanchal761: added the location pages, wallet, services, history, notifications, edit profile, themes and languages, and joined them with the phone login and the Food module. The main colour of the app is teal, so Food is teal too (`color.purple` is now the colour of the theme). New native packages: run `npm install` and rebuild.
 - 2026-12-24, ajaypanchal761: after changing texts run `npm run translate`. It translates only new texts on the PC and keeps corrections made by hand in `src/languages`. In screens use `Text` or `Label` of `src/ui.tsx`, and `t()` for placeholders, alerts and texts with changing parts.
+- 2026-12-24, shubhamjamliya: `useLoad` takes a key as third argument; data loaded under a key is remembered while the app runs, so a module that is opened again shows at once and refreshes quietly. `makeLook` also gives `TabBar`, the floating bar at the bottom of a module. `FoodModule` and `GroceryModule` take `onProfile`, which the bar's Profile button calls.
+- 2026-12-24, shubhamjamliya: `makeLook` in `src/kit/look.tsx` now also gives `Banners`, a strip of pictures that slides by itself.
+- 2026-12-24, shubhamjamliya: photos kept on our server are stored as a path. Show them through `Photo` in `src/kit`, or `photoUrl` in `src/api.ts`, which put the API address in front. The same was done in the Vendor app and the admin panel.
+- 2026-12-24, shubhamjamliya: added `src/kit/look.tsx`. A module that wants colours of its own calls `makeLook` once with its palette and gets its buttons, chips, headers, sheets and cart bar in those colours. Food (red) and Grocery (green) use it; this departs from the "no new colours" rule and was asked for by the developer.
+- 2026-12-24, shubhamjamliya: the press feedback (`Press`) and loading blocks (`Skeleton`) moved from the Food module to `src/kit/parts.tsx`, so every module can use them.
 - 2026-12-24, shubhamjamliya: the address book, icons, page stack and common parts moved from the Food module to `src/kit`, so other modules can use them. Food keeps its own look in `src/modules/food/parts.tsx`.
 - 2026-12-24, shubhamjamliya: added a browser preview (`npm run web`, port 5174). It is for trying screens on a PC, not for release. New dev packages: run `npm install`.
 - 2026-12-24, shubhamjamliya: login now uses the backend and Food ordering works. New native packages: run `npm install` and rebuild.

@@ -6,12 +6,15 @@ import { Switch } from '@shared/web-ui'
 import { Section } from '../../../admin/ui'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { ActionError, api, Badge, button, control, DataTable, Decide, Field, rupees, Two, useAction, words } from './parts'
+import { ActionError, api, Badge, button, control, DataTable, Decide, Field, Photo, rupees, Two, useAction, words } from './parts'
 
 const itemsSchema = z.array(itemSchema)
 const categoriesSchema = z.array(foodCategorySchema)
 const addonsSchema = z.array(addonSchema)
 const fetchItems = () => api('/items', itemsSchema)
+/** Only dishes customers can buy, by name, so a row stays in its place when a mark changes. */
+const fetchApproved = async () =>
+  (await fetchItems()).filter((item) => item.approvalStatus === 'approved').sort((a, b) => a.name.localeCompare(b.name))
 const fetchWaiting = () => api('/items?waiting=true', itemsSchema)
 const fetchCategories = () => api('/categories', categoriesSchema)
 const fetchAddons = () => api('/addons', addonsSchema)
@@ -21,8 +24,6 @@ const priceOf = (item: Pick<ItemDto, 'variants' | 'pricePaise'>) =>
   item.variants.length
     ? item.variants.map((v) => `${v.name} ${rupees(v.pricePaise)}`).join(', ')
     : rupees(item.pricePaise)
-const Photo = ({ src }: { src: string }) =>
-  src ? <img src={src} alt="" className="size-10 rounded-lg object-cover" /> : <span className="text-neutral-400">—</span>
 
 /* ---------- Categories shared by all restaurants ---------- */
 
@@ -118,6 +119,60 @@ export function ItemsPage() {
                   checked={item.isFreeDelivery}
                   disabled={busy}
                   onChange={(on) => void setFree(item.id, on)}
+                />,
+              ],
+            }))}
+          />
+        </>
+      )}
+    </LoadState>
+  )
+}
+
+/* ---------- The marks only an admin sets: the 99 Store and "recommended" ---------- */
+
+export function Store99Page() {
+  const state = useLoad(fetchApproved)
+  const { run, busy, error } = useAction()
+  const setFlags = (id: string, flags: { inStore99?: boolean; isRecommended?: boolean }) =>
+    run(async () => {
+      await api(`/items/${id}/flags`, itemSchema, { method: 'PUT', body: flags })
+      await state.reload()
+    })
+  return (
+    <LoadState {...state}>
+      {(items) => (
+        <>
+          <p className="text-sm text-neutral-500">
+            Approved dishes. &quot;99 Store&quot; lists a dish in the 99 Store of the customer app; its price stays the price of the dish.
+            &quot;Recommended&quot; shows it first among the popular dishes.
+          </p>
+          <ActionError error={error} />
+          <DataTable
+            columns={['Photo', 'Dish', 'Restaurant', 'Price', 'Brand', '99 Store', 'Recommended']}
+            rows={items.map((item) => ({
+              key: item.id,
+              search: `${searchText(item)} ${item.brandName}`,
+              cells: [
+                <Photo src={item.image} />,
+                <Two top={item.name} bottom={item.isAvailable ? '' : 'Out of stock'} />,
+                item.restaurantName,
+                <Two
+                  top={priceOf(item)}
+                  bottom={item.mrpPaise > item.pricePaise && !item.variants.length ? <s>{rupees(item.mrpPaise)}</s> : undefined}
+                />,
+                item.brandName || '—',
+                <Switch
+                  label={`${item.name} is in the 99 Store`}
+                  checked={item.inStore99}
+                  disabled={busy}
+                  onChange={(inStore99) => void setFlags(item.id, { inStore99 })}
+                />,
+                <Switch
+                  label={`${item.name} is recommended`}
+                  checked={item.isRecommended}
+                  disabled={busy}
+                  onChange={(isRecommended) => void setFlags(item.id, { isRecommended })}
                 />,
               ],
             }))}

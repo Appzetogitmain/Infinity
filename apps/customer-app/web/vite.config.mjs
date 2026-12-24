@@ -20,7 +20,7 @@ const fileRequires = {
       return `__file${imports.length - 1}`
     })
     // The browser calls the backend through this server, so no CORS setup is needed.
-    if (id.endsWith('/src/api.ts')) out = out.replace(/createApiClient\('[^']+'\)/, "createApiClient('/api/v1')")
+    if (id.endsWith('/src/api.ts')) out = out.replace(/API_BASE = '[^']+'/, "API_BASE = '/api/v1'")
     if (out === code) return
     return { code: [...imports, out].join('\n'), map: null }
   },

@@ -1,20 +1,22 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
-import { Animated, Image, RefreshControl, ScrollView, StyleSheet, TextInput, View, useAnimatedValue } from 'react-native'
+import { Animated, RefreshControl, ScrollView, StyleSheet, TextInput, View, useAnimatedValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { foodCategorySchema, foodOrderSchema, menuSchema, restaurantSchema } from '@shared/contracts/food'
-import type { MenuDto } from '@shared/contracts/food'
+import { foodCategorySchema, foodOrderSchema, restaurantSchema } from '@shared/contracts/food'
 import { z } from 'zod'
 import { api } from '../../api'
 import voice from '../../NativeVoice'
-import { Appear, Icon, Label, color } from '../../ui'
-import { DishCard, DishCardSkeleton, DishRow, ShopRow, ShopRowSkeleton, budgets, feedNow } from './Cards'
+import { Appear, Icon, Label } from '../../ui'
+import { Brands, DishCard, DishCardSkeleton, DishRow, ShopRow, ShopRowSkeleton, budgets } from './Cards'
 import type { FeedDish } from './Cards'
 import { Customize } from './Customize'
-import { describeStatus, isLive, lowestPrice } from './model'
-import { CartBar, Failed, LiveBar, Notice, Photo, Press, Skeleton, Words, icons, tint } from './parts'
+import { fetchBanners, fetchBrands, fetchDishes } from './feed'
+import type { DishKind } from './feed'
+import { describeStatus, isLive } from './model'
+import { Banners, CartBar, f, Failed, icons, LiveBar, Notice, Photo, Press, Skeleton, Words } from './parts'
 import { useFood } from './store'
+import type { Banner } from '../../kit/look'
 import { useLoad } from '../../kit/useLoad'
 
 const shopsSchema = z.array(restaurantSchema)
@@ -23,7 +25,6 @@ const ordersSchema = z.array(foodOrderSchema)
 const fetchCategories = () => api('/food/categories', categoriesSchema)
 
 const PAGE = 15
-const MENUS = 6
 const hints = ['Pizza', 'Burger', 'Biryani', 'Fries', 'Paneer tikka', 'Momos']
 const filters = { fast: 'Fast delivery', veg: 'Pure veg', open: 'Open now', near: 'Nearest' }
 type Filter = keyof typeof filters
@@ -33,20 +34,10 @@ const greeting = () => {
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-// Menus already read on this visit, so the dish rows do not ask again for them.
-const menus = new Map<string, MenuDto>()
-const fetchMenu = async (id: string) => {
-  const known = menus.get(id)
-  if (known) return known
-  const menu = await api(`/food/restaurants/${id}`, menuSchema)
-  menus.set(id, menu)
-  return menu
-}
-
 /** The first page: address and greeting, search, cuisines, dishes to order at once and the restaurants. */
 export function Browse({ isInFront }: { isInFront: boolean }) {
   const { top, bottom } = useSafeAreaInsets()
-  const { address, cart, open, onClose, user } = useFood()
+  const { address, cart, open, onClose, tabSpace, user } = useFood()
   const scrollY = useAnimatedValue(0)
   const [heroHeight, setHeroHeight] = useState(190)
   const [query, setQuery] = useState('')
@@ -106,34 +97,40 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
     return api(`/food/restaurants?${asked.join('&')}`, shopsSchema)
   }, [latitude, longitude, search, categoryId, vegMode])
 
-  const shops = useLoad(fetchShops)
-  const categories = useLoad(fetchCategories)
+  // Remembered under the place and the filters, so coming back to Food shows the page at once.
+  const at = `${latitude},${longitude}|${categoryId}|${vegMode}`
+  const shops = useLoad(fetchShops, 0, `food:shops:${at}|${search}`)
+  const categories = useLoad(fetchCategories, 0, 'food:categories')
+  // Extras from the admin. The page is whole without them, so they never show an error.
+  const adminBanners = useLoad(fetchBanners, 0, 'food:banners')
+  const brands = useLoad(fetchBrands, 0, 'food:brands')
+  const [brandId, setBrandId] = useState('')
 
-  // The dish rows come from the menus of the first open restaurants in the list.
-  const firstOpen = (shops.data ?? []).filter((shop) => shop.isOpen).slice(0, MENUS)
-  const menuIds = firstOpen.map((shop) => shop.id).join(',')
-  const fetchDishes = useCallback(async () => {
-    const found = await Promise.all((menuIds ? menuIds.split(',') : []).map((id) => fetchMenu(id).catch(() => undefined)))
-    return found.flatMap((menu) =>
-      menu
-        ? [menu.categories.flatMap(({ items }) => items.filter((item) => item.isAvailable).map((item) => ({ item, shop: menu.restaurant })))]
-        : []
-    )
-  }, [menuIds])
-  const feed = useLoad(fetchDishes)
-
-  const { popular, cheap } = useMemo(() => {
-    const perShop = (feed.data ?? []).map((dishes) => dishes.filter(({ item }) => !vegMode || item.foodType === 'veg'))
-    // One dish from each restaurant in turn, so no restaurant fills the row alone.
-    const popular: FeedDish[] = []
-    for (let turn = 0; popular.length < 12 && perShop.some((dishes) => dishes.length > turn); turn++) {
-      for (const dishes of perShop) if (dishes[turn] && popular.length < 12) popular.push(dishes[turn])
-    }
-    const cheap = perShop.flat().sort((a, b) => lowestPrice(b.item) - lowestPrice(a.item))
-    return { cheap, popular }
-  }, [feed.data, vegMode])
-  const picks = cheap.filter(({ item }) => lowestPrice(item) <= budget * 100).slice(0, 10)
-  const hasCheap = cheap.some(({ item }) => lowestPrice(item) <= budgets[budgets.length - 1] * 100)
+  // The dish rows are chosen by the server from the open restaurants that deliver here.
+  const place = useMemo(() => (latitude === undefined || longitude === undefined ? undefined : { latitude, longitude }), [latitude, longitude])
+  const veg = vegMode || undefined
+  const loadPopular = useCallback(() => fetchDishes(place, { categoryId, kind: 'popular', limit: 12, veg }), [categoryId, place, veg])
+  const loadDeals = useCallback(() => fetchDishes(place, { categoryId, kind: 'deals', limit: 10, veg }), [categoryId, place, veg])
+  const loadStore99 = useCallback(() => fetchDishes(place, { categoryId, kind: 'store99', limit: 10, veg }), [categoryId, place, veg])
+  const loadBudget = useCallback(
+    () => fetchDishes(place, { categoryId, kind: 'budget', limit: 10, maxPaise: budget * 100, veg }),
+    [budget, categoryId, place, veg]
+  )
+  const loadFound = useCallback(() => (search ? fetchDishes(place, { limit: 20, search, veg }) : Promise.resolve([])), [place, search, veg])
+  const popularDishes = useLoad(loadPopular, 0, `food:popular:${at}`)
+  const dealDishes = useLoad(loadDeals, 0, `food:deals:${at}`)
+  const store99Dishes = useLoad(loadStore99, 0, `food:store99:${at}`)
+  const budgetDishes = useLoad(loadBudget, 0, `food:budget:${at}|${budget}`)
+  const foundDishes = useLoad(loadFound)
+  const loadBrand = useCallback(
+    () => (brandId ? fetchDishes(place, { brandId, limit: 20, veg }) : Promise.resolve([])),
+    [brandId, place, veg]
+  )
+  const brandDishes = useLoad(loadBrand, 0, brandId && `food:brand:${brandId}|${latitude},${longitude}|${vegMode}`)
+  const popular = popularDishes.data ?? []
+  const deals = dealDishes.data ?? []
+  const store99 = store99Dishes.data ?? []
+  const picks = budgetDishes.data ?? []
 
   const shown = useMemo(() => {
     const list = (shops.data ?? []).filter(
@@ -145,12 +142,8 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
     return on.includes('near') ? [...list].sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity)) : list
   }, [on, shops.data])
 
-  const term = search.toLowerCase()
-  const dishesFound = term ? cheap.filter(({ item }) => `${item.name} ${item.description}`.toLowerCase().includes(term)).slice(0, 12) : []
-  const viewAll = (kind: 'popular' | 'budget') => () => {
-    feedNow.dishes = kind === 'popular' ? [...popular, ...cheap.filter((dish) => !popular.includes(dish))] : cheap
-    open({ name: 'dishes', id: kind })
-  }
+  const dishesFound = search && !foundDishes.isLoading ? (foundDishes.data ?? []) : []
+  const viewAll = (kind: DishKind) => () => open({ name: 'dishes', id: kind })
   const isSearching = search !== ''
   const isFiltered = Boolean(isSearching || categoryId || vegMode || on.length)
   const clear = () => {
@@ -162,14 +155,15 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
   }
   const refresh = async () => {
     setRefreshing(true)
-    menus.clear()
-    await Promise.all([shops.reload(), categories.reload()])
+    await Promise.all(
+      [shops, categories, adminBanners, brands, popularDishes, dealDishes, store99Dishes, budgetDishes].map((load) => load.reload())
+    )
     setRefreshing(false)
   }
   const openShop = useCallback((id: string) => open({ name: 'restaurant', id }), [open])
 
   const loadingShops = shops.isLoading && !shops.data
-  const loadingDishes = loadingShops || (feed.isLoading && !feed.data)
+  const loadingDishes = loadingShops || (popularDishes.isLoading && !popularDishes.data)
   // The page colour covers the status bar once the purple top has scrolled away.
   const covered = scrollY.interpolate({
     extrapolate: 'clamp',
@@ -177,10 +171,89 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
     outputRange: [0, 1],
   })
 
+  // The banners the admin made. A tap follows the link; a banner without one is only a picture.
+  const served: Banner[] = (adminBanners.data ?? []).map((banner) => {
+    const { linkType, linkValue } = banner
+    const onPress =
+      linkType === 'restaurant'
+        ? () => openShop(linkValue)
+        : linkType === 'category'
+          ? () => setCategoryId(linkValue)
+          : linkType === 'search'
+            ? () => setQuery(linkValue)
+            : undefined
+    return {
+      id: banner.id,
+      image: banner.image,
+      // The admin's photo is not made for the strip, so it is darkened for the words.
+      needsShade: true,
+      position: banner.textPosition,
+      title: banner.title,
+      ...(banner.accentColor && { accent: banner.accentColor }),
+      ...(banner.badge && { badge: banner.badge }),
+      ...(banner.ctaText && { cta: banner.ctaText }),
+      ...(banner.subtitle && { subtitle: banner.subtitle }),
+      ...(onPress && { onPress }),
+    }
+  })
+
+  // The banners that come with the app, for when the admin has made none or they could not be loaded.
+  const builtIn: Banner[] = [
+    {
+      accent: '#E23744',
+      badge: 'BIRYANI FEST',
+      cta: 'Order now',
+      id: 'biryani',
+      image: require('./images/banner-biryani.jpg'),
+      onPress: () => setQuery('Biryani'),
+      position: 'center-left',
+      subtitle: 'Layered slow, served fast.',
+      title: 'Dum biryani, delivered hot',
+    },
+    {
+      accent: '#FF6B00',
+      badge: 'TANDOORI NIGHTS',
+      cta: 'Order now',
+      id: 'tandoor',
+      image: require('./images/banner-tandoor.jpg'),
+      onPress: () => setQuery('Tandoori'),
+      position: 'bottom-left',
+      subtitle: 'Fresh off the tandoor.',
+      title: 'Smoky kebabs, tonight',
+    },
+    {
+      accent: '#DC2626',
+      badge: 'LATE NIGHT',
+      id: 'late',
+      image: require('./images/banner-late.jpg'),
+      position: 'top-left',
+      subtitle: 'Restaurants near you that are open when you are.',
+      title: 'Midnight cravings, sorted',
+    },
+    // Only while the 99 Store has something in it.
+    ...(store99.length > 0
+      ? [
+          {
+            accent: '#0E9F6E',
+            badge: '99 STORE',
+            cta: 'Explore',
+            id: 'store99',
+            image: require('./images/banner-store99.jpg'),
+            onPress: viewAll('store99'),
+            position: 'center-left',
+            subtitle: 'Special-price dishes from restaurants near you.',
+            title: 'Great food at ₹99',
+          } satisfies Banner,
+        ]
+      : []),
+  ]
+  // Nothing while the admin's banners load, so the built-in ones do not flash before them.
+  const banners = adminBanners.isLoading ? [] : served.length ? served : builtIn
+
   const heading = (title: string, icon: number, onAll?: () => void) => (
     <View style={styles.headingRow}>
       <View style={styles.headingIcon}>
-        <Icon size={16} source={icon} tint={color.purple} />
+        <Icon size={16} source={icon} tint={f.red} />
       </View>
       <Label accessibilityRole="header" style={styles.heading}>
         {title}
@@ -189,7 +262,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
         <Press accessibilityLabel={`View all ${title}`} hitSlop={10} onPress={onAll} style={styles.viewAll}>
           <Label style={styles.viewAllText}>View All</Label>
           <View style={styles.right}>
-            <Icon size={13} source={icons.chevron} tint={color.purple} />
+            <Icon size={13} source={icons.chevron} tint={f.dark} />
           </View>
         </Press>
       )}
@@ -227,7 +300,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
   return (
     <View style={styles.page}>
       <Animated.ScrollView
-        contentContainerStyle={{ paddingBottom: bottom + (cart ? 110 : 32) }}
+        contentContainerStyle={{ paddingBottom: bottom + tabSpace + (cart ? 110 : 32) }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         onMomentumScrollEnd={() => setLimit((now) => (now < shown.length ? now + PAGE : now))}
@@ -235,7 +308,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
         ref={page}
         onScrollEndDrag={() => setLimit((now) => (now < shown.length ? now + PAGE : now))}
         refreshControl={
-          <RefreshControl colors={[color.purple]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={color.purple} />
+          <RefreshControl colors={[f.red]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={f.red} />
         }
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
@@ -251,7 +324,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
           <View style={styles.topRow}>
             <Press accessibilityLabel="Back to home" onPress={onClose} style={styles.glass}>
               <View style={styles.left}>
-                <Icon size={18} source={icons.chevron} tint={color.white} />
+                <Icon size={18} source={icons.chevron} tint={f.white} />
               </View>
             </Press>
             <Press
@@ -260,22 +333,25 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
               style={styles.place}
             >
               <View style={styles.placeIcon}>
-                <Icon size={18} source={icons.pin} tint={color.white} />
+                <Icon size={18} source={icons.pin} tint={f.white} />
               </View>
               <View style={styles.fill}>
                 <View style={styles.placeTop}>
                   <Label adjustsFontSizeToFit={false} style={styles.placeName}>
                     {address ? address.label || 'Deliver to' : 'Add address'}
                   </Label>
-                  <Icon size={15} source={icons.chevron} tint={color.white} />
+                  <Icon size={15} source={icons.chevron} tint={f.white} />
                 </View>
                 <Label adjustsFontSizeToFit={false} style={styles.placeLine}>
                   {address ? `${address.line}, ${address.city}` : 'See who delivers to you'}
                 </Label>
               </View>
             </Press>
+            <Press accessibilityLabel="Saved dishes and restaurants" onPress={() => open({ name: 'saved' })} style={styles.glass}>
+              <Icon size={18} source={icons.heart} tint={f.white} />
+            </Press>
             <Press accessibilityLabel="Your orders" onPress={() => open({ name: 'orders' })} style={styles.glass}>
-              <Icon size={18} source={icons.receipt} tint={color.white} />
+              <Icon size={18} source={icons.receipt} tint={f.white} />
             </Press>
           </View>
           <View style={styles.greet}>
@@ -293,11 +369,11 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
           <View style={styles.sticky}>
             <View style={styles.searchRow}>
               <View style={styles.search}>
-                <Icon size={20} source={icons.search} tint={color.purple} />
+                <Icon size={20} source={icons.search} tint={f.dark} />
                 <TextInput
                   accessibilityLabel="Search"
                   autoCorrect={false}
-                  cursorColor={color.purple}
+                  cursorColor={f.red}
                   editable={isInFront}
                   maxFontSizeMultiplier={1.2}
                   maxLength={60}
@@ -309,12 +385,12 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
                 {query === '' && <SearchHint />}
                 {query !== '' && (
                   <Press accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')}>
-                    <Icon size={18} source={icons.close} tint={color.textMuted} />
+                    <Icon size={18} source={icons.close} tint={f.sub} />
                   </Press>
                 )}
                 {voice && (
                   <Press accessibilityLabel="Search by voice" hitSlop={10} onPress={() => void listen()}>
-                    <Icon size={20} source={require('../../images/mic.png')} tint={color.purple} />
+                    <Icon size={20} source={require('../../images/mic.png')} tint={f.dark} />
                   </Press>
                 )}
               </View>
@@ -347,7 +423,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
                         <View style={[styles.circlePhotoBox, isOn && styles.circleOn]}>
                           {category.id === '' ? (
                             <View style={[styles.circleAll, isOn && styles.circleAllOn]}>
-                              <Icon size={22} source={icons.utensils} tint={isOn ? color.white : color.textMuted} />
+                              <Icon size={22} source={icons.utensils} tint={isOn ? f.white : f.sub} />
                             </View>
                           ) : (
                             <Photo style={styles.circlePhoto} uri={category.image} />
@@ -372,13 +448,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
             </>
           ) : (
             <>
-              {!isFiltered && (
-                <View style={styles.banner}>
-                  <Image source={require('../../images/banner-food.jpg')} style={styles.bannerArt} />
-                  <Label style={styles.bannerTitle}>Hungry?</Label>
-                  <Words style={styles.bannerText}>Fresh food from restaurants near you</Words>
-                </View>
-              )}
+              {!isFiltered && <Banners banners={banners} />}
 
               {(loadingDishes || popular.length > 0) && (
                 <>
@@ -395,7 +465,39 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
                 </>
               )}
 
-              {!loadingDishes && hasCheap && (
+              {!loadingDishes && deals.length >= 2 && (
+                <View style={styles.block}>
+                  {heading('Best Deals', icons.coupon, viewAll('deals'))}
+                  {rail(deals)}
+                </View>
+              )}
+
+              {!loadingDishes && store99.length > 0 && (
+                <View style={styles.block}>
+                  {heading('99 Store', icons.wallet, viewAll('store99'))}
+                  {rail(store99)}
+                </View>
+              )}
+
+              {!loadingDishes && (brands.data?.length ?? 0) > 0 && (
+                <View style={styles.brands}>
+                  <Brands brands={brands.data ?? []} onSelect={setBrandId} selected={brandId} />
+                  {brandId !== '' &&
+                    (brandDishes.isLoading ? (
+                      <View style={[styles.rail, styles.bleed]}>
+                        {[0, 1, 2].map((i) => (
+                          <DishCardSkeleton key={i} />
+                        ))}
+                      </View>
+                    ) : (brandDishes.data?.length ?? 0) > 0 ? (
+                      rail(brandDishes.data ?? [])
+                    ) : (
+                      <Words style={styles.none}>None of its dishes can be ordered near you right now.</Words>
+                    ))}
+                </View>
+              )}
+
+              {!loadingDishes && popular.length > 0 && (
                 <View style={styles.block}>
                   {heading('Pocket Friendly', icons.wallet, viewAll('budget'))}
                   <ScrollView
@@ -434,7 +536,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
                   >
                     {on.length > 0 && (
                       <Press accessibilityLabel="Clear restaurant filters" onPress={() => setOn([])} style={styles.chip}>
-                        <Icon size={13} source={icons.close} tint={color.text} />
+                        <Icon size={13} source={icons.close} tint={f.text} />
                         <Label style={styles.chipText}>Clear</Label>
                       </Press>
                     )}
@@ -468,7 +570,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
       </Animated.ScrollView>
 
       {showingTop && (
-        <View pointerEvents="box-none" style={[styles.topHost, { bottom: bottom + (cart ? 90 : 16) }]}>
+        <View pointerEvents="box-none" style={[styles.topHost, { bottom: bottom + tabSpace + (cart ? 90 : 16) }]}>
           <Appear>
             <Press
               accessibilityLabel="Back to top"
@@ -480,7 +582,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
               style={styles.topPill}
             >
               <View style={styles.up}>
-                <Icon size={13} source={icons.chevron} tint={color.white} />
+                <Icon size={13} source={icons.chevron} tint={f.white} />
               </View>
               <Label style={styles.topText}>Back to top</Label>
             </Press>
@@ -540,13 +642,13 @@ const fetchLive = async () => (await api('/food/orders?limit=5', ordersSchema)).
 
 /** The order that is on its way, one tap from its page. */
 function LiveOrder() {
-  const { cart, open } = useFood()
+  const { cart, open, tabSpace } = useFood()
   const { data: order } = useLoad(fetchLive, 20_000)
   if (!order) return null
   return (
     <LiveBar
       body={describeStatus(order.status)}
-      icon={icons.bike}
+      lift={tabSpace}
       onPress={() => open({ name: 'order', id: order.id })}
       raised={cart !== null}
       title={order.restaurant.name}
@@ -563,13 +665,15 @@ const glass = {
 } as const
 
 const styles = StyleSheet.create({
-  page: { backgroundColor: color.page, flex: 1 },
+  page: { backgroundColor: f.page, flex: 1 },
   fill: { flex: 1 },
   bleed: { flexGrow: 0, marginHorizontal: -16 },
   block: { marginTop: 16 },
+  // The heading of the brands has less room above it than the others, so the block has more.
+  brands: { marginTop: 22 },
 
   hero: {
-    backgroundColor: color.purple,
+    backgroundColor: f.hero,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
     overflow: 'hidden',
@@ -583,103 +687,99 @@ const styles = StyleSheet.create({
   place: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, minHeight: 48 },
   placeIcon: { ...glass, borderRadius: 12, height: 36, width: 36 },
   placeTop: { alignItems: 'center', flexDirection: 'row', gap: 3 },
-  placeName: { color: color.white, flexShrink: 1, fontSize: 16, fontWeight: '800', lineHeight: 22 },
+  placeName: { color: f.white, flexShrink: 1, fontSize: 16, fontWeight: '800', lineHeight: 22 },
   placeLine: { color: '#FFFFFFD1', fontSize: 12, fontWeight: '500', lineHeight: 16 },
   greet: { marginTop: 16, paddingHorizontal: 16 },
   greeting: { color: '#FFFFFFE0', fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  headline: { color: color.white, fontSize: 24, fontWeight: '800', letterSpacing: -0.4, lineHeight: 30, marginTop: 2 },
-  headlineAccent: { color: color.yellow },
-  statusCover: { backgroundColor: color.page, left: 0, position: 'absolute', right: 0, top: 0 },
+  headline: { color: f.white, fontSize: 24, fontWeight: '800', letterSpacing: -0.4, lineHeight: 30, marginTop: 2 },
+  headlineAccent: { color: f.gold },
+  statusCover: { backgroundColor: f.page, left: 0, position: 'absolute', right: 0, top: 0 },
 
-  sticky: { backgroundColor: color.page, paddingBottom: 4 },
+  sticky: { backgroundColor: f.page, paddingBottom: 4 },
   searchRow: { alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 12, paddingHorizontal: 16 },
   search: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 16,
     borderWidth: 1,
-    boxShadow: '0px 4px 12px #503CB414',
+    boxShadow: '0px 4px 12px #00000014',
     flex: 1,
     flexDirection: 'row',
     gap: 10,
     height: 50,
     paddingHorizontal: 14,
   },
-  searchInput: { color: color.text, flex: 1, fontSize: 14, fontWeight: '500', height: 50, padding: 0 },
+  searchInput: { color: f.text, flex: 1, fontSize: 14, fontWeight: '500', height: 50, padding: 0 },
   hint: { bottom: 0, justifyContent: 'center', left: 44, overflow: 'hidden', position: 'absolute', right: 44, top: 0 },
-  hintText: { color: color.textMuted, fontSize: 14, fontWeight: '500' },
+  hintText: { color: f.sub, fontSize: 14, fontWeight: '500' },
   viewAll: { alignItems: 'center', flexDirection: 'row', gap: 3, marginLeft: 'auto', paddingLeft: 8 },
-  viewAllText: { color: color.purple, fontSize: 13, fontWeight: '700' },
+  viewAllText: { color: f.dark, fontSize: 13, fontWeight: '700' },
   right: { transform: [{ rotate: '-90deg' }] },
   up: { transform: [{ rotate: '180deg' }] },
   topHost: { alignItems: 'center', left: 0, position: 'absolute', right: 0 },
   topPill: {
     alignItems: 'center',
-    backgroundColor: '#1D1B3AD9',
+    backgroundColor: '#111827B8',
     borderRadius: 16,
     flexDirection: 'row',
     gap: 6,
     height: 32,
     paddingHorizontal: 14,
   },
-  topText: { color: color.white, fontSize: 12, fontWeight: '700' },
+  topText: { color: f.white, fontSize: 12, fontWeight: '700' },
   footer: { alignItems: 'center', paddingBottom: 20, paddingHorizontal: 24, paddingTop: 44 },
-  footerBrand: { color: color.text, fontSize: 46, fontWeight: '700', letterSpacing: -1.5, opacity: 0.13 },
-  footerBar: { backgroundColor: color.purple, borderRadius: 2, height: 3, marginTop: 6, opacity: 0.85, width: 28 },
+  footerBrand: { color: f.text, fontSize: 46, fontWeight: '700', letterSpacing: -1.5, opacity: 0.13 },
+  footerBar: { backgroundColor: f.red, borderRadius: 2, height: 3, marginTop: 6, opacity: 0.85, width: 28 },
   footerText: { fontSize: 13, fontWeight: '500', lineHeight: 19, marginTop: 12, textAlign: 'center' },
   veg: { alignItems: 'center', gap: 6, height: 50, justifyContent: 'center', minWidth: 52 },
-  vegLabel: { color: color.textMuted, fontSize: 9, fontWeight: '900', letterSpacing: 0.9, lineHeight: 10 },
-  vegLabelOn: { color: tint.greenText },
-  vegTrack: { backgroundColor: '#CFC8EC', borderRadius: 10, height: 20, justifyContent: 'center', width: 44 },
-  vegTrackOn: { backgroundColor: color.success },
-  vegKnob: { backgroundColor: color.white, borderRadius: 8, height: 16, width: 16 },
+  vegLabel: { color: f.sub, fontSize: 9, fontWeight: '900', letterSpacing: 0.9, lineHeight: 10 },
+  vegLabelOn: { color: f.successText },
+  vegTrack: { backgroundColor: '#E5E7EB', borderRadius: 10, height: 20, justifyContent: 'center', width: 44 },
+  vegTrackOn: { backgroundColor: f.success },
+  vegKnob: { backgroundColor: f.white, borderRadius: 8, height: 16, width: 16 },
 
   circles: { gap: 4, paddingBottom: 8, paddingHorizontal: 12, paddingTop: 12 },
   circle: { alignItems: 'center', width: 74 },
   circleLine: { marginTop: 8 },
   circlePhotoBox: {
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 31,
     borderWidth: 2,
-    boxShadow: '0px 4px 10px #503CB414',
+    boxShadow: '0px 4px 10px #00000014',
     height: 62,
     overflow: 'hidden',
     width: 62,
   },
-  circleOn: { borderColor: color.purple, borderWidth: 2.5 },
+  circleOn: { borderColor: f.red, borderWidth: 2.5 },
   circlePhoto: { height: '100%', width: '100%' },
-  circleAll: { alignItems: 'center', backgroundColor: color.field, flex: 1, justifyContent: 'center' },
-  circleAllOn: { backgroundColor: color.purple },
-  circleName: { color: color.textMuted, fontSize: 12, fontWeight: '500', lineHeight: 15, marginTop: 6, textAlign: 'center' },
-  circleNameOn: { color: color.purple, fontWeight: '700' },
+  circleAll: { alignItems: 'center', backgroundColor: f.chip, flex: 1, justifyContent: 'center' },
+  circleAllOn: { backgroundColor: f.red },
+  circleName: { color: f.sub, fontSize: 12, fontWeight: '500', lineHeight: 15, marginTop: 6, textAlign: 'center' },
+  circleNameOn: { color: f.red, fontWeight: '700' },
 
   body: { marginTop: 2, paddingHorizontal: 16 },
-  banner: { borderRadius: 20, height: 128, justifyContent: 'center', marginTop: 6, overflow: 'hidden' },
-  bannerArt: { height: '100%', left: 0, position: 'absolute', top: 0, width: '100%' },
-  bannerTitle: { color: color.white, fontSize: 24, fontWeight: '800', marginLeft: 18, width: '46%' },
-  bannerText: { color: '#E9E0FF', marginLeft: 18, width: '46%' },
 
   headingRow: { alignItems: 'center', flexDirection: 'row', marginBottom: 12, marginTop: 14 },
   headingIcon: {
     alignItems: 'center',
-    backgroundColor: tint.purple,
+    backgroundColor: f.tint,
     borderRadius: 8,
     height: 28,
     justifyContent: 'center',
     marginRight: 8,
     width: 28,
   },
-  heading: { color: color.text, flexShrink: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24 },
+  heading: { color: f.text, flexShrink: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24 },
   rail: { flexDirection: 'row', gap: 12, paddingBottom: 6, paddingHorizontal: 16 },
   none: { paddingVertical: 12 },
 
   chips: { gap: 8, paddingBottom: 10, paddingHorizontal: 16 },
   chip: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 18,
     borderWidth: 1,
     flexDirection: 'row',
@@ -687,18 +787,18 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: 12,
   },
-  chipOn: { backgroundColor: color.purple, borderColor: color.purple },
-  chipText: { color: color.text, fontSize: 13, fontWeight: '600' },
-  chipTextOn: { color: color.white },
+  chipOn: { backgroundColor: f.red, borderColor: f.red },
+  chipText: { color: f.text, fontSize: 13, fontWeight: '600' },
+  chipTextOn: { color: f.white },
   budget: {
     alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.line,
+    backgroundColor: f.white,
+    borderColor: f.line,
     borderRadius: 15,
     borderWidth: 1,
     height: 30,
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  budgetText: { color: color.text, fontSize: 12, fontWeight: '600' },
+  budgetText: { color: f.text, fontSize: 12, fontWeight: '600' },
 })

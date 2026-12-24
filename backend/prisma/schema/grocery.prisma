@@ -1,0 +1,181 @@
+/// Grocery & Daily Needs (M03). Money is whole paise.
+
+model GroceryStore {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  /// The partner account that will manage it, once the Vendor app has stores.
+  ownerId           String?          @map("owner_id") @db.Uuid
+  name              String
+  storeType         String           @default("grocery") @map("store_type")
+  ownerName         String           @map("owner_name")
+  phone             String
+  addressLine       String           @map("address_line")
+  area              String           @default("")
+  city              String
+  state             String
+  pincode           String
+  latitude          Float
+  longitude         Float
+  image             String           @default("")
+  /// The stars of all its reviews added up, and how many there are. The average is one divided by the other.
+  ratingSum         Int              @default(0) @map("rating_sum")
+  ratingCount       Int              @default(0) @map("rating_count")
+  /// "09:00". Both empty means always open.
+  openTime          String           @default("") @map("open_time")
+  closeTime         String           @default("") @map("close_time")
+  deliveryMinutes   Int              @default(30) @map("delivery_minutes")
+  minOrderPaise     Int              @default(0) @map("min_order_paise")
+  serviceRadiusKm   Float?           @map("service_radius_km")
+  /// Hundredths of a percent: 1550 is 15.5%.
+  commissionBps     Int              @default(0) @map("commission_bps")
+  isAcceptingOrders Boolean          @default(true) @map("is_accepting_orders")
+  isActive          Boolean          @default(true) @map("is_active")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  products          GroceryProduct[]
+  orders            GroceryOrder[]
+  reviews           GroceryReview[]
+
+  @@index([isActive])
+  @@map("grocery_stores")
+}
+
+/// Shared by all stores. A category with a parent is a sub-category.
+model GroceryCategory {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  parentId  String?           @map("parent_id") @db.Uuid
+  parent    GroceryCategory?  @relation("GroceryCategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  GroceryCategory[] @relation("GroceryCategoryTree")
+  name      String
+  image     String            @default("")
+  isActive  Boolean           @default(true) @map("is_active")
+  sortOrder Int               @default(0) @map("sort_order")
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  products  GroceryProduct[]
+
+  @@index([parentId, sortOrder])
+  @@map("grocery_categories")
+}
+
+model GroceryProduct {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  storeId     String          @map("store_id") @db.Uuid
+  store       GroceryStore    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  categoryId  String          @map("category_id") @db.Uuid
+  category    GroceryCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name        String
+  brand       String          @default("")
+  description String          @default("")
+  image       String          @default("")
+  isAvailable Boolean         @default(true) @map("is_available")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  packs       GroceryPack[]
+
+  @@index([storeId, categoryId])
+  @@index([categoryId])
+  @@map("grocery_products")
+}
+
+/// A pack size of a product, with its own price and stock.
+model GroceryPack {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  productId  String         @map("product_id") @db.Uuid
+  product    GroceryProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label      String
+  pricePaise Int            @map("price_paise")
+  mrpPaise   Int            @default(0) @map("mrp_paise")
+  /// Empty: not counted.
+  stock      Int?
+  sortOrder  Int            @default(0) @map("sort_order")
+
+  @@index([productId])
+  @@map("grocery_packs")
+}
+
+/// Fees and rules. One row, checked against grocerySettingsSchema.
+model GrocerySetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("grocery_settings")
+}
+
+/// The grocery part of an order. The status, customer and total are in "orders".
+model GroceryOrder {
+  orderId         String             @id @map("order_id") @db.Uuid
+  order           Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  number          String             @unique
+  storeId         String             @map("store_id") @db.Uuid
+  store           GroceryStore       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  customerName    String             @map("customer_name")
+  customerPhone   String             @map("customer_phone")
+  address         Json
+  distanceKm      Float              @map("distance_km")
+  note            String             @default("")
+  bill            Json
+  paymentMethod   String             @map("payment_method")
+  /// "due", "paid" or "not_needed".
+  paymentStatus   String             @map("payment_status")
+  deliveryOtp     String             @map("delivery_otp")
+  otpAttempts     Int                @default(0) @map("otp_attempts")
+  commissionPaise Int                @map("commission_paise")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  items           GroceryOrderItem[]
+  review          GroceryReview?
+
+  @@index([storeId, createdAt])
+  @@map("grocery_orders")
+}
+
+/// A line as it was sold. It never changes when the catalog does.
+model GroceryOrderItem {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  order      GroceryOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  productId  String       @map("product_id") @db.Uuid
+  packId     String       @map("pack_id") @db.Uuid
+  name       String
+  packLabel  String       @map("pack_label")
+  pricePaise Int          @map("price_paise")
+  quantity   Int
+  sortOrder  Int          @map("sort_order")
+
+  @@index([orderId])
+  @@map("grocery_order_items")
+}
+
+/// A store or a product a customer saved with the heart.
+model GroceryFavorite {
+  customerId String   @map("customer_id") @db.Uuid
+  /// "store" or "product"
+  kind       String
+  targetId   String   @map("target_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([customerId, kind, targetId])
+  @@map("grocery_favorites")
+}
+
+/// What a customer said about a delivered order. One for each order.
+model GroceryReview {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  orderId      String       @unique @map("order_id") @db.Uuid
+  order        GroceryOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  storeId      String       @map("store_id") @db.Uuid
+  store        GroceryStore @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  customerId   String       @map("customer_id") @db.Uuid
+  customerName String       @map("customer_name")
+  /// 1 to 5
+  rating       Int
+  comment      String       @default("")
+  /// A hidden review is not shown and no longer counts.
+  isHidden     Boolean      @default(false) @map("is_hidden")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([storeId, createdAt])
+  @@index([customerId])
+  @@map("grocery_reviews")
+}

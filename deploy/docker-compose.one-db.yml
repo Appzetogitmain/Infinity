@@ -1,0 +1,42 @@
+# For now the live site uses the team's shared database, infinity_dev, and the old live database is off.
+# Turned on by COMPOSE_FILE in deploy/.env, as the last file. Remove it there to use the live database again.
+#
+# ENCRYPTION_KEY is taken away: the keys saved in this database use the development key, which is not on
+# this server. The site then runs with saved keys switched off, and none can be saved.
+# For "api" the whole list is replaced, because !reset does not work on a value set in several files.
+services:
+  api:
+    environment: !override
+      NODE_ENV: production
+      PORT: 5000
+      TRUST_PROXY: 2 # Nginx and Caddy
+      CLIENT_URLS: https://${DOMAIN}
+      REDIS_URL: redis://redis:6379
+      STORAGE_ROOT: /storage
+      DATABASE_URL: postgresql://infinity_dev:${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in deploy/.env}@postgres-dev:5432/infinity_dev
+    networks: [default, dev-db]
+    depends_on: !override
+      postgres-dev: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    environment:
+      DATABASE_URL: postgresql://infinity_dev:${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in deploy/.env}@postgres-dev:5432/infinity_dev
+      ENCRYPTION_KEY: !reset null
+    networks: [default, dev-db]
+    depends_on: !override
+      postgres-dev: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://infinity_dev:${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in deploy/.env}@postgres-dev:5432/infinity_dev
+      ENCRYPTION_KEY: !reset null
+    networks: [default, dev-db]
+    depends_on: !override
+      postgres-dev: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # Off, but the container and its volume are kept.
+  postgres:
+    profiles: [old-live-db]

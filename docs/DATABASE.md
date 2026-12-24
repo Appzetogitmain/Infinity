@@ -2,6 +2,13 @@
 
 These apply to every developer and every AI assistant.
 
+> **For now there is only one database: the live site uses `infinity_dev` too (since 2026-12-24).**
+> What you add, change or delete from your PC shows on the live site and in the mobile apps at once. So:
+>
+> - Treat `infinity_dev` as live. Do not delete or bulk-change data without asking Ankit.
+> - Ask Ankit before `npm run db:migrate` or `npm run db:deploy`. A change that the live code does not know can break the site. Only add tables and columns, and push the migration to `main` first.
+> - The old live database `infinity` is switched off, not deleted. The rules below still apply to both.
+
 There are two databases on our server. They have separate containers, networks and passwords.
 
 | | Development | Live |
@@ -13,7 +20,7 @@ There are two databases on our server. They have separate containers, networks a
 
 To connect, follow [Shared development database](DEV_DATABASE.md). Ask Aman for your personal access lines. Do not use another person's `.env`.
 
-The mobile apps call the live API, so data you add on your PC does not show in them.
+The mobile apps call the live API. While there is one database, data you add on your PC shows in them.
 
 ## Tables
 

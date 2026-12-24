@@ -78,6 +78,8 @@ Check `https://infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"
 0 2 * * * $HOME/infinity/deploy/backup.sh >> $HOME/infinity-backup.log 2>&1
 ```
 
+Each backup is a `.dump` file with the database and a `.files.tar` file with the uploaded photos and documents. `restore.sh` restores only the database. To put the files back: `docker compose exec -T api tar -C /storage -xf - < backups/<file>.files.tar`.
+
 These backups are on the same disk as the database. Also copy `deploy/backups/` to another place, or losing the server loses both.
 
 Uploaded photos and documents are in the Docker volume `storage`, not in these backups. Save them with:

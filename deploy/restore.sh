@@ -5,6 +5,8 @@ set -euo pipefail
 [ -f "${1:-}" ] || { echo "Usage: ./restore.sh <backup file>" >&2; exit 1; }
 file="$(realpath "$1")"
 cd "$(dirname "$0")"
+services="$(docker compose config --services)"
+grep -qx postgres <<< "$services" || { echo "docker-compose.one-db.yml is on. This script only restores the old live database." >&2; exit 1; }
 
 read -rp "This replaces ALL data in the live database. Type 'restore' to continue: " answer
 [ "$answer" = "restore" ] || { echo "Cancelled."; exit 1; }

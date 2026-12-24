@@ -8,7 +8,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 - Docker setup for the server
 - Panels and API on one domain
-- Shared development database with an automatic tunnel
+- Shared development database with an automatic tunnel. For now the live site uses it too (`deploy/docker-compose.one-db.yml`)
 - Mobile apps point to the live API
 - The live server follows `main`, and uploaded files are kept in a Docker volume
 
@@ -18,7 +18,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Next
 
-- Save the uploaded files (Docker volume `storage`) in the daily backup too
+- Give the live site its own database again before real customers use it: remove `docker-compose.one-db.yml` from `COMPOSE_FILE`
 - Get approval for [decision 0002](../decisions/0002-docker-deployment.md), which is still marked as proposed
 
 ## Blocked
@@ -27,6 +27,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-24, Ankit: the live site now uses `infinity_dev`, and the old live database is switched off but kept. Data changed from any PC shows on the live site at once, so read [Database rules](../DATABASE.md) first. Added `20261224160000_mobility_and_payments` there. Its `20261225110000_food_withdrawals` is not on `main` yet: please push it. Saved keys and phone login are off on the live site. `backup.sh` now saves the uploaded files too.
 - 2026-12-24, Ankit: the live API now gets a Docker volume `storage` for uploaded files. Not deployed yet and not tried with Docker.
 - 2026-12-24, shubhamjamliya: before the next deploy, the API needs a folder that survives restarts for uploaded photos (`STORAGE_ROOT`, a Docker volume). Without it photos stored as `/files/public/…` do not show on the live site. Nothing was deployed.
 - 2026-12-24, Ankit: deployed `f4a7e59` to the live server, with its 10 migrations. The API can write to the new file volume, which `backup.sh` does not cover yet. The server now follows `main` instead of the `deploy` branch. Ask Ankit before the next deploy.

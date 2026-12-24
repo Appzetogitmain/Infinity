@@ -35,6 +35,7 @@
 
 ## Log
 
+- 2026-12-24, Ankit: all work is on `main` and the other branches are deleted. The code of the test APKs is kept as the tag `archive/customer-test-login`, and the older phone login as `archive/customer-login`. Never merge either.
 - 2026-12-24, Ankit: opening Services or History from the profile now also closes the module below it, when the profile was opened from Food or Grocery.
 - 2026-12-24, Aman: added the Mobility module. New native package `react-native-razorpay`: run `npm install` and rebuild.
 - 2026-12-24, ajaypanchal761: added the location pages, wallet, services, history, notifications, edit profile, themes and languages, and joined them with the phone login and the Food module. The main colour of the app is teal, so Food is teal too (`color.purple` is now the colour of the theme). New native packages: run `npm install` and rebuild.

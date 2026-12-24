@@ -27,6 +27,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-24, Ankit: `main` has the new Driver app look and the Food and Grocery admin work, ready to deploy. `docker-compose.one-db.yml` now also passes `TEST_PHONES`, which is optional.
 - 2026-12-24, shubhamjamliya: copied the 127 sample Food and Grocery photos into the live file volume (`/storage/public`) and checked them against the originals. Nothing was deployed.
 - 2026-12-24, Aman: phone login did not work on the live site, because it had no `ENCRYPTION_KEY` for `infinity_dev`. `docker-compose.one-db.yml` now takes it from `DEV_ENCRYPTION_KEY` in `deploy/.env`. **Before the next deploy**, add that line on the server with the key of the development database: deploys and backups stop without it. The keys saved in that database, such as SMS and Razorpay, then also work on the live site. Not deployed yet.
 - 2026-12-24, Ankit: the live site now uses `infinity_dev`, and the old live database is switched off but kept. Data changed from any PC shows on the live site at once, so read [Database rules](../DATABASE.md) first. Added `20261224160000_mobility_and_payments` there. Its `20261225110000_food_withdrawals` is not on `main` yet: please push it. Saved keys and phone login are off on the live site. `backup.sh` now saves the uploaded files too.

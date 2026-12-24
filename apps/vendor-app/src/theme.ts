@@ -19,6 +19,8 @@ export const colors = {
   warningSoft: '#FEF3C7',
   info: '#1D4ED8',
   infoSoft: '#DBEAFE',
+  /** A break, a waiting order and rating stars. */
+  amber: '#F59E0B',
 } as const
 
 export const headerColors = ['#062C2B', '#0E5A52'] as const

@@ -4,7 +4,7 @@ import { addonInputSchema, addonSchema, categoryInputSchema, foodCategorySchema,
 import type { ItemDto } from '@shared/contracts/food'
 import { Boxes, UtensilsCrossed } from 'lucide-react-native'
 import { z } from 'zod'
-import { api } from '../../api'
+import { api, photoUrl } from '../../api'
 import { colors, fs, shadow } from '../../theme'
 import { Box, Button, Choices, Empty, Failed, Fill, Input, Link, Loading, Row, Text, Toggle } from '../../ui'
 import { messageOf, useLoad } from '../../useLoad'
@@ -79,7 +79,7 @@ export function Menu({ shopId, onOpen }: { shopId: string; onOpen: (item?: ItemD
                 const photo = c.image || c.items.find((item) => item.image)?.image
                 return (
                   <Pressable accessibilityRole="button" key={c.id} onPress={() => { setCategory(c.id); setView('items') }} style={styles.tile}>
-                    {photo ? <Image source={{ uri: photo }} style={styles.tilePhoto} /> : <View style={[styles.tilePhoto, styles.noPhoto]}><UtensilsCrossed color={colors.primary} size={28} /></View>}
+                    {photo ? <Image source={{ uri: photoUrl(photo) }} style={styles.tilePhoto} /> : <View style={[styles.tilePhoto, styles.noPhoto]}><UtensilsCrossed color={colors.primary} size={28} /></View>}
                     <NativeText numberOfLines={1} style={styles.name}>{c.name}</NativeText>
                     <NativeText style={styles.sub}>{c.items.length} {c.items.length === 1 ? 'item' : 'items'}</NativeText>
                   </Pressable>
@@ -102,7 +102,7 @@ export function Menu({ shopId, onOpen }: { shopId: string; onOpen: (item?: ItemD
             <Box key={item.id}>
               <Row>
                 <Pressable accessibilityLabel={`Edit ${item.name}`} accessibilityRole="button" onPress={() => onOpen(item)} style={styles.item}>
-                  {item.image ? <Image source={{ uri: item.image }} style={styles.thumb} /> : <View style={[styles.thumb, styles.noPhoto]}><UtensilsCrossed color={colors.primary} size={22} /></View>}
+                  {item.image ? <Image source={{ uri: photoUrl(item.image) }} style={styles.thumb} /> : <View style={[styles.thumb, styles.noPhoto]}><UtensilsCrossed color={colors.primary} size={22} /></View>}
                   <Fill>
                     <NativeText numberOfLines={2} style={styles.name}>{item.name}</NativeText>
                     {item.description !== '' && <NativeText numberOfLines={1} style={styles.sub}>{item.description}</NativeText>}

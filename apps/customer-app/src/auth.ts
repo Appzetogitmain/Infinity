@@ -1,7 +1,6 @@
-import { accountSchema, accountSessionSchema, otpSentSchema } from '@shared/contracts/accounts'
 import { z } from 'zod'
 import picker from './NativePicker'
-import { api, setToken } from './api'
+import { api } from './api'
 import type { Address, Place } from './places'
 import { readSaved, storage } from './storage'
 import type { ThemeName } from './theme'
@@ -28,7 +27,6 @@ export type User = {
 export async function loadUser() {
   const user = await readSaved<User>('user')
   if (!user?.token) return null // saved by a test build from before the login was connected
-  setToken(user.token)
   return user
 }
 
@@ -42,7 +40,6 @@ export async function clearUser() {
   void api('/accounts/logout', z.null(), { method: 'POST' }).catch(() => {})
   await storage.clear()
   await picker?.keep('')
-  setToken('')
 }
 
 /** Works with typed, pasted and autofilled numbers, such as "+91 98765 43210" or "098765 43210". */
@@ -58,23 +55,19 @@ export function showPhone(phone: string) {
   return phone.length > 5 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone
 }
 
-/** The code a backend on your own PC accepts. The live server sends a real SMS instead. */
+// TEST BRANCH ONLY: never merge this or publish it on Google Play. The code is checked on the
+// phone. No account is made and no token goes to the server, so orders cannot be placed.
 export const TEST_CODE = '123456'
 
-export function sendOtp(phone: string) {
-  return api('/accounts/customer/otp', otpSentSchema, { method: 'POST', body: { phone } })
+export async function sendOtp(phone: string) {
+  if (phone.length !== 10) throw new Error('Enter a valid mobile number.')
 }
 
-/** Logs in. The name is empty for a new user. Throws with the reason when the code is refused. */
 export async function checkOtp(phone: string, code: string): Promise<User> {
-  const { token, account } = await api('/accounts/customer/login', accountSessionSchema, {
-    method: 'POST',
-    body: { phone, code },
-  })
-  setToken(token)
-  return { phone, name: account.name, token }
+  if (code !== TEST_CODE) throw new Error('Wrong OTP. Please try again.')
+  return { phone, name: '', token: 'test' }
 }
 
-export function saveName(name: string) {
-  return api('/accounts/me', accountSchema, { method: 'PATCH', body: { name } })
+export async function saveName(name: string) {
+  return name
 }

@@ -369,7 +369,7 @@ export function LoginScreen({
                   <Label style={styles.link}>Resend OTP</Label>
                 </Pressable>
               )}
-              {__DEV__ && <Label style={styles.test}>Test build: use {TEST_CODE}</Label>}
+              <Label style={styles.test}>Test build: use {TEST_CODE}</Label>
             </View>
           </Step>
 

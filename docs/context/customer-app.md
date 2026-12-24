@@ -35,6 +35,7 @@
 
 ## Log
 
+- 2026-12-24, Ankit: the newest test APK, with Mobility, is built from the tag `customer-test-apk-6`. It has no real login, so pages that need an account, such as booking a ride or ordering, do not work in it. Never merge that tag.
 - 2026-12-24, Ankit: all work is on `main` and the other branches are deleted. The code of the test APKs is kept as the tag `archive/customer-test-login`, and the older phone login as `archive/customer-login`. Never merge either.
 - 2026-12-24, Ankit: opening Services or History from the profile now also closes the module below it, when the profile was opened from Food or Grocery.
 - 2026-12-24, Aman: added the Mobility module. New native package `react-native-razorpay`: run `npm install` and rebuild.

@@ -10,6 +10,7 @@ import { clearUser, loadUser } from './src/auth'
 import type { User } from './src/auth'
 import { readSaved, storage } from './src/storage'
 import { Loading } from './src/ui'
+import { forgetLoaded } from './src/useLoad'
 
 export default function App() {
   const [user, setUser] = useState<User | null>() // undefined until the saved login is read
@@ -33,6 +34,7 @@ export default function App() {
   const logout = () =>
     clearUser().then(
       () => {
+        forgetLoaded()
         setUser(null)
         setType(undefined)
       },
@@ -49,7 +51,7 @@ export default function App() {
       ) : !type ? (
         <PartnerTypeScreen onChoose={chooseType} />
       ) : user ? (
-        <HomeScreen onLogout={() => void logout()} user={user} />
+        <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
       ) : (
         <LoginScreen onChangeType={() => chooseType(undefined)} onLogin={setUser} />
       )}

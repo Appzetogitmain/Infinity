@@ -2,15 +2,17 @@
 import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native'
 import { ArrowRight, Check, ShieldCheck, ShoppingBasket, UtensilsCrossed, Wrench } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { partnerModules } from './partners'
+import type { PartnerType } from './partners'
 import { colors, fs, headerColors } from './theme'
 
-export type PartnerType = 'restaurant' | 'seller' | 'service'
+export type { PartnerType }
 
-/** One app for every kind of vendor. `isReady` turns true when that kind's module is built. */
+/** One app for every kind of vendor. A kind can be chosen once its module is listed in `partners.tsx`. */
 export const partnerTypes = [
-  { id: 'restaurant', name: 'Restaurant Partner', points: ['Sell delicious food', 'Manage orders'], Icon: UtensilsCrossed, art: require('./assets/restaurant.webp'), isReady: true },
-  { id: 'seller', name: 'Grocery Partner', points: ['Sell daily needs', 'Fresh vegetables'], Icon: ShoppingBasket, art: require('./assets/grocery.webp'), isReady: false },
-  { id: 'service', name: 'Service Partner', points: ['Home services', 'AC repair, cleaning'], Icon: Wrench, art: require('./assets/service.webp'), isReady: false },
+  { id: 'restaurant', name: 'Restaurant Partner', points: ['Sell delicious food', 'Manage orders'], Icon: UtensilsCrossed, art: require('./assets/restaurant.webp') },
+  { id: 'seller', name: 'Grocery Partner', points: ['Sell daily needs', 'Fresh vegetables'], Icon: ShoppingBasket, art: require('./assets/grocery.webp') },
+  { id: 'service', name: 'Service Partner', points: ['Home services', 'AC repair, cleaning'], Icon: Wrench, art: require('./assets/service.webp') },
 ] as const
 
 /** The first screen: what the vendor does. */
@@ -28,7 +30,9 @@ export function PartnerTypeScreen({ onChoose }: { onChoose: (type: PartnerType) 
             <Text style={styles.subtitle}>Choose what you run. Already registered? Pick the same type and sign in with your number.</Text>
           </View>
         </View>
-        {partnerTypes.map(({ id, name, points, Icon, art, isReady }) => (
+        {partnerTypes.map(({ id, name, points, Icon, art }) => {
+          const isReady = Boolean(partnerModules[id])
+          return (
           <Pressable
             accessibilityLabel={isReady ? name : `${name}, coming soon`}
             accessibilityRole="button"
@@ -57,7 +61,8 @@ export function PartnerTypeScreen({ onChoose }: { onChoose: (type: PartnerType) 
               </View>
             </View>
           </Pressable>
-        ))}
+          )
+        })}
         <View style={styles.note}>
           <ShieldCheck color={colors.primary} size={16} />
           <Text style={styles.noteText}>Every application is checked by our team before your account goes live.</Text>

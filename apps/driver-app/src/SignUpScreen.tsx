@@ -11,8 +11,8 @@ import {
   useAnimatedValue,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { vehicleArt } from './NightDrive'
 import { PhotoTile } from './PhotoTile'
+import { vehiclePhoto } from './Vehicles'
 import { apply } from './auth'
 import type { Driver } from './auth'
 import { documents, vehicleOf, vehicleTypes } from './modules/mobility/vehicles'
@@ -180,7 +180,7 @@ export function SignUpScreen({
                     label={label}
                     missing={checked && !type}
                     onPress={() => setType(id)}
-                    source={vehicleArt[id]}
+                    source={vehiclePhoto[id]}
                   />
                 ))}
               </View>
@@ -273,13 +273,13 @@ function VehicleChoice({
           styles.vehicleArt,
           {
             transform: [
-              { translateX: roll.interpolate({ inputRange: [0, 1], outputRange: [-3, 3] }) },
-              { scale: roll.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.08] }) },
+              { translateX: roll.interpolate({ inputRange: [0, 1], outputRange: [-3, 0] }) },
+              { scale: roll.interpolate({ inputRange: [0, 1], outputRange: [0.88, 0.98] }) },
             ],
           },
         ]}
       />
-      <Label style={[styles.vehicleLabel, chosen && styles.vehicleLabelChosen]}>{label}</Label>
+      <Label style={styles.vehicleLabel}>{label}</Label>
       {chosen && (
         <View style={styles.vehicleTick}>
           <Icon size={12} source={require('./images/check.png')} tint={color.text} />
@@ -292,7 +292,7 @@ function VehicleChoice({
 const styles = StyleSheet.create({
   page: { backgroundColor: color.page, flex: 1 },
   progress: { flexDirection: 'row', gap: 7, marginTop: 18 },
-  bar: { backgroundColor: '#FFFFFF38', borderRadius: 3, flex: 1, height: 5 },
+  bar: { backgroundColor: color.line, borderRadius: 3, flex: 1, height: 5 },
   barDone: { backgroundColor: color.yellow },
   content: { padding: 16, paddingBottom: 28 },
   stack: { gap: 14 },
@@ -321,10 +321,9 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   vehicleMissing: { borderColor: color.error },
-  vehicleChosen: { backgroundColor: color.night, borderColor: color.yellow },
-  vehicleArt: { height: 66, width: '78%' },
+  vehicleChosen: { backgroundColor: '#FFF7DF', borderColor: color.yellow },
+  vehicleArt: { height: 78, width: '94%' },
   vehicleLabel: { color: color.text, fontSize: 14.5, fontWeight: '700' },
-  vehicleLabelChosen: { color: color.white },
   vehicleTick: {
     alignItems: 'center',
     backgroundColor: color.yellow,

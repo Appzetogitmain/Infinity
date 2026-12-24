@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { vehicleArt } from './NightDrive'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { vehiclePhoto } from './Vehicles'
 import { showPhone } from './auth'
 import type { Driver } from './auth'
 import { icons } from './modules/mobility/icons'
@@ -20,6 +21,7 @@ export function ProfileScreen({
   onLogout: () => void
 }) {
   const { open } = useTaxi()
+  const insets = useSafeAreaInsets()
   const { name, phone, services } = driver
   const vehicle = vehicleOf(driver.vehicleType)
   const askLogout = () =>
@@ -43,10 +45,12 @@ export function ProfileScreen({
                 {name.charAt(0).toUpperCase()}
               </Text>
             </View>
-            <Label style={styles.name}>{name}</Label>
-            <View style={styles.approved}>
-              <Image source={require('./images/shield.png')} style={styles.shield} />
-              <Label style={styles.approvedText}>Approved driver</Label>
+            <View style={styles.who}>
+              <Label style={styles.name}>{name}</Label>
+              <View style={styles.approved}>
+                <Icon size={17} source={icons.shield} tint={color.success} />
+                <Label style={styles.approvedText}>Approved driver</Label>
+              </View>
             </View>
           </View>
         </Header>
@@ -55,7 +59,7 @@ export function ProfileScreen({
           <Appear>
             <Card>
               <View style={styles.vehicle}>
-                <Image resizeMode="contain" source={vehicleArt[vehicle.id]} style={styles.vehicleArt} />
+                <Image resizeMode="contain" source={vehiclePhoto[vehicle.id]} style={styles.vehicleArt} />
                 <View style={styles.fill}>
                   <Label style={styles.model}>{driver.vehicleModel || vehicle.label}</Label>
                   <Plate number={driver.vehicleNumber} />
@@ -93,45 +97,46 @@ export function ProfileScreen({
           </Appear>
         </View>
       </ScrollView>
+      {/* Keeps the clock and battery readable when white cards scroll below them. */}
+      <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
+  statusBar: { backgroundColor: `${color.page}E6`, left: 0, position: 'absolute', right: 0, top: 0 },
   fill: { flex: 1 },
   page: { backgroundColor: color.page, flex: 1 },
   scroll: { paddingBottom: 36 },
-  person: { alignItems: 'center', gap: 6, paddingTop: 6 },
+  person: { alignItems: 'center', flexDirection: 'row', gap: 16, paddingTop: 6 },
   avatar: {
     alignItems: 'center',
     backgroundColor: color.yellow,
     borderColor: color.white,
-    borderRadius: 46,
-    borderWidth: 4,
-    boxShadow: '0px 0px 0px 9px #FFFFFF1F, 0px 0px 0px 20px #FFFFFF12',
-    height: 92,
+    borderRadius: 36,
+    borderWidth: 3,
+    boxShadow: '0px 5px 16px #3D30002E',
+    height: 72,
     justifyContent: 'center',
-    marginBottom: 18,
-    marginTop: 14,
-    width: 92,
+    width: 72,
   },
-  initial: { color: color.text, fontSize: 40, fontWeight: '900' },
-  name: { color: color.white, fontSize: 25, fontWeight: '800' },
+  initial: { color: color.text, fontSize: 31, fontWeight: '900' },
+  who: { alignItems: 'flex-start', flex: 1, gap: 6 },
+  name: { color: color.text, fontSize: 21, fontWeight: '800' },
   approved: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF24',
-    borderRadius: 16,
+    backgroundColor: '#E0F4EA',
+    borderRadius: 14,
     flexDirection: 'row',
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 12,
+    gap: 5,
+    height: 28,
+    paddingHorizontal: 10,
   },
-  shield: { height: 17, width: 17 },
-  approvedText: { color: color.white, fontSize: 13, fontWeight: '700' },
+  approvedText: { color: color.success, fontSize: 13, fontWeight: '700' },
 
   content: { gap: 14, padding: 16 },
   vehicle: { alignItems: 'center', flexDirection: 'row', gap: 16 },
-  vehicleArt: { height: 74, width: 94 },
+  vehicleArt: { height: 96, width: 132 },
   model: { color: color.text, fontSize: 18, fontWeight: '800', marginBottom: 8 },
   logout: {
     alignItems: 'center',

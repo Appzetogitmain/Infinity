@@ -1,5 +1,5 @@
 import { phoneSchema } from '@contracts/accounts'
-import { isProduction } from '../../config/env'
+import { env, isProduction } from '../../config/env'
 import { logger } from '../../config/logger'
 import { ApiError } from '../../utils/ApiError'
 import { getAppSettings } from '../settings/app-settings'
@@ -80,11 +80,17 @@ export const FIXED_CODE = '123456'
 /** Without a gateway every phone may use the fixed code, but never in production. */
 export const canSkipSms = !isProduction
 
+/** The team's test phones on a developer's PC: customer, driver and vendor. */
+const DEFAULT_TEST_PHONES = ['9999900001', '9999900002', '9999900003']
+const testPhones = env.TEST_PHONES ?? (isProduction ? [] : DEFAULT_TEST_PHONES)
+
 /**
- * True for the phones listed under Test phones in the developer panel, while that is switched on.
+ * True for the phones in TEST_PHONES, and for those listed under Test phones in the developer panel
+ * while that is switched on.
  * It works on the live server too, so anyone who knows such a number can open its account.
  */
 export async function isTestPhone(phone: string) {
+  if (testPhones.includes(phone)) return true
   const { keys } = await getAppSettings()
   if (keys.USE_DEFAULT_TEST_PHONE?.value !== 'true') return false
   return [keys.DEFAULT_TEST_PHONE, keys.DEFAULT_TEST_PHONES]

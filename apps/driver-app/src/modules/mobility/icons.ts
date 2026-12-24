@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 export const icons = {
+  back: require('../../images/chevron.png') as number,
   bag: require('./images/briefcase.png') as number,
   chat: require('./images/message-circle.png') as number,
   clock: require('./images/clock.png') as number,

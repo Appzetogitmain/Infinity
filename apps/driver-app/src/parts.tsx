@@ -119,13 +119,44 @@ export function Page({
   onBack,
   children,
   footer,
+  map,
 }: {
   title: string
   subtitle?: string
   onBack?: () => void
   children: ReactNode
   footer?: ReactNode
+  /** Fills the top of the page. The title then stands in a panel below it. */
+  map?: ReactNode
 }) {
+  const insets = useSafeAreaInsets()
+  if (map) {
+    return (
+      <KeyboardAvoidingView behavior="padding" style={styles.page}>
+        <View style={[styles.map, { flexBasis: insets.top + 236, minHeight: insets.top + 24 }]}>
+          {map}
+          <View pointerEvents="none" style={[styles.mapTop, { height: insets.top + 50 }]} />
+          {onBack && (
+            <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={onBack} style={[styles.back, { top: insets.top + 10 }]}>
+              <Icon size={24} source={icons.back} tint={color.text} />
+            </Pressable>
+          )}
+        </View>
+        <View style={styles.panel}>
+          <View style={styles.panelTop}>
+            <Label accessibilityRole="header" style={styles.panelTitle}>
+              {title}
+            </Label>
+            {subtitle !== undefined && <Label style={styles.muted}>{subtitle}</Label>}
+          </View>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.fill}>
+            {children}
+          </ScrollView>
+          {footer}
+        </View>
+      </KeyboardAvoidingView>
+    )
+  }
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.page}>
       <Header onBack={onBack} subtitle={subtitle} title={title} />
@@ -174,6 +205,38 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 export const styles = StyleSheet.create({
+  map: { flexGrow: 0, flexShrink: 1 },
+  mapTop: {
+    experimental_backgroundImage: 'linear-gradient(180deg, #14130FB3 0%, #14130F00 100%)',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  back: {
+    alignItems: 'center',
+    backgroundColor: color.white,
+    borderRadius: 24,
+    boxShadow: '3px 0px 12px #14130F4D',
+    height: 48,
+    justifyContent: 'center',
+    left: 14,
+    position: 'absolute',
+    transform: [{ rotate: '90deg' }],
+    width: 48,
+  },
+  panel: {
+    backgroundColor: color.page,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    boxShadow: '0px -6px 24px #14130F33',
+    flex: 1,
+    marginTop: -24,
+    minHeight: 415,
+    overflow: 'hidden',
+  },
+  panelTop: { borderBottomColor: color.line, borderBottomWidth: 1, paddingBottom: 13, paddingHorizontal: 20, paddingTop: 18 },
+  panelTitle: { color: color.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.3 },
   fill: { flex: 1 },
   page: { backgroundColor: color.page, flex: 1 },
   content: { gap: 14, padding: 16, paddingBottom: 46 },
@@ -239,7 +302,7 @@ export const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
 
-  state: { gap: 14, justifyContent: 'center', minHeight: 180, padding: 24 },
+  state: { gap: 14, paddingHorizontal: 24, paddingVertical: 44 },
   shade: { backgroundColor: '#14130F80', flex: 1 },
   sheet: { backgroundColor: color.white, borderTopLeftRadius: 26, borderTopRightRadius: 26, gap: 14, padding: 20 },
   sheetTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },

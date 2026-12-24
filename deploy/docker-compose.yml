@@ -16,6 +16,7 @@ x-backend-env: &backend-env
   REDIS_URL: redis://redis:6379
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in deploy/.env}
   STORAGE_ROOT: /storage
+  TEST_PHONES: ${TEST_PHONES:-}
 
 x-needs-data: &needs-data
   postgres: { condition: service_healthy }

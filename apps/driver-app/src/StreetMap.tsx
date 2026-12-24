@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Animated, Easing, Image, Linking, Platform, Pressable, StyleSheet, Text, View as Box, useAnimatedValue } from 'react-native'
+import type { GestureResponderEvent, ViewStyle } from 'react-native'
+import { clampZoom, fitTo, moved, onScreen, tilesOf } from './map'
+import type { Point, View } from './map'
+import { icons } from './modules/mobility/icons'
+import { Icon, color } from './ui'
+
+// Free pictures of the map for building and testing. A busy app needs a paid provider: change only
+// this line. See docs/decisions/0005. The Customer app has the same map in modules/mobility.
+const tileUrl = (key: string) => `https://tile.openstreetmap.org/${key}.png`
+// The map service asks every app to say its name. A browser does that by itself.
+const headers = Platform.OS === 'web' ? undefined : { 'User-Agent': 'InfinityDriverApp/0.1' }
+
+export type Marker = Point & { id: string; kind: 'pickup' | 'stop' | 'drop' | 'me'; photo?: number; isActive?: boolean }
+type Touch = { x: number; y: number; spread: number; count: number }
+
+/** The middle of the fingers, and how far they are apart. */
+function touchOf({ nativeEvent: { touches } }: GestureResponderEvent): Touch | undefined {
+  const [a, b] = touches
+  if (!a) return undefined
+  if (!b) return { count: 1, spread: 1, x: a.pageX, y: a.pageY }
+  return {
+    count: 2,
+    spread: Math.max(1, Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY)),
+    x: (a.pageX + b.pageX) / 2,
+    y: (a.pageY + b.pageY) / 2,
+  }
+}
+
+/** A street map without a native package. It shows all of `fit` until someone moves it. */
+export function StreetMap({
+  fit,
+  markers = [],
+  isFixed = false,
+  covered = 0,
+  style,
+  children,
+}: {
+  fit: Point[]
+  markers?: Marker[]
+  /** For a map inside a page that scrolls. */
+  isFixed?: boolean
+  /** Height at the top that other things cover. The map keeps `fit` below it. */
+  covered?: number
+  style?: ViewStyle
+  children?: ReactNode
+}) {
+  const [size, setSize] = useState({ height: 0, width: 0 })
+  const [own, setOwn] = useState<View>()
+  const start = useRef<{ touch: Touch; view: View }>(undefined)
+  const free = fitTo(fit, { height: Math.max(80, size.height - covered), width: size.width })
+  const view = own ?? moved(free, 0, covered / 2, free.zoom)
+
+  const begin = (event: GestureResponderEvent) => {
+    const touch = touchOf(event)
+    start.current = touch && { touch, view }
+  }
+  const move = (event: GestureResponderEvent) => {
+    const touch = touchOf(event)
+    const from = start.current
+    if (!touch) return
+    // A second finger came or went, so measure from here.
+    if (!from || from.touch.count !== touch.count) return begin(event)
+    const zoom = clampZoom(from.view.zoom + Math.log2(touch.spread / from.touch.spread))
+    setOwn(moved(from.view, touch.x - from.touch.x, touch.y - from.touch.y, zoom))
+  }
+
+  return (
+    <Box
+      onLayout={({ nativeEvent: { layout } }) => setSize({ height: layout.height, width: layout.width })}
+      style={[styles.map, style]}
+    >
+      <Box
+        accessibilityLabel="Map"
+        accessible
+        onMoveShouldSetResponder={() => !isFixed}
+        onResponderGrant={begin}
+        onResponderMove={move}
+        onResponderTerminationRequest={() => false}
+        onStartShouldSetResponder={() => !isFixed}
+        style={styles.fill}
+      >
+        <Box style={styles.tiles}>
+          {size.width > 0 &&
+            tilesOf(view, size).map((tile) => (
+              <Image
+                fadeDuration={0}
+                key={tile.key}
+                source={{ headers, uri: tileUrl(tile.key) }}
+                // Half a pixel more, so no lines show between the pictures.
+                style={[styles.tile, { height: tile.size + 0.5, left: tile.left, top: tile.top, width: tile.size + 0.5 }]}
+              />
+            ))}
+        </Box>
+        {size.width > 0 && markers.map((marker) => <Pin key={marker.id} marker={marker} {...onScreen(marker, view, size)} />)}
+      </Box>
+      {own && (
+        <Pressable accessibilityLabel="Centre the map" accessibilityRole="button" onPress={() => setOwn(undefined)} style={styles.centre}>
+          <Icon size={21} source={icons.navigate} tint={color.text} />
+        </Pressable>
+      )}
+      <Text onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')} style={styles.credit}>
+        © OpenStreetMap
+      </Text>
+      {children}
+    </Box>
+  )
+}
+
+function Pin({ marker, left, top }: { marker: Marker; left: number; top: number }) {
+  if (marker.kind !== 'me') {
+    return <Box style={[styles.pin, styles[marker.kind], { left: left - 11, top: top - 11 }]} />
+  }
+  return (
+    <Box style={[styles.me, { left: left - ME / 2, top: top - ME / 2 }]}>
+      {marker.isActive && <Radar />}
+      <Box style={styles.meDisc}>
+        {marker.photo !== undefined && <Image resizeMode="contain" source={marker.photo} style={styles.mePhoto} />}
+      </Box>
+    </Box>
+  )
+}
+
+/** Waves around the driver while the app looks for rides. */
+function Radar() {
+  const clock = useAnimatedValue(0)
+  useEffect(() => {
+    const waves = Animated.loop(
+      Animated.timing(clock, { duration: 2600, easing: Easing.linear, toValue: 1, useNativeDriver: true })
+    )
+    waves.start()
+    return () => waves.stop()
+  }, [clock])
+  return [0, 0.5].map((delay) => {
+    const wave = Animated.modulo(Animated.add(clock, delay), 1)
+    return (
+      <Animated.View
+        key={delay}
+        style={[
+          styles.wave,
+          {
+            opacity: wave.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.45, 0] }),
+            transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.9, 4.2] }) }],
+          },
+        ]}
+      />
+    )
+  })
+}
+
+const ME = 58
+
+const styles = StyleSheet.create({
+  map: { backgroundColor: '#ECEAE4', overflow: 'hidden' },
+  fill: { flex: 1, overflow: 'hidden' },
+  // Quieter than the original colours, so the pins and the driver stand out.
+  tiles: { filter: [{ saturate: 0.55 }, { brightness: 1.03 }], inset: 0, position: 'absolute' },
+  tile: { position: 'absolute' },
+  pin: {
+    borderColor: color.white,
+    borderRadius: 11,
+    borderWidth: 5,
+    boxShadow: '0px 2px 7px #14130F80',
+    height: 22,
+    position: 'absolute',
+    width: 22,
+  },
+  pickup: { backgroundColor: color.success },
+  stop: { backgroundColor: color.amber },
+  drop: { backgroundColor: color.error, borderRadius: 5 },
+  me: { alignItems: 'center', height: ME, justifyContent: 'center', position: 'absolute', width: ME },
+  wave: { backgroundColor: color.yellow, borderRadius: ME / 2, height: ME, position: 'absolute', width: ME },
+  meDisc: {
+    alignItems: 'center',
+    backgroundColor: color.white,
+    borderColor: color.yellow,
+    borderRadius: ME / 2,
+    borderWidth: 3,
+    boxShadow: '0px 4px 12px #14130F66',
+    height: ME,
+    justifyContent: 'center',
+    width: ME,
+  },
+  mePhoto: { height: 40, width: 44 },
+  centre: {
+    alignItems: 'center',
+    backgroundColor: color.white,
+    borderRadius: 23,
+    bottom: 44,
+    boxShadow: '0px 3px 10px #14130F40',
+    height: 46,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 14,
+    width: 46,
+  },
+  credit: { backgroundColor: '#FFFFFFCC', bottom: 26, color: color.textMuted, fontSize: 10, left: 0, paddingHorizontal: 5, position: 'absolute' },
+})

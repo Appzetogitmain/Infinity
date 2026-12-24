@@ -1,7 +1,11 @@
 import { useCallback, useState } from 'react'
 import { Alert, Linking, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { raiseSosSchema, sosSchema } from '@shared/contracts/mobility'
 import type { DriverStep, RideDto } from '@shared/contracts/mobility'
+import { StreetMap } from '../../StreetMap'
+import type { Marker } from '../../StreetMap'
+import { vehiclePhoto } from '../../Vehicles'
 import { api } from '../../api'
 import { distance, rupees, showDate } from '../../format'
 import { locate } from '../../location'
@@ -22,7 +26,7 @@ const call = (phone: string) => openLink(`tel:+91${phone}`)
 export function CurrentTrip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) => void }) {
   const { title, body } = describe(ride)
   return (
-    <Page subtitle={body} title={title}>
+    <Page map={<TripMap ride={ride} />} subtitle={body} title={title}>
       <Trip onRide={onRide} ride={ride} />
       {isOver(ride) && <Button label="Done" onPress={() => onRide(null)} />}
     </Page>
@@ -35,7 +39,7 @@ export function TripPage({ id }: { id: string }) {
   const load = useCallback(() => loadTrip(id), [id])
   const { data: ride, error, reload } = useLoad(load)
   return (
-    <Page onBack={back} subtitle={ride && showDate(ride.scheduledFor)} title={ride ? serviceNames[ride.service] : 'Trip'}>
+    <Page map={ride && <TripMap ride={ride} />} onBack={back} subtitle={ride && showDate(ride.scheduledFor)} title={ride ? serviceNames[ride.service] : 'Trip'}>
       {ride ? (
         <Trip onRide={() => void reload()} ride={ride} />
       ) : (
@@ -43,6 +47,21 @@ export function TripPage({ id }: { id: string }) {
       )}
     </Page>
   )
+}
+
+/** The places of a trip, and the driver while it runs. */
+function TripMap({ ride }: { ride: RideDto }) {
+  const { duty } = useTaxi()
+  const insets = useSafeAreaInsets()
+  const markers: Marker[] = [
+    { ...ride.pickup, id: 'pickup', kind: 'pickup' },
+    ...ride.stops.map((stop, i): Marker => ({ ...stop, id: `stop ${i}`, kind: 'stop' })),
+    { ...ride.drop, id: 'drop', kind: 'drop' },
+  ]
+  // On the way, only the next place matters.
+  const me = nextStep(ride) ? duty.place : undefined
+  if (me) markers.unshift({ ...me, id: 'me', kind: 'me', photo: vehiclePhoto[duty.vehicle] })
+  return <StreetMap covered={insets.top} fit={me ? [me, targetOf(ride)] : markers} isFixed markers={markers} style={styles.map} />
 }
 
 function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) => void }) {
@@ -118,16 +137,16 @@ function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) 
       {!step && <Problem text={error} />}
 
       <Card>
-        <Stop label="Pickup" place={ride.pickup.address} />
+        <Stop hasNext label="Pickup" place={ride.pickup.address} />
         {ride.stops.map((stop, i) => (
           <View key={i} style={shared.line}>
             <View style={shared.fill}>
-              <Stop label={`Stop ${i + 1}`} place={stop.address} />
+              <Stop hasNext label={`Stop ${i + 1}`} place={stop.address} />
             </View>
             {step && <Chip label="Way" onPress={() => openLink(wayTo(stop))} />}
           </View>
         ))}
-        <Stop label="Drop" place={ride.drop.address} />
+        <Stop isDrop label="Drop" place={ride.drop.address} />
         <Label style={shared.muted}>
           {serviceNames[ride.service]}, {ride.vehicle}, {distance(ride.distanceMeters)}
         </Label>
@@ -235,6 +254,7 @@ export function SosButton({ rideId }: { rideId: string | null }) {
 }
 
 const styles = StyleSheet.create({
+  map: { flex: 1 },
   pay: { alignItems: 'flex-end', backgroundColor: color.tint, borderRadius: 14, flexShrink: 1, padding: 11 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 })

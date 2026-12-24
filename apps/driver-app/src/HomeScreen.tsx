@@ -1,28 +1,30 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useEffect, useState } from 'react'
-import {
-  Animated,
-  Easing,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useAnimatedValue,
-} from 'react-native'
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useAnimatedValue } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { DutySwitch } from './DutySwitch'
-import { NightDrive, vehicleArt } from './NightDrive'
+import { StreetMap } from './StreetMap'
+import type { Marker } from './StreetMap'
+import { DrivingVehicle, Road, vehiclePhoto } from './Vehicles'
 import type { Driver } from './auth'
 import { rupees } from './format'
 import { Offers } from './modules/mobility/Offers'
+import { icons } from './modules/mobility/icons'
+import { useTaxi } from './modules/mobility/store'
 import type { Rides } from './modules/mobility/useRides'
 import { vehicleOf } from './modules/mobility/vehicles'
 import { Problem, Words } from './parts'
-import { Appear, Card, Header, Label, Plate, color } from './ui'
+import { Icon, Label, Plate, color } from './ui'
 import type { Duty } from './useDuty'
 import type { Earnings } from './useEarnings'
 
+/** Shown until the phone has told where the driver is. */
+const INDORE = [
+  { latitude: 22.7, longitude: 75.83 },
+  { latitude: 22.745, longitude: 75.9 },
+]
+const none = { count: 0, paise: 0 }
+
+/** The map with the driver on it, and a panel to go online and take rides. */
 export function HomeScreen({
   driver,
   duty,
@@ -36,115 +38,117 @@ export function HomeScreen({
   earnings: Earnings | undefined
   onProfile: () => void
 }) {
+  const insets = useSafeAreaInsets()
+  const { open } = useTaxi()
   const { name, services } = driver
-  const { change, isOnline: online } = duty
+  const { change, isOnline: online, place } = duty
   const vehicle = vehicleOf(driver.vehicleType)
-  const { count, paise } = earnings?.today ?? { count: 0, paise: 0 }
+  const { today = none, week = none } = earnings ?? {}
+  const hasOffers = online && rides.offers.length > 0
+  const pickup = hasOffers ? rides.offers[0]?.pickup : undefined
+  const markers: Marker[] = []
+  if (place) markers.push({ ...place, id: 'me', isActive: online, kind: 'me', photo: vehiclePhoto[vehicle.id] })
+  if (pickup) markers.push({ ...pickup, id: 'pickup', kind: 'pickup' })
+
   return (
     <View style={styles.page}>
-      <Header
-        right={
+      <StreetMap
+        fit={place ? (pickup ? [place, pickup] : [place]) : INDORE}
+        covered={pickup ? insets.top + 50 : 0}
+        markers={markers}
+        style={styles.map}
+      >
+        <View pointerEvents="none" style={[styles.shade, { height: insets.top + 90 }]} />
+        <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 10 }]}>
           <Pressable
             accessibilityLabel="My profile"
             accessibilityRole="button"
-            hitSlop={8}
             onPress={onProfile}
-            style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.round, styles.avatar, pressed && styles.pressed]}
           >
             <Text allowFontScaling={false} style={styles.initial}>
               {name.charAt(0).toUpperCase()}
             </Text>
           </Pressable>
-        }
-        subtitle={online ? 'Drive safe. We are looking for rides.' : 'Go online when you are ready'}
-        title={`Hello, ${name.split(' ')[0]}`}
-      />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Appear>
-          <View style={styles.duty}>
-            <View style={styles.scene}>
-              <Image source={require('./images/night.jpg')} style={styles.sky} />
-              <NightDrive moving={online} vehicle={vehicle.id} />
-              {!online && <View style={styles.dark} />}
-              <Status online={online} />
-              {online && <Timer since={duty.since} />}
-            </View>
-            <View style={styles.control}>
-              <DutySwitch onChange={(next) => void change(next)} online={online} />
-            </View>
+          <View accessibilityLiveRegion="polite" style={styles.status}>
+            <View style={[styles.dot, online && styles.dotOn]} />
+            <Label style={styles.statusText}>{online ? 'Online' : 'Offline'}</Label>
+            {online && <Timer since={duty.since} />}
           </View>
-        </Appear>
+          <Pressable
+            accessibilityLabel="Safety"
+            accessibilityRole="button"
+            onPress={() => open({ name: 'safety' })}
+            style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          >
+            <Icon size={23} source={icons.shield} tint={color.text} />
+          </Pressable>
+        </View>
+      </StreetMap>
 
-        <Problem text={duty.error || rides.error} />
-        {services.length === 0 && (
-          <Words>Our team has not switched on any service for you yet. You get no rides until then.</Words>
-        )}
-        {duty.busy && <Words>One moment...</Words>}
-        {online && <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />}
-
-        <Appear delay={90}>
-          <View style={styles.stats}>
-            <Stat art={require('./images/money.png')} label="Earned today" value={rupees(paise)} />
-            <Stat art={require('./images/map.png')} label="Trips today" value={String(count)} />
-          </View>
-        </Appear>
-
-        <Appear delay={180}>
-          <Card>
-            <View style={styles.vehicle}>
-              <View style={styles.vehicleText}>
-                <Label style={styles.muted}>{vehicle.label}</Label>
-                <Label style={styles.model}>{driver.vehicleModel || vehicle.label}</Label>
-                <Plate number={driver.vehicleNumber} />
+      <View style={styles.panel}>
+        {online && !hasOffers && <Searching />}
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <Problem text={duty.error || rides.error} />
+          {hasOffers ? (
+            <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />
+          ) : (
+            <View style={styles.intro}>
+              <View style={styles.fill}>
+                <Label style={styles.title}>{online ? 'Finding rides near you' : 'You are offline'}</Label>
+                <Label style={styles.muted}>
+                  {duty.busy
+                    ? 'One moment...'
+                    : online
+                      ? 'Keep this app open'
+                      : `${driver.vehicleModel || vehicle.label} is ready to go`}
+                </Label>
+                <View style={styles.plate}>
+                  <Plate number={driver.vehicleNumber} />
+                </View>
               </View>
-              <Image resizeMode="contain" source={vehicleArt[vehicle.id]} style={styles.vehicleArt} />
+              {online ? (
+                <View aria-hidden style={styles.drive}>
+                  <DrivingVehicle type={vehicle.id} width={vehicle.id === 'cab' ? 146 : 122} />
+                  <Road tint="#BDB7A6" />
+                </View>
+              ) : (
+                <Image resizeMode="contain" source={vehiclePhoto[vehicle.id]} style={styles.photo} />
+              )}
             </View>
-          </Card>
-        </Appear>
-
-        {online && <Label style={styles.test}>Keep this app open while you are online.</Label>}
-      </ScrollView>
+          )}
+          {services.length === 0 && (
+            <Words>Our team has not switched on any service for you yet. You get no rides until then.</Words>
+          )}
+          <DutySwitch onChange={(next) => void change(next)} online={online} />
+          <View style={styles.sums}>
+            <Sum label="Today" value={rupees(today.paise)} />
+            <View style={styles.divider} />
+            <Sum label="Trips today" value={String(today.count)} />
+            <View style={styles.divider} />
+            <Sum label="Last 7 days" value={rupees(week.paise)} />
+          </View>
+        </ScrollView>
+      </View>
     </View>
   )
 }
 
-/** Says whether the driver is online. The dot sends out waves while it waits for rides. */
-function Status({ online }: { online: boolean }) {
-  const pulse = useAnimatedValue(0)
+/** A light that runs along the top of the panel while the app waits for a ride. */
+function Searching() {
+  const run = useAnimatedValue(0)
   useEffect(() => {
-    if (!online) return
-    const waves = Animated.loop(
-      Animated.timing(pulse, {
-        duration: 1600,
-        easing: Easing.out(Easing.quad),
-        toValue: 1,
-        useNativeDriver: true,
-      })
+    const loop = Animated.loop(
+      Animated.timing(run, { duration: 1500, easing: Easing.inOut(Easing.quad), toValue: 1, useNativeDriver: true })
     )
-    waves.start()
-    return () => waves.reset()
-  }, [online, pulse])
+    loop.start()
+    return () => loop.stop()
+  }, [run])
   return (
-    <View accessibilityLiveRegion="polite" style={styles.status}>
-      <View style={styles.dotSpace}>
-        {online && (
-          <Animated.View
-            style={[
-              styles.dot,
-              styles.dotOn,
-              styles.dotWave,
-              {
-                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
-                transform: [
-                  { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 3] }) },
-                ],
-              },
-            ]}
-          />
-        )}
-        <View style={[styles.dot, online && styles.dotOn]} />
-      </View>
-      <Label style={styles.statusText}>{online ? 'You are online' : 'You are offline'}</Label>
+    <View style={styles.track}>
+      <Animated.View
+        style={[styles.light, { transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-140, 440] }) }] }]}
+      />
     </View>
   )
 }
@@ -159,107 +163,80 @@ function Timer({ since }: { since: number }) {
   const seconds = Math.max(0, Math.floor((now - since) / 1000))
   const two = (value: number) => String(value).padStart(2, '0')
   return (
-    <View style={styles.timer}>
-      <Label style={styles.statusText}>
-        {Math.floor(seconds / 3600)}:{two(Math.floor(seconds / 60) % 60)}:{two(seconds % 60)}
-      </Label>
-    </View>
+    <Label style={[styles.statusText, styles.time]}>
+      {Math.floor(seconds / 3600)}:{two(Math.floor(seconds / 60) % 60)}:{two(seconds % 60)}
+    </Label>
   )
 }
 
-function Stat({ art, label, value }: { art: number; label: string; value: string }) {
+function Sum({ label, value }: { label: string; value: string }) {
   return (
-    <View accessible style={styles.stat}>
-      <Image source={art} style={styles.statArt} />
-      <View style={styles.vehicleText}>
-        <Label style={styles.statValue}>{value}</Label>
-        <Label style={styles.muted}>{label}</Label>
-      </View>
+    <View accessible style={styles.sum}>
+      <Label style={styles.value}>{value}</Label>
+      <Label style={styles.muted}>{label}</Label>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  page: { backgroundColor: color.page, flex: 1 },
-  content: { gap: 14, padding: 16, paddingBottom: 36 },
+  fill: { flex: 1 },
+  page: { backgroundColor: color.white, flex: 1 },
   pressed: { opacity: 0.7 },
-  avatar: {
+  map: { flex: 1, minHeight: 200 },
+  shade: {
+    experimental_backgroundImage: 'linear-gradient(180deg, #14130FB3 0%, #14130F00 100%)',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  top: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', left: 14, position: 'absolute', right: 14 },
+  round: {
     alignItems: 'center',
-    backgroundColor: color.yellow,
-    borderColor: '#FFFFFFD9',
-    borderRadius: 23,
-    borderWidth: 2,
-    height: 46,
-    justifyContent: 'center',
-    width: 46,
-  },
-  initial: { color: color.text, fontSize: 19, fontWeight: '900' },
-
-  duty: {
     backgroundColor: color.white,
-    borderRadius: 26,
-    boxShadow: '0px 10px 28px #3D300026',
+    borderRadius: 24,
+    boxShadow: '0px 3px 12px #14130F4D',
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
   },
-  scene: {
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    height: 236,
-    overflow: 'hidden',
-  },
-  sky: { height: 480, position: 'absolute', width: '100%' },
-  dark: { backgroundColor: '#14130F66', inset: 0, position: 'absolute' },
-  control: { padding: 14 },
+  avatar: { backgroundColor: color.yellow, borderColor: color.white, borderWidth: 2.5 },
+  initial: { color: color.text, fontSize: 19, fontWeight: '900' },
   status: {
     alignItems: 'center',
-    backgroundColor: '#14130F99',
-    borderRadius: 17,
+    backgroundColor: color.night,
+    borderRadius: 22,
+    boxShadow: '0px 3px 12px #14130F4D',
     flexDirection: 'row',
     gap: 9,
-    height: 34,
-    left: 14,
-    paddingHorizontal: 13,
-    position: 'absolute',
-    top: 14,
+    height: 44,
+    paddingHorizontal: 17,
   },
-  dotSpace: { alignItems: 'center', height: 10, justifyContent: 'center', width: 10 },
-  dot: { backgroundColor: '#B8B2A0', borderRadius: 5, height: 10, width: 10 },
+  dot: { backgroundColor: '#9C9787', borderRadius: 5, height: 10, width: 10 },
   dotOn: { backgroundColor: '#3DE08F' },
-  dotWave: { position: 'absolute' },
-  statusText: {
-    color: color.white,
-    fontSize: 13.5,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '700',
-  },
-  timer: {
-    backgroundColor: '#14130F99',
-    borderRadius: 17,
-    height: 34,
-    justifyContent: 'center',
-    paddingHorizontal: 13,
-    position: 'absolute',
-    right: 14,
-    top: 14,
-  },
+  statusText: { color: color.white, fontSize: 15, fontWeight: '800' },
+  time: { color: color.yellow, fontVariant: ['tabular-nums'] },
 
-  stats: { flexDirection: 'row', gap: 12 },
-  stat: {
-    alignItems: 'center',
+  panel: {
     backgroundColor: color.white,
-    borderRadius: 22,
-    boxShadow: '0px 6px 20px #3D300014',
-    flex: 1,
-    flexDirection: 'row',
-    gap: 11,
-    padding: 14,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    boxShadow: '0px -6px 24px #14130F33',
+    marginTop: -24,
+    maxHeight: '66%',
+    overflow: 'hidden',
   },
-  statArt: { height: 40, width: 40 },
-  statValue: { color: color.text, fontSize: 21, fontWeight: '800' },
-  muted: { color: color.textMuted, fontSize: 12.5 },
-
-  vehicle: { alignItems: 'center', flexDirection: 'row', gap: 12 },
-  vehicleText: { flex: 1 },
-  model: { color: color.text, fontSize: 18, fontWeight: '800', marginBottom: 9 },
-  vehicleArt: { height: 84, width: 104 },
-  test: { color: color.textMuted, fontSize: 12.5, textAlign: 'center' },
+  track: { backgroundColor: '#FFF0C4', height: 4, left: 0, overflow: 'hidden', position: 'absolute', right: 0, top: 0, zIndex: 1 },
+  light: { backgroundColor: color.yellow, borderRadius: 2, height: 4, width: 140 },
+  content: { gap: 16, padding: 18, paddingBottom: 38 },
+  intro: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  title: { color: color.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
+  muted: { color: color.textMuted, fontSize: 13 },
+  plate: { marginTop: 10 },
+  photo: { height: 92, width: 146 },
+  drive: { alignItems: 'center', gap: 5, overflow: 'hidden', width: 150 },
+  sums: { alignItems: 'center', flexDirection: 'row' },
+  sum: { alignItems: 'center', flex: 1, paddingHorizontal: 4 },
+  value: { color: color.text, fontSize: 20, fontWeight: '800' },
+  divider: { backgroundColor: color.line, height: 32, width: 1 },
 })

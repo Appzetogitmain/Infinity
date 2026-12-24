@@ -6,18 +6,19 @@ Theme: night drive. Charcoal and taxi yellow. The logo keeps its own colours on 
 |---|---|
 | `splash.py` | Splash animation: headlights drive along the logo's road and light it up |
 | `sound.py` | Splash sound. The bells ring when the road is complete |
-| `art.py` | Night city, headers, 3D vehicles and line icons |
+| `vehicles.png` | The cab, bike and auto of the app, delivered by Ankit |
+| `vehicles.py` | Splits them into body and wheels, so the app can make them drive |
+| `cab-outline.png` | Shape of the white cab for `vehicles.py` |
+| `art.py` | Night city, headlight beam and line icons |
 
-The 3D icons are Microsoft Fluent Emoji (MIT licence, see `LICENSE-fluent-emoji` in the app's images).
-Download the 3D versions of the icons listed in `art.py` from
-https://github.com/microsoft/fluentui-emoji into one folder first.
-
-Needs Python with `numpy`, `scipy` and `pillow`. Run from the project folder:
+Needs Python with `numpy`, `scipy`, `pillow` and `opencv-python`. Run from the project folder:
 
 ```sh
 python design/driver/splash.py apps/driver-app/src/assets
 python design/driver/sound.py apps/driver-app/android/app/src/main/res/raw/splash.wav
-python design/driver/art.py apps/driver-app/src/images <folder with the 3D icons>
+python design/driver/vehicles.py apps/driver-app/src/images
+python design/driver/art.py apps/driver-app/src/images
 ```
 
-If the length changes, update `PLAY_MS` in `apps/driver-app/src/Splash.tsx`.
+- `vehicles.py` prints where the wheels are. If that changes, update `parts` in `apps/driver-app/src/Vehicles.tsx`.
+- If the splash length changes, update `PLAY_MS` in `apps/driver-app/src/Splash.tsx`.

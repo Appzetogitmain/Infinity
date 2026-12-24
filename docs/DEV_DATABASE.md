@@ -1,6 +1,6 @@
 # Shared development database
 
-The team shares one PostgreSQL database, `infinity_dev`, that runs on our server. It is separate from the live database: different container, network and password.
+The team shares one PostgreSQL database, `infinity_dev`, that runs on our server. For now the live site uses it too, so read the [Database rules](DATABASE.md) first.
 
 You do not install or start anything for it. `npm run dev` opens a secure connection by itself and closes it on Ctrl+C.
 
@@ -18,7 +18,7 @@ Redis is not shared. Run `docker compose up -d redis` in the project root, or wo
 
 - Everyone sees the same data. Only one person runs `npm run db:migrate` at a time.
 - If Prisma asks to **reset** the database, answer **no** and ask the team. A reset deletes everyone's data.
-- `npm test` does not use this database, because the tests delete data. Use the local database from [Setup](SETUP.md) for tests.
+- `npm test` does not use this database, because the tests delete data. GitHub runs them with its own temporary database.
 - Never put real customer data in it, and never commit `.env`.
 
 | Message | Meaning |

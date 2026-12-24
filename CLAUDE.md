@@ -9,7 +9,7 @@ Follow `docs/TEAM_RULES.md` and `docs/ARCHITECTURE.md`. Most important:
 - Change order status only through `changeOrderStatus`. Store money as whole paise.
 - Use `shared/web-ui` and `shared/mobile-ui` components instead of new colours or buttons.
 - This repository is public: never commit secrets, passwords or customer data.
-- Before finishing, run `npm run typecheck`, `npm run lint` and the tests in each project you changed. In `backend`, run `npm run test:unit`; run `npm test` only with a separate local database, because it deletes data.
+- Before finishing, run `npm run typecheck`, `npm run lint` and the tests in each project you changed. In `backend`, run `npm run test:unit`; never run `npm test` there: it deletes data, and GitHub runs it with its own database.
 
 ## Project context: required for every task
 
@@ -22,7 +22,7 @@ Follow `docs/TEAM_RULES.md` and `docs/ARCHITECTURE.md`. Most important:
 
 ## Database
 
-Read `docs/DATABASE.md` before any database work. Use only the development database `infinity_dev`, which `npm run dev` connects to by itself.
+Read `docs/DATABASE.md` before any database work. Use only the development database `infinity_dev`, which `npm run dev` connects to by itself. Never create a separate database, on a PC or on the server. Test the apps with the test phones in that file.
 
 Never do these without Ankit's clear permission. If you are working with someone else, tell them to ask Ankit.
 

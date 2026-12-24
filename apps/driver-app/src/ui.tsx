@@ -8,6 +8,7 @@ import {
   Easing,
   Image,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -200,7 +201,7 @@ export function Field({
   )
 }
 
-/** The night sky on top of a page. */
+/** Title of a page, with road marks below it. */
 export function Header({
   title,
   subtitle,
@@ -217,8 +218,8 @@ export function Header({
   const insets = useSafeAreaInsets()
   useBack(onBack)
   return (
-    <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
-      <Image source={require('./images/header.jpg')} style={styles.cover} />
+    <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <StatusBar barStyle="dark-content" />
       <View style={styles.headerRow}>
         {onBack && (
           <Pressable
@@ -228,7 +229,7 @@ export function Header({
             onPress={onBack}
             style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           >
-            <Icon size={25} source={require('./images/chevron.png')} tint={color.white} />
+            <Icon size={24} source={require('./images/chevron.png')} tint={color.text} />
           </Pressable>
         )}
         <View style={styles.fill}>
@@ -239,6 +240,13 @@ export function Header({
         </View>
         {right}
       </View>
+      {!children && (
+        <View style={styles.marks}>
+          <View style={[styles.mark, styles.markLong]} />
+          <View style={[styles.mark, styles.markMiddle]} />
+          <View style={styles.mark} />
+        </View>
+      )}
       {children}
     </View>
   )
@@ -284,7 +292,6 @@ export function Plate({ number }: { number: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  cover: { height: 'auto', inset: 0, position: 'absolute', width: 'auto' },
   pressed: { opacity: 0.65 },
 
   button: {
@@ -358,26 +365,24 @@ const styles = StyleSheet.create({
   },
   errorText: { color: color.error, fontSize: 13, fontWeight: '600' },
 
-  header: {
-    backgroundColor: color.night,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    overflow: 'hidden',
-    paddingBottom: 22,
-    paddingHorizontal: 20,
-  },
+  header: { backgroundColor: color.page, gap: 12, paddingBottom: 14, paddingHorizontal: 20 },
   headerRow: { alignItems: 'center', flexDirection: 'row', gap: 13, minHeight: 46 },
   back: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF24',
-    borderRadius: 20,
-    height: 40,
+    backgroundColor: color.white,
+    borderRadius: 23,
+    boxShadow: '3px 0px 12px #3D30001F',
+    height: 46,
     justifyContent: 'center',
     transform: [{ rotate: '90deg' }],
-    width: 40,
+    width: 46,
   },
-  title: { color: color.white, fontSize: 23, fontWeight: '800' },
-  subtitle: { color: '#E6DFC9', fontSize: 13.5, marginTop: 1 },
+  marks: { flexDirection: 'row', gap: 6 },
+  mark: { backgroundColor: color.yellow, borderRadius: 2.5, height: 5, width: 7 },
+  markLong: { width: 36 },
+  markMiddle: { width: 16 },
+  title: { color: color.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  subtitle: { color: color.textMuted, fontSize: 14.5, marginTop: 1 },
 
   card: {
     backgroundColor: color.white,

@@ -10,7 +10,7 @@
 8. **No secrets in Git.** This repository is public. Do not add passwords or customer data to documents. The Play Store key files are shared in `signing/`, but their password never goes into Git. Access to medical, KYC and payment data must be audit-logged.
 9. **Use the design system.** Colours, spacing and buttons come from `shared/`.
 10. **Order status changes only through `changeOrderStatus`.** Never update `orders.status` directly.
-11. **Protect the databases.** Use only the development database. Never touch the live one, or reset or change the password of either, without Ankit's permission. See [Database rules](DATABASE.md).
+11. **Protect the databases.** Use only the development database, `infinity_dev`, and never create another one. Never touch the live one, or reset or change the password of either, without Ankit's permission. See [Database rules](DATABASE.md).
 12. **Keep the project context current.** Every change updates its file in [docs/context](context/README.md), in the same commit. Claude does this for you. If you work without Claude, do it yourself.
 
 A feature is done when its acceptance criteria, API contract, tests, role checks, audit logs and analytics events are complete, and the PM has signed off.

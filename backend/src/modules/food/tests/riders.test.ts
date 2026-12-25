@@ -4,7 +4,9 @@ import { assertTransition } from '@/core/orders/order-flow'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { releaseFlow, waitingForDriver } from '../food.flow'
 import { accept, changeStatus, driverScope, offers, release, resend, restaurantScope } from '../orders.service'
+import { askPartners, closePartners } from '../push'
 
+vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeRestaurant: vi.fn(), tellRestaurant: vi.fn() }))
 vi.mock('@/config/logger', () => ({ logger: { info: vi.fn() } }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
@@ -69,6 +71,8 @@ describe('asking the drivers again', () => {
     holds(order('o2', 'preparing'))
     const first = await resend(restaurant, 'o2')
     expect(Date.now() - Date.parse(first.askedAt!)).toBeLessThan(5_000)
+    // The partners' phones ring again.
+    expect(askPartners).toHaveBeenCalledExactlyOnceWith('o2', expect.objectContaining({ radiusKm: 10 }))
     await expect(resend(restaurant, 'o2')).rejects.toMatchObject({ statusCode: 429, code: 'RESEND_TOO_SOON' })
   })
 
@@ -93,6 +97,9 @@ describe('giving an order back', () => {
       return {} as never
     })
     await release('rider', 'o4', 'Flat tyre')
+    const { skip } = vi.mocked(askPartners).mock.calls[0]![1]
+    expect([skip!('rider'), skip!('other')]).toEqual([true, false])
+    expect(closePartners).not.toHaveBeenCalled()
     expect(changeOrderStatus).toHaveBeenCalledWith(expect.objectContaining({ flow: releaseFlow, to: 'preparing' }))
     expect(db.foodOrder.updateMany).toHaveBeenCalledWith({ where: { orderId: 'o4', driverId: 'rider' }, data: { driverId: null } })
 

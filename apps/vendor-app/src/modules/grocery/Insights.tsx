@@ -94,7 +94,7 @@ export function InsightsPage({ store, onBack }: { store: OwnedStoreDto; onBack: 
   )
 }
 
-function Figure({ icon: Icon, value, label, sub, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; sub: string; tint?: string; bg?: string }) {
+function Figure({ icon: Icon, value, label, sub, tint = colors.accent, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; sub: string; tint?: string; bg?: string }) {
   return (
     <View style={styles.figure}>
       <View style={[styles.round, { backgroundColor: bg }]}>

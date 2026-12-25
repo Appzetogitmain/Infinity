@@ -17,6 +17,7 @@ class MainApplication : Application(), ReactApplication {
           add(GoogleMapPackage())
           add(SplashSoundPackage())
           add(OrderSoundPackage())
+          add(RequestCardPackage())
         },
     )
   }

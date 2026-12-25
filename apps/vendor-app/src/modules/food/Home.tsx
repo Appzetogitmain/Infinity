@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { FoodOrderDto, OwnedRestaurantDto, ownerMenuSchema, updateRestaurantSchema } from '@shared/contracts/food'
 import {
-  BarChart3, BellRing, ChefHat, CircleCheck, CirclePause, ClipboardList, Clock, IndianRupee, Package, PackageX, Play, ShieldAlert, ShoppingBag, Star, Tag as TagIcon,
-  Timer, TrendingUp, Truck, UtensilsCrossed, XCircle,
+  BarChart3, BellRing, ChefHat, CircleCheck, ClipboardList, Clock, IndianRupee, Package, PackageX, ShieldAlert, ShoppingBag, Star, Tag as TagIcon,
+  Timer, Truck, UtensilsCrossed, XCircle,
 } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import type { z } from 'zod'
+import { Count, Kpi, Kpis, SalesHero, StatusCard, TrendCard } from '../../dashboard'
+import type { Range } from '../../dashboard'
 import { colors, fs } from '../../theme'
-import { Button, Card, Fill, Heading, Link, Page, Row, Sheet, Text, Toggle } from '../../ui'
+import { Button, Card, Fill, Heading, Link, Page, Row, Sheet, Text } from '../../ui'
 import { useBusy } from '../../useLoad'
-import { Bars } from './charts'
 import { byDay, firstName, itemSummary, rupees, showTime, stageOf, stages, startOfDay, summarize, today, topDishes, waited } from './model'
 import type { Stage } from './model'
 import { WalletChip } from './money/WalletChip'
@@ -29,16 +30,17 @@ const MAX_NEW = 2
 const SLOW_MS = 3 * 60_000
 
 /**
- * Home. What an owner needs, in this order: taking orders or not, orders that wait for an answer, today's numbers,
- * the order pipeline, the latest orders, earnings, stock, performance and four shortcuts.
+ * Home, as a dashboard. What an owner needs, in this order: taking orders or not, orders that wait for an answer,
+ * today's numbers, the graph of the last days, the order pipeline, the latest orders, stock, performance and four shortcuts.
  * Every number is counted on the phone from the orders the server returned.
  */
-export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onOpen, onRefresh }: {
+export function Home({ shop, orders, live, history, historyError, menu, now, onSave, onGo, onOpen, onRefresh }: {
   shop: OwnedRestaurantDto
   /** The live orders and those of the last 30 days, newest first. */
   orders: FoodOrderDto[]
   live: LiveOrders
   history: History | undefined
+  historyError: string | undefined
   menu: OwnerMenu | undefined
   now: number
   onSave: SaveShop
@@ -50,6 +52,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
   const [isPausing, setPausing] = useState(false)
   const [busy, run] = useBusy()
   const [error, setError] = useState('')
+  const [range, setRange] = useState<Range>('week')
   const save: SaveShop = async (body, shown) => {
     let message = ''
     await run(async () => {
@@ -65,7 +68,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
   const day = today(orders, new Date(now))
   // With 100 or more orders in one answer and all of them from today, there may be more than the app has read.
   const isCapped = !history?.isComplete && (live.orders?.length ?? 0) >= PAGE && live.orders?.at(-1) !== undefined && new Date(live.orders.at(-1)!.createdAt) >= startOfDay(new Date(now))
-  const week = byDay(orders, 7, new Date(now))
+  const yesterday = byDay(orders, 2, new Date(now))[0]!
   const month = summarize(orders)
   const best = topDishes(orders, 5)
   const off = menu?.items.filter((item) => !item.isAvailable) ?? []
@@ -160,13 +163,28 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
         <Notice action="Open stock" icon={PackageX} onPress={() => onGo('inventory')} sub={soldOutBest.map((dish) => dish.name).join(', ')} tint={colors.warning} title={`${soldOutBest.length} best ${soldOutBest.length === 1 ? 'seller is' : 'sellers are'} out of stock`} />
       )}
 
-      <Heading>{isCapped ? `Today's business (your latest ${PAGE} orders)` : "Today's business"}</Heading>
-      <View style={styles.grid}>
-        <Figure icon={ClipboardList} isLoading={isLoading} label="Orders" value={String(day.orders)} />
-        <Figure icon={IndianRupee} isLoading={isLoading} label="Sales, delivered" value={rupees(day.salesPaise)} />
-        <Figure bg={colors.warningSoft} icon={Clock} isLoading={isLoading} label="Waiting for you" tint={colors.warning} value={String(waiting.length)} />
-        <Figure icon={CircleCheck} isLoading={isLoading} label="Completed" value={String(day.completed)} />
-      </View>
+      <SalesHero
+        earned={isLoading ? undefined : day.earnedPaise}
+        money={rupees}
+        note={isCapped ? `Counted from your latest ${PAGE} orders` : undefined}
+        sales={isLoading ? undefined : day.salesPaise}
+        yesterday={history ? yesterday.salesPaise : undefined}
+      />
+      <Kpis>
+        <Kpi icon={ClipboardList} label="Orders today" tone="blue" note={history ? `${yesterday.orders} yesterday` : 'Today so far'} value={isLoading ? undefined : day.orders} />
+        <Kpi icon={CircleCheck} label="Completed" tone="green" note="Delivered today" value={isLoading ? undefined : day.completed} />
+        <Kpi icon={Clock} label="Waiting for you" note={waiting.length ? 'Answer them now' : 'All answered'} tone="orange" value={isLoading ? undefined : waiting.length} />
+        <Kpi format={rupees} icon={IndianRupee} label="Average order" money tone="violet" note="Today's delivered" value={isLoading ? undefined : day.completed ? Math.round(day.salesPaise / day.completed) : 0} />
+      </Kpis>
+
+      <TrendCard
+        money={rupees}
+        note={history && !history.isComplete ? 'Counted from your latest 500 orders.' : undefined}
+        onMore={() => onGo('reports')}
+        onRange={setRange}
+        points={history || historyError ? byDay(orders, range === 'week' ? 7 : 30, new Date(now)) : undefined}
+        range={range}
+      />
 
       <Card action="View all orders" onAction={() => onGo('orders')} title="Order management">
         <View style={styles.stages}>
@@ -175,7 +193,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
               <View style={[styles.stageIcon, { backgroundColor: stages[stage].bg }]}>
                 <Icon color={stages[stage].fg} size={16} />
               </View>
-              <NativeText style={[styles.stageNum, { color: stages[stage].fg }]}>{isLoading ? '–' : count(stage)}</NativeText>
+              {isLoading ? <NativeText style={[styles.stageNum, { color: stages[stage].fg }]}>–</NativeText> : <Count style={[styles.stageNum, { color: stages[stage].fg }]} value={count(stage)} />}
               <NativeText numberOfLines={2} style={styles.stageLabel}>{label}</NativeText>
             </Pressable>
           ))}
@@ -198,19 +216,6 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
         ))}
       </Card>
 
-      <Card action="Reports" onAction={() => onGo('reports')} title="What you earned">
-        <View style={styles.cells}>
-          <Cell label="Today" value={rupees(day.earnedPaise)} />
-          <Cell label="Last 7 days" value={rupees(week.reduce((sum, each) => sum + each.earnedPaise, 0))} />
-          <Cell label={history && !history.isComplete ? 'Latest 500 orders' : 'Last 30 days'} value={history ? rupees(month.earnedPaise) : '–'} />
-        </View>
-        <Row>
-          <TrendingUp color={colors.primary} size={14} />
-          <NativeText style={styles.sub}>Last 7 days, after commission, for delivered orders</NativeText>
-        </Row>
-        <Bars data={week.map(({ key, label, earnedPaise }) => ({ key, label, value: earnedPaise }))} format={rupees} title="What you earned on each of the last 7 days" />
-      </Card>
-
       <Card title="Menu and inventory">
         <Pressable
           accessibilityLabel="Update inventory"
@@ -218,7 +223,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
           onPress={() => onGo('inventory')}
           style={[styles.stock, off.length > 0 && styles.stockAlert]}
         >
-          {off.length > 0 ? <PackageX color={colors.warning} size={18} /> : <CircleCheck color={colors.primary} size={18} />}
+          {off.length > 0 ? <PackageX color={colors.warning} size={18} /> : <CircleCheck color={colors.accent} size={18} />}
           <NativeText numberOfLines={2} style={[styles.stockText, off.length > 0 && { color: colors.warning }]}>
             {!menu ? 'Loading your menu…' : off.length > 0 ? `${off.length} ${off.length === 1 ? 'item is' : 'items are'} out of stock` : menu.items.length ? 'All items are in stock' : 'Add your first dish'}
           </NativeText>
@@ -249,7 +254,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
         {([['Menu', UtensilsCrossed, 'inventory'], ['Offers', TagIcon, 'offers'], ['Reports', BarChart3, 'reports'], ['Reviews', Star, 'reviews']] as const).map(([label, Icon, to]) => (
           <Pressable accessibilityLabel={label} accessibilityRole="button" key={label} onPress={() => onGo(to)} style={styles.quickTile}>
             <View style={styles.quickIcon}>
-              <Icon color={colors.primary} size={18} />
+              <Icon color={colors.accent} size={18} />
             </View>
             <NativeText numberOfLines={1} style={styles.quickText}>{label}</NativeText>
           </Pressable>
@@ -263,41 +268,16 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
 function OnlineCard({ shop, now, busy, onSave, onPause }: { shop: OwnedRestaurantDto; now: number; busy: boolean; onSave: SaveShop; onPause: () => void }) {
   const isOn = shop.isAcceptingOrders
   const isPaused = isOn && shop.pausedUntil !== null && Date.parse(shop.pausedUntil) > now
-  const tone = isPaused
-    ? { bg: colors.warningSoft, edge: colors.amber, fg: colors.warning }
-    : isOn
-      ? { bg: colors.soft, edge: colors.line, fg: colors.deep }
-      : { bg: colors.surfaceLight, edge: colors.border, fg: colors.textSecondary }
-  const Icon = isPaused ? CirclePause : CircleCheck
   const resume = () => void onSave({ pauseMinutes: 0 }, { pausedUntil: null })
   return (
-    <View style={[styles.online, { backgroundColor: tone.bg, borderColor: tone.edge }]}>
-      <Row>
-        <View style={[styles.beacon, { backgroundColor: isPaused ? colors.amber : isOn ? colors.success : colors.textMuted }]}>
-          <Icon color={colors.white} size={18} />
-        </View>
-        <Fill>
-          <NativeText style={[styles.onlineTitle, { color: tone.fg }]}>{isPaused ? 'Orders paused' : isOn ? 'Accepting orders' : 'Outlet offline'}</NativeText>
-          <NativeText numberOfLines={2} style={[styles.sub, { color: tone.fg }]}>
-            {isPaused ? `Back at ${showTime(shop.pausedUntil!)}` : !isOn ? 'Switch on to open' : shop.isOpen ? 'Your outlet is visible to customers' : shop.closedReason || 'Closed right now'}
-          </NativeText>
-        </Fill>
-        {isPaused ? (
-          <Pressable accessibilityLabel="Resume orders now" accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={resume} style={[styles.resume, busy && styles.dim]}>
-            <Play color={colors.white} fill={colors.white} size={14} />
-            <NativeText style={styles.resumeText}>Resume</NativeText>
-          </Pressable>
-        ) : (
-          <Toggle disabled={busy} label="Take orders" onChange={(isAcceptingOrders) => void onSave({ isAcceptingOrders }, { isAcceptingOrders })} value={isOn} />
-        )}
-      </Row>
-      {isOn && !isPaused && (
-        <Pressable accessibilityLabel="Take a break" accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={onPause} style={styles.pill}>
-          <CirclePause color={colors.textSecondary} size={14} />
-          <NativeText style={styles.pillText}>Take a break</NativeText>
-        </Pressable>
-      )}
-    </View>
+    <StatusCard
+      disabled={busy}
+      onBreak={isOn && !isPaused ? onPause : undefined}
+      onPress={isPaused ? resume : () => void onSave({ isAcceptingOrders: !isOn }, { isAcceptingOrders: !isOn })}
+      state={isPaused ? 'paused' : isOn ? 'on' : 'off'}
+      sub={isPaused ? `Back at ${showTime(shop.pausedUntil!)}` : !isOn ? 'Tap the button to open' : shop.isOpen ? undefined : shop.closedReason || 'Closed right now'}
+      title={isPaused ? 'Orders paused' : isOn ? 'Accepting orders' : 'Outlet offline'}
+    />
   )
 }
 
@@ -314,20 +294,6 @@ function Notice({ icon: Icon, title, sub, tint, action, onPress }: { icon: Lucid
   )
 }
 
-function Figure({ icon: Icon, value, label, isLoading, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; isLoading: boolean; tint?: string; bg?: string }) {
-  return (
-    <View accessibilityLabel={`${label}: ${isLoading ? 'loading' : value}`} accessible style={styles.figure}>
-      <View style={[styles.figureIcon, { backgroundColor: bg }]}>
-        <Icon color={tint} size={16} />
-      </View>
-      <Fill>
-        <NativeText numberOfLines={1} style={styles.figureValue}>{isLoading ? '–' : value}</NativeText>
-        <NativeText numberOfLines={1} style={styles.sub}>{label}</NativeText>
-      </Fill>
-    </View>
-  )
-}
-
 const Cell = ({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) => (
   <View style={[styles.cell, wide && styles.cellWide]}>
     <NativeText numberOfLines={1} style={styles.cellValue}>{value}</NativeText>
@@ -335,7 +301,7 @@ const Cell = ({ label, value, wide = false }: { label: string; value: string; wi
   </View>
 )
 
-function Tile({ icon: Icon, value, label, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
+function Tile({ icon: Icon, value, label, tint = colors.accent, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
   return (
     <View accessibilityLabel={`${label}: ${value}`} accessible style={styles.perfTile}>
       <View style={[styles.perfIcon, { backgroundColor: bg }]}>
@@ -347,7 +313,7 @@ function Tile({ icon: Icon, value, label, tint = colors.primary, bg = colors.sof
   )
 }
 
-const tile = '#F7FBF9'
+const tile = '#F7F7FB'
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 10 },
@@ -358,16 +324,9 @@ const styles = StyleSheet.create({
   status: { alignItems: 'center', flexDirection: 'row', gap: 6 },
   dot: { borderRadius: 3, height: 6, width: 6 },
   headSub: { color: 'rgba(255,255,255,0.82)', flexShrink: 1, fontSize: fs.label, fontWeight: '600' },
-  online: { borderRadius: 18, borderWidth: 1, gap: 10, padding: 14 },
-  beacon: { alignItems: 'center', borderRadius: 17, height: 34, justifyContent: 'center', width: 34 },
-  onlineTitle: { fontSize: fs.card, fontWeight: '600' },
   sub: { color: colors.textSecondary, fontSize: fs.label },
   slow: { color: colors.danger, fontWeight: '700' },
   strong: { color: colors.text, fontSize: fs.body, fontWeight: '600' },
-  resume: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 19, flexDirection: 'row', gap: 6, height: 38, paddingHorizontal: 16 },
-  resumeText: { color: colors.white, fontSize: fs.body, fontWeight: '600' },
-  pill: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.7)', borderColor: '#CBD5E1', borderRadius: 16, borderWidth: 1, flexDirection: 'row', gap: 6, height: 32, paddingHorizontal: 12 },
-  pillText: { color: colors.textSecondary, fontSize: fs.secondary, fontWeight: '600' },
   alertCard: { backgroundColor: colors.surface, borderColor: colors.danger, borderRadius: 20, borderWidth: 1, gap: 10, padding: 14 },
   cardTitle: { color: colors.text, fontSize: fs.card, fontWeight: '700' },
   newOrder: { borderTopColor: colors.surfaceLight, borderTopWidth: 1, gap: 10, paddingTop: 10 },
@@ -380,10 +339,6 @@ const styles = StyleSheet.create({
   acceptText: { color: colors.white, fontSize: fs.secondary, fontWeight: '600' },
   dim: { opacity: 0.55 },
   notice: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1, flexDirection: 'row', gap: 10, padding: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  figure: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1, flexBasis: '47%', flexDirection: 'row', flexGrow: 1, gap: 10, padding: 12 },
-  figureIcon: { alignItems: 'center', borderRadius: 17, height: 34, justifyContent: 'center', width: 34 },
-  figureValue: { color: colors.text, fontSize: fs.title, fontWeight: '700' },
   stages: { flexDirection: 'row', gap: 8 },
   stage: { alignItems: 'center', backgroundColor: tile, borderRadius: 14, flex: 1, gap: 4, paddingHorizontal: 2, paddingVertical: 10 },
   stageIcon: { alignItems: 'center', borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
@@ -399,7 +354,7 @@ const styles = StyleSheet.create({
   stock: { alignItems: 'center', backgroundColor: colors.soft, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flexDirection: 'row', gap: 10, padding: 12 },
   stockAlert: { backgroundColor: colors.warningSoft, borderColor: colors.amber },
   stockText: { color: colors.deep, flex: 1, fontSize: fs.secondary, fontWeight: '600' },
-  stockGo: { color: colors.primary, fontSize: fs.secondary, fontWeight: '700' },
+  stockGo: { color: colors.accent, fontSize: fs.secondary, fontWeight: '700' },
   perf: { flexDirection: 'row', gap: 6 },
   perfTile: { alignItems: 'center', backgroundColor: tile, borderRadius: 14, flex: 1, gap: 3, paddingHorizontal: 2, paddingVertical: 10 },
   perfIcon: { alignItems: 'center', borderRadius: 13, height: 26, justifyContent: 'center', width: 26 },

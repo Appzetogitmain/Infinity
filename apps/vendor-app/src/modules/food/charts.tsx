@@ -43,7 +43,7 @@ export function Bars({ data, format, title }: { data: Bar[]; format: (value: num
               bar.value > 0 ? (
                 <Path
                   d={barPath(i * slot + (slot - barWidth) / 2, barWidth, Math.max(3, (bar.value / max) * HEIGHT))}
-                  fill={bar.key === pickedKey ? colors.deep : colors.primary}
+                  fill={bar.key === pickedKey ? colors.deep : colors.accent}
                   key={bar.key}
                 />
               ) : null
@@ -105,5 +105,5 @@ const styles = StyleSheet.create({
   shareName: { color: colors.text, flex: 1, fontSize: fs.body, fontWeight: '600' },
   shareValue: { color: colors.text, fontSize: fs.secondary, fontWeight: '600' },
   track: { backgroundColor: colors.surfaceLight, borderRadius: 3, height: 6, overflow: 'hidden' },
-  fillBar: { backgroundColor: colors.primary, borderRadius: 3, height: 6 },
+  fillBar: { backgroundColor: colors.accent, borderRadius: 3, height: 6 },
 })

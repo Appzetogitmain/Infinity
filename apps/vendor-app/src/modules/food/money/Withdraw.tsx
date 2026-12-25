@@ -271,7 +271,7 @@ function AskSheet({ path, availablePaise, onClose, onSent }: { path: string; ava
 
 const styles = StyleSheet.create({
   label: { color: colors.textSecondary, fontSize: fs.secondary, fontWeight: '600' },
-  due: { color: colors.primary, fontSize: 30, fontWeight: '700' },
+  due: { color: colors.accent, fontSize: 30, fontWeight: '700' },
   pair: { borderColor: colors.border, borderTopWidth: 1, flexDirection: 'row', gap: 12, paddingTop: 10 },
   figure: { flex: 1, gap: 2 },
   amount: { color: colors.text, fontSize: fs.amount, fontWeight: '700' },

@@ -232,7 +232,7 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
 
   const page =
     tab === 'home' ? (
-      <Home history={past.data} live={live} menu={menu.data} now={now} onGo={go} onOpen={openOrderPage} onRefresh={refresh} onSave={onSave} orders={orders} shop={shop} />
+      <Home history={past.data} historyError={past.error} live={live} menu={menu.data} now={now} onGo={go} onOpen={openOrderPage} onRefresh={refresh} onSave={onSave} orders={orders} shop={shop} />
     ) : tab === 'orders' ? (
       <Orders isComplete={past.data?.isComplete ?? true} live={live} now={now} onOnline={goOnline} onOpen={openOrderPage} onTab={setOrderTab} orders={orders} shop={shop} tab={orderTab} />
     ) : tab === 'menu' ? (

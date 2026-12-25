@@ -20,16 +20,16 @@ function Leaves({ right = false, bottom }: { right?: boolean; bottom: number }) 
   return (
     <View style={[styles.leaves, { bottom }, right ? styles.leavesRight : styles.leavesLeft]}>
       <Svg height={132} viewBox="0 0 96 132" width={96}>
-        <G transform="translate(6 130) rotate(8)"><Path d={LEAF} fill={colors.primary} fillOpacity={0.75} /></G>
-        <G transform="translate(8 132) rotate(48) scale(0.9)"><Path d={LEAF} fill={colors.primary} fillOpacity={0.5} /></G>
-        <G transform="translate(4 128) rotate(-18) scale(0.7)"><Path d={LEAF} fill={colors.primary} /></G>
+        <G transform="translate(6 130) rotate(8)"><Path d={LEAF} fill={colors.accent} fillOpacity={0.75} /></G>
+        <G transform="translate(8 132) rotate(48) scale(0.9)"><Path d={LEAF} fill={colors.accent} fillOpacity={0.5} /></G>
+        <G transform="translate(4 128) rotate(-18) scale(0.7)"><Path d={LEAF} fill={colors.accent} /></G>
       </Svg>
     </View>
   )
 }
 
 /**
- * The banner at the top: a picture that fades into the teal of the app, with the title over it.
+ * The banner at the top: a picture that fades into the midnight of the app, with the title over it.
  * `height` is the least height of the whole banner. `left` is the first screen's form: a large title on the left.
  */
 export function Hero({ image, title, subtitle, height, overlap = SHEET_OVERLAP, icon: Icon, left = false, rounded = false, leaves = false, onBack }: {
@@ -52,7 +52,7 @@ export function Hero({ image, title, subtitle, height, overlap = SHEET_OVERLAP, 
       {/* Its own layer: a size of 100% straight inside the banner leaves out the padding of the banner on a phone. */}
       <View style={StyleSheet.absoluteFill}>
         <Image accessibilityIgnoresInvertColors source={image} style={styles.heroImage} />
-        {/* Dark at the top for the status bar, teal at the bottom so the title can be read over any picture. */}
+        {/* Dark at the top for the status bar, midnight at the bottom so the title can be read over any picture. */}
         <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 10 10" width="100%">
           <Defs>
             <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">
@@ -86,10 +86,10 @@ export function Waves({ height = 64 }: { height?: number }) {
   return (
     <View style={[styles.waves, { height }]}>
       <Svg height="100%" preserveAspectRatio="none" viewBox="0 0 360 64" width="100%">
-        <Path d="M0 18 C44 8 68 46 124 50 C158 53 180 60 190 64 L0 64 Z" fill={colors.primary} opacity={0.16} />
-        <Path d="M0 40 C40 30 70 56 118 64 L0 64 Z" fill={colors.primary} opacity={0.16} />
-        <Path d="M360 14 C312 6 292 44 238 48 C202 51 178 60 164 64 L360 64 Z" fill={colors.primary} opacity={0.16} />
-        <Path d="M360 38 C322 30 290 58 244 64 L360 64 Z" fill={colors.primary} opacity={0.14} />
+        <Path d="M0 18 C44 8 68 46 124 50 C158 53 180 60 190 64 L0 64 Z" fill={colors.accent} opacity={0.16} />
+        <Path d="M0 40 C40 30 70 56 118 64 L0 64 Z" fill={colors.accent} opacity={0.16} />
+        <Path d="M360 14 C312 6 292 44 238 48 C202 51 178 60 164 64 L360 64 Z" fill={colors.accent} opacity={0.16} />
+        <Path d="M360 38 C322 30 290 58 244 64 L360 64 Z" fill={colors.accent} opacity={0.14} />
       </Svg>
     </View>
   )
@@ -140,7 +140,7 @@ export function StepTitle({ icon: Icon, title, children }: { icon?: LucideIcon |
   return (
     <View style={styles.titleRow}>
       <IconCircle size={52}>
-        <Icon color={colors.primary} size={26} />
+        <Icon color={colors.accent} size={26} />
       </IconCircle>
       <View style={styles.fill}>
         <Text accessibilityRole="header" style={[styles.title, styles.titleStrong]}>{title}</Text>
@@ -167,7 +167,7 @@ export function PhoneField({ value, onChange, error, onSubmit }: {
   return (
     <View style={styles.phoneWrap}>
       <View style={[styles.phoneBox, focused && styles.boxFocused, error !== '' && styles.boxError]}>
-        <Phone color={focused ? colors.primary : colors.textSecondary} size={20} strokeWidth={2.2} />
+        <Phone color={focused ? colors.accent : colors.textSecondary} size={20} strokeWidth={2.2} />
         <Text style={styles.phoneCode}>+91</Text>
         <View style={styles.phoneLine} />
         <TextInput
@@ -181,7 +181,7 @@ export function PhoneField({ value, onChange, error, onSubmit }: {
           placeholder="10-digit mobile number"
           placeholderTextColor={colors.textMuted}
           returnKeyType="done"
-          selectionColor={colors.primary}
+          selectionColor={colors.accent}
           style={styles.phoneInput}
           textContentType="telephoneNumber"
           value={value}
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 5,
   },
   heroSubtitleLeft: { fontSize: fs.card, lineHeight: 20, maxWidth: '100%', textAlign: 'left' },
-  heroBar: { alignSelf: 'center', backgroundColor: colors.primary, borderRadius: 2, height: 4, marginTop: 12, width: 46 },
+  heroBar: { alignSelf: 'center', backgroundColor: colors.accent, borderRadius: 2, height: 4, marginTop: 12, width: 46 },
   back: {
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.22)',
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
   },
   steps: { alignSelf: 'center', flexDirection: 'row', gap: 5 },
   stepBar: { backgroundColor: colors.border, borderRadius: 3, height: 5, width: 14 },
-  stepBarDone: { backgroundColor: colors.primary },
+  stepBarDone: { backgroundColor: colors.accent },
   stepBarNow: { width: 28 },
   circle: { alignItems: 'center', justifyContent: 'center' },
 
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 18,
   },
-  boxFocused: { borderColor: colors.primary },
+  boxFocused: { borderColor: colors.accent },
   boxError: { borderColor: colors.danger },
   phoneCode: { color: colors.text, fontSize: fs.card, fontWeight: '600' },
   phoneLine: { backgroundColor: colors.border, height: 22, width: 1 },
@@ -408,8 +408,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     maxWidth: 52,
   },
-  codeBoxFilled: { borderColor: colors.primary },
-  codeBoxNow: { backgroundColor: colors.soft, borderColor: colors.primary },
+  codeBoxFilled: { borderColor: colors.accent },
+  codeBoxNow: { backgroundColor: colors.soft, borderColor: colors.accent },
   codeBoxError: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   digit: { color: colors.text, fontSize: fs.amount, fontWeight: '700' },
   // Some Android keyboards draw the typed text in spite of the clear colour: at this size it cannot be seen behind the boxes.
@@ -426,12 +426,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
     width: 24,
   },
-  checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   termsText: { color: colors.textSecondary, flex: 1, fontSize: fs.secondary, lineHeight: 18 },
   termsName: { color: colors.text, fontWeight: '700' },
 
   trust: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 16, flexDirection: 'row', gap: 14, marginTop: 18, paddingHorizontal: 18, paddingVertical: 14 },
   trustText: { color: colors.textSecondary, flex: 1, fontSize: fs.secondary, lineHeight: 17 },
   timer: { backgroundColor: colors.soft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  timerText: { color: colors.primary, fontSize: fs.secondary, fontWeight: '600' },
+  timerText: { color: colors.accent, fontSize: fs.secondary, fontWeight: '600' },
 })

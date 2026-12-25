@@ -94,7 +94,7 @@ export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onE
       <Box>
         <Row>
           <View style={styles.icon}>
-            <BellRing color={colors.primary} size={18} />
+            <BellRing color={colors.accent} size={18} />
           </View>
           <Fill>
             <NativeText style={styles.title}>Ring for a new order</NativeText>

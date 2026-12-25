@@ -63,7 +63,7 @@ export function InvoicesTax({ shop, onBack }: MoneyProps) {
       <Box>
         <Row>
           <View style={styles.icon}>
-            <ReceiptText color={colors.primary} size={20} />
+            <ReceiptText color={colors.accent} size={20} />
           </View>
           <Fill>
             <Strong>{shop.name}</Strong>

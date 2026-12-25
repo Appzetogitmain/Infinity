@@ -55,7 +55,7 @@ export function StorefrontScreen({ store, onBack }: ExtraScreenProps) {
           <Image accessibilityLabel={`Photo of ${seen.name}`} source={{ uri: photoUrl(seen.image) }} style={styles.cover} />
         ) : (
           <View style={[styles.cover, styles.noCover]}>
-            <Store color={colors.primary} size={34} />
+            <Store color={colors.accent} size={34} />
           </View>
         )}
         <NativeText accessibilityRole="header" style={styles.name}>{seen.name}</NativeText>
@@ -114,7 +114,7 @@ export function StorefrontScreen({ store, onBack }: ExtraScreenProps) {
 
 const Info = ({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) => (
   <View accessibilityLabel={`${label}: ${value}`} accessible style={styles.info}>
-    <Icon color={colors.primary} size={16} />
+    <Icon color={colors.accent} size={16} />
     <NativeText numberOfLines={1} style={styles.infoValue}>{value}</NativeText>
     <NativeText numberOfLines={1} style={styles.infoLabel}>{label}</NativeText>
   </View>

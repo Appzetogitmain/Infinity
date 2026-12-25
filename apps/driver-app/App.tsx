@@ -36,6 +36,7 @@ import { vehicleOf } from './src/modules/mobility/vehicles'
 import { drawnVehicle, modeOfService } from './src/mode'
 import type { Mode } from './src/mode'
 import { useOrderRing } from './src/orderSound'
+import { RequestCardPrompt, forgetRequestCard, useOnlineService } from './src/requestCard'
 import { Page, Sheet, State } from './src/parts'
 import { vehiclePhoto } from './src/Vehicles'
 import { color, useBack } from './src/ui'
@@ -57,6 +58,7 @@ export default function App() {
     } catch {
       return Alert.alert('Could not log out', 'Please try again.')
     }
+    forgetRequestCard()
     setPreloaded(undefined) // the next login may be someone else
     setSession(null)
   }, [])
@@ -162,6 +164,7 @@ function Approved({
   onLogout: () => void
 }) {
   const duty = useDuty(driver, onDriver, onRefused)
+  useOnlineService(duty.isOnline, session.token)
   // One job at a time: no ride offers during a delivery, and no delivery requests during a ride.
   const [isDelivering, setIsDelivering] = useState(true) // until the app knows
   const rides = useRides(duty.isOnline && !isDelivering)
@@ -380,6 +383,7 @@ function Approved({
           <DeliveryOffers deliveries={deliveries} from={duty.place} />
         </Sheet>
       )}
+      <RequestCardPrompt />
     </TaxiProvider>
   )
 }

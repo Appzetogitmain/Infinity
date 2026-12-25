@@ -165,7 +165,7 @@ export function Menu({ shopId, menu, error, onReload, onChange, onOpen }: {
                   </Pressable>
                   {isOwn && (
                     <Pressable accessibilityLabel={`Change the category ${each.name}`} accessibilityRole="button" hitSlop={8} onPress={() => setOpen({ category: each, kind: 'category' })} style={styles.edit}>
-                      <Pencil color={colors.primary} size={14} />
+                      <Pencil color={colors.accent} size={14} />
                     </Pressable>
                   )}
                 </View>
@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
   price: { color: colors.text, fontSize: fs.card, fontWeight: '700' },
   was: { color: colors.textMuted, fontSize: fs.secondary, textDecorationLine: 'line-through' },
   stock: { alignItems: 'center', gap: 4, width: 76 },
-  stockText: { color: colors.primary, fontSize: fs.meta, fontWeight: '700', textAlign: 'center' },
+  stockText: { color: colors.accent, fontSize: fs.meta, fontWeight: '700', textAlign: 'center' },
   stockOff: { color: colors.danger },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 20, borderWidth: 1, flexBasis: '46%', flexGrow: 1, ...shadow },

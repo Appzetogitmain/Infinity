@@ -20,7 +20,7 @@ const HEIGHT = 400
 const FRAMES = 52
 const MS = 33 // of one frame
 /** The background of the screen (src/Splash.tsx) and of the native launch screen. */
-const NIGHT = '#052D29' // a teal that lossy WebP gives back unchanged, so no edge shows
+const NIGHT = '#000000' // black, which lossy WebP gives back unchanged, so no edge shows
 
 /** Runs in the browser. Returns the frames, the still picture and the wordmark as data addresses. */
 async function draw(symbolSource, logoSource, { WIDTH, HEIGHT, FRAMES, NIGHT }) {

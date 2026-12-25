@@ -36,7 +36,7 @@ export function Bars({ data, format, title }: { data: Bar[]; format: (value: num
               const height = bar.value > 0 ? Math.max(3, (bar.value / max) * HEIGHT) : 0
               return height ? (
                 <Rect
-                  fill={bar.key === pickedKey ? colors.deep : colors.primary}
+                  fill={bar.key === pickedKey ? colors.deep : colors.accent}
                   height={height}
                   key={bar.key}
                   rx={Math.min(4, barWidth / 2)}
@@ -104,5 +104,5 @@ const styles = StyleSheet.create({
   shareValue: { color: colors.text, fontSize: fs.secondary, fontWeight: '600' },
   shareSub: { color: colors.textSecondary, fontSize: fs.label },
   track: { backgroundColor: colors.surfaceLight, borderRadius: 3, height: 6, overflow: 'hidden' },
-  fillBar: { backgroundColor: colors.primary, borderRadius: 3, height: 6 },
+  fillBar: { backgroundColor: colors.accent, borderRadius: 3, height: 6 },
 })

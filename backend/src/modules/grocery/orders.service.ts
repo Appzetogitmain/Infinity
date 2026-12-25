@@ -31,6 +31,7 @@ import {
   waitingForDriver,
   type Actor,
 } from './grocery.flow'
+import { askPartners, closeStore, closePartners, tellStore } from './push'
 import { closedReason, computeBill, distanceKm, share } from './pricing'
 import { getSettings } from './settings.service'
 import { onShelf, radiusOf } from './stores.service'
@@ -45,6 +46,8 @@ const OFFER_KM = 10
 const FRESH_LOCATION = 10 * 60_000
 
 const calls = riderCalls()
+/** Who a delivery request is pushed to: the same partners who would see it in the app. */
+const reach = { radiusKm: OFFER_KM, maxAgeMs: FRESH_LOCATION }
 
 const parts = {
   order: { include: { events: { orderBy: { createdAt: 'asc' } } } },
@@ -269,6 +272,7 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
       })
     },
   })
+  void tellStore(id)
   return get(customerScope(customer.id), id)
 }
 
@@ -320,6 +324,10 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
       }
     },
   })
+  const from = row.order.status as GroceryState
+  if (from === 'created') void closeStore(id)
+  if (from === 'created' && to === 'confirmed') void askPartners(id, reach)
+  if (isCancelled(to) && !row.driverId && waitingForDriver.includes(from)) void closePartners(id, reach)
   return get(scope, id)
 }
 
@@ -385,6 +393,7 @@ export async function accept(accountId: string, id: string) {
     if (!(await tx.order.count({ where: { id, module, status: { in: waitingForDriver } } }))) throw taken()
     await tx.groceryOrder.update({ where: { orderId: id }, data: { driverId: accountId } })
   })
+  void closePartners(id, reach, accountId)
   return get(driverScope(accountId), id)
 }
 
@@ -420,6 +429,7 @@ export async function release(accountId: string, id: string, reason: string) {
     })
   }
   calls.giveBack(id, accountId)
+  void askPartners(id, { ...reach, skip: (other) => calls.hasGivenBack(id, other) })
   logger.info({ orderId: id, accountId, reason }, 'A delivery partner gave an order back')
   return notHeld((await toDtos([await find({ viewer: 'driver', where: {} }, id)], 'driver'))[0]!)
 }
@@ -431,6 +441,7 @@ export async function resend(scope: Scope, id: string) {
     throw ApiError.conflict('This order is not waiting for a delivery partner.', 'NOT_WAITING')
   }
   calls.resend(id, acceptedAt(row))
+  void askPartners(id, { ...reach, skip: (other) => calls.hasGivenBack(id, other) })
   return get(scope, id)
 }
 

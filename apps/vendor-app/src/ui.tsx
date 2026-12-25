@@ -41,7 +41,7 @@ export function useNow(every = 15_000) {
   return now
 }
 
-/** A page under the teal bar. The content scrolls, and moves up for the keyboard. */
+/** A page under the midnight bar. The content scrolls, and moves up for the keyboard. */
 export function Page({
   title,
   onBack,
@@ -92,18 +92,19 @@ export function Page({
       </View>
       <View style={styles.fill}>
         <ScrollView
+          showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingBottom: (bar || flush ? 0 : bottom) + (float ? 88 : 24) }]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             onRefresh ? (
               <RefreshControl
-                colors={[colors.primary]}
+                colors={[colors.accent]}
                 onRefresh={() => {
                   setRefreshing(true)
                   void onRefresh().finally(() => setRefreshing(false))
                 }}
                 refreshing={refreshing}
-                tintColor={colors.primary}
+                tintColor={colors.accent}
               />
             ) : undefined
           }
@@ -153,7 +154,7 @@ export const Text = ({ tone = 'body', size = 'body', children }: { tone?: keyof 
 
 const buttonTones = {
   primary: { bg: colors.primary, fg: colors.white, edge: colors.primary },
-  soft: { bg: colors.soft, fg: colors.primary, edge: colors.line },
+  soft: { bg: colors.soft, fg: colors.accent, edge: colors.line },
   danger: { bg: colors.dangerSoft, fg: colors.danger, edge: '#F5B5B5' },
 } as const
 
@@ -236,7 +237,7 @@ export function Card({ title, action, onAction, children }: { title: string; act
         {action && onAction && (
           <Pressable accessibilityLabel={action} accessibilityRole="button" hitSlop={10} onPress={onAction} style={styles.cardLink}>
             <NativeText style={styles.linkText}>{action}</NativeText>
-            <ArrowRight color={colors.primary} size={13} />
+            <ArrowRight color={colors.accent} size={13} />
           </Pressable>
         )}
       </View>
@@ -269,7 +270,7 @@ export function Link({ label, onPress, danger = false, disabled = false }: { lab
   )
 }
 
-/** Chips next to each other. More than one can be on when `value` is a list. `dark` is for the teal bar. */
+/** Chips next to each other. More than one can be on when `value` is a list. `dark` is for the midnight bar. */
 export function Choices<T extends string>({ label, options, value, onPress, dark }: { label: string; options: readonly (readonly [T, string])[]; value: T | readonly T[] | undefined; onPress: (id: T) => void; dark?: boolean }) {
   const isOn = (id: T) => (Array.isArray(value) ? value.includes(id) : id === value)
   const chips = options.map(([id, name]) => (
@@ -288,7 +289,7 @@ export function Choices<T extends string>({ label, options, value, onPress, dark
     <View style={styles.field}>
       {!dark && <NativeText style={styles.label}>{label}</NativeText>}
       {dark ? (
-        // In the teal bar the chips stay on one line and scroll sideways.
+        // In the midnight bar the chips stay on one line and scroll sideways.
         <ScrollView contentContainerStyle={styles.chipLine} horizontal showsHorizontalScrollIndicator={false}>
           {chips}
         </ScrollView>
@@ -333,14 +334,14 @@ export const Toggle = ({ label, value, onChange, disabled }: { label: string; va
     disabled={disabled}
     onValueChange={onChange}
     thumbColor={colors.white}
-    trackColor={{ false: '#CBD5E1', true: colors.primary }}
+    trackColor={{ false: '#D4D4D4', true: colors.accent }}
     value={value}
   />
 )
 
 const tagTones = {
   neutral: [colors.surfaceLight, colors.textSecondary],
-  success: [colors.soft, colors.primary],
+  success: [colors.soft, colors.accent],
   warning: [colors.warningSoft, colors.warning],
   danger: [colors.dangerSoft, colors.danger],
   info: [colors.infoSoft, colors.info],
@@ -360,7 +361,7 @@ export function Thumb({ image, size, icon: Icon, radius = 14 }: { image: string;
     <Image accessibilityIgnoresInvertColors source={{ uri: image }} style={box} />
   ) : (
     <View style={[box, styles.noPhoto]}>
-      <Icon color={colors.primary} size={Math.round(size * 0.38)} />
+      <Icon color={colors.accent} size={Math.round(size * 0.38)} />
     </View>
   )
 }
@@ -396,7 +397,7 @@ export function MenuRow({ icon: Icon, title, sub, onPress, soon = false, danger 
   soon?: boolean
   danger?: boolean
 }) {
-  const tint = danger ? colors.danger : soon ? colors.textMuted : colors.primary
+  const tint = danger ? colors.danger : soon ? colors.textMuted : colors.accent
   return (
     <Pressable
       accessibilityLabel={soon ? `${title}, coming soon` : title}
@@ -445,7 +446,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
             <X color={colors.textSecondary} size={18} />
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       </View>
@@ -490,7 +491,7 @@ export function Toasts({ children }: { children: ReactNode }) {
 
 export const Loading = () => (
   <View accessibilityLabel="Loading" accessible style={styles.notice}>
-    <ActivityIndicator color={colors.primary} size="large" />
+    <ActivityIndicator color={colors.accent} size="large" />
   </View>
 )
 
@@ -506,7 +507,7 @@ export function Empty({ children, icon: Icon }: { children: string; icon?: Lucid
     <View style={styles.notice}>
       {Icon && (
         <View style={styles.emptyArt}>
-          <Icon color={colors.primary} size={34} />
+          <Icon color={colors.accent} size={34} />
         </View>
       )}
       <NativeText style={styles.emptyText}>{children}</NativeText>
@@ -543,7 +544,7 @@ const styles = StyleSheet.create({
   barWrap: { paddingHorizontal: 16, paddingTop: 8 },
   tabs: { backgroundColor: headerColors[0], borderRadius: 26, flexDirection: 'row', height: 68, paddingHorizontal: 6, paddingVertical: 7 },
   tab: { alignItems: 'center', borderRadius: 20, flex: 1, gap: 3, justifyContent: 'center' },
-  tabOn: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  tabOn: { backgroundColor: colors.accent },
   tabText: { fontSize: fs.meta, fontWeight: '600' },
   badge: {
     alignItems: 'center',
@@ -594,7 +595,7 @@ const styles = StyleSheet.create({
   row: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   strong: { color: colors.text, fontSize: fs.card, fontWeight: '600' },
   link: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 32 },
-  linkText: { color: colors.primary, fontSize: fs.body, fontWeight: '600' },
+  linkText: { color: colors.accent, fontSize: fs.body, fontWeight: '600' },
   dangerText: { color: colors.danger },
   mutedText: { color: colors.textSecondary },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -627,7 +628,7 @@ const styles = StyleSheet.create({
   menuTitle: { color: colors.text, fontSize: fs.body, fontWeight: '600' },
   menuSub: { color: colors.textSecondary, fontSize: fs.label, marginTop: 2 },
   sheetWrap: { inset: 0, justifyContent: 'flex-end', position: 'absolute', zIndex: 20 },
-  scrim: { backgroundColor: 'rgba(6, 44, 43, 0.5)', inset: 0, position: 'absolute' },
+  scrim: { backgroundColor: 'rgba(11, 11, 36, 0.5)', inset: 0, position: 'absolute' },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 8, maxHeight: '88%', paddingHorizontal: 16, paddingTop: 16 },
   sheetTitle: { color: colors.text, flex: 1, fontSize: fs.section, fontWeight: '700' },
   sheetClose: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },

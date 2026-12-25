@@ -1,6 +1,6 @@
 # Top of the login page
 
-The services circle the logo. The infinity sign forms from a ribbon that flows around its path, then a soft light keeps flowing through it. The movement of the page is in `apps/customer-app/src/LoginHero.tsx`; the ribbon and the light are animated WebP pictures made here.
+The services circle the logo, and a soft light keeps flowing through it. After the splash, its logo glides to this place (`apps/customer-app/src/Splash.tsx`). When the page opens without the splash, the infinity sign forms from a ribbon that flows around its path. The movement of the page is in `apps/customer-app/src/LoginHero.tsx`; the ribbon and the light are animated WebP pictures made here.
 
 | File | Use |
 |---|---|

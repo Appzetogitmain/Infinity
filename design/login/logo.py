@@ -12,15 +12,18 @@ BOX = (178, 275, 1085, 1038)  # the logo in logo.png
 K = S / (BOX[2] - BOX[0]); H = round((BOX[3] - BOX[1]) * K)
 
 # White paper becomes transparent.
-im = np.asarray(Image.open(LOGO).convert('RGB').crop(BOX).resize((S, H), Image.LANCZOS)).astype(float) / 255
-a = np.clip((1 - im.min(2) - .02) / .98, 0, 1)
-rgb = np.where(a[..., None] > 0, (im - (1 - a[..., None])) / np.maximum(a[..., None], 1e-3), 0).clip(0, 1)
+def load(k):
+    im = np.asarray(Image.open(LOGO).convert('RGB').crop(BOX).resize((S * k, H * k), Image.LANCZOS)).astype(float) / 255
+    a = np.clip((1 - im.min(2) - .02) / .98, 0, 1)
+    return np.where(a[..., None] > 0, (im - (1 - a[..., None])) / np.maximum(a[..., None], 1e-3), 0).clip(0, 1), a
+rgb, a = load(1)
 
 pts = (np.array(json.load(open(GRID))['grid']) - BOX[:2]) * K; n = len(pts)
 rows = a.max(1) > .1; low = int(pts[..., 1].max()); split = next(y for y in range(low - 6, H) if not rows[y]) + 1  # sign above, name below
 def picture(c, alpha): return Image.fromarray((np.dstack([c, alpha]).clip(0, 1) * 255).round().astype('uint8'))
-picture(rgb[:split], a[:split]).save(OUT / 'infinity-sign.webp', quality=94, alpha_quality=100, method=6)
-picture(rgb[split:], a[split:]).save(OUT / 'infinity-name.webp', quality=94, alpha_quality=100, method=6)
+big, ba = load(2)  # sharp at the size of the splash too
+picture(big[:split * 2], ba[:split * 2]).save(OUT / 'infinity-sign.webp', quality=94, alpha_quality=100, method=6)
+picture(big[split * 2:], ba[split * 2:]).save(OUT / 'infinity-name.webp', quality=94, alpha_quality=100, method=6)
 
 # For each pixel of the sign: how far along the ribbon (step) and how far from its middle (side).
 A, C = a[:split], rgb[:split]; ys, xs = np.nonzero(A > 0); P = np.c_[xs, ys]; flat = pts[:, ::2].reshape(-1, 2); cols = pts[:, ::2].shape[1]; row = np.zeros(len(P), int)

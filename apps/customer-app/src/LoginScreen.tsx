@@ -19,6 +19,7 @@ import {
 import type { GestureResponderEvent, TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoginHero } from './LoginHero'
+import type { LogoPlace } from './Splash'
 import { TEST_CODE, checkOtp, saveName, sendOtp, showPhone, toPhone } from './auth'
 import type { User } from './auth'
 import { Appear, Button, Icon, Label, Reveal, color } from './ui'
@@ -31,9 +32,16 @@ const RESEND_SECONDS = 30
 
 /** Mobile number, then OTP, then the name of a first-time user. */
 export function LoginScreen({
+  arriving,
+  handoff,
   onLogin,
   onGone,
+  onLogoPlace,
 }: {
+  /** The splash is still over this page and brings the logo. */
+  arriving: boolean
+  handoff: Animated.Value
+  onLogoPlace: (place: LogoPlace) => void
   onLogin: (user: User) => void
   onGone: () => void
 }) {
@@ -182,7 +190,7 @@ export function LoginScreen({
 
   return (
     <Animated.View needsOffscreenAlphaCompositing style={[styles.screen, { opacity: fade }]}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={arriving ? 'dark-content' : 'light-content'} />
       <Image source={require('./images/login.jpg')} style={styles.background} />
       <Animated.View
         style={[
@@ -200,14 +208,20 @@ export function LoginScreen({
                 scale: lift.interpolate({
                   extrapolate: 'clamp',
                   inputRange: [0, 200, 400],
-                  outputRange: [fit(room, 440), fit(room - 200, 350), fit(room - 400, 350)],
+                  outputRange: [fit(room, 480), fit(room - 200, 350), fit(room - 400, 350)],
                 }),
               },
             ],
           },
         ]}
       >
-        <LoginHero leave={reveal} lift={lift} />
+        <LoginHero
+          arriving={arriving}
+          handoff={handoff}
+          leave={reveal}
+          lift={lift}
+          onLogoPlace={onLogoPlace}
+        />
       </Animated.View>
 
       <Animated.View
@@ -217,7 +231,10 @@ export function LoginScreen({
             paddingBottom: SHEET_SPARE + insets.bottom + 18,
             transform: [
               {
-                translateY: Animated.multiply(lift, -1),
+                translateY: Animated.subtract(
+                  handoff.interpolate({ inputRange: [0, 1], outputRange: [150, 0] }),
+                  lift
+                ),
               },
             ],
           },

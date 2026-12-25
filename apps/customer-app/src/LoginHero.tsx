@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
@@ -10,6 +10,8 @@ import {
   View,
   useAnimatedValue,
 } from 'react-native'
+import type { ViewInstance } from 'react-native'
+import type { LogoPlace } from './Splash'
 import { Label, color } from './ui'
 
 /** The icons of the home page cards, in the order of `services` in ServiceCard. */
@@ -78,18 +80,28 @@ const FLOW_MS = 2500 // length of infinity-flow.webp
 /** The page is there first. Then a ribbon flows around the infinity path until it is the whole
  * sign, and the name follows. After that a soft light keeps flowing through the sign.
  * The pictures come from design/login. */
-function FlowingLogo() {
-  const [state, setState] = useState<'waiting' | 'flowing' | 'whole' | 'still'>('waiting')
+function FlowingLogo({
+  arriving,
+  onPlace,
+}: {
+  arriving: boolean
+  onPlace: (place: LogoPlace) => void
+}) {
+  const [brought] = useState(arriving) // the splash brings the logo, so it does not form again
+  const [state, setState] = useState<'waiting' | 'flowing' | 'whole' | 'still'>(
+    brought ? 'whole' : 'waiting'
+  )
+  const box = useRef<ViewInstance>(null)
   const [loaded, setLoaded] = useState(false)
-  const name = useAnimatedValue(0)
+  const name = useAnimatedValue(brought ? 1 : 0)
 
   useEffect(() => {
     const show = (reduce: boolean) => {
       if (reduce) name.setValue(1)
-      setState(reduce ? 'still' : 'flowing')
+      if (reduce || !brought) setState(reduce ? 'still' : 'flowing')
     }
     AccessibilityInfo.isReduceMotionEnabled().then(show, () => show(false))
-  }, [name])
+  }, [brought, name])
 
   useEffect(() => {
     if (!loaded) return
@@ -109,11 +121,23 @@ function FlowingLogo() {
   }, [loaded, name])
 
   return (
-    <View accessibilityLabel="Infinity" accessible style={styles.logoImage}>
+    <View
+      accessibilityLabel="Infinity"
+      accessible
+      collapsable={false}
+      onLayout={() =>
+        box.current?.measureInWindow((x, y, width, height) => onPlace({ height, width, x, y }))
+      }
+      ref={box}
+      style={styles.logoImage}
+    >
       <Image
         fadeDuration={0}
         source={require('./images/infinity-sign.webp')}
-        style={[styles.sign, (state === 'waiting' || state === 'flowing') && styles.hidden]}
+        style={[
+          styles.sign,
+          (arriving || state === 'waiting' || state === 'flowing') && styles.hidden,
+        ]}
       />
       {state === 'flowing' && (
         <Image
@@ -127,7 +151,7 @@ function FlowingLogo() {
           style={styles.sign}
         />
       )}
-      {state === 'whole' && (
+      {state === 'whole' && !arriving && (
         <Image
           fadeDuration={0}
           source={require('./images/infinity-light.webp')}
@@ -140,7 +164,7 @@ function FlowingLogo() {
         style={[
           styles.name,
           {
-            opacity: name,
+            opacity: arriving ? 0 : name,
             transform: [
               { translateY: name.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
             ],
@@ -153,14 +177,21 @@ function FlowingLogo() {
 
 /**
  * Our logo with the services circling it slowly, bigger when they are near. Everything moves on one clock in the native driver.
- * `leave` throws the services off the screen. The headline makes room
+ * `handoff` opens the circle while the splash brings the logo, `leave` throws the services off the
+ * screen. The headline makes room
  * when the keyboard opens (`lift`).
  * Memoised, so typing in the form does not rebuild the scene.
  */
 export const LoginHero = memo(function LoginHero({
+  arriving,
+  handoff,
   leave,
   lift,
+  onLogoPlace,
 }: {
+  arriving: boolean
+  handoff: Animated.Value
+  onLogoPlace: (place: LogoPlace) => void
   leave: Animated.Value
   lift: Animated.Value
 }) {
@@ -179,7 +210,16 @@ export const LoginHero = memo(function LoginHero({
     return () => turn.stop()
   }, [clock])
 
-  const spread = Animated.add(1, Animated.multiply(leave, 2.4))
+  const spread = Animated.add(
+    handoff.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }), // they make room for the logo
+    Animated.multiply(leave, 2.4)
+  )
+  // They appear when the logo of the splash has passed.
+  const after = handoff.interpolate({
+    extrapolate: 'clamp',
+    inputRange: [0.68, 0.96],
+    outputRange: [0, 1],
+  })
   const place = (path: (time: number) => { x: number; y: number }) => [
     {
       translateX: Animated.multiply(
@@ -240,13 +280,8 @@ export const LoginHero = memo(function LoginHero({
               style={[styles.comet, { transform: place((time) => orbit(start - 4 * time, INNER)) }]}
             />
           ))}
-          <Animated.View
-            style={[
-              styles.logo,
-              { transform: [{ translateY: follow(clock, (time) => 3 * sin(8 * time)) }] },
-            ]}
-          >
-            <FlowingLogo />
+          <Animated.View style={[styles.logo]}>
+            <FlowingLogo arriving={arriving} onPlace={onLogoPlace} />
           </Animated.View>
           {circle.map((picture, i) => (
             <Animated.View
@@ -254,6 +289,7 @@ export const LoginHero = memo(function LoginHero({
               style={[
                 styles.planet,
                 {
+                  opacity: after,
                   transform: [
                     ...place((time) => orbit(i / circle.length + time)),
                     // Nearer (lower) services look bigger than those at the back.
@@ -287,11 +323,14 @@ export const LoginHero = memo(function LoginHero({
         style={[
           styles.headline,
           {
-            opacity: lift.interpolate({
-              extrapolate: 'clamp',
-              inputRange: [0, 120],
-              outputRange: [1, 0],
-            }),
+            opacity: Animated.multiply(
+              after,
+              lift.interpolate({
+                extrapolate: 'clamp',
+                inputRange: [0, 120],
+                outputRange: [1, 0],
+              })
+            ),
           },
         ]}
       >

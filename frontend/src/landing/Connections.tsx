@@ -2,7 +2,6 @@
 import { useEffect, useRef } from 'react'
 import { connections } from './content'
 import { follow, whileSeen, type Frame } from './motion'
-import { Picture } from './Picture'
 import { Ribbon, type Sprite } from './ribbon/Ribbon'
 import { clamp, newLine, shapePath } from './ribbon/shapes'
 
@@ -53,7 +52,7 @@ class Way {
   }
 }
 
-export function Connections({ still }: { still: boolean }) {
+export function Connections() {
   const section = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
@@ -170,23 +169,23 @@ export function Connections({ still }: { still: boolean }) {
     }
 
     return whileSeen(root, draw, 7)
-  }, [still])
+  }, [])
 
   return (
-    <section className={`lp-pairs ${still ? 'is-still' : ''}`} ref={section}>
-      {!still && <canvas aria-hidden="true" ref={canvas} />}
+    <section className="lp-pairs" ref={section}>
+      <canvas aria-hidden="true" ref={canvas} />
       <header className="lp-wrap" data-reveal>
         <h2>One service leads to the next</h2>
         <p>They share your account and your addresses. This is where Infinity is heading.</p>
       </header>
-      {connections.map(({ from, to, title, text }) => (
+      {connections.map(({ title, text }) => (
         <article className="lp-pair" key={title}>
-          <span className="lp-slot">{still && <Picture at={from} />}</span>
+          <span className="lp-slot" />
           <div>
             <h3>{title}</h3>
             <p>{text}</p>
           </div>
-          <span className="lp-slot">{still && <Picture at={to} />}</span>
+          <span className="lp-slot" />
         </article>
       ))}
     </section>

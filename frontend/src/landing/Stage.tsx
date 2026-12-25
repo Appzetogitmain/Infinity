@@ -5,9 +5,8 @@
 import { ArrowDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { services } from './content'
-import { follow, scrollInto, whileSeen, type Frame } from './motion'
-import { Picture } from './Picture'
-import { Ribbon, keepDrawn, type Sprite } from './ribbon/Ribbon'
+import { follow, isLow, scrollInto, whileSeen, type Frame } from './motion'
+import { Ribbon, type Sprite } from './ribbon/Ribbon'
 import {
   MIDDLE,
   STOPS,
@@ -131,7 +130,7 @@ function State({ ready }: { ready?: boolean }) {
   return <small className={ready ? 'is-ready' : ''}>{ready ? 'In the app' : 'Coming soon'}</small>
 }
 
-export function Stage({ still }: { still: boolean }) {
+export function Stage() {
   const section = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const foot = useRef<HTMLDivElement>(null)
@@ -151,7 +150,7 @@ export function Stage({ still }: { still: boolean }) {
     let coil: Coil | undefined
     let ring = 0
     // The band draws itself once, and the pictures come up behind its ends as soon as they are loaded.
-    let grown = still || window.scrollY > window.innerHeight * 0.4 ? 1 : 0
+    let grown = window.scrollY > window.innerHeight * 0.4 ? 1 : 0
     let come = grown
     let seconds = 0
     const pointer = { x: 0, y: 0, atX: 0, atY: 0, pageX: -999, pageY: -999 }
@@ -162,7 +161,7 @@ export function Stage({ still }: { still: boolean }) {
       const width = surface.clientWidth
       const height = surface.clientHeight
       if (!width || !height || (l && l.width === width && l.height === height)) return
-      l = layoutOf(width, height, 72, foot.current?.offsetHeight ?? 150)
+      l = layoutOf(width, height, isLow(width, height) ? 50 : 72, foot.current?.offsetHeight ?? 150)
       coil = coilOf(l)
       ribbon.resize(width, height)
       // The two halves of the headline stand inside the two loops.
@@ -183,14 +182,14 @@ export function Stage({ still }: { still: boolean }) {
     const draw = ({ at, step }: Pick<Frame, 'at' | 'step'>) => {
       measure()
       if (!l || !coil) return
-      const scrolled = still ? 0 : Math.max(0, at)
+      const scrolled = Math.max(0, at)
       if (ribbon.isReady) grown = Math.min(1, grown + step / 1.8)
       if (ribbon.isReady && ribbon.hasPictures) come = Math.min(1, come + step / 1.8)
       const drawn = ease(0.2 + grown * 0.8)
       const open = ease(scrolled, 0.04, OPENING)
-      if (!still) seconds += step
+      seconds += step
       // The ring waits until all pictures are there.
-      if (open < 0.5 && !still && come === 1) ring += step
+      if (open < 0.5 && come === 1) ring += step
       pointer.atX = follow(pointer.atX, pointer.x, 4, step)
       pointer.atY = follow(pointer.atY, pointer.y, 4, step)
 
@@ -252,8 +251,6 @@ export function Stage({ still }: { still: boolean }) {
       if (nextActive !== shownActive) setActive((shownActive = nextActive))
     }
 
-    if (still) return keepDrawn(root, () => draw({ at: 0, step: 0 }))
-
     const move = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') return
       pointer.x = (event.clientX / window.innerWidth) * 2 - 1
@@ -274,13 +271,13 @@ export function Stage({ still }: { still: boolean }) {
       window.removeEventListener('pointermove', move)
       surface.removeEventListener('click', click)
     }
-  }, [still])
+  }, [])
 
   return (
     <section
-      className={`lp-stage ${still ? 'is-still' : ''}`}
+      className="lp-stage"
       ref={section}
-      style={still ? undefined : { height: `${(SCREENS * 100).toFixed(1)}svh` }}
+      style={{ height: `${(SCREENS * 100).toFixed(1)}svh` }}
     >
       <div className="lp-pin">
         <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
@@ -295,7 +292,7 @@ export function Stage({ still }: { still: boolean }) {
               <span>for</span>
             </span>
             {/* The words before stay for a moment, so that they can leave while the new ones arrive. */}
-            {(still ? [front] : [cycle(front - 1), front]).map((i) => (
+            {[cycle(front - 1), front].map((i) => (
               <span
                 aria-hidden="true"
                 className={`lp-say is-second ${i === front ? 'is-in' : 'is-out'}`}
@@ -333,9 +330,8 @@ export function Stage({ still }: { still: boolean }) {
             <p>Rides, food and grocery are in the app. The others follow in this first phase.</p>
           </header>
           <ol className="lp-names" ref={names}>
-            {services.map((service, i) => (
+            {services.map((service) => (
               <li key={service.name}>
-                {still && <Picture at={i} />}
                 <h3>{service.name}</h3>
                 <p>{service.text}</p>
                 <State ready={service.ready} />
@@ -362,7 +358,7 @@ export function Stage({ still }: { still: boolean }) {
       <i
         className="lp-anchor"
         id="services"
-        style={still ? undefined : { top: `${(OPENING * 100 + 1).toFixed(1)}svh` }}
+        style={{ top: `${(OPENING * 100 + 1).toFixed(1)}svh` }}
       />
     </section>
   )

@@ -55,10 +55,9 @@ export class PlainPainter {
   }
   readonly isReady = true
   hasPictures = false
-  whole: Promise<unknown>
   private spot = makeSpot()
   /** The file with all pictures in three sizes, so that small ones stay smooth. */
-  private images: ImageBitmap[] = []
+  private images: HTMLCanvasElement[] = []
   private pieces: Piece[] = Array.from({ length: COUNT + 1 }, () => ({
     z: 0,
     x: 0,
@@ -73,21 +72,23 @@ export class PlainPainter {
     private view: number,
     pictures: string
   ) {
-    this.whole = this.load(pictures)
+    void this.load(pictures)
   }
 
   private async load(pictures: string) {
     try {
-      const blob = await (await fetch(pictures)).blob()
-      const full = await createImageBitmap(blob)
-      const smaller = [2, 4].map((by) =>
-        createImageBitmap(full, {
-          resizeWidth: full.width / by,
-          resizeHeight: full.height / by,
-          resizeQuality: 'high',
-        })
-      )
-      this.images = [full, ...(await Promise.all(smaller))]
+      const image = new Image()
+      image.src = pictures
+      await image.decode()
+      this.images = [1, 2, 4].map((by) => {
+        const copy = document.createElement('canvas')
+        copy.width = image.naturalWidth / by
+        copy.height = image.naturalHeight / by
+        const paper = copy.getContext('2d')!
+        paper.imageSmoothingQuality = 'high'
+        paper.drawImage(image, 0, 0, copy.width, copy.height)
+        return copy
+      })
       this.hasPictures = true
     } catch (problem) {
       console.warn('The pictures of the services did not load.', problem)

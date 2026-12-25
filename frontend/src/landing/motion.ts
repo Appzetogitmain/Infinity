@@ -1,5 +1,4 @@
 /** One clock for the whole landing page, and small helpers for things that follow the scroll. */
-import { useEffect, useState } from 'react'
 
 export type Frame = {
   /**
@@ -63,25 +62,12 @@ export function whileSeen(root: HTMLElement, draw: (frame: Frame) => void, speed
 export const follow = (value: number, goal: number, speed: number, step: number) =>
   goal + (value - goal) * Math.exp(-speed * step)
 
+/** A phone held sideways, or another window without much height. The style sheet has the same rule. */
+export const isLow = (width: number, height: number) => height < 480 && width > height * 1.2
+
 /** One phone at a time in the order story. The style sheet has the same rule. */
-export const isUpright = (width: number, height: number) => width < 760 || height > width * 1.2
-
-const query = '(prefers-reduced-motion: reduce), (min-height: 1px) and (max-height: 479px)'
-
-/**
- * True when the visitor asked for less motion, and on a phone held sideways, which has no room for scenes that
- * stay on the screen. The page then stands still and shows everything at once.
- */
-export function useStill() {
-  const [still, setStill] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const change = () => setStill(media.matches)
-    media.addEventListener('change', change)
-    return () => media.removeEventListener('change', change)
-  }, [])
-  return still
-}
+export const isUpright = (width: number, height: number) =>
+  height > width * 1.2 || (width < 760 && !isLow(width, height))
 
 /** Scrolls until a section has passed the top of the screen by this many screens. */
 export function scrollInto(root: HTMLElement, screens: number) {

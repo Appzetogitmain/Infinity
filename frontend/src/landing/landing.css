@@ -1035,7 +1035,9 @@ html:has(.lp) {
 
 /* ---------- Upright screens. isUpright in motion.ts has the same rule. ---------- */
 
-@media (max-width: 759px), (max-aspect-ratio: 5/6) {
+@media (max-width: 759px) and (min-height: 480px),
+  (max-width: 759px) and (max-aspect-ratio: 6/5),
+  (max-aspect-ratio: 5/6) {
   .lp-names h3 {
     font-size: 17.4vw;
     text-wrap: balance;
@@ -1184,90 +1186,73 @@ html:has(.lp) {
   }
 }
 
-/* ---------- Without motion ---------- */
+/* ---------- A phone held sideways. isLow in motion.ts has the same rule. ---------- */
 
-.is-still .lp-pin {
-  position: relative;
-  height: auto;
-}
-.lp-stage.is-still .lp-canvas {
-  height: 100svh;
-}
-.lp-stage.is-still .lp-hero {
-  position: relative;
-  height: 100svh;
-}
-.lp-stage.is-still .lp-road {
-  position: static;
-  padding: 80px var(--side) 0;
-  opacity: 1;
-  visibility: visible;
-}
-.lp-stage.is-still .lp-road header {
-  position: static;
-  width: auto;
-}
-.lp-stage.is-still .lp-names {
-  position: static;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 48px 32px;
-  margin-top: 48px;
-}
-.lp-stage.is-still .lp-names li {
-  position: static;
-  opacity: 1;
-  text-align: left;
-}
-.lp-stage.is-still .lp-names h3 {
-  font-size: 34px;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.lp-stage.is-still .lp-names p {
-  margin: 8px 0 4px;
-  padding: 0;
-  font-size: 19px;
-}
-.lp-stage.is-still .lp-picture {
-  width: 150px;
-}
-.lp-stage.is-still .lp-dock {
-  display: none;
-}
-.lp-story.is-still .lp-pin {
-  height: 1040px;
-}
-.lp-story.is-still .lp-says {
-  display: block;
-  max-width: none;
-  columns: 2 280px;
-  column-gap: 48px;
-  font-size: 19px;
-}
-.lp-story.is-still .lp-says li {
-  break-inside: avoid;
-  padding-bottom: 8px;
-}
-.lp-story.is-still .lp-says li {
-  opacity: 1;
-  transform: none;
-}
-.lp-pairs.is-still .lp-pair div {
-  opacity: 1;
-  transform: none;
-}
-.lp-end.is-still .lp-pin {
-  height: 700px;
-}
-@media (prefers-reduced-motion: reduce) {
-  html:has(.lp) {
-    scroll-behavior: auto;
+@media (max-height: 479px) and (min-aspect-ratio: 6/5) {
+  .lp {
+    --bar: 52px;
   }
-  .lp *,
-  .lp *::before,
-  .lp *::after {
-    animation: none !important;
-    transition: none !important;
+  .lp-hero-foot {
+    flex-direction: row;
+    align-items: center;
+    padding-bottom: 12px;
+  }
+  .lp-hero-foot p {
+    max-width: 21em;
+    font-size: 15px;
+  }
+  .lp-actions > * {
+    flex: none;
+    height: 44px;
+    padding: 0 18px;
+    font-size: 16px;
+  }
+  .lp-road header {
+    top: var(--bar);
+    right: auto;
+    width: 150px;
+  }
+  .lp-road h2,
+  .lp-story h2 {
+    font-size: 20px;
+  }
+  .lp-names {
+    bottom: 36px;
+  }
+  .lp-names h3 {
+    font-size: 14svh;
+    white-space: nowrap;
+  }
+  .lp-names p {
+    margin-top: 6px;
+    font-size: 16px;
+  }
+  .lp-names small {
+    display: block;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .lp-dock {
+    bottom: 0;
+  }
+  .lp-dock button {
+    padding-block: 14px;
+  }
+  .lp-story h2 {
+    top: var(--bar);
+  }
+  .lp-says {
+    top: calc(var(--bar) + 22px);
+    font-size: 17px;
+  }
+  .lp-story .lp-lane .lp-vehicle {
+    width: 104px;
+  }
+  .lp-verbs {
+    top: calc(var(--road) + 34px);
+  }
+  .lp-verbs button {
+    padding: 8px;
+    font-size: 18px;
   }
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { steps } from './content'
 import { isUpright, scrollInto, whileSeen } from './motion'
 import { CaptainScreen, CustomerScreen, Phone, VendorScreen } from './phones'
-import { Ribbon, keepDrawn } from './ribbon/Ribbon'
+import { Ribbon } from './ribbon/Ribbon'
 import { clamp, ease, newLine, shapeRoad } from './ribbon/shapes'
 import { Vehicle, drive } from './Vehicle'
 
@@ -15,14 +15,13 @@ const focus = [[2], [0], [1], [2, 1], [2, 1], [2]]
 const STRIP = 240
 const ROAD = 110
 
-export function OrderStory({ still }: { still: boolean }) {
+export function OrderStory() {
   const section = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const ground = useRef<SVGPathElement>(null)
   const says = useRef<HTMLOListElement>(null)
   const bike = useRef<HTMLDivElement>(null)
-  // Without motion the page shows the most telling moment: the code at the door.
-  const [step, setStep] = useState(still ? 4 : 0)
+  const [step, setStep] = useState(0)
 
   useEffect(() => {
     const root = section.current
@@ -88,20 +87,16 @@ export function OrderStory({ still }: { still: boolean }) {
       if (next !== shown) setStep((shown = next))
     }
 
-    if (still) {
-      shown = 4
-      return keepDrawn(root, () => draw(4 * PER_STEP, 0))
-    }
     return whileSeen(root, ({ at, seconds }) => draw(at, seconds))
-  }, [still])
+  }, [])
 
   const isOn = (phone: number) => focus[step]!.includes(phone)
   return (
     <section
-      className={`lp-story ${still ? 'is-still' : ''}`}
+      className="lp-story"
       id="how"
       ref={section}
-      style={still ? undefined : { height: `${(1 + PER_STEP * (steps.length - 0.6)) * 100}svh` }}
+      style={{ height: `${(1 + PER_STEP * (steps.length - 0.6)) * 100}svh` }}
     >
       <div className="lp-pin">
         <h2>One order, three phones</h2>
@@ -135,20 +130,18 @@ export function OrderStory({ still }: { still: boolean }) {
         <div className="lp-lane">
           <Vehicle ref={bike} type="parcel" />
         </div>
-        {!still && (
-          <div className="lp-verbs">
-            {steps.map(({ title }, i) => (
-              <button
-                aria-current={i === step}
-                key={title}
-                onClick={() => section.current && scrollInto(section.current, i * PER_STEP)}
-                type="button"
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="lp-verbs">
+          {steps.map(({ title }, i) => (
+            <button
+              aria-current={i === step}
+              key={title}
+              onClick={() => section.current && scrollInto(section.current, i * PER_STEP)}
+              type="button"
+            >
+              {title}
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   )

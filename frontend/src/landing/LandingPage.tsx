@@ -6,7 +6,7 @@ import { anant, partners, promises } from './content'
 import { Ending } from './Ending'
 import captainIcon from './images/icon-captain.webp'
 import vendorIcon from './images/icon-vendor.webp'
-import { useStill, whileSeen } from './motion'
+import { whileSeen } from './motion'
 import { OrderStory } from './OrderStory'
 import { NAME, NAME_BOX } from './ribbon/logo'
 import { Sentence } from './Sentence'
@@ -67,13 +67,13 @@ function TopBar() {
 }
 
 /** "Endless" in nine scripts, in rows that move against each other while the reader scrolls. */
-function AllIndia({ still }: { still: boolean }) {
+function AllIndia() {
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
     const root = section.current
-    if (!root || still) return
+    if (!root) return
     return whileSeen(root, ({ at }) => root.style.setProperty('--at', at.toFixed(4)), 6)
-  }, [still])
+  }, [])
   return (
     <section className="lp-india" ref={section}>
       <header className="lp-wrap" data-reveal>
@@ -102,14 +102,10 @@ function AllIndia({ still }: { still: boolean }) {
 }
 
 /** Lets each block marked with data-reveal rise when it first comes into view. */
-function useReveal(still: boolean) {
+function useReveal() {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const blocks = root.current?.querySelectorAll('[data-reveal]') ?? []
-    if (still) {
-      for (const block of blocks) block.classList.add('is-in')
-      return
-    }
     const seen = new IntersectionObserver(
       (entries) => {
         for (const { isIntersecting, target } of entries) {
@@ -122,13 +118,12 @@ function useReveal(still: boolean) {
     )
     for (const block of blocks) seen.observe(block)
     return () => seen.disconnect()
-  }, [still])
+  }, [])
   return root
 }
 
 export function LandingPage() {
-  const still = useStill()
-  const root = useReveal(still)
+  const root = useReveal()
 
   useEffect(() => {
     const before = document.title
@@ -139,14 +134,14 @@ export function LandingPage() {
   }, [])
 
   return (
-    <div className="lp" key={String(still)} ref={root}>
+    <div className="lp" ref={root}>
       <TopBar />
       <main>
-        <Stage still={still} />
-        <Sentence still={still} />
-        <OrderStory still={still} />
-        <Connections still={still} />
-        <AllIndia still={still} />
+        <Stage />
+        <Sentence />
+        <OrderStory />
+        <Connections />
+        <AllIndia />
 
         <section className="lp-wrap lp-promises">
           <h2 data-reveal>What you can count on</h2>
@@ -182,7 +177,7 @@ export function LandingPage() {
           ))}
         </section>
       </main>
-      <Ending links={links} still={still} />
+      <Ending links={links} />
     </div>
   )
 }

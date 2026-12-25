@@ -182,6 +182,19 @@ function sheet(sections: number[][], closed: boolean) {
 type Program = { program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }
 type Mesh = { array: WebGLVertexArrayObject; count: number }
 
+/** The file with all pictures. Older browsers cannot unpack it beside the other work of the page. */
+async function read() {
+  try {
+    const blob = await (await fetch(pictures)).blob()
+    return await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })
+  } catch {
+    const image = new Image()
+    image.src = pictures
+    await image.decode()
+    return image
+  }
+}
+
 /** The shared surface. It keeps its programs and pictures for as long as the page is open. */
 class Painter {
   private band!: Program
@@ -192,28 +205,21 @@ class Painter {
   private corner!: WebGLVertexArrayObject
   private line!: WebGLTexture
   private pictures!: WebGLTexture
-  private image: ImageBitmap | undefined
+  private image: TexImageSource | undefined
   private data = new Float32Array(POINTS * 8)
   /** The graphics card has read the programs, so the band can be drawn. */
   isReady = false
   /** The pictures of the services are here too. */
   hasPictures = false
-  /** Done when both are true. */
-  whole: Promise<unknown>
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     private gl: WebGL2RenderingContext
   ) {
-    this.whole = Promise.all([this.build(), this.load()])
-    canvas.addEventListener('webglcontextlost', (event) => {
-      event.preventDefault()
-      this.isReady = this.hasPictures = false
-    })
-    canvas.addEventListener('webglcontextrestored', () => {
-      void this.build()
-      this.upload()
-    })
+    void this.build()
+    void this.load()
+    // The graphics card can stop, for example when a phone sleeps. The page then goes on without it.
+    canvas.addEventListener('webglcontextlost', giveUp)
   }
 
   private async build() {
@@ -256,6 +262,7 @@ class Painter {
       if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue
       const problems = gl.getAttachedShaders(program)?.map((shader) => gl.getShaderInfoLog(shader))
       console.error('The band cannot be drawn:', problems?.join(' '))
+      return giveUp()
     }
     this.isReady = true
   }
@@ -308,8 +315,7 @@ class Painter {
   /** The pictures of all services, in one file. Without them the page still has its band. */
   private async load() {
     try {
-      const blob = await (await fetch(pictures)).blob()
-      this.image = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })
+      this.image = await read()
       this.upload()
     } catch (problem) {
       console.warn('The pictures of the services did not load.', problem)
@@ -415,6 +421,10 @@ class Painter {
 
 let shared: Painter | PlainPainter | undefined
 
+const giveUp = () => {
+  shared = new PlainPainter(VIEW, pictures)
+}
+
 function painter() {
   if (shared === undefined) {
     const canvas = document.createElement('canvas')
@@ -464,21 +474,5 @@ export class Ribbon {
     if (canvas.width !== across) canvas.width = across
     if (canvas.height !== down) canvas.height = down
     painter().draw(paper, width, height, line, time, drop, sprites)
-  }
-}
-
-/** For the page without motion: draws once all is ready, and again when the window changes. */
-export function keepDrawn(root: HTMLElement, draw: () => void) {
-  let isOver = false
-  // While its window changes, a page can be 0 wide for a moment. The next change of size draws it then.
-  const redraw = () => {
-    if (!isOver && root.clientWidth) draw()
-  }
-  redraw()
-  void painter().whole.then(redraw)
-  window.addEventListener('resize', redraw)
-  return () => {
-    isOver = true
-    window.removeEventListener('resize', redraw)
   }
 }

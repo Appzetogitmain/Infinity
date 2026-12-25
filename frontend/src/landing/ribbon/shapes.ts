@@ -107,7 +107,7 @@ export function layoutOf(
     y: above + space / 2,
     half,
     band: half * thin,
-    roadY: height * (isTall ? 0.56 : 0.5),
+    roadY: height * (isTall ? 0.56 : height < 480 ? 0.45 : 0.5),
     roadBand: clamp(width * 0.075, 58, 104),
     gap: Math.min(clamp(width * (isTall ? 0.42 : 0.142), 112, 236), height * 0.275),
   }

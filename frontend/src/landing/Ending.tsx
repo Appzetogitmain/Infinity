@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { whileSeen } from './motion'
 import { NAME, NAME_BOX } from './ribbon/logo'
-import { Ribbon, keepDrawn } from './ribbon/Ribbon'
+import { Ribbon } from './ribbon/Ribbon'
 import {
   MIDDLE,
   coilOf,
@@ -20,13 +20,7 @@ import { Vehicle, drive, type VehicleType } from './Vehicle'
 const CLOSING = 1.15
 const convoy: VehicleType[] = ['auto', 'cab', 'bike']
 
-export function Ending({
-  still,
-  links,
-}: {
-  still: boolean
-  links: { href: string; label: string }[]
-}) {
+export function Ending({ links }: { links: { href: string; label: string }[] }) {
   const section = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const lane = useRef<HTMLDivElement>(null)
@@ -74,26 +68,18 @@ export function Ending({
       }
     }
 
-    return still
-      ? keepDrawn(root, () => draw(CLOSING, 0))
-      : whileSeen(root, ({ at, seconds }) => draw(at, seconds))
-  }, [still])
+    return whileSeen(root, ({ at, seconds }) => draw(at, seconds))
+  }, [])
 
   return (
-    <footer
-      className={`lp-end ${still ? 'is-still' : ''}`}
-      ref={section}
-      style={still ? undefined : { height: `${(1 + CLOSING) * 100}svh` }}
-    >
+    <footer className="lp-end" ref={section} style={{ height: `${(1 + CLOSING) * 100}svh` }}>
       <div className="lp-pin">
         <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
-        {!still && (
-          <div className="lp-lane" ref={lane}>
-            {convoy.map((type) => (
-              <Vehicle key={type} type={type} />
-            ))}
-          </div>
-        )}
+        <div className="lp-lane" ref={lane}>
+          {convoy.map((type) => (
+            <Vehicle key={type} type={type} />
+          ))}
+        </div>
         <div className="lp-close">
           <svg aria-label="infinity" fill="currentColor" role="img" viewBox={NAME_BOX}>
             <path d={NAME} />

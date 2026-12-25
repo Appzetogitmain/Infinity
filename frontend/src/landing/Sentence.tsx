@@ -11,17 +11,13 @@ const words = (text: string, look = '') =>
     </span>
   ))
 
-export function Sentence({ still }: { still: boolean }) {
+export function Sentence() {
   const section = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const root = section.current
     if (!root) return
     const parts = [...root.querySelectorAll<HTMLElement>('.lp-long > span')]
-    if (still) {
-      for (const part of parts) part.classList.add('is-in')
-      return
-    }
     let width = 0
     let height = 0
     let inked = 0
@@ -38,7 +34,7 @@ export function Sentence({ still }: { still: boolean }) {
       while (inked < parts.length && places[inked]! < reader) parts[inked++]!.classList.add('is-in')
       while (inked > 0 && places[inked - 1]! >= reader) parts[--inked]!.classList.remove('is-in')
     })
-  }, [still])
+  }, [])
 
   return (
     <section className="lp-wrap lp-sentence" ref={section}>

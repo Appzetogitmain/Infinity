@@ -32,7 +32,7 @@
 
 ## Blocked
 
-- **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is on in the developer panel and the server now follows it (see [core.md](core.md)), so after a deploy with `DEV_ENCRYPTION_KEY` set (see [deployment.md](deployment.md)) every phone logs in with `123456`. The Customer and Driver apps use the same login.
+- **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is off by Ankit's decision (see [deployment.md](deployment.md)), so until the keys are saved only the number under Test phones in the developer panel can log in. The Customer and Driver apps use the same login.
 - The photos in `src/assets` came from the team's existing partner app. Their source and licence are not recorded.
 - No notifications: the app must be open to see a new order and ring for it. iPhone has no order sound yet, only vibration.
 - The order sound and Resend were tried in the browser preview with stand-in answers, and the Android code compiles. Not heard on a phone, and not tried with the real server. Both need the backend with `/sounds/order` and the resend routes deployed.

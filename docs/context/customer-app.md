@@ -35,6 +35,7 @@
 
 ## Log
 
+- 2026-12-25, Ankit: new top of the login page. The logo of the splash glides to its place there while the white melts away, so `LoginScreen` is now mounted under the splash (`handoff` in `App.tsx`). Without the splash, for example after logging out, the infinity sign forms from a flowing ribbon (`design/login`). The About page still shows the old "I" logo.
 - 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, Ankit: the newest test APK, with Mobility, is built from the tag `customer-test-apk-6`. It has no real login, so pages that need an account, such as booking a ride or ordering, do not work in it. Never merge that tag.

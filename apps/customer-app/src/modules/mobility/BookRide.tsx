@@ -62,7 +62,7 @@ export function BookRide({ start, isInFront }: { start: RideStart; isInFront: bo
         : undefined,
     [pickup, drop, stops, startAt]
   )
-  const { quote, error, isFresh, refresh } = useQuote(trip, promoCode)
+  const { quote, error, isAway, isFresh, refresh } = useQuote(trip, promoCode)
   const { book, busy, error: refused } = useBook(refresh)
 
   const offered = quote?.vehicles ?? []
@@ -183,7 +183,7 @@ export function BookRide({ start, isInFront }: { start: RideStart; isInFront: bo
             style={({ pressed }) => [styles.pill, styles.pickup, pressed && styles.pressed]}
           >
             <View style={styles.dot} />
-            {isLocating && !pickup ? <Skeleton height={14} width="70%" /> : <Label style={styles.pillText}>{pickupName}</Label>}
+            {isLocating && !pickup ? <Skeleton height={14} width="70%" /> : <Label adjustsFontSizeToFit={false} style={styles.pillText}>{pickupName}</Label>}
           </Pressable>
         )}
         <Floating
@@ -223,7 +223,7 @@ export function BookRide({ start, isInFront }: { start: RideStart; isInFront: bo
           ) : !pickup && !isLocating ? (
             <Problem action="Choose pickup" onPress={() => setPicking('pickup')} words={placeError || 'Choose where the ride should pick you up.'} />
           ) : error ? (
-            <Problem action="Change drop" onPress={() => setPicking('drop')} words={error} />
+            <Problem action={isAway ? 'Change pickup' : 'Change drop'} onPress={() => setPicking(isAway ? 'pickup' : 'drop')} words={error} />
           ) : !quote ? (
             <VehicleSkeleton count={Math.min(5, Math.max(3, all?.length ?? 4))} />
           ) : offered.length === 0 && !isLoadingAll ? (

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { memo, useEffect } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
@@ -10,6 +10,8 @@ import {
   View,
   useAnimatedValue,
 } from 'react-native'
+import type { ViewInstance } from 'react-native'
+import type { LogoPlace } from './Splash'
 import { Label, color } from './ui'
 
 /** The icons of the home page cards, in the order of `services` in ServiceCard. */
@@ -28,33 +30,44 @@ export const planets = [
   require('./images/orbit-laundry.png'),
 ]
 
-/** Position from the logo, size and twinkles per turn. */
-const sparkles = [
-  { left: -158, top: -104, size: 13, twinkles: 9 },
-  { left: 138, top: -118, size: 17, twinkles: 7 },
-  { left: -96, top: -34, size: 9, twinkles: 11 },
-  { left: 92, top: 26, size: 10, twinkles: 8 },
-  { left: -150, top: 104, size: 11, twinkles: 10 },
-  { left: 156, top: 82, size: 12, twinkles: 6 },
+/** The services around the logo: the same pictures, without the light edge. */
+const circle = [
+  require('./images/login-mobility.webp'),
+  require('./images/login-food.webp'),
+  require('./images/login-grocery.webp'),
+  require('./images/login-home-services.webp'),
+  require('./images/login-repairs.webp'),
+  require('./images/login-healthcare.webp'),
+  require('./images/login-fitness.webp'),
+  require('./images/login-pet-care.webp'),
+  require('./images/login-beauty.webp'),
+  require('./images/login-laundry.webp'),
 ]
 
-const RADIUS_X = 152
-const RADIUS_Y = 102
-const TILT = -14
+/** Position from the logo, size and twinkles per turn. */
+const sparkles = [
+  { left: -170, top: -128, size: 15, twinkles: 13 },
+  { left: 160, top: -142, size: 18, twinkles: 11 },
+  { left: -88, top: -72, size: 11, twinkles: 17 },
+  { left: 92, top: 62, size: 12, twinkles: 12 },
+  { left: -172, top: 118, size: 12, twinkles: 15 },
+  { left: 170, top: 122, size: 14, twinkles: 9 },
+]
+
+/** The inner ring, on which two lights run, as a part of the outer one. */
+const INNER = 0.69
+const RADIUS_X = 150
+const RADIUS_Y = 132
 const STEPS = Array.from({ length: 121 }, (_, i) => i / 120)
 
 export const sin = (turns: number) => Math.sin(2 * Math.PI * turns)
 const cos = (turns: number) => Math.cos(2 * Math.PI * turns)
 
-/** Point on the tilted orbit after some turns. */
-function orbit(turns: number, radius = 1) {
-  const x = RADIUS_X * radius * cos(turns)
-  const y = RADIUS_Y * radius * sin(turns)
-  return {
-    x: x * cos(TILT / 360) - y * sin(TILT / 360),
-    y: x * sin(TILT / 360) + y * cos(TILT / 360),
-  }
-}
+/** Point on the orbit after some turns. */
+const orbit = (turns: number, radius = 1) => ({
+  x: RADIUS_X * radius * cos(turns),
+  y: RADIUS_Y * radius * sin(turns),
+})
 
 /** Turns a clock (0 to 1) into a smooth movement. On an endless clock, whole turns end where they
  * started. */
@@ -62,18 +75,123 @@ export function follow(clock: Animated.Value, path: (time: number) => number) {
   return clock.interpolate({ inputRange: STEPS, outputRange: STEPS.map(path) })
 }
 
+const FLOW_MS = 2500 // length of infinity-flow.webp
+
+/** The page is there first. Then a ribbon flows around the infinity path until it is the whole
+ * sign, and the name follows. After that a soft light keeps flowing through the sign.
+ * The pictures come from design/login. */
+function FlowingLogo({
+  arriving,
+  onPlace,
+}: {
+  arriving: boolean
+  onPlace: (place: LogoPlace) => void
+}) {
+  const [brought] = useState(arriving) // the splash brings the logo, so it does not form again
+  const [state, setState] = useState<'waiting' | 'flowing' | 'whole' | 'still'>(
+    brought ? 'whole' : 'waiting'
+  )
+  const box = useRef<ViewInstance>(null)
+  const [loaded, setLoaded] = useState(false)
+  const name = useAnimatedValue(brought ? 1 : 0)
+
+  useEffect(() => {
+    const show = (reduce: boolean) => {
+      if (reduce) name.setValue(1)
+      if (reduce || !brought) setState(reduce ? 'still' : 'flowing')
+    }
+    AccessibilityInfo.isReduceMotionEnabled().then(show, () => show(false))
+  }, [brought, name])
+
+  useEffect(() => {
+    if (!loaded) return
+    const rise = Animated.timing(name, {
+      delay: FLOW_MS * 0.62,
+      duration: 900,
+      easing: Easing.out(Easing.cubic),
+      toValue: 1,
+      useNativeDriver: true,
+    })
+    rise.start()
+    const timer = setTimeout(() => setState('whole'), FLOW_MS + 100)
+    return () => {
+      rise.stop()
+      clearTimeout(timer)
+    }
+  }, [loaded, name])
+
+  return (
+    <View
+      accessibilityLabel="Infinity"
+      accessible
+      collapsable={false}
+      onLayout={() =>
+        box.current?.measureInWindow((x, y, width, height) => onPlace({ height, width, x, y }))
+      }
+      ref={box}
+      style={styles.logoImage}
+    >
+      <Image
+        fadeDuration={0}
+        source={require('./images/infinity-sign.webp')}
+        style={[
+          styles.sign,
+          (arriving || state === 'waiting' || state === 'flowing') && styles.hidden,
+        ]}
+      />
+      {state === 'flowing' && (
+        <Image
+          fadeDuration={0}
+          onError={() => {
+            name.setValue(1)
+            setState('still')
+          }}
+          onLoad={() => setLoaded(true)}
+          source={require('./images/infinity-flow.webp')}
+          style={styles.sign}
+        />
+      )}
+      {state === 'whole' && !arriving && (
+        <Image
+          fadeDuration={0}
+          source={require('./images/infinity-light.webp')}
+          style={styles.sign}
+        />
+      )}
+      <Animated.Image
+        fadeDuration={0}
+        source={require('./images/infinity-name.webp')}
+        style={[
+          styles.name,
+          {
+            opacity: arriving ? 0 : name,
+            transform: [
+              { translateY: name.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+            ],
+          },
+        ]}
+      />
+    </View>
+  )
+}
+
 /**
- * The logo with the services circling it. Everything moves on one clock in the native driver.
- * `open` brings the scene in, `leave` throws the services off the screen. The headline makes room
+ * Our logo with the services circling it slowly, bigger when they are near. Everything moves on one clock in the native driver.
+ * `handoff` opens the circle while the splash brings the logo, `leave` throws the services off the
+ * screen. The headline makes room
  * when the keyboard opens (`lift`).
  * Memoised, so typing in the form does not rebuild the scene.
  */
 export const LoginHero = memo(function LoginHero({
-  open,
+  arriving,
+  handoff,
   leave,
   lift,
+  onLogoPlace,
 }: {
-  open: Animated.Value
+  arriving: boolean
+  handoff: Animated.Value
+  onLogoPlace: (place: LogoPlace) => void
   leave: Animated.Value
   lift: Animated.Value
 }) {
@@ -82,7 +200,7 @@ export const LoginHero = memo(function LoginHero({
   useEffect(() => {
     const turn = Animated.loop(
       Animated.timing(clock, {
-        duration: 32000,
+        duration: 48000,
         easing: Easing.linear,
         toValue: 1,
         useNativeDriver: true,
@@ -92,13 +210,30 @@ export const LoginHero = memo(function LoginHero({
     return () => turn.stop()
   }, [clock])
 
-  const spread = Animated.add(open, Animated.multiply(leave, 2.4))
+  const spread = Animated.add(
+    handoff.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }), // they make room for the logo
+    Animated.multiply(leave, 2.4)
+  )
+  // They appear when the logo of the splash has passed.
+  const after = handoff.interpolate({
+    extrapolate: 'clamp',
+    inputRange: [0.68, 0.96],
+    outputRange: [0, 1],
+  })
   const place = (path: (time: number) => { x: number; y: number }) => [
-    { translateX: Animated.multiply(spread, follow(clock, (time) => path(time).x)) },
-    { translateY: Animated.multiply(spread, follow(clock, (time) => path(time).y)) },
+    {
+      translateX: Animated.multiply(
+        spread,
+        follow(clock, (time) => path(time).x)
+      ),
+    },
+    {
+      translateY: Animated.multiply(
+        spread,
+        follow(clock, (time) => path(time).y)
+      ),
+    },
   ]
-  const float = follow(clock, (time) => 5 * sin(8 * time))
-
   return (
     <View style={styles.scene}>
       <View style={styles.space}>
@@ -108,16 +243,18 @@ export const LoginHero = memo(function LoginHero({
             style={[
               styles.halo,
               {
-                opacity: open,
                 transform: [{ scale: follow(clock, (time) => 1.05 + 0.12 * sin(8 * time)) }],
               },
             ]}
-            tintColor="#8FF0DA"
+            tintColor="#D9FFF5"
           />
-          {[1, 0.66].map((radius) => (
+          {[1, INNER].map((radius) => (
             <Animated.View
               key={radius}
-              style={[styles.ring, { opacity: open, transform: [{ scale: radius }, ...ellipse] }]}
+              style={[
+                styles.ring,
+                { transform: [{ scale: radius }, { scaleY: RADIUS_Y / RADIUS_X }] },
+              ]}
             />
           ))}
           {sparkles.map(({ left, top, size, twinkles }, i) => (
@@ -127,13 +264,12 @@ export const LoginHero = memo(function LoginHero({
               style={{
                 height: size,
                 left: left - size / 2,
-                opacity: Animated.multiply(
-                  open,
-                  follow(clock, (time) => 0.55 + 0.45 * sin(twinkles * time + i / 6))
-                ),
+                opacity: follow(clock, (time) => 0.6 + 0.4 * sin(twinkles * time + i / 6)),
                 position: 'absolute',
                 top: top - size / 2,
-                transform: [{ scale: follow(clock, (time) => 1 + 0.35 * sin(twinkles * time + i / 6)) }],
+                transform: [
+                  { scale: follow(clock, (time) => 1 + 0.35 * sin(twinkles * time + i / 6)) },
+                ],
                 width: size,
               }}
             />
@@ -141,47 +277,46 @@ export const LoginHero = memo(function LoginHero({
           {[0, 0.5].map((start) => (
             <Animated.View
               key={start}
-              style={[
-                styles.comet,
-                { opacity: open, transform: place((time) => orbit(start - 3 * time, 0.66)) },
-              ]}
+              style={[styles.comet, { transform: place((time) => orbit(start - 4 * time, INNER)) }]}
             />
           ))}
-          <Animated.View
-            style={[
-              styles.logo,
-              {
-                opacity: open,
-                transform: [
-                  { translateY: float },
-                  { scale: open },
-                  { rotate: open.interpolate({ inputRange: [0, 1], outputRange: ['-40deg', '0deg'] }) },
-                ],
-              },
-            ]}
-          >
-            <Image source={require('./images/logo.png')} style={styles.logoImage} />
+          <Animated.View style={[styles.logo]}>
+            <FlowingLogo arriving={arriving} onPlace={onLogoPlace} />
           </Animated.View>
-          {planets.map((source, i) => {
-            const start = i / planets.length
-            return (
+          {circle.map((picture, i) => (
+            <Animated.View
+              key={picture}
+              style={[
+                styles.planet,
+                {
+                  opacity: after,
+                  transform: [
+                    ...place((time) => orbit(i / circle.length + time)),
+                    // Nearer (lower) services look bigger than those at the back.
+                    { scale: follow(clock, (time) => 1 + 0.15 * sin(i / circle.length + time)) },
+                  ],
+                },
+              ]}
+            >
               <Animated.Image
-                key={source}
-                source={source}
+                source={picture}
                 style={[
-                  styles.planet,
+                  styles.picture,
                   {
-                    opacity: open,
                     transform: [
-                      ...place((time) => orbit(start + time)),
-                      // Nearer (lower) services look bigger than those at the back.
-                      { scale: follow(clock, (time) => 0.94 + 0.18 * sin(start + time)) },
+                      { translateY: follow(clock, (time) => 1.8 * sin(10 * time + i / 4)) },
+                      {
+                        rotate: follow(clock, (time) => 4 * sin(8 * time + i / 3)).interpolate({
+                          inputRange: [-4, 4],
+                          outputRange: ['-4deg', '4deg'],
+                        }),
+                      },
                     ],
                   },
                 ]}
               />
-            )
-          })}
+            </Animated.View>
+          ))}
         </View>
       </View>
       <Animated.View
@@ -189,12 +324,13 @@ export const LoginHero = memo(function LoginHero({
           styles.headline,
           {
             opacity: Animated.multiply(
-              open,
-              lift.interpolate({ extrapolate: 'clamp', inputRange: [0, 120], outputRange: [1, 0] })
+              after,
+              lift.interpolate({
+                extrapolate: 'clamp',
+                inputRange: [0, 120],
+                outputRange: [1, 0],
+              })
             ),
-            transform: [
-              { translateY: open.interpolate({ inputRange: [0, 1], outputRange: [26, 0] }) },
-            ],
           },
         ]}
       >
@@ -207,43 +343,38 @@ export const LoginHero = memo(function LoginHero({
   )
 })
 
-const ellipse = [{ rotate: `${TILT}deg` }, { scaleY: RADIUS_Y / RADIUS_X }]
+const LOGO = 132 // width; the sign is above the name
 
 const styles = StyleSheet.create({
   scene: { alignItems: 'center' },
-  space: { height: 272, justifyContent: 'center' },
+  space: { height: 336, justifyContent: 'center' },
   // A point in the middle of the scene. Everything is placed from here.
   center: { alignItems: 'center', height: 0, justifyContent: 'center', width: 0 },
-  halo: { height: 300, position: 'absolute', width: 300 },
+  halo: { height: 340, position: 'absolute', width: 340 },
   ring: {
-    borderColor: '#FFFFFF3D',
+    borderColor: '#FFFFFF33',
     borderRadius: RADIUS_X,
-    borderWidth: 1.2,
+    borderWidth: 1.5,
     height: 2 * RADIUS_X,
     position: 'absolute',
     width: 2 * RADIUS_X,
   },
   comet: {
     backgroundColor: color.white,
-    borderRadius: 3,
-    boxShadow: '0px 0px 10px 3px #FFFFFF8C',
-    height: 6,
+    borderRadius: 3.5,
+    boxShadow: '0px 0px 11px 4px #FFFFFF99',
+    height: 7,
     position: 'absolute',
-    width: 6,
+    width: 7,
   },
-  planet: { height: 54, position: 'absolute', width: 54 },
-  logo: {
-    alignItems: 'center',
-    backgroundColor: color.white,
-    borderRadius: 27,
-    boxShadow: '0px 14px 30px #04403A80',
-    height: 88,
-    justifyContent: 'center',
-    position: 'absolute',
-    width: 88,
-  },
-  logoImage: { height: 66, width: 66 },
-  headline: { marginTop: 10 },
+  planet: { position: 'absolute' },
+  picture: { height: 80, width: 80 },
+  logo: { position: 'absolute' },
+  logoImage: { height: LOGO * (323 / 384), width: LOGO },
+  sign: { height: LOGO * (194 / 384), left: 0, position: 'absolute', top: 0, width: LOGO },
+  name: { bottom: 0, height: LOGO * (129 / 384), left: 0, position: 'absolute', width: LOGO },
+  hidden: { opacity: 0 },
+  headline: { marginTop: 26 },
   title: {
     color: color.white,
     fontSize: 27,

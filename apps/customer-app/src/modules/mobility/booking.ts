@@ -70,14 +70,14 @@ export function useVehicles(at: Point | undefined, service: RideService = 'ride'
 /** Asks the server for the prices whenever the trip changes. */
 export function useQuote(trip: Trip | undefined, promoCode: string) {
   const body = useMemo(() => trip && { ...trip, promoCode }, [trip, promoCode])
-  const [answer, setAnswer] = useState<{ body: unknown; quote?: RideQuote; error?: string }>()
+  const [answer, setAnswer] = useState<{ body: unknown; quote?: RideQuote; error?: string; isAway?: boolean }>()
   const latest = useRef(0)
   const ask = useCallback(async () => {
     const turn = ++latest.current // an answer that comes late never replaces a newer one
     if (!body) return
     const next = await api('/mobility/quote', rideQuoteSchema, { body, method: 'POST' })
-      .then((quote) => ({ body, error: '', quote }))
-      .catch((e: unknown) => ({ body, error: messageOf(e) }))
+      .then((quote) => ({ body, error: '', isAway: false, quote }))
+      .catch((e: unknown) => ({ body, error: messageOf(e), isAway: e instanceof ApiRequestError && e.code === 'NOT_AVAILABLE_HERE' }))
     if (turn === latest.current) setAnswer((now) => ({ ...now, ...next }))
   }, [body])
   useEffect(() => {
@@ -85,7 +85,8 @@ export function useQuote(trip: Trip | undefined, promoCode: string) {
     return () => clearTimeout(timer)
   }, [ask])
   const isFresh = body !== undefined && answer?.body === body
-  return { error: isFresh ? (answer.error ?? '') : '', isFresh, quote: body && answer?.quote, refresh: ask }
+  // `isAway`: we have no rides where the pickup is.
+  return { error: isFresh ? (answer.error ?? '') : '', isAway: isFresh && answer.isAway === true, isFresh, quote: body && answer?.quote, refresh: ask }
 }
 
 const fetchWallet = () => api('/wallet', walletSchema)

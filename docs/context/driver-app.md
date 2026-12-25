@@ -41,7 +41,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 - Sign-up photos are switched off (`canSendPhotos` in `src/SignUpScreen.tsx`) until `core/media` can store files. Our team checks the papers in person.
 - The client has to confirm the document list in `src/modules/mobility/vehicles.ts`
-- Login on the live server needs SMS keys, or the next deployment: then Default OTP of the developer panel, which is on, lets every phone log in without an SMS ([core](core.md))
+- Login on the live server needs SMS keys. Until then only the number under Test phones in the developer panel can log in, because Default OTP is off ([core](core.md))
 
 ## Log
 

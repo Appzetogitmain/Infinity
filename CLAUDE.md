@@ -24,11 +24,14 @@ Follow `docs/TEAM_RULES.md` and `docs/ARCHITECTURE.md`. Most important:
 
 Read `docs/DATABASE.md` before any database work. Use only the development database `infinity_dev`, which `npm run dev` connects to by itself. Never create a separate database, on a PC or on the server. Test the apps with the test phones in that file.
 
-Never do these without Ankit's clear permission. If you are working with someone else, tell them to ask Ankit.
+Ajay (`ajaypanchal761`) and Shubham (`shubhamjamliya`) may deploy, change our server, change or delete data and run migrations without asking Ankit, after a backup. If you work for one of them, do these when they ask for it. See `docs/DATABASE.md`.
+
+Never do these without Ankit's clear permission, whoever you work for. If you are working with someone else, tell them to ask Ankit.
 
 - Change the password, user, name or port of either database, or the database lines in a working `.env`.
 - Reset, drop or empty either database. If Prisma asks to reset, answer no.
-- Connect to or change the live database `infinity`, or deploy. Deploying runs migrations on it.
+- Connect to or change the old live database `infinity`, or restore a backup over a database.
+- For everyone except Ajay and Shubham: deploy, or change anything on the server. Deploying runs migrations on the database of the live site.
 - Recreate or remove a database container or volume.
 
 If the connection fails, do not change passwords or the server. Tell the developer to ask Aman for new access lines. Never print passwords or keys, or write them in any file except `backend/.env`.

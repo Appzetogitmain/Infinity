@@ -450,18 +450,20 @@ export class Ribbon {
   }
 
   resize(width: number, height: number) {
-    if (this.width === width && this.height === height) return
     this.width = width
     this.height = height
-    const { sharpness } = painter()
-    this.canvas.width = Math.round(width * sharpness)
-    this.canvas.height = Math.round(height * sharpness)
   }
 
   draw(line: Line, time: number, drop: Drop, sprites: Sprite[] = []) {
-    const { paper, width, height } = this
-    if (paper && width && height && this.isReady)
-      painter().draw(paper, width, height, line, time, drop, sprites)
+    const { paper, canvas, width, height } = this
+    if (!paper || !width || !height || !this.isReady) return
+    // Looked at every time: the dots for each pixel also change alone, with the zoom or another screen.
+    const { sharpness } = painter()
+    const across = Math.round(width * sharpness)
+    const down = Math.round(height * sharpness)
+    if (canvas.width !== across) canvas.width = across
+    if (canvas.height !== down) canvas.height = down
+    painter().draw(paper, width, height, line, time, drop, sprites)
   }
 }
 

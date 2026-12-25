@@ -43,7 +43,7 @@
 
 ## Log
 
-- 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR", because the symbol alone is the Customer app's icon. Made by `design/vendor/icon.py` from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store
+- 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR". `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store
 - 2026-12-25, Ankit: the photo at the top of the login screens (`Hero` in `src/auth/ui.tsx`) and the green of the page headers (`Gradient` in `src/ui.tsx`) now fill the whole banner. On a phone it stopped before the right edge; the browser preview does not show this.
 - 2026-12-25, shubhamjamliya: new orders ring with the sound set in the developer panel (new native module `OrderSound`: rebuild the app), and accepted orders without a delivery partner can be sent to them again.
 - 2026-12-25, shubhamjamliya: sending a code now holds the button after a failure (30 seconds, 5 when nothing answered), goes to the code step when the server says one was just asked for, and gives up after 20 seconds. One tap stays one request.

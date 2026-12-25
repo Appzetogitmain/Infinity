@@ -10,7 +10,6 @@ under studio lights, then the wordmark fades in and the picture settles on the e
 | `encode.py` | Creates `splash.webp` and `splash-still.png` |
 | `sound.py` | Creates the splash sound; its two hits use the same frame numbers as the picture |
 | `trace.py`, `ends.py` | Read the ribbon shape and colours from the logo |
-| `icon.py` | Creates every app icon size from the logo |
 
 ## Make it again
 
@@ -24,7 +23,7 @@ python ends.py
 mkdir -p frames
 blender -b --factory-startup -P scene.py -- "<full path of this folder>" 900 32 2:65
 python encode.py ../../apps/customer-app/src/assets
-python icon.py ../..
+python ../logo/icons.py
 python sound.py ../../apps/customer-app/android/app/src/main/res/raw/splash.wav
 ```
 

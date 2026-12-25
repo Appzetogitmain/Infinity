@@ -13,6 +13,13 @@ import './index.css'
 
 applyTheme()
 const router = createBrowserRouter([
+  // Loaded only when "/" is opened, so the panels do not carry the landing page.
+  {
+    path: '/',
+    lazy: async () => ({ Component: (await import('./landing/LandingPage')).LandingPage }),
+    // Shown for the moment the page's own code takes to arrive.
+    hydrateFallbackElement: <div className="min-h-screen bg-text" />,
+  },
   { path: '/developer/*', element: <DeveloperPanel /> },
   { path: '/admin/*', element: <AdminPanel /> },
   { path: '/vendor/*', element: <VendorPanel /> },

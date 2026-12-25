@@ -16,14 +16,13 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## In progress
 
-- The rebuilt Customer app, the new API parts, and the Driver app and admin additions are on `main`, not deployed yet. They need no migration. They were tried against made-up answers (the Customer app also on an Android emulator), not yet against the real backend and database or on a real phone.
+- The rebuilt Customer app, the new API parts, and the Driver app and admin additions are on `main` and on the live site since 2026-12-25. They need no migration. Whole rides were tried against made-up answers only: not yet with the real backend, or on a real phone.
 
 ## Next
 
 - Review by the head: core, database, `shared/contracts` and payments changed
-- Deploy the backend before giving anyone an app built from `main`: the new screens call new API paths
 - Try a full ride with the real backend and both apps: payment screen, vibration, location permission and Google Maps
-- Test with a real Google key and Razorpay test keys
+- Test with Razorpay test keys
 - Push notifications. Until then the apps ask the server every few seconds.
 - Keep a driver who is on a food delivery out of the ride search
 - Run `npm run translate` in `apps/customer-app`. The taxi screens follow the theme and are ready for the languages, but their texts are not translated yet.
@@ -31,11 +30,14 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Blocked
 
-- Razorpay test keys, its webhook secret and a Google Maps server key have to be saved in the developer panel. Without them customers pay in cash or from their balance, road distance is estimated and places are chosen on the map.
+- Razorpay test keys and its webhook secret have to be saved in the developer panel. Without them customers pay in cash or from their balance.
+- The Google Maps server key is saved and finds places and addresses. It may not use **Routes API** yet: allow it in Google Cloud. Until then road distance is estimated and the map shows no road.
+- `infinity_dev`, which the live site uses, has no taxi cities, zones, vehicle types or fares (checked 2026-12-25). Every pickup answers "not available" until an admin adds them.
 - Sign-up photos need an upload for drivers. The file storage in `core/media` takes files from staff only.
 
 ## Log
 
+- 2026-12-25, Aman: opened the release builds of both apps on an Android emulator with the live site: login, maps, place search and addresses work. Long addresses keep their size, and "Change pickup" shows when the pickup is outside our area.
 - 2026-12-25, Aman: rebuilt the taxi screens of the Customer app and closed gaps in the Driver app and admin. `RideMap.tsx` (MapLibre) replaces `StreetMap.tsx`. New settings live in the existing JSON columns, so there is no migration.
 - 2026-12-24, Ankit: corrected this page. The taxi work is merged and its migration is on `infinity_dev`.
 - 2026-12-24, Aman: merged `main` into the branch, with the Food and Grocery work. `20261224160000_mobility_and_payments` also applies after the newer migrations that the development database already has. Booking a ride from the new home page works in the browser preview. Run `npm install` in `apps/customer-app` and rebuild.

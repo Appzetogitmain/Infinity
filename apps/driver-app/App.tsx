@@ -99,7 +99,7 @@ function Member({ session, onLogout }: { session: Session; onLogout: () => void 
 
   if (driver === undefined) {
     return (
-      <Page title="Infinity Driver">
+      <Page title="Infinity Captain">
         <State error={error} onRetry={() => void load()} />
       </Page>
     )

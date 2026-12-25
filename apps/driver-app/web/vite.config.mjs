@@ -28,9 +28,21 @@ const imageRequires = {
 
 const extensions = ['.web.tsx', '.web.ts', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
 
+/**
+ * The app names the live server, which refuses a browser page. In the preview its requests go
+ * through the proxy below instead: to the backend on this PC, or to the one in API_TARGET.
+ */
+const previewApi = {
+  name: 'preview-api',
+  transform: (code, id) =>
+    id.endsWith('/src/api.ts')
+      ? { code: code.replace('https://infinitysuperaap.com/api/v1', '/api/v1'), map: null }
+      : undefined,
+}
+
 export default defineConfig(({ mode }) => ({
   root: web,
-  plugins: [imageRequires],
+  plugins: [imageRequires, previewApi],
   define: { __DEV__: JSON.stringify(mode !== 'production'), global: 'globalThis' },
   resolve: {
     extensions,

@@ -2,6 +2,8 @@
 
 **Status:** In progress
 
+The app is shown to drivers as **Infinity Captain**. Its folder, package id (`com.infinity.driver`) and internal name stay `driver`.
+
 ## Done
 
 - Own "night drive" design: charcoal and taxi yellow colours in `src/ui.tsx`, an animated splash with sound, and a moving night city on login. Artwork sources are in `design/driver`.
@@ -36,6 +38,8 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: the browser preview reaches a server again. It called the live address directly, which a browser refuses; now it goes through the preview's proxy, to the backend on this PC or `API_TARGET` (`web/vite.config.mjs`). Phone builds are unchanged.
+- 2026-12-25, shubhamjamliya: the app is now called Infinity Captain: the name on the phone, the splash (word redrawn in `splash.webp` and `splash-still.png`, logo `design/logo/infinity-captain-logo.png`) and the messages. Python was not on this PC, so `splash.py` was updated but not run. Not built on a phone.
 - 2026-12-25, shubhamjamliya: sending or checking a code stays one request however fast it is tapped. After a failed send the button waits (30 seconds, 5 when nothing answered), sending gives up after 20 seconds, and "a code was just asked for" opens the code step. Tried in the browser preview with made-up answers.
 - 2026-12-25, Aman: added the missing parts of the existing driver app, in Ankit's new look. `StreetMap` takes a `road`, and `Sheet` scrolls when it is long. Tried in the browser preview with made-up answers.
 - 2026-12-24, Ankit: new look with real vehicle pictures, map home, map on trip pages and a light header everywhere. `src/map.ts` and `src/StreetMap.tsx` follow the customer app's map, so fix map bugs in both. A full ride with the real backend comes next.

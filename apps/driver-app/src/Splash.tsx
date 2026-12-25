@@ -47,7 +47,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
           source={reduceMotion ? still : animation}
           style={{ width: size, height: size }}
           fadeDuration={0}
-          accessibilityLabel="Infinity Driver"
+          accessibilityLabel="Infinity Captain"
           onLoad={() => {
             setVisibleFor(reduceMotion ? STILL_MS : PLAY_MS + HOLD_MS)
             if (!reduceMotion) sound?.play()

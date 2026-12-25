@@ -10,7 +10,7 @@ export async function locate() {
     const { ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION } = PermissionsAndroid.PERMISSIONS
     const answers = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION])
     if (!Object.values(answers).includes('granted')) {
-      throw new LocationError('Allow location for Infinity Driver in your phone settings, then try again.')
+      throw new LocationError('Allow location for Infinity Captain in your phone settings, then try again.')
     }
   }
   return new Promise<{ latitude: number; longitude: number }>((resolve, reject) =>

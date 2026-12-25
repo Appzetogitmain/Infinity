@@ -8,7 +8,7 @@ from scipy.interpolate import CubicSpline
 from scipy.ndimage import distance_transform_edt, label
 from scipy.spatial import cKDTree
 
-OUT = Path(sys.argv[1]); LOGO = Path(__file__).parent.parent / 'logo/infinity-driver-logo.png'
+OUT = Path(sys.argv[1]); LOGO = Path(__file__).parent.parent / 'logo/infinity-captain-logo.png'
 SIZE, FPS, FRAMES = 720, 30, 75
 NIGHT = np.array([20, 19, 15.])
 DRIVE = (4, 44)                # frames in which the car goes round
@@ -50,7 +50,7 @@ at[y0:y1, x0:x1][bridge] = own[bridge]
 # The tail of the y reaches down to the second line, so that line is removed from the first one.
 only_name = alpha.copy(); only_name[1031:, :915] = 0
 letters = lambda src_a, box, w, cy: place(src_a*255, box, w, SIZE/2, cy) / 255
-name = letters(only_name, (178, 772, 1093, 1046), 400, 520); role = letters(alpha, (318, 1030, 908, 1108), 230, 612)
+name = letters(only_name, (178, 772, 1093, 1046), 400, 520); role = letters(alpha, (312, 1030, 912, 1108), 234, 612)
 blur = lambda a, r: np.asarray(Image.fromarray(np.clip(a*255, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))) / 255.
 road_glow = blur(road_a, 34)
 edge = np.clip((SIZE/2 - np.maximum(abs(xx - SIZE/2), abs(yy - SIZE/2))) / 70, 0, 1)   # light never reaches the border

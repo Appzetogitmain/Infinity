@@ -188,6 +188,36 @@ export function Page({
   )
 }
 
+/** One place of a trip or delivery. A line joins it to the next one. */
+export function Stop({ label, place, hasNext = false, isDrop = false }: { label: string; place: string; hasNext?: boolean; isDrop?: boolean }) {
+  return (
+    <View accessible style={styles.stop}>
+      <View style={styles.rail}>
+        <View style={[styles.dot, isDrop && styles.dropDot]} />
+        {hasNext && <View style={styles.join} />}
+      </View>
+      <View style={[styles.fill, hasNext && styles.apart]}>
+        <Label style={styles.muted}>{label}</Label>
+        <Words style={styles.place}>{place}</Words>
+      </View>
+    </View>
+  )
+}
+
+/** Which part of a trip or delivery runs now. */
+export function Progress({ parts, done }: { parts: string[]; done: number }) {
+  return (
+    <View accessibilityLabel={`Part ${done} of ${parts.length}: ${parts[done - 1]}`} accessible style={styles.progress}>
+      {parts.map((part, i) => (
+        <View key={part} style={styles.fill}>
+          <View style={[styles.part, i < done && styles.partDone]} />
+          <Label style={[styles.partText, i === done - 1 && styles.partNow]}>{part}</Label>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 /** Room for a few sentences. */
 export function TextBox({ label, ...props }: Omit<TextInputProps, 'style' | 'multiline'> & { label: string }) {
   return (
@@ -258,15 +288,15 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   panelTop: { borderBottomColor: color.line, borderBottomWidth: 1, paddingBottom: 13, paddingHorizontal: 20, paddingTop: 18 },
-  panelTitle: { color: color.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.3 },
+  panelTitle: { color: color.text, fontSize: 22, fontWeight: '700' },
   fill: { flex: 1 },
   page: { backgroundColor: color.page, flex: 1 },
   content: { gap: 14, padding: 16, paddingBottom: 46 },
   pressed: { opacity: 0.55 },
   words: { color: color.text, fontSize: 15, lineHeight: 21 },
   muted: { color: color.textMuted, fontSize: 13 },
-  strong: { color: color.text, fontSize: 16, fontWeight: '800' },
-  big: { color: color.text, fontSize: 30, fontWeight: '900' },
+  strong: { color: color.text, fontSize: 16, fontWeight: '600' },
+  big: { color: color.text, fontSize: 26, fontWeight: '700' },
   problem: { color: color.error, fontSize: 14, fontWeight: '600', lineHeight: 20 },
   line: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
 
@@ -282,7 +312,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   danger: { backgroundColor: '#FDE9EE' },
-  smallText: { fontSize: 14.5, fontWeight: '700' },
+  smallText: { fontSize: 14.5, fontWeight: '600' },
 
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   chip: {
@@ -295,7 +325,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   chosen: { backgroundColor: color.tint, borderColor: color.yellow },
-  chipText: { color: color.text, fontSize: 14, fontWeight: '700' },
+  chipText: { color: color.text, fontSize: 14, fontWeight: '600' },
 
   entry: {
     alignItems: 'center',
@@ -307,8 +337,8 @@ export const styles = StyleSheet.create({
     padding: 13,
   },
   entryIcon: { alignItems: 'center', backgroundColor: color.tint, borderRadius: 14, height: 44, justifyContent: 'center', width: 44 },
-  entryTitle: { color: color.text, fontSize: 15.5, fontWeight: '700' },
-  entryRight: { color: color.text, fontSize: 15.5, fontWeight: '800' },
+  entryTitle: { color: color.text, fontSize: 15.5, fontWeight: '600' },
+  entryRight: { color: color.text, fontSize: 15.5, fontWeight: '600' },
 
   box: { gap: 7 },
   boxInput: {
@@ -324,11 +354,24 @@ export const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
 
+  place: { fontWeight: '600' },
+  stop: { flexDirection: 'row', gap: 12 },
+  rail: { alignItems: 'center', paddingTop: 4, width: 14 },
+  dot: { borderColor: color.success, borderRadius: 7, borderWidth: 4, height: 14, width: 14 },
+  dropDot: { borderColor: color.error, borderRadius: 3 },
+  join: { backgroundColor: color.line, flex: 1, marginTop: 4, width: 2 },
+  apart: { paddingBottom: 14 },
+  progress: { flexDirection: 'row', gap: 7 },
+  part: { backgroundColor: color.line, borderRadius: 3, height: 6 },
+  partDone: { backgroundColor: color.yellow },
+  partText: { color: color.textMuted, fontSize: 12, marginTop: 6 },
+  partNow: { color: color.text, fontWeight: '600' },
+
   state: { gap: 14, paddingHorizontal: 24, paddingVertical: 44 },
   shade: { backgroundColor: '#14130F80', flex: 1 },
   sheet: { backgroundColor: color.white, borderTopLeftRadius: 26, borderTopRightRadius: 26, gap: 14, maxHeight: '88%', padding: 20 },
   sheetScroll: { flexGrow: 0 },
   sheetContent: { gap: 14 },
   sheetTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  sheetTitle: { color: color.text, flexShrink: 1, fontSize: 19, fontWeight: '800' },
+  sheetTitle: { color: color.text, flexShrink: 1, fontSize: 19, fontWeight: '700' },
 })

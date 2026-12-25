@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { driverSchema } from '@shared/contracts/accounts'
 import { ApiRequestError } from '@shared/contracts/http'
 import { api } from './api'
@@ -41,7 +41,11 @@ export function useDuty(
     setIsLocationOff(false)
   }, [onDriver])
 
+  const changing = useRef(false) // a second tap may come before the screen shows the first one
+
   const change = async (online: boolean) => {
+    if (changing.current) return
+    changing.current = true
     setBusy(true)
     setError('')
     setIsLocationOff(false)
@@ -55,6 +59,7 @@ export function useDuty(
     } catch (e) {
       fail(e)
     }
+    changing.current = false
     setBusy(false)
   }
 

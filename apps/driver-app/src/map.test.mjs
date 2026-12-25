@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { decodePolyline, fitTo, onScreen, tilesOf, piecesOf } from './map.ts'
+import { boundsOf, decodePolyline, fitTo, onScreen, tilesOf, piecesOf } from './map.ts'
 
 const size = { height: 400, width: 360 }
 const pickup = { latitude: 22.7185, longitude: 75.8553 }
@@ -37,4 +37,10 @@ test('a road becomes joined pieces, without dots that lie on each other', () => 
   const pieces = piecesOf([at(75.86), at(75.860001), at(75.865), at(75.87)], view, { height: 400, width: 400 })
   assert.equal(pieces.length, 2)
   assert.ok(Math.abs(pieces[0].angle) < 1e-6 && pieces[0].length > 20)
+})
+
+test('the edges of the screen lie around its middle', () => {
+  const { north, south, east, west } = boundsOf({ center: pickup, zoom: 14 }, size)
+  assert.ok(north > pickup.latitude && south < pickup.latitude)
+  assert.ok(east > pickup.longitude && west < pickup.longitude)
 })

@@ -9,6 +9,7 @@
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
 - Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
 - Developer panel: login, system health, module switches and keys
+- Developer panel page "Order Sounds": hear, choose, add and delete the sound that rings for a new order. Checked in a browser with stand-in API answers, not yet against the real server.
 
 ## In progress
 
@@ -24,6 +25,7 @@
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: the developer panel got "Order Sounds" (`src/developer/pages/OrderSounds.jsx`), the sound that rings for a new order. It previews the built-in one from `frontend/public/sounds/order_chime.wav`.
 - 2026-12-25, shubhamjamliya: the global page "Vendors" (`src/admin/Vendors.tsx`) shows the registrations from the Vendor app for the nine businesses without a module, and messages of the contact form about them. It reads the support requests of core with the kind `enquiry`.
 - 2026-12-25, Aman: the Taxi section got pages for the own-price range, services in the app, banners and quick messages. Pictures there are uploaded now, not linked.
 - 2026-12-24, shubhamjamliya: all Food and Grocery admin pages share one look, from the shared parts above; use them for other modules too. Loading is now a blue spinner with "Loading...", and a small "Updating..." badge while a filter changes. `useLoad` ignores an answer that arrives after a newer request and returns `isUpdating`. The filters of a dashboard stand beside its first heading (`filters` of `MetricGrid`), without a row of their own.

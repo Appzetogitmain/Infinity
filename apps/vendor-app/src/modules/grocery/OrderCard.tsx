@@ -3,11 +3,13 @@ import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { GroceryOrderDto, GroceryState } from '@shared/contracts/grocery'
 import { Bike, ChevronRight, KeyRound, PackageCheck, PackageOpen, ThumbsUp, XCircle } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
+import { Resend, RiderRow } from '../../Rider'
+import { isUnfinished, needsRider } from '../../riderModel'
 import { colors, fs } from '../../theme'
 import { Box, Fill, Row, Text } from '../../ui'
-import { actions, ago, describe, rupees, stepsFor, unitsIn } from './model'
+import { actions, ago, describe, riderLine, rupees, stepsFor, unitsIn } from './model'
 import type { Step } from './model'
-import type { Move } from './useOrders'
+import type { Move, Resend as SendAgain } from './useOrders'
 
 const icons: Record<Step, LucideIcon> = {
   confirmed: ThumbsUp,
@@ -65,7 +67,13 @@ function NextStep({ order, onMove, onOpen }: { order: GroceryOrderDto; onMove: M
 }
 
 /** An order as a compact card: stage and time, number and amount, what was ordered, then what to do next. */
-export function OrderCard({ order, onMove, onOpen }: { order: GroceryOrderDto; onMove: Move; onOpen: (refuse?: boolean) => void }) {
+export function OrderCard({ order, onMove, onOpen, onResend }: {
+  order: GroceryOrderDto
+  onMove: Move
+  onOpen: (refuse?: boolean) => void
+  /** Left out where only new orders are listed. */
+  onResend?: SendAgain
+}) {
   const count = unitsIn(order)
   return (
     <Box alert={order.status === 'created'}>
@@ -95,6 +103,8 @@ export function OrderCard({ order, onMove, onOpen }: { order: GroceryOrderDto; o
         {order.note !== '' && <NativeText numberOfLines={2} style={styles.note}>Note: {order.note}</NativeText>}
       </Pressable>
       <NextStep onMove={onMove} onOpen={onOpen} order={order} />
+      {order.driver && isUnfinished(order.status) && <RiderRow driver={order.driver} note={riderLine(order.status)} />}
+      {onResend && needsRider(order) && <Resend askedAt={order.askedAt} onResend={() => onResend(order)} />}
     </Box>
   )
 }

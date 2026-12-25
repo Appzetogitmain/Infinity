@@ -14,10 +14,23 @@ import type {
   SoldLine,
 } from '@contracts/grocery'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
+import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
+import { readyDriver } from '@/core/partners-kyc/drivers'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { cancelledStates, finalStates, groceryFlow as flow, isCancelled, nextStates, type Actor } from './grocery.flow'
+import { getLimits } from './delivery.service'
+import {
+  cancelledStates,
+  finalStates,
+  groceryFlow as flow,
+  isCancelled,
+  nextStates,
+  releaseFlow,
+  waitingForDriver,
+  type Actor,
+} from './grocery.flow'
 import { closedReason, computeBill, distanceKm, share } from './pricing'
 import { getSettings } from './settings.service'
 import { onShelf, radiusOf } from './stores.service'
@@ -26,6 +39,12 @@ const module = 'grocery'
 const OTP_TRIES = 5
 /** Rs 10 lakh. */
 const MAX_ORDER_PAISE = 100_000_000
+/** A delivery partner is offered orders from stores this near. */
+const OFFER_KM = 10
+/** An older position no longer says where the delivery partner is. */
+const FRESH_LOCATION = 10 * 60_000
+
+const calls = riderCalls()
 
 const parts = {
   order: { include: { events: { orderBy: { createdAt: 'asc' } } } },
@@ -34,8 +53,12 @@ const parts = {
   review: true,
 } satisfies Prisma.GroceryOrderInclude
 type Row = Prisma.GroceryOrderGetPayload<{ include: typeof parts }>
+type Driver = { name: string; phone: string; vehicleNumber: string }
 
-function toDto(row: Row, viewer: Actor): GroceryOrderDto {
+/** When the store accepted it. */
+const acceptedAt = (row: Row) => row.order.events.find((event) => event.toStatus === 'confirmed')?.createdAt ?? null
+
+function toDto(row: Row, viewer: Actor, driver: Driver | null): GroceryOrderDto {
   const status = row.order.status as GroceryState
   return {
     id: row.orderId,
@@ -64,7 +87,11 @@ function toDto(row: Row, viewer: Actor): GroceryOrderDto {
     paymentStatus: row.paymentStatus,
     deliveryOtp: viewer === 'customer' && !finalStates.includes(status) ? row.deliveryOtp : null,
     review: row.review && !row.review.isHidden ? { rating: row.review.rating, comment: row.review.comment } : null,
-    next: nextStates(viewer, status),
+    driver,
+    riderPayPaise: viewer === 'admin' || viewer === 'driver' ? row.riderPayPaise : null,
+    storeLocation: { latitude: row.store.latitude, longitude: row.store.longitude },
+    askedAt: calls.askedAt(row.orderId, acceptedAt(row))?.toISOString() ?? null,
+    next: nextStates(viewer, status, !!row.driverId),
     events: row.order.events.map((event) => ({
       status: event.toStatus,
       reason: event.reason,
@@ -74,9 +101,21 @@ function toDto(row: Row, viewer: Actor): GroceryOrderDto {
   }
 }
 
+async function toDtos(rows: Row[], viewer: Actor) {
+  const ids = [...new Set(rows.flatMap((row) => row.driverId ?? []))]
+  const drivers = ids.length
+    ? await db.driver.findMany({ where: { accountId: { in: ids } }, include: { account: true } })
+    : []
+  const byId = new Map(
+    drivers.map((d) => [d.accountId, { name: d.account.name, phone: d.account.phone, vehicleNumber: d.vehicleNumber }])
+  )
+  return rows.map((row) => toDto(row, viewer, (row.driverId && byId.get(row.driverId)) || null))
+}
+
 /** Limits every read and change to the orders of the person asking. */
 export type Scope = { viewer: Actor; where: Prisma.GroceryOrderWhereInput; actorId?: string }
 export const customerScope = (id: string): Scope => ({ viewer: 'customer', where: { order: { customerId: id } }, actorId: id })
+export const driverScope = (id: string): Scope => ({ viewer: 'driver', where: { driverId: id }, actorId: id })
 export const adminScope = (id: string): Scope => ({ viewer: 'admin', where: {}, actorId: id })
 
 async function find({ where }: Scope, orderId: string) {
@@ -85,7 +124,7 @@ async function find({ where }: Scope, orderId: string) {
   return row
 }
 
-export const get = async (scope: Scope, id: string) => toDto(await find(scope, id), scope.viewer)
+export const get = async (scope: Scope, id: string) => (await toDtos([await find(scope, id)], scope.viewer))[0]!
 
 export async function list({ viewer, where }: Scope, { status, group, limit }: z.infer<typeof listOrdersSchema>) {
   const rows = await db.groceryOrder.findMany({
@@ -96,7 +135,7 @@ export async function list({ viewer, where }: Scope, { status, group, limit }: z
     orderBy: { createdAt: 'desc' },
     take: limit,
   })
-  return rows.map((row) => toDto(row, viewer))
+  return toDtos(rows, viewer)
 }
 
 /** One page of orders, the newest first, and how many there are in all. */
@@ -111,7 +150,7 @@ export async function listPage({ viewer, where }: Scope, page: number, limit: nu
     }),
     db.groceryOrder.count({ where }),
   ])
-  return { orders: rows.map((row) => toDto(row, viewer)), total }
+  return { orders: await toDtos(rows, viewer), total }
 }
 
 /* ---------- Pricing and placing ---------- */
@@ -192,6 +231,7 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
   if (settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
     throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')
   }
+  const { riderPayPaise } = await getLimits()
 
   const { id } = await createOrder({
     module,
@@ -223,6 +263,7 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
           paymentStatus: 'due',
           deliveryOtp: String(randomInt(10_000)).padStart(4, '0'),
           commissionPaise: share(itemsPaise, store.commissionBps),
+          riderPayPaise,
           items: { create: quote.lines.map((line, sortOrder) => ({ ...line, sortOrder })) },
         },
       })
@@ -245,7 +286,7 @@ async function checkDeliveryCode(row: Row, otp?: string) {
 
 export async function changeStatus(scope: Scope, id: string, { to, reason, otp }: ChangeGroceryStatus) {
   const row = await find(scope, id)
-  if (!nextStates(scope.viewer, row.order.status as GroceryState).includes(to)) {
+  if (!nextStates(scope.viewer, row.order.status as GroceryState, !!row.driverId).includes(to)) {
     throw ApiError.conflict('This change is no longer possible.', 'NOT_ALLOWED')
   }
   if (to === 'delivered') await checkDeliveryCode(row, otp)
@@ -258,8 +299,12 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
     actorId: scope.actorId,
     reason,
     alsoSave: async (tx, order) => {
-      // Checked again on the status the change really starts from.
-      if (!nextStates(scope.viewer, order.status as GroceryState).includes(to)) {
+      const driverId = await lockDriver(tx, id)
+      if (scope.viewer === 'driver' && driverId !== scope.actorId) {
+        throw ApiError.conflict('This order is no longer yours.', 'NOT_ALLOWED')
+      }
+      // Checked again on the status the change really starts from, and on who has the order now.
+      if (!nextStates(scope.viewer, order.status as GroceryState, !!driverId).includes(to)) {
         throw ApiError.conflict('This change is no longer possible.', 'NOT_ALLOWED')
       }
       if (to === 'delivered') await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'paid' } })
@@ -275,6 +320,117 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
       }
     },
   })
+  return get(scope, id)
+}
+
+/**
+ * Locks the grocery order until the transaction ends and says who has it. So a delivery partner cannot take or
+ * give back an order while it is being moved.
+ */
+async function lockDriver(tx: Prisma.TransactionClient, orderId: string) {
+  const [row] = await tx.$queryRaw<{ driverId: string | null }[]>`
+    SELECT driver_id AS "driverId" FROM grocery_orders WHERE order_id = ${orderId}::uuid FOR UPDATE`
+  return row?.driverId ?? null
+}
+
+/* ---------- Delivery partners ---------- */
+
+/** What this delivery partner holds and has not finished. One at a time. */
+const unfinished = (accountId: string): Prisma.GroceryOrderWhereInput => ({
+  driverId: accountId,
+  order: { status: { notIn: finalStates } },
+})
+
+/** Someone who does not hold the order does not need the customer's number, and can change nothing. */
+const notHeld = (order: GroceryOrderDto): GroceryOrderDto => ({
+  ...order,
+  customer: { ...order.customer, phone: '' },
+  next: [],
+})
+
+/** Accepted orders near the partner that nobody has taken, nearest first. None while the partner holds one. */
+export async function offers(accountId: string) {
+  const { latitude, longitude, locatedAt } = await readyDriver(accountId)
+  if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
+    throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
+  }
+  if (await db.groceryOrder.count({ where: unfinished(accountId) })) return []
+  const rows = await db.groceryOrder.findMany({
+    where: { driverId: null, order: { status: { in: waitingForDriver } } },
+    include: parts,
+    orderBy: { createdAt: 'asc' },
+    take: 500,
+  })
+  const near = rows
+    .filter((row) => !calls.hasGivenBack(row.orderId, accountId))
+    .map((row) => ({ row, km: distanceKm(row.store, { latitude, longitude }) }))
+    .filter(({ km }) => km <= OFFER_KM)
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 20)
+  return (await toDtos(near.map(({ row }) => row), 'driver')).map(notHeld)
+}
+
+/** Only one delivery partner gets the order, even when several tap at the same moment. */
+export async function accept(accountId: string, id: string) {
+  await readyDriver(accountId)
+  const taken = () => ApiError.conflict('This order is no longer available.', 'ORDER_TAKEN')
+  await db.$transaction(async (tx) => {
+    // Two accepts by one partner wait for each other, so they cannot end up holding two orders.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grocery_driver|${accountId}`}))`
+    if (await tx.groceryOrder.count({ where: { ...unfinished(accountId), orderId: { not: id } } })) {
+      throw ApiError.conflict('Finish the order you have before you take another.', 'HAS_ORDER')
+    }
+    if (await lockDriver(tx, id)) throw taken()
+    // Read after the lock, so a move the store made in the meantime is seen.
+    if (!(await tx.order.count({ where: { id, module, status: { in: waitingForDriver } } }))) throw taken()
+    await tx.groceryOrder.update({ where: { orderId: id }, data: { driverId: accountId } })
+  })
+  return get(driverScope(accountId), id)
+}
+
+/** The partner gives the order back before taking it from the store. It waits for another partner again. */
+export async function release(accountId: string, id: string, reason: string) {
+  const row = await find(driverScope(accountId), id)
+  const cannot = () => ApiError.conflict('You can give an order back only before you pick it up.', 'CANNOT_RELEASE')
+  const letGo = async (tx: Prisma.TransactionClient) => {
+    const { count } = await tx.groceryOrder.updateMany({
+      where: { orderId: id, driverId: accountId },
+      data: { driverId: null },
+    })
+    if (!count) throw cannot()
+  }
+
+  if (row.order.status === 'reached_pickup') {
+    const before = row.order.events.filter((event) => event.toStatus === 'reached_pickup').at(-1)?.fromStatus
+    await changeOrderStatus({
+      module,
+      flow: releaseFlow,
+      id,
+      to: before ?? 'ready_for_pickup',
+      actorId: accountId,
+      reason,
+      alsoSave: letGo,
+    })
+  } else {
+    await db.$transaction(async (tx) => {
+      // First, so that a move by the same partner waits. Then the status is read.
+      await letGo(tx)
+      const { status } = await tx.order.findUniqueOrThrow({ where: { id }, select: { status: true } })
+      if (!waitingForDriver.includes(status as GroceryState)) throw cannot()
+    })
+  }
+  calls.giveBack(id, accountId)
+  logger.info({ orderId: id, accountId, reason }, 'A delivery partner gave an order back')
+  return notHeld((await toDtos([await find({ viewer: 'driver', where: {} }, id)], 'driver'))[0]!)
+}
+
+/** The store asks the delivery partners again, while nobody has taken the order. */
+export async function resend(scope: Scope, id: string) {
+  const row = await find(scope, id)
+  if (row.driverId || !waitingForDriver.includes(row.order.status as GroceryState)) {
+    throw ApiError.conflict('This order is not waiting for a delivery partner.', 'NOT_WAITING')
+  }
+  calls.resend(id, acceptedAt(row))
   return get(scope, id)
 }
 

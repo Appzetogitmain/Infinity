@@ -91,14 +91,22 @@ export const stepsFor = ({ next }: Pick<GroceryOrderDto, 'next'>) => steps.filte
 
 /**
  * What the store may choose once an order has this status. Only used to show a change before the server answers:
- * the server's own list replaces it.
+ * the server's own list replaces it. With a delivery partner on the order, the store no longer sends it out itself.
  */
-export function nextAfter(state: GroceryState): GroceryState[] {
+export function nextAfter(state: GroceryState, hasRider = false): GroceryState[] {
   if (state === 'created') return ['confirmed', 'cancelled_by_restaurant']
   if (state === 'confirmed') return ['preparing', 'ready_for_pickup', 'cancelled_by_restaurant']
   if (state === 'preparing') return ['ready_for_pickup', 'cancelled_by_restaurant']
-  if (state === 'ready_for_pickup' || state === 'reached_pickup') return ['picked_up', 'cancelled_by_restaurant']
-  return state === 'picked_up' || state === 'reached_drop' ? ['delivered'] : []
+  if (state === 'ready_for_pickup' || state === 'reached_pickup') return hasRider ? ['cancelled_by_restaurant'] : ['picked_up', 'cancelled_by_restaurant']
+  return !hasRider && (state === 'picked_up' || state === 'reached_drop') ? ['delivered'] : []
+}
+
+/** Where the order stands with the delivery partner who took it. */
+export function riderLine(state: GroceryState) {
+  if (state === 'reached_pickup') return 'The delivery partner is here. Hand over the order.'
+  if (state === 'picked_up') return 'Picked up. On the way to the customer.'
+  if (state === 'reached_drop') return 'At the customer.'
+  return 'Coming to pick it up.'
 }
 
 export const unitsIn = ({ lines }: Pick<GroceryOrderDto, 'lines'>) => lines.reduce((sum, line) => sum + line.quantity, 0)

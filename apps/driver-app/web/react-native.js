@@ -27,6 +27,28 @@ export const Alert = {
 /** There are no native modules in a browser, so voice search and the like are off. */
 export const TurboModuleRegistry = { get: () => null }
 
+/** The order sound of OrderSoundPackage.kt, played by the browser. */
+const chime = new URL('../src/assets/order_chime.wav', import.meta.url).href
+let ringing
+export const NativeModules = {
+  OrderSound: {
+    play(url) {
+      this.stop()
+      const sound = new Audio(url ?? chime)
+      sound.loop = true
+      // A sound that cannot be loaded gives way to the built-in one.
+      if (url) sound.onerror = () => ringing === sound && this.play(null)
+      ringing = sound
+      // The browser refuses to play before the first tap on the page.
+      sound.play().catch(() => undefined)
+    },
+    stop() {
+      ringing?.pause()
+      ringing = undefined
+    },
+  },
+}
+
 /** The browser asks for permissions itself. */
 export const PermissionsAndroid = {
   PERMISSIONS: {},

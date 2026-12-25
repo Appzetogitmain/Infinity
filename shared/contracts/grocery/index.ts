@@ -293,6 +293,14 @@ export const groceryOrderSchema = z.object({
   deliveryOtp: z.string().nullable(),
   /** What the customer said about it, once it is delivered and rated. */
   review: z.object({ rating: z.number().int(), comment: z.string() }).nullable().default(null),
+  /** The delivery partner who took it. Null while the store delivers it itself or nobody has yet. */
+  driver: z.object({ name: z.string(), phone: z.string(), vehicleNumber: z.string() }).nullable().default(null),
+  /** Only the delivery partner and the admin get it. */
+  riderPayPaise: z.number().int().nullable().default(null),
+  /** Where the store is. */
+  storeLocation: z.object({ latitude: z.number(), longitude: z.number() }).nullable().default(null),
+  /** When delivery partners were last asked to take it. A later time rings their phones again. */
+  askedAt: z.iso.datetime().nullable().default(null),
   /** Statuses the person asking may choose next. */
   next: z.array(z.enum(groceryStates)),
   events: z.array(z.object({ status: z.string(), reason: z.string().nullable(), at: z.iso.datetime() })),

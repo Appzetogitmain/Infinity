@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { vehiclePhoto } from './Vehicles'
 import { showPhone } from './auth'
 import type { Driver } from './auth'
+import { drawnVehicle, modeOfService } from './mode'
+import type { Mode } from './mode'
 import { icons } from './modules/mobility/icons'
 import { serviceNames } from './modules/mobility/model'
 import { useTaxi } from './modules/mobility/store'
@@ -13,21 +15,28 @@ import { Appear, Card, Header, Icon, Label, Plate, Row, color } from './ui'
 
 export function ProfileScreen({
   driver,
+  mode,
   online,
+  onDeliveryHelp,
   onLogout,
 }: {
   driver: Driver
+  mode: Mode
   online: boolean
+  onDeliveryHelp: () => void
   onLogout: () => void
 }) {
   const { open } = useTaxi()
   const insets = useSafeAreaInsets()
   const { name, phone, services } = driver
   const vehicle = vehicleOf(driver.vehicleType)
+  const isRides = mode === 'rides'
+  const mine = services.filter((service) => modeOfService(service) === mode).map((service) => serviceNames[service])
+  const work = isRides ? mine : ['Food', 'Grocery', ...mine]
   const askLogout = () =>
     Alert.alert(
       'Log out?',
-      online ? 'You will go offline and stop receiving rides.' : 'You will need an OTP to log in again.',
+      online ? 'You will go offline and stop receiving rides and deliveries.' : 'You will need an OTP to log in again.',
       [
         { style: 'cancel', text: 'Cancel' },
         { onPress: onLogout, style: 'destructive', text: 'Log out' },
@@ -59,7 +68,7 @@ export function ProfileScreen({
           <Appear>
             <Card>
               <View style={styles.vehicle}>
-                <Image resizeMode="contain" source={vehiclePhoto[vehicle.id]} style={styles.vehicleArt} />
+                <Image resizeMode="contain" source={vehiclePhoto[drawnVehicle(mode, vehicle.id)]} style={styles.vehicleArt} />
                 <View style={styles.fill}>
                   <Label style={styles.model}>{driver.vehicleModel || vehicle.label}</Label>
                   <Plate number={driver.vehicleNumber} />
@@ -78,13 +87,17 @@ export function ProfileScreen({
               <Row
                 icon={icons.route}
                 label="You can take"
-                value={services.map((service) => serviceNames[service]).join(', ') || 'Nothing yet. Ask our team.'}
+                value={work.join(', ') || 'No rides yet. Ask our team.'}
               />
             </Card>
           </Appear>
           <Entry icon={icons.shield} onPress={() => open({ name: 'safety' })} text="Emergency help and people you trust" title="Safety" />
           <Entry icon={icons.headset} onPress={() => open({ name: 'help' })} text="Write to our team" title="Help" />
-          <Entry icon={icons.gift} onPress={() => open({ name: 'invite' })} text="Bring another driver" title="Invite a driver" />
+          {isRides ? (
+            <Entry icon={icons.gift} onPress={() => open({ name: 'invite' })} text="Bring another driver" title="Invite a driver" />
+          ) : (
+            <Entry icon={icons.chat} onPress={onDeliveryHelp} text="What you asked about your orders" title="Order help requests" />
+          )}
           <Appear delay={180}>
             <Pressable
               accessibilityRole="button"
@@ -120,9 +133,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 72,
   },
-  initial: { color: color.text, fontSize: 31, fontWeight: '900' },
+  initial: { color: color.text, fontSize: 28, fontWeight: '700' },
   who: { alignItems: 'flex-start', flex: 1, gap: 6 },
-  name: { color: color.text, fontSize: 21, fontWeight: '800' },
+  name: { color: color.text, fontSize: 20, fontWeight: '700' },
   approved: {
     alignItems: 'center',
     backgroundColor: '#E0F4EA',
@@ -132,12 +145,12 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 10,
   },
-  approvedText: { color: color.success, fontSize: 13, fontWeight: '700' },
+  approvedText: { color: color.success, fontSize: 13, fontWeight: '600' },
 
   content: { gap: 14, padding: 16 },
   vehicle: { alignItems: 'center', flexDirection: 'row', gap: 16 },
   vehicleArt: { height: 96, width: 132 },
-  model: { color: color.text, fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  model: { color: color.text, fontSize: 17, fontWeight: '700', marginBottom: 8 },
   logout: {
     alignItems: 'center',
     backgroundColor: '#FDE9EE',
@@ -148,5 +161,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: 0.7 },
-  logoutText: { color: color.error, fontSize: 16.5, fontWeight: '700' },
+  logoutText: { color: color.error, fontSize: 16.5, fontWeight: '600' },
 })

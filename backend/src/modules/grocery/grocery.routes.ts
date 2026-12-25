@@ -68,6 +68,25 @@ const customerRoutes = Router()
     })
   )
 
+/* ---------- Delivery partner ---------- */
+
+const driver = (res: Response) => orders.driverScope(accountOf(res).id)
+
+const driverRoutes = Router()
+  .use(requireAccount('driver'))
+  .get('/offers', send((_req, res) => orders.offers(accountOf(res).id)))
+  .post('/orders/:id/accept', send((req, res) => orders.accept(accountOf(res).id, id(req))))
+  .get('/orders', send((req, res) => orders.list(driver(res), parse(c.listOrdersSchema, req.query))))
+  .get('/orders/:id', send((req, res) => orders.get(driver(res), id(req))))
+  .post(
+    '/orders/:id/status',
+    send((req, res) => orders.changeStatus(driver(res), id(req), parse(c.changeGroceryStatusSchema, req.body)))
+  )
+  .post(
+    '/orders/:id/release',
+    send((req, res) => orders.release(accountOf(res).id, id(req), parse(c.cancelOrderSchema, req.body ?? {}).reason))
+  )
+
 /* ---------- Admin ---------- */
 
 const staff = (res: Response) => staffOf(res).id
@@ -106,6 +125,7 @@ export const groceryRoutes = Router()
   .use('/admin', adminRoutes)
   .use('/partner', partnerRoutes)
   .use('/partner', partnerExtraRoutes)
+  .use('/driver', driverRoutes)
   .use(marketingPublicRoutes)
   .use(voiceRoutes)
   .use(customerRoutes)

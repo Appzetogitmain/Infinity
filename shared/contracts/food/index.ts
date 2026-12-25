@@ -660,6 +660,8 @@ export const foodOrderSchema = z.object({
   events: z.array(z.object({ status: z.string(), reason: z.string().nullable(), at: z.iso.datetime() })),
   /** What the customer said about it, once they have. */
   review: z.object({ rating: z.number().int(), comment: z.string() }).nullable().default(null),
+  /** When delivery partners were last asked to take it. A later time rings their phones again. */
+  askedAt: z.iso.datetime().nullable().default(null),
   createdAt: z.iso.datetime(),
 })
 export type FoodOrderDto = z.infer<typeof foodOrderSchema>

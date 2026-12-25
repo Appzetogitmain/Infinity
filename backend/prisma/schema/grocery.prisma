@@ -132,6 +132,10 @@ model GroceryOrder {
   number          String             @unique
   storeId         String             @map("store_id") @db.Uuid
   store           GroceryStore       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  /// The delivery partner who took it. Empty while the store delivers it itself or nobody has yet.
+  driverId        String?            @map("driver_id") @db.Uuid
+  /// What the delivery partner gets, as set when the order was placed.
+  riderPayPaise   Int                @default(0) @map("rider_pay_paise")
   customerName    String             @map("customer_name")
   customerPhone   String             @map("customer_phone")
   address         Json
@@ -149,6 +153,7 @@ model GroceryOrder {
   review          GroceryReview?
 
   @@index([storeId, createdAt])
+  @@index([driverId, createdAt])
   @@map("grocery_orders")
 }
 

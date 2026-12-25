@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { RideDto, RideOfferDto } from '@shared/contracts/mobility'
 import { distance, rupees, showDate } from '../../format'
-import { Chip, Chips, Problem, SmallButton, Words, styles as shared } from '../../parts'
+import { Chip, Chips, Problem, SmallButton, Stop, Words, styles as shared } from '../../parts'
 import { Appear, Button, Card, Label, color } from '../../ui'
 import { useAction } from '../../useLoad'
 import { icons } from './icons'
@@ -133,35 +133,12 @@ function Offer({
   )
 }
 
-/** One place of a trip. A line joins it to the next one. */
-export function Stop({ label, place, hasNext = false, isDrop = false }: { label: string; place: string; hasNext?: boolean; isDrop?: boolean }) {
-  return (
-    <View accessible style={styles.stop}>
-      <View style={styles.rail}>
-        <View style={[styles.dot, isDrop && styles.dropDot]} />
-        {hasNext && <View style={styles.join} />}
-      </View>
-      <View style={[shared.fill, hasNext && styles.apart]}>
-        <Label style={shared.muted}>{label}</Label>
-        <Words style={styles.place}>{place}</Words>
-      </View>
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
-  service: { color: color.amber, flexShrink: 1, fontSize: 14, fontWeight: '800' },
+  service: { color: color.amber, flexShrink: 1, fontSize: 14, fontWeight: '600' },
   time: { backgroundColor: color.night, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5 },
-  timeText: { color: color.yellow, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '800' },
+  timeText: { color: color.yellow, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '600' },
   when: { alignSelf: 'flex-start', backgroundColor: color.tint, borderRadius: 12, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 8 },
   specials: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   special: { backgroundColor: color.field, borderColor: color.line, borderRadius: 12, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 6 },
-  specialText: { color: color.text, fontSize: 13, fontWeight: '700' },
-  place: { fontWeight: '600' },
-  stop: { flexDirection: 'row', gap: 12 },
-  rail: { alignItems: 'center', paddingTop: 4, width: 14 },
-  dot: { borderColor: color.success, borderRadius: 7, borderWidth: 4, height: 14, width: 14 },
-  dropDot: { borderColor: color.error, borderRadius: 3 },
-  join: { backgroundColor: color.line, flex: 1, marginTop: 4, width: 2 },
-  apart: { paddingBottom: 14 },
+  specialText: { color: color.text, fontSize: 13, fontWeight: '600' },
 })

@@ -5,14 +5,16 @@ import type { GroceryOrderDto } from '@shared/contracts/grocery'
 import type { StoreStatus } from '@shared/contracts/grocery/partner'
 import { ShoppingBag } from 'lucide-react-native'
 import { api } from '../../api'
+import { Resend, RiderRow } from '../../Rider'
+import { isUnfinished, needsRider } from '../../riderModel'
 import { colors, fs } from '../../theme'
 import { Box, Button, Choices, Empty, Failed, Fill, Input, Link, Loading, Page, Row, Strong, Text } from '../../ui'
 import { useLive } from './live'
-import { actions, describe, rupees, showDate, stageOf, stages, stepsFor, timeline, unitsIn } from './model'
+import { actions, describe, riderLine, rupees, showDate, stageOf, stages, stepsFor, timeline, unitsIn } from './model'
 import type { Stage } from './model'
 import { OrderCard } from './OrderCard'
 import { REFRESH } from './useOrders'
-import type { Move } from './useOrders'
+import type { Move, Resend as SendAgain } from './useOrders'
 
 /** The chips of the top bar, with how many orders wait in each. Past orders are not counted: there are too many. */
 export const stageOptions = (orders: GroceryOrderDto[]) =>
@@ -30,7 +32,7 @@ const empty: Record<Stage, string> = {
 }
 
 /** The orders of one stage, narrowed by the search box. */
-export function Orders({ orders, stage, error, isLoading, onMove, onOpen }: {
+export function Orders({ orders, stage, error, isLoading, onMove, onOpen, onResend }: {
   orders: GroceryOrderDto[]
   stage: Stage
   error: string | undefined
@@ -38,6 +40,7 @@ export function Orders({ orders, stage, error, isLoading, onMove, onOpen }: {
   isLoading: boolean
   onMove: Move
   onOpen: (id: string, refuse?: boolean) => void
+  onResend: SendAgain
 }) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
@@ -50,20 +53,21 @@ export function Orders({ orders, stage, error, isLoading, onMove, onOpen }: {
       {error && <Text tone="danger">{error}</Text>}
       {shown.length === 0 && (isLoading ? <Loading /> : <Empty icon={ShoppingBag}>{q ? 'No order matches.' : empty[stage]}</Empty>)}
       {shown.map((order) => (
-        <OrderCard key={order.id} onMove={onMove} onOpen={(refuse) => onOpen(order.id, refuse)} order={order} />
+        <OrderCard key={order.id} onMove={onMove} onOpen={(refuse) => onOpen(order.id, refuse)} onResend={onResend} order={order} />
       ))}
     </>
   )
 }
 
 /** One order. `patch` is a change that is shown before the server has answered. */
-export function OrderPage({ storeId, id, patch, refuse = false, onMove, onBack }: {
+export function OrderPage({ storeId, id, patch, refuse = false, onMove, onResend, onBack }: {
   storeId: string
   id: string
   patch: GroceryOrderDto | undefined
   /** Opens with the reasons for declining. */
   refuse?: boolean
   onMove: Move
+  onResend: SendAgain
   onBack: () => void
 }) {
   const path = `/grocery/partner/stores/${storeId}/orders/${id}`
@@ -72,7 +76,7 @@ export function OrderPage({ storeId, id, patch, refuse = false, onMove, onBack }
   const order = patch ?? data
   return (
     <Page onBack={onBack} title={order ? `Order ${order.number}` : 'Order'}>
-      {order ? <Details onChanged={reload} onMove={onMove} order={order} refuse={refuse} /> : error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}
+      {order ? <Details onChanged={reload} onMove={onMove} onResend={onResend} order={order} refuse={refuse} /> : error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}
       {order && error && <Text tone="danger">{error}</Text>}
     </Page>
   )
@@ -80,7 +84,7 @@ export function OrderPage({ storeId, id, patch, refuse = false, onMove, onBack }
 
 const reasons = ['Item out of stock', 'Too many orders', 'Closing soon'].map((text) => [text, text] as const)
 
-function Details({ order, refuse, onMove, onChanged }: { order: GroceryOrderDto; refuse: boolean; onMove: Move; onChanged: () => Promise<void> }) {
+function Details({ order, refuse, onMove, onResend, onChanged }: { order: GroceryOrderDto; refuse: boolean; onMove: Move; onResend: SendAgain; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [refusing, setRefusing] = useState(refuse)
@@ -103,6 +107,13 @@ function Details({ order, refuse, onMove, onChanged }: { order: GroceryOrderDto;
     }
     await onChanged()
     setBusy(false)
+  }
+  const resend = async () => {
+    try {
+      await onResend(order)
+    } finally {
+      await onChanged()
+    }
   }
   const call = () => void Linking.openURL(`tel:${customer.phone}`).catch(() => setError(`Call ${customer.phone}`))
   const cancelLabel = status === 'created' ? 'Decline the order' : 'Cancel the order'
@@ -148,6 +159,20 @@ function Details({ order, refuse, onMove, onChanged }: { order: GroceryOrderDto;
         ) : (
           <Link danger disabled={busy} label={cancelLabel} onPress={() => setRefusing(true)} />
         ))}
+
+      {(needsRider(order) || (order.driver && isUnfinished(status))) && (
+        <Box>
+          <Text size="caption" tone="muted">Delivery partner</Text>
+          {order.driver ? (
+            <RiderRow driver={order.driver} note={riderLine(status)} />
+          ) : (
+            <>
+              <Text tone="muted">No delivery partner has taken it yet.{order.next.includes('picked_up') ? ' You can also deliver it yourself.' : ''}</Text>
+              <Resend askedAt={order.askedAt} onResend={resend} />
+            </>
+          )}
+        </Box>
+      )}
 
       <Box>
         <Text size="caption" tone="muted">Items ({count})</Text>

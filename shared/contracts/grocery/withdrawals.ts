@@ -99,7 +99,7 @@ export type WithdrawalDto = z.infer<typeof withdrawalSchema>
 export const storeBalanceSchema = z.object({
   /** The products of delivered orders less the commission. */
   earnedPaise: money,
-  /** What customers of delivered orders paid in cash. The store delivers itself, so it already holds this money. */
+  /** What customers paid in cash on orders the store delivered itself, so it already holds this money. */
   cashPaise: money,
   /** Requests that were paid. */
   paidPaise: money,

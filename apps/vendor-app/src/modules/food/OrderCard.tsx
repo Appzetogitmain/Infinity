@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
 import { Bike, ChefHat, ChevronRight, CircleAlert, CircleCheck, PackageCheck, User, XCircle } from 'lucide-react-native'
+import { Resend, RiderRow } from '../../Rider'
+import { isUnfinished, needsRider } from '../../riderModel'
 import { colors, fs } from '../../theme'
 import { Box, Button, Choices, Fill, Input, Link, Row, Sheet, Text } from '../../ui'
 import { actions, actionsFor, cancelReason, describe, firstName, itemCount, itemSummary, pickupLine, rupees, showDate, stageOf, stages, waited } from './model'
@@ -94,6 +96,8 @@ export function OrderCard({ order, live, now, onOpen, onReject }: { order: FoodO
         {order.note !== '' && <NativeText numberOfLines={2} style={styles.request}>Note: {order.note}</NativeText>}
       </Pressable>
       <OrderActions isBusy={live.busy.has(order.id)} onMove={(to) => void live.move(order, to)} onReject={onReject} order={order} />
+      {order.driver && isUnfinished(order.status) && <RiderRow driver={order.driver} />}
+      {needsRider(order) && <Resend askedAt={order.askedAt} onResend={() => live.resend(order)} />}
     </Box>
   )
 }

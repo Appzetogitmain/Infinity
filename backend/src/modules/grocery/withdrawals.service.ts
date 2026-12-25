@@ -94,7 +94,7 @@ async function balancesOf(client: Client, storeIds: string[]): Promise<Map<strin
   const earned = await client.$queryRaw<{ id: string; earnedPaise: number; cashPaise: number }[]>`
     SELECT g.store_id AS "id",
       ${sum(Prisma.sql`(g.bill->>'itemsPaise')::bigint - g.commission_paise`)} AS "earnedPaise",
-      ${sum(Prisma.sql`CASE WHEN g.payment_method = 'cash' THEN o.total_paise END`)} AS "cashPaise"
+      ${sum(Prisma.sql`CASE WHEN g.payment_method = 'cash' AND g.driver_id IS NULL THEN o.total_paise END`)} AS "cashPaise"
     FROM grocery_orders g
     JOIN orders o ON o.id = g.order_id
     WHERE o.module = 'grocery' AND o.status = 'delivered' AND g.store_id = ANY(${storeIds}::uuid[])

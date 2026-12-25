@@ -288,7 +288,7 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
           openOrderPage(order.id)
         }}
         queue={queue}
-        vibrate={vibrate}
+        ring={vibrate}
       />
     </View>
   )

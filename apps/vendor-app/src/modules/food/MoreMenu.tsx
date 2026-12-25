@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { StyleSheet, Text as NativeText, View } from 'react-native'
 import type { OwnedRestaurantDto } from '@shared/contracts/food'
 import {
-  BarChart3, Bell, FileSpreadsheet, Gift, LogOut, MessageSquareReply, Package, ShieldAlert, Star, Store, Tag as TagIcon, Ticket, Vibrate,
+  BarChart3, Bell, BellRing, FileSpreadsheet, Gift, LogOut, MessageSquareReply, Package, ShieldAlert, Star, Store, Tag as TagIcon, Ticket,
 } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { colors, fs } from '../../theme'
@@ -94,13 +94,13 @@ export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onE
       <Box>
         <Row>
           <View style={styles.icon}>
-            <Vibrate color={colors.primary} size={18} />
+            <BellRing color={colors.primary} size={18} />
           </View>
           <Fill>
-            <NativeText style={styles.title}>Vibrate for a new order</NativeText>
-            <NativeText style={styles.sub}>Until you answer, open or close its alert</NativeText>
+            <NativeText style={styles.title}>Ring for a new order</NativeText>
+            <NativeText style={styles.sub}>Sound and vibration until you answer, open or close its alert. A silent phone stays silent.</NativeText>
           </Fill>
-          <Toggle label="Vibrate for a new order" onChange={onVibrate} value={vibrate} />
+          <Toggle label="Ring for a new order" onChange={onVibrate} value={vibrate} />
         </Row>
       </Box>
 

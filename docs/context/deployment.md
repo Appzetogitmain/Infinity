@@ -27,6 +27,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: applied the migration `20261226109000_grocery_riders` to `infinity_dev` (two new columns and an index on `grocery_orders`, which had no rows). A copy of that table and of the migration history was saved on the developer's PC, outside the repository; `backup.sh` was not run on the server. Nothing was deployed. The migration is not on `main` yet: if `prisma migrate dev` asks to reset before it is, answer no.
 - 2026-12-25, Ankit: Ajay and Shubham may now deploy, change the server, change data and run migrations without asking each time. Resets, passwords, containers and restores still need Ankit. See [Database rules](../DATABASE.md).
 - 2026-12-24, Ankit: `main` has the new Driver app look and the Food and Grocery admin work, ready to deploy. `docker-compose.one-db.yml` now also passes `TEST_PHONES`, which is optional.
 - 2026-12-24, shubhamjamliya: copied the 127 sample Food and Grocery photos into the live file volume (`/storage/public`) and checked them against the originals. Nothing was deployed.

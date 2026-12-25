@@ -73,8 +73,8 @@ function PlaceRow({ icon, title, body, isFirst, onPress, children }: { icon: num
     >
       <Icon size={20} source={icon} tint={color.textMuted} />
       <View style={box.fill}>
-        <Label style={styles.placeName}>{title}</Label>
-        <Label style={text.small}>{body}</Label>
+        <Label adjustsFontSizeToFit={false} style={styles.placeName}>{title}</Label>
+        <Label adjustsFontSizeToFit={false} style={text.small}>{body}</Label>
       </View>
       {children}
     </Pressable>
@@ -189,7 +189,7 @@ function ByName({
           <>
             <Pressable accessibilityLabel={`Pickup ${pickup.label}. Tap to change`} accessibilityRole="button" onPress={pickup.onPress} style={styles.routeRow}>
               <View style={[styles.dot, { backgroundColor: color.success }]} />
-              <Label style={styles.routeText}>{pickup.label}</Label>
+              <Label adjustsFontSizeToFit={false} style={styles.routeText}>{pickup.label}</Label>
             </Pressable>
             <View style={styles.line} />
           </>

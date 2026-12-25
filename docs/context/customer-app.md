@@ -35,6 +35,7 @@
 
 ## Log
 
+- 2026-12-25, Aman: Google's own map on the address page (`src/AddressMap.tsx`) and the ride pages, with the free map as fallback (`src/googleMap.ts`). A build needs `GOOGLE_MAPS_ANDROID_API_KEY` in `backend/.env`; without it only the free map shows. Run `npm install` again: `react-native-maps` is new. See decision 0005.
 - 2026-12-25, Ankit: the app icon now shows the whole logo with its words, like the other two apps. `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-logo.png`.
 - 2026-12-25, Ankit: new top of the login page. The logo of the splash glides to its place there while the white melts away, so `LoginScreen` is now mounted under the splash (`handoff` in `App.tsx`). Without the splash, for example after logging out, the infinity sign forms from a flowing ribbon (`design/login`). The About page still shows the old "I" logo.
 - 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.

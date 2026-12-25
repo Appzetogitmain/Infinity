@@ -32,11 +32,13 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 - Razorpay test keys and its webhook secret have to be saved in the developer panel. Without them customers pay in cash or from their balance.
 - The Google Maps server key is saved and finds places and addresses. It may not use **Routes API** yet: allow it in Google Cloud. Until then road distance is estimated and the map shows no road.
-- `infinity_dev`, which the live site uses, has no taxi cities, zones, vehicle types or fares (checked 2026-12-25). Every pickup answers "not available" until an admin adds them.
+- The live site measures trips in Indore since 2026-12-25, but answers "No ride is available": vehicle types with fares are still missing.
+- The admin shows OpenStreetMap until the "Google Maps browser key" is saved in the developer panel.
 - Sign-up photos need an upload for drivers. The file storage in `core/media` takes files from staff only.
 
 ## Log
 
+- 2026-12-25, Aman: the zone, fleet and heat maps of the admin are real street maps (`admin/maps.ts`): Google's with the browser key of the developer panel, else OpenStreetMap. New route `GET /mobility/admin/map`, so deploy the backend with the admin.
 - 2026-12-25, Aman: opened the release builds of both apps on an Android emulator with the live site: login, maps, place search and addresses work. Long addresses keep their size, and "Change pickup" shows when the pickup is outside our area.
 - 2026-12-25, Aman: rebuilt the taxi screens of the Customer app and closed gaps in the Driver app and admin. `RideMap.tsx` (MapLibre) replaces `StreetMap.tsx`. New settings live in the existing JSON columns, so there is no migration.
 - 2026-12-24, Ankit: corrected this page. The taxi work is merged and its migration is on `infinity_dev`.

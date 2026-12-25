@@ -561,6 +561,9 @@ export type InsurancePlanInput = z.infer<typeof insurancePlanInputSchema>
 export type InsurancePlanDto = InsurancePlanInput & { id: string }
 export const insurancePlanSchema = insurancePlanInputSchema.extend({ id: z.uuid() })
 
+/** For the maps of the admin. Without a key, or when Google refuses it, they show the free map. */
+export const adminMapSchema = z.object({ googleKey: z.string().nullable() })
+
 /* ---------- What both apps need to start ---------- */
 
 export const taxiConfigSchema = z.object({

@@ -45,7 +45,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]} showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => open({ name: 'book' })} style={styles.pickup}>
           <View style={styles.dot} />
-          <Label style={styles.pickupText}>Pickup: {pickup}</Label>
+          <Label adjustsFontSizeToFit={false} style={styles.pickupText}>Pickup: {pickup}</Label>
           <View style={styles.right}>
             <Icon size={15} source={icons.chevron} tint={color.textMuted} />
           </View>

@@ -1,6 +1,7 @@
 import { taxiSettingsSchema, type TaxiSettings } from '@contracts/mobility'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
+import { getAppSettings } from '@/core/settings/app-settings'
 
 const key = 'default'
 
@@ -19,3 +20,6 @@ export async function saveSettings(value: TaxiSettings, staffId: string) {
   await recordAudit(staffId, 'mobility.settings.update', 'taxi_settings', key, value)
   return value
 }
+
+/** The browser key is made to be sent to browsers. The server key never leaves the server. */
+export const adminMap = async () => ({ googleKey: (await getAppSettings()).keys.GOOGLE_MAPS_API_KEY?.value ?? null })

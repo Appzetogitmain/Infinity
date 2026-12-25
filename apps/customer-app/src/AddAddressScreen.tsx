@@ -1,6 +1,4 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { Camera, Map, UserLocation } from '@maplibre/maplibre-react-native'
-import type { CameraRef } from '@maplibre/maplibre-react-native'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -16,6 +14,8 @@ import {
 } from 'react-native'
 import type { ScrollViewInstance, TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { AddressMap } from './AddressMap'
+import type { AddressMapRef } from './AddressMap'
 import { showPhone, toPhone } from './auth'
 import type { User } from './auth'
 import { t } from './language'
@@ -59,7 +59,7 @@ export function AddAddressScreen({
 }) {
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
-  const camera = useRef<CameraRef>(null)
+  const map = useRef<AddressMapRef>(null)
   const search = useRef<TextInputInstance>(null)
   const input = useRef<TextInputInstance>(null)
   const form = useRef<ScrollViewInstance>(null)
@@ -108,8 +108,7 @@ export function AddAddressScreen({
   const between = (down: number, high: number) =>
     sheet.interpolate({ inputRange: [0, 1], outputRange: [down, high] })
 
-  const fly = ({ latitude, longitude }: Point) =>
-    camera.current?.flyTo({ center: [longitude, latitude], duration: 700, zoom: STREET })
+  const fly = (to: Point) => map.current?.fly(to, STREET)
 
   /** Puts the pin on a place that is already known. */
   const go = (next: Place) => {
@@ -177,33 +176,18 @@ export function AddAddressScreen({
                       },
                     ]}
                   >
-                    <Map
-                      androidView="texture"
-                      attributionPosition={{ bottom: UNDER + 8, left: 8 }}
-                      compass={false}
-                      logo={false}
-                      mapStyle="https://tiles.openfreemap.org/styles/bright"
-                      onRegionDidChange={({ nativeEvent: { center, zoom } }) =>
-                        settle({ longitude: center[0], latitude: center[1] }, zoom)
-                      }
-                      onRegionWillChange={({ nativeEvent }) => {
-                        if (!nativeEvent.userInteraction) return
+                    <AddressMap
+                      covered={UNDER}
+                      onMove={() => {
                         Keyboard.dismiss()
                         move(false)
                       }}
-                      style={styles.fill}
-                      touchPitch={false}
-                      touchRotate={false}
-                    >
-                      <Camera
-                        initialViewState={{
-                          center: [(first ?? INDIA).longitude, (first ?? INDIA).latitude],
-                          zoom: first ? STREET : 4,
-                        }}
-                        ref={camera}
-                      />
-                      {here && <UserLocation />}
-                    </Map>
+                      onSettle={settle}
+                      ref={map}
+                      showsMe={here !== undefined}
+                      start={first ?? INDIA}
+                      zoom={first ? STREET : 4}
+                    />
                     <View style={styles.pin}>
                       <View style={styles.tip}>
                         <Label style={styles.tipText}>

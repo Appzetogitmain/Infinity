@@ -63,6 +63,8 @@ The Customer and Driver apps log in through the API, so they need a backend with
 
 A new driver has to be approved in the admin panel, in the Taxi section, before going online. Rides also need the background worker.
 
+For Google's map in the Customer and Driver apps, put `GOOGLE_MAPS_ANDROID_API_KEY=` with the key in `backend/.env` before building. Ask Aman for it and never commit it. Without it the apps show a free map.
+
 **App Builder:** add the app as a **Git** project with app folder `apps/customer-app`. Folder upload does not work, because it leaves out `shared/`.
 
 ## Checks before a pull request

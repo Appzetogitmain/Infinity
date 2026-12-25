@@ -76,6 +76,14 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 def signingDir = file('../../../../signing')
 def uploadKeyProperties = new File(signingDir, 'keystore.properties')
 
+// Google's map needs its key inside the app. The key is private: it comes from the environment or from
+// backend/.env, never from Git. A build without a key shows the free map. See docs/decisions/0005.
+def mapsKeyName = 'GOOGLE_MAPS_ANDROID_API_KEY'
+def privateValues = file('../../../../backend/.env')
+def mapsKey = System.getenv(mapsKeyName) ?: (privateValues.exists()
+    ? privateValues.readLines().findResult { it.startsWith("$mapsKeyName=") ? it.substring(mapsKeyName.length() + 1).trim() : null }
+    : null) ?: ''
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -88,6 +96,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        manifestPlaceholders.googleMapsKey = mapsKey
+        buildConfigField 'boolean', 'HAS_GOOGLE_MAP', "${!mapsKey.isEmpty()}"
     }
     signingConfigs {
         debug {

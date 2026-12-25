@@ -18,7 +18,7 @@ const router = createBrowserRouter([
     path: '/',
     lazy: async () => ({ Component: (await import('./landing/LandingPage')).LandingPage }),
     // Shown for the moment the page's own code takes to arrive.
-    hydrateFallbackElement: <div className="min-h-screen bg-text" />,
+    hydrateFallbackElement: <div className="min-h-screen bg-surface" />,
   },
   { path: '/developer/*', element: <DeveloperPanel /> },
   { path: '/admin/*', element: <AdminPanel /> },

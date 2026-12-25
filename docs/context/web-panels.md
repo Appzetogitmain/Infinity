@@ -4,7 +4,7 @@
 
 ## Done
 
-- Public landing page at `/` (`src/landing`), made from the Scope of Work and the Phase 1 summary. Its words and the "In the app" marks of the services are in `content.ts`: update them when a module is built.
+- Public landing page at `/` (`src/landing`): one band draws the logo, carries the services and closes into the logo again. All words and the "In the app" marks (`ready`) are in `content.ts`: update them when a module is built. `phones.tsx` holds small copies of real app screens: update them when those screens change. The scripts for its pictures and fonts are in `design/landing`.
 - Admin panel: login, dashboard, categories and module pages
 - Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. The other 9 modules show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
@@ -26,6 +26,7 @@
 
 ## Log
 
+- 2026-12-25, Ankit: made the landing page new, white with one moving band drawn with WebGL (no new package). It stands still for visitors who ask for less motion, on a phone held sideways, and without a graphics card. Checked in Chrome from 390 to 1920 wide; not deployed.
 - 2026-12-25, shubhamjamliya: added the landing page at `/`, which used to go to `/admin`; other unknown addresses still do. It calls no API, has no sign-up or contact form and no store links yet. Checked in Chrome at 340, 390, 820 and 1366 wide; not deployed.
 - 2026-12-25, shubhamjamliya: the developer panel got "Order Sounds" (`src/developer/pages/OrderSounds.jsx`), the sound that rings for a new order. It previews the built-in one from `frontend/public/sounds/order_chime.wav`.
 - 2026-12-25, shubhamjamliya: the global page "Vendors" (`src/admin/Vendors.tsx`) shows the registrations from the Vendor app for the nine businesses without a module, and messages of the contact form about them. It reads the support requests of core with the kind `enquiry`.

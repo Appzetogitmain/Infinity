@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fitTo, onScreen, tilesOf } from './map.ts'
+import { decodePolyline, fitTo, onScreen, tilesOf, piecesOf } from './map.ts'
 
 const size = { height: 400, width: 360 }
 const pickup = { latitude: 22.7185, longitude: 75.8553 }
@@ -21,4 +21,20 @@ test('one place is in the middle and pictures cover the whole map', () => {
   assert.ok(Math.abs(left - 180) < 1 && Math.abs(top - 200) < 1)
   const tiles = tilesOf(view, size)
   assert.ok(Math.min(...tiles.map((tile) => tile.left)) <= 0 && Math.max(...tiles.map((tile) => tile.left + tile.size)) >= 360)
+})
+
+test('reads a road in the encoding of Google', () => {
+  assert.deepEqual(decodePolyline('_p~iF~ps|U_ulLnnqC'), [
+    { latitude: 38.5, longitude: -120.2 },
+    { latitude: 40.7, longitude: -120.95 },
+  ])
+  assert.deepEqual(decodePolyline(''), [])
+})
+
+test('a road becomes joined pieces, without dots that lie on each other', () => {
+  const view = { center: { latitude: 22.72, longitude: 75.86 }, zoom: 14 }
+  const at = (longitude) => ({ latitude: 22.72, longitude })
+  const pieces = piecesOf([at(75.86), at(75.860001), at(75.865), at(75.87)], view, { height: 400, width: 400 })
+  assert.equal(pieces.length, 2)
+  assert.ok(Math.abs(pieces[0].angle) < 1e-6 && pieces[0].length > 20)
 })

@@ -1,48 +1,54 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fitTo, fromWorld, moved, onScreen, tilesOf, toWorld } from './map.ts'
-import { boostChoices, distance, duration, recentPlaces, rupees, showDate, soonest, timesOf, toPaise } from './model.ts'
+import { between, boundsOf, circleAround, decodePolyline, metresBetween } from './map.ts'
+import { boostChoices, distance, duration, priceStops, recentPlaces, rentalPrice, rupees, showDate, soonest, timesOf, toPaise } from './model.ts'
 
 const indore = { latitude: 22.7196, longitude: 75.8577 }
 const airport = { latitude: 22.7217, longitude: 75.8011 }
-const screen = { height: 300, width: 360 }
-const isNear = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`)
 
-test('a place on the flat map leads back to the same place', () => {
-  const back = fromWorld(toWorld(indore, 14), 14)
-  isNear(back.latitude, indore.latitude)
-  isNear(back.longitude, indore.longitude)
+test('a road of Google becomes its points', () => {
+  // The example in the documentation of the format.
+  assert.deepEqual(decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@'), [
+    { latitude: 38.5, longitude: -120.2 },
+    { latitude: 40.7, longitude: -120.95 },
+    { latitude: 43.252, longitude: -126.453 },
+  ])
+  assert.deepEqual(decodePolyline(''), [])
+  assert.equal(decodePolyline('_p~iF~ps|U_ulL').length, 1) // cut off
 })
 
-test('the picture of Indore is the one the map service has', () => {
-  const { x, y } = toWorld(indore, 10)
-  assert.deepEqual([Math.floor(x / 256), Math.floor(y / 256)], [727, 445])
-})
-
-test('fitting keeps every place on the screen', () => {
-  const view = fitTo([indore, airport], screen)
-  for (const point of [indore, airport]) {
-    const { left, top } = onScreen(point, view, screen)
-    assert.ok(left >= 55 && left <= 305 && top >= 55 && top <= 245)
+test('the map shows every place and the streets around one', () => {
+  const [west, south, east, north] = boundsOf([indore, airport])
+  for (const { latitude, longitude } of [indore, airport]) {
+    assert.ok(longitude >= west && longitude <= east && latitude >= south && latitude <= north)
   }
-  isNear(onScreen(indore, fitTo([indore], screen), screen).left, 180, 1e-3)
+  const [w, s, e, n] = boundsOf([indore])
+  assert.ok(e > w && n > s)
+  assert.ok(Math.abs((w + e) / 2 - indore.longitude) < 1e-9)
 })
 
-test('the map follows the finger', () => {
-  const view = { center: indore, zoom: 14 }
-  const { left, top } = onScreen(indore, moved(view, 40, -25), screen)
-  isNear(left, 220, 1e-3)
-  isNear(top, 125, 1e-3)
-})
-
-test('the pictures cover the whole screen at any zoom', () => {
-  for (const zoom of [11, 13.4, 15.6]) {
-    const tiles = tilesOf({ center: indore, zoom }, screen)
-    assert.ok(Math.min(...tiles.map((t) => t.left)) <= 0 && Math.min(...tiles.map((t) => t.top)) <= 0)
-    assert.ok(Math.max(...tiles.map((t) => t.left + t.size)) >= screen.width)
-    assert.ok(Math.max(...tiles.map((t) => t.top + t.size)) >= screen.height)
-    assert.equal(new Set(tiles.map((t) => t.key)).size, tiles.length)
+test('metres on the ground', () => {
+  assert.ok(Math.abs(metresBetween(indore, airport) - 5_815) < 30)
+  for (const [longitude, latitude] of circleAround(indore, 500)) {
+    assert.ok(Math.abs(metresBetween(indore, { latitude, longitude }) - 500) < 2)
   }
+  assert.deepEqual(between(indore, airport, 0), indore)
+})
+
+test('own prices stay in the range and hold the normal one', () => {
+  const stops = priceStops({ maxPaise: 24000, minPaise: 16000, stepPaise: 1000 }, 18700)
+  assert.deepEqual([stops[0], stops.at(-1)], [16000, 24000])
+  assert.ok(stops.includes(18700) && stops.includes(19700) && stops.includes(17700))
+  assert.deepEqual(stops, [...stops].sort((a, b) => a - b))
+})
+
+test('a rental kept longer costs every started hour', () => {
+  const hours6 = { extraHourPaise: 15000, hours: 6, pricePaise: 90000 }
+  const from = new Date('2026-12-24T04:30:00Z')
+  const after = (hours) => new Date(from.getTime() + hours * 3_600_000)
+  assert.equal(rentalPrice(hours6, from, after(6)), 90000)
+  assert.equal(rentalPrice(hours6, from, after(4)), 90000)
+  assert.equal(rentalPrice(hours6, from, after(7.5)), 120000)
 })
 
 test('prices, distances and times', () => {

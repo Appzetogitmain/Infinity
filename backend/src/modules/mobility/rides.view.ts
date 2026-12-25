@@ -9,7 +9,9 @@ import {
 } from '@contracts/mobility'
 import { db } from '@/config/database'
 import type { Prisma, TaxiRide } from '@/generated/prisma/client'
+import { unreadOf } from './chat.service'
 import { cancellationFee, splitFare } from './fare'
+import { kindOf } from './nearby.service'
 
 export type Viewer = 'customer' | 'driver' | 'admin'
 export const parts = { order: true, vehicleType: true, offers: true } satisfies Prisma.TaxiRideInclude
@@ -57,7 +59,9 @@ function bidsOf(row: Row, cards: Map<string, DriverCard>): RideDto['bids'] {
 }
 
 /** Each person sees only what they need. */
-function toDto(row: Row, viewer: Viewer, customer: { name: string; phone: string } | undefined, cards: Map<string, DriverCard>): RideDto {
+function toDto(
+  row: Row, viewer: Viewer, customer: { name: string; phone: string } | undefined, cards: Map<string, DriverCard>, unread: number
+): RideDto {
   const status = row.order.status as RideState
   const isLive = !finished.includes(status)
   const { totalPaise, driverPaise } = priceOf(row)
@@ -68,12 +72,16 @@ function toDto(row: Row, viewer: Viewer, customer: { name: string; phone: string
     service: row.service as RideService,
     status,
     vehicle: row.vehicleType.name,
+    vehicleTypeId: row.vehicleTypeId,
+    vehicleKind: kindOf(row.vehicleType),
+    vehicleImageUrl: row.vehicleType.imageUrl,
     pickup: pickupOf(row),
     drop: dropOf(row),
     stops: row.stops as Place[],
     distanceMeters: row.distanceMeters,
     durationMinutes: row.durationMinutes,
-    fare: row.fare as FareLines,
+    // Rides from before the own price have no line for it.
+    fare: { ...(row.fare as FareLines), offeredPaise: (row.fare as Partial<FareLines>).offeredPaise ?? 0 },
     waitingPaise: row.waitingPaise,
     duePaise: row.duePaise,
     boostPaise: row.boostPaise,
@@ -102,6 +110,7 @@ function toDto(row: Row, viewer: Viewer, customer: { name: string; phone: string
     cancelFeePaise: row.cancelFeePaise,
     cancelNowPaise: beforeStart.includes(status) ? cancellationFee(ruleOf(row), { ...row, totalPaise }, new Date()) : null,
     rating: row.rating,
+    unread,
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -109,10 +118,11 @@ function toDto(row: Row, viewer: Viewer, customer: { name: string; phone: string
 export async function toDtos(rows: Row[], viewer: Viewer) {
   const bidders = rows.flatMap((row) => row.offers.filter((offer) => offer.status === 'bid').map((offer) => offer.driverId))
   const driverIds = [...new Set([...bidders, ...rows.flatMap((row) => row.driverId ?? [])])]
-  const [customers, drivers, ratings] = await Promise.all([
+  const [customers, drivers, ratings, unread] = await Promise.all([
     db.account.findMany({ where: { id: { in: rows.map((row) => row.order.customerId) } } }),
     db.driver.findMany({ where: { accountId: { in: driverIds } }, include: { account: true } }),
     db.taxiRide.groupBy({ by: ['driverId'], where: { driverId: { in: driverIds }, rating: { not: null } }, _avg: { rating: true } }),
+    viewer === 'admin' ? new Map<string, number>() : unreadOf(rows, viewer),
   ])
   const customerById = new Map(customers.map((account) => [account.id, account]))
   const ratingById = new Map(ratings.map((row) => [row.driverId, row._avg.rating]))
@@ -123,6 +133,7 @@ export async function toDtos(rows: Row[], viewer: Viewer) {
         name: driver.account.name,
         phone: driver.account.phone,
         vehicleNumber: driver.vehicleNumber,
+        vehicleModel: driver.vehicleModel,
         location:
           driver.latitude === null || driver.longitude === null
             ? null
@@ -131,5 +142,5 @@ export async function toDtos(rows: Row[], viewer: Viewer) {
       },
     ])
   )
-  return rows.map((row) => toDto(row, viewer, customerById.get(row.order.customerId), driverById))
+  return rows.map((row) => toDto(row, viewer, customerById.get(row.order.customerId), driverById, unread.get(row.orderId) ?? 0))
 }

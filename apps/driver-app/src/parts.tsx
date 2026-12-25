@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -113,6 +115,17 @@ export function State({ error, onRetry }: { error: string | undefined; onRetry: 
   )
 }
 
+/** The turning wheel when someone pulls a page down. Undefined for a page that has nothing to load. */
+export function usePull(onRefresh?: () => Promise<unknown>) {
+  const [isPulled, setIsPulled] = useState(false)
+  if (!onRefresh) return undefined
+  const refresh = () => {
+    setIsPulled(true)
+    void onRefresh().finally(() => setIsPulled(false))
+  }
+  return <RefreshControl colors={[color.amber]} onRefresh={refresh} refreshing={isPulled} tintColor={color.amber} />
+}
+
 export function Page({
   title,
   subtitle,
@@ -120,6 +133,8 @@ export function Page({
   children,
   footer,
   map,
+  right,
+  onRefresh,
 }: {
   title: string
   subtitle?: string
@@ -128,8 +143,13 @@ export function Page({
   footer?: ReactNode
   /** Fills the top of the page. The title then stands in a panel below it. */
   map?: ReactNode
+  /** Stands at the end of the title. */
+  right?: ReactNode
+  /** Runs when someone pulls the page down. */
+  onRefresh?: () => Promise<unknown>
 }) {
   const insets = useSafeAreaInsets()
+  const pull = usePull(onRefresh)
   if (map) {
     return (
       <KeyboardAvoidingView behavior="padding" style={styles.page}>
@@ -149,7 +169,7 @@ export function Page({
             </Label>
             {subtitle !== undefined && <Label style={styles.muted}>{subtitle}</Label>}
           </View>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.fill}>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={pull} showsVerticalScrollIndicator={false} style={styles.fill}>
             {children}
           </ScrollView>
           {footer}
@@ -159,8 +179,8 @@ export function Page({
   }
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.page}>
-      <Header onBack={onBack} subtitle={subtitle} title={title} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.fill}>
+      <Header onBack={onBack} right={right} subtitle={subtitle} title={title} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={pull} showsVerticalScrollIndicator={false} style={styles.fill}>
         {children}
       </ScrollView>
       {footer}
@@ -198,7 +218,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
             <Icon size={22} source={icons.x} tint={color.textMuted} />
           </Pressable>
         </View>
-        {children}
+        <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.sheetScroll}>
+          {children}
+        </ScrollView>
       </View>
     </Modal>
   )
@@ -304,7 +326,9 @@ export const styles = StyleSheet.create({
 
   state: { gap: 14, paddingHorizontal: 24, paddingVertical: 44 },
   shade: { backgroundColor: '#14130F80', flex: 1 },
-  sheet: { backgroundColor: color.white, borderTopLeftRadius: 26, borderTopRightRadius: 26, gap: 14, padding: 20 },
+  sheet: { backgroundColor: color.white, borderTopLeftRadius: 26, borderTopRightRadius: 26, gap: 14, maxHeight: '88%', padding: 20 },
+  sheetScroll: { flexGrow: 0 },
+  sheetContent: { gap: 14 },
   sheetTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   sheetTitle: { color: color.text, flexShrink: 1, fontSize: 19, fontWeight: '800' },
 })

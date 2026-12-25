@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { RideDto, RideOfferDto } from '@shared/contracts/mobility'
-import { distance, rupees } from '../../format'
+import { distance, rupees, showDate } from '../../format'
 import { Chip, Chips, Problem, SmallButton, Words, styles as shared } from '../../parts'
 import { Appear, Button, Card, Label, color } from '../../ui'
 import { useAction } from '../../useLoad'
 import { icons } from './icons'
-import { secondsLeft, serviceNames } from './model'
+import { secondsLeft, serviceNames, specialsOf } from './model'
 import { acceptOffer, askMore, refuseOffer } from './useRides'
 
 /** Rides the driver can take now, the nearest first. */
@@ -25,13 +25,13 @@ export function Offers({
     return () => clearInterval(timer)
   }, [])
 
-  return offers
-    .filter(({ expiresAt }) => secondsLeft(expiresAt, now) > 0)
-    .map((offer) => (
-      <Appear key={offer.rideId}>
-        <Offer now={now} offer={offer} onAccepted={onAccepted} onChanged={onChanged} />
-      </Appear>
-    ))
+  const open = offers.filter(({ expiresAt }) => secondsLeft(expiresAt, now) > 0)
+  if (open.length === 0) return <Words>This ride is taken or its time is over.</Words>
+  return open.map((offer) => (
+    <Appear key={offer.rideId}>
+      <Offer now={now} offer={offer} onAccepted={onAccepted} onChanged={onChanged} />
+    </Appear>
+  ))
 }
 
 function Offer({
@@ -47,6 +47,7 @@ function Offer({
 }) {
   const { askedPaise, bidChoicesPaise, rideId } = offer
   const { busy, error, run } = useAction()
+  const specials = specialsOf(offer)
   const change = (action: () => Promise<unknown>) =>
     run(async () => {
       await action()
@@ -71,9 +72,30 @@ function Offer({
         </Label>
       </View>
       <View>
+        {offer.scheduledFor !== null && (
+          <View style={styles.when}>
+            <Label style={shared.strong}>Pickup {showDate(offer.scheduledFor)}</Label>
+          </View>
+        )}
         <Stop hasNext label={`Pickup, ${distance(offer.metersToPickup)} away`} place={offer.pickup.address} />
-        <Stop isDrop label={`Drop, trip of ${distance(offer.distanceMeters)}`} place={offer.drop.address} />
+        {offer.stops.map((stop, i) => (
+          <Stop hasNext key={i} label={`Stop ${i + 1}`} place={stop.address} />
+        ))}
+        <Stop
+          isDrop
+          label={`Drop, trip of ${distance(offer.distanceMeters)}${offer.durationMinutes ? `, about ${offer.durationMinutes} min` : ''}`}
+          place={offer.drop.address}
+        />
       </View>
+      {specials.length > 0 && (
+        <View style={styles.specials}>
+          {specials.map((one) => (
+            <View key={one} style={styles.special}>
+              <Label style={styles.specialText}>{one}</Label>
+            </View>
+          ))}
+        </View>
+      )}
       <Problem text={error} />
       {askedPaise === null ? (
         <>
@@ -131,6 +153,10 @@ const styles = StyleSheet.create({
   service: { color: color.amber, flexShrink: 1, fontSize: 14, fontWeight: '800' },
   time: { backgroundColor: color.night, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5 },
   timeText: { color: color.yellow, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '800' },
+  when: { alignSelf: 'flex-start', backgroundColor: color.tint, borderRadius: 12, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  specials: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  special: { backgroundColor: color.field, borderColor: color.line, borderRadius: 12, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 6 },
+  specialText: { color: color.text, fontSize: 13, fontWeight: '700' },
   place: { fontWeight: '600' },
   stop: { flexDirection: 'row', gap: 12 },
   rail: { alignItems: 'center', paddingTop: 4, width: 14 },

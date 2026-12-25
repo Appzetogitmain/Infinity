@@ -2,7 +2,7 @@ import { createHmac, randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  rentalSchema, rideOfferSchema, rideQuoteSchema, rideSchema, taxiDriverSchema, taxiReportSchema, taxiSettingsSchema, type RideDto,
+  rentalSchema, rideOfferSchema, rideQuoteSchema, rideSchema, sharedRideSchema, taxiDriverSchema, taxiReportSchema, taxiSettingsSchema, type RideDto,
 } from '@contracts/mobility'
 import { walletSchema } from '@contracts/payments'
 import { app } from '@/app'
@@ -36,8 +36,8 @@ const hmac = (text: string, secret: string) => createHmac('sha256', secret).upda
 
 type Person = { id: string; token: string }
 const expiresAt = new Date(Date.now() + 3_600_000)
-const call = (method: 'get' | 'post' | 'put', path: string, who?: Person, body?: object) => api(method, `/mobility${path}`, who, body)
-function api(method: 'get' | 'post' | 'put', path: string, who?: Person, body?: object) {
+const call = (method: 'get' | 'post' | 'put' | 'delete', path: string, who?: Person, body?: object) => api(method, `/mobility${path}`, who, body)
+function api(method: 'get' | 'post' | 'put' | 'delete', path: string, who?: Person, body?: object) {
   const sent = request(app)[method](`/api/v1${path}`)
   if (who) sent.set('Authorization', `Bearer ${who.token}`)
   return body ? sent.send(body) : sent
@@ -468,6 +468,65 @@ describe('mobility', () => {
     await boost(2_000).expect(409)
   })
 
+  it('takes a price the customer chose, within its range', async () => {
+    const [customer, driver] = [await signIn('customer'), await signIn('driver')]
+    const { vehicles } = rideQuoteSchema.parse((await call('post', '/quote', customer, trip()).expect(200)).body.data)
+    const { fare, priceRange, etaMinutes } = vehicles[0]!
+    expect(priceRange!.minPaise).toBeLessThan(fare.totalPaise)
+    expect(etaMinutes).toBe(1)
+    const at = (offeredFarePaise: number) => ({ ...trip(), vehicleTypeId: cab, offeredFarePaise, expectedTotalPaise: offeredFarePaise })
+    await send(customer, at(priceRange!.minPaise - 100)).expect(409)
+    await send(customer, at(priceRange!.maxPaise + 100)).expect(409)
+    const ride = rideSchema.parse((await send(customer, at(priceRange!.minPaise)).expect(201)).body.data)
+    expect(ride).toMatchObject({ totalPaise: priceRange!.minPaise, fare: { offeredPaise: priceRange!.minPaise - fare.totalPaise } })
+    await accept(driver, ride.id).expect(200)
+    await step(driver, ride.id, { to: 'started', code: ride.startOtp }).expect(200)
+    await step(driver, ride.id, { to: 'completed' }).expect(200)
+    expect(await balanceOf(driver.id)).toBe(-Math.round(priceRange!.minPaise * 0.2))
+  })
+
+  it('does not ask a driver again after the customer declined the price', async () => {
+    const [customer, driver] = [await signIn('customer'), await signIn('driver')]
+    const ride = await book(customer)
+    await call('post', `/driver/offers/${ride.id}/bid`, driver, { extraPaise: 1_000 }).expect(200)
+    const reject = (who: Person) => call('post', `/rides/${ride.id}/bids/${driver.id}/reject`, who)
+    await reject(await signIn('customer')).expect(404)
+    expect((await seenBy(customer, ride.id)).bids).toHaveLength(1)
+    expect((await reject(customer).expect(200)).body.data).toMatchObject({ status: 'searching', bids: [] })
+    expect((await call('get', '/driver/offers', driver).expect(200)).body.data).toEqual([])
+  })
+
+  it('shows vehicles before the drop is known, and free vehicles without their drivers', async () => {
+    const [customer, driver] = [await signIn('customer'), await signIn('driver')]
+    const here = `latitude=${pickup.latitude}&longitude=${pickup.longitude}`
+    const at = async (query: string) => (await call('get', `/vehicles?${query}`, customer).expect(200)).body.data as { vehicleTypeId: string }[]
+    expect((await at(here)).map((one) => one.vehicleTypeId)).toEqual([cab, auto])
+    expect((await at(`${here}&service=parcel`)).map((one) => one.vehicleTypeId)).toEqual([cab])
+    expect(await at(`latitude=${farAway.latitude}&longitude=${farAway.longitude}`)).toEqual([])
+    const near = (await call('get', `/nearby?${here}&vehicleTypeId=${cab}`, customer).expect(200)).body.data as { id: string }[]
+    expect(near.length).toBeGreaterThan(0)
+    expect(JSON.stringify(near)).not.toContain(driver.id)
+  })
+
+  it('lets anyone with the link follow a ride until sharing stops', async () => {
+    const [customer, driver] = [await signIn('customer'), await signIn('driver')]
+    const ride = await book(customer)
+    await call('post', `/rides/${ride.id}/share`, customer).expect(409)
+    await accept(driver, ride.id).expect(200)
+    await call('post', `/rides/${ride.id}/share`, await signIn('customer')).expect(404)
+    const share = async () => (await call('post', `/rides/${ride.id}/share`, customer).expect(200)).body.data.url as string
+    const url = await share()
+    expect(await share()).toBe(url)
+    const token = url.split('/').pop()!
+    await call('get', `/track/${token}`).expect(200).expect('Content-Type', /html/)
+    const seen = await call('get', `/shared/${token}`).expect(200)
+    expect(sharedRideSchema.parse(seen.body.data)).toMatchObject({ status: 'accepted', isLive: true, driver: 'Test' })
+    for (const secret of [ride.startOtp!, 'phone', customer.id, driver.id]) expect(JSON.stringify(seen.body)).not.toContain(secret)
+    await call('get', `/shared/${'a'.repeat(32)}`).expect(404)
+    await call('delete', `/rides/${ride.id}/share`, customer).expect(200)
+    await call('get', `/shared/${token}`).expect(404)
+  })
+
   it('stops new rides for a driver who owes too much', async () => {
     await settings({ maxDriverDebtPaise: 10_000 })
     const driver = await signIn('driver')
@@ -505,6 +564,17 @@ describe('mobility', () => {
     await say(customer, '').expect(201)
     expect((await say(driver, '/driver').expect(201)).body.data.map((one: { isMine: boolean }) => one.isMine)).toEqual([false, true])
     await call('get', `/rides/${ride.id}/messages`, await signIn('customer')).expect(404)
+
+    // The number on the chat button, the ticks, and a message sent again after a lost answer.
+    const id = randomUUID()
+    const again = () => call('post', `/driver/rides/${ride.id}/messages`, driver, { id, text: 'At the gate' }).expect(201)
+    await again()
+    await again()
+    expect((await seenBy(customer, ride.id)).unread).toBe(2)
+    expect((await call('get', `/rides/${ride.id}/messages`, customer).expect(200)).body.data).toHaveLength(3)
+    expect((await seenBy(customer, ride.id)).unread).toBe(0)
+    const ticks = (await call('get', `/driver/rides/${ride.id}/messages`, driver).expect(200)).body.data as { isSeen: boolean }[]
+    expect(ticks.map((one) => one.isSeen)).toEqual([true, true, true])
     await call('post', `/rides/${ride.id}/cancel`, customer, { reason: 'x' }).expect(200)
     await say(driver, '/driver').expect(409)
   })
@@ -534,11 +604,15 @@ describe('mobility', () => {
     const packageId = randomUUID()
     const vehicleId = await save('/rental-vehicles', {
       name: `Swift ${randomUUID()}`, seats: 5, storeIds: [storeId], unitsPerStore: 1, advanceBps: 2_500,
-      packages: [{ id: packageId, label: '24 hours', hours: 24, pricePaise: 200_000, includedKm: 100, extraKmPaise: 1_000 }],
+      packages: [{ id: packageId, label: '24 hours', hours: 24, pricePaise: 200_000, includedKm: 100, extraHourPaise: 10_000, extraKmPaise: 1_000 }],
     })
     const pickupAt = new Date(Date.now() + 3 * 3_600_000).toISOString()
     const rent = (who: Person) =>
       call('post', '/rentals', who, { vehicleId, storeId, packageId, pickupAt, expectedTotalPaise: 200_000 }).set('Idempotency-Key', randomUUID())
+    // Keeping it two hours longer costs two hours more.
+    const returnAt = new Date(new Date(pickupAt).getTime() + 26 * 3_600_000).toISOString()
+    const long = { vehicleId, storeId, packageId, pickupAt, returnAt, expectedTotalPaise: 200_000 }
+    await call('post', '/rentals', await signIn('customer'), long).set('Idempotency-Key', randomUUID()).expect(409)
     const people = [await signIn('customer'), await signIn('customer')]
     const answers = await Promise.all(people.map(rent))
     expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409])

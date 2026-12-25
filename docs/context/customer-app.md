@@ -17,13 +17,13 @@
 
 ## In progress
 
-- The Mobility module is on `feature/M01-taxi`, together with the new layout from `main`, and is not merged into `main` yet. The debug Android build with the payment package works, but payment was not tried on a phone. It cannot be tried in the browser preview.
+- The rebuilt Mobility screens ([M01](modules/M01-mobility.md)) need the backend of the same version. Payment was not tried on a phone. It cannot be tried in the browser preview.
 
 ## Next
 
 - Open each other module from its home card when the module is built: add it to `built` in `App.tsx`
 - Use one address book. The location page keeps its addresses with the user, Food and Grocery use `src/kit/addressBook.ts` and Mobility its own list
-- Give `src/kit` and the Food, Grocery and Mobility modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked. Mobility takes the teal of the default theme and does not follow the others yet
+- Give `src/kit` and the Food and Grocery modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked. Mobility follows the theme; its new texts wait for `npm run translate`
 - Have the translations read by speakers. Only Hindi was read and corrected
 
 ## Blocked
@@ -35,6 +35,7 @@
 
 ## Log
 
+- 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, Ankit: the newest test APK, with Mobility, is built from the tag `customer-test-apk-6`. It has no real login, so pages that need an account, such as booking a ride or ordering, do not work in it. Never merge that tag.
 - 2026-12-24, Ankit: all work is on `main` and the other branches are deleted. The code of the test APKs is kept as the tag `archive/customer-test-login`, and the older phone login as `archive/customer-login`. Never merge either.

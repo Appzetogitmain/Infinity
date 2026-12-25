@@ -1,4 +1,4 @@
-import type { FareLines, Place, RentalState, RideDto, RideState } from '@shared/contracts/mobility'
+import type { FareLines, Place, PriceRange, RentalPackage, RentalState, RideDto, RideState } from '@shared/contracts/mobility'
 
 /** Words, prices and times of rides. No screens here. */
 export type Service = RideDto['service']
@@ -36,6 +36,10 @@ export const showDate = (value: string | Date, now = new Date()) => {
   return `${showDay(date, now)}, ${showTime(date)}`
 }
 
+/** What a customer chooses to pay with. The balance is only taken after the ride, so the server knows it as online. */
+export type PayWay = 'cash' | 'wallet' | 'online'
+export const payWords: Record<PayWay, string> = { cash: 'Cash', online: 'UPI / Card', wallet: 'Wallet' }
+
 const QUARTER = 15 * 60_000
 /** The quarter hours of a day that are not before `earliest`. */
 export function timesOf(day: Date, earliest: Date) {
@@ -53,33 +57,46 @@ export const isLive = (status: RideState) => live.includes(status)
 export const mustPay = (ride: RideDto) =>
   ride.status === 'completed' && ride.paymentMethod === 'online' && ride.paymentStatus === 'pending'
 
-/** What the customer reads at the top of a ride. */
-export function describe(ride: RideDto): { title: string; body: string } {
+/** Nobody took the ride in time. */
+export const isBusy = (ride: RideDto) => ride.status === 'cancelled' && ride.cancelledBy === 'system'
+
+/** What the customer reads at the top of a ride. `minutes`: until the driver, or the drop, is reached. */
+export function describe(ride: RideDto, minutes = 0): { title: string; body: string } {
   const isParcel = ride.service === 'parcel'
-  const name = ride.driver?.name || 'Your driver'
+  const facts = [minutes > 0 ? `Arriving in ${duration(minutes)}` : '', `${distance(ride.distanceMeters)} trip`].filter(Boolean).join(' • ')
   switch (ride.status) {
     case 'scheduled':
-      return { title: 'Booked for later', body: `${showDate(ride.scheduledFor)}. We look for a driver shortly before.` }
+      return { title: 'Booked for later', body: showDate(ride.scheduledFor) }
     case 'searching':
-      return { title: 'Finding a driver', body: 'We are asking the drivers nearest to you.' }
+      return { title: 'Finding your driver', body: 'Please wait, it will not take long' }
     case 'accepted':
-      return { title: `${name} is on the way`, body: isParcel ? 'Keep the parcel ready.' : 'Be at the pickup in a few minutes.' }
+      return { title: 'Your driver is on the way!', body: facts }
     case 'arriving':
-      return { title: `${name} has arrived`, body: 'Give the start code to the driver.' }
+      return { title: 'Your driver has arrived', body: isParcel ? 'Share the start code when you hand over the parcel' : 'Share the start code with your driver' }
     case 'started':
-      return isParcel
-        ? { title: 'Your parcel is on its way', body: 'The receiver needs the delivery code.' }
-        : { title: 'On the way', body: `To ${ride.drop.address}` }
+      return { title: isParcel ? 'Your parcel is on its way' : 'You are on your trip', body: facts }
     case 'arrived':
-      return { title: 'You have arrived', body: isParcel ? 'The receiver gives the delivery code.' : 'Your driver will end the ride.' }
+      return isParcel
+        ? { title: 'Your parcel has arrived', body: 'The receiver gives the delivery code' }
+        : { title: 'You have reached your drop', body: 'Your driver will end the trip' }
     case 'completed':
       return mustPay(ride)
-        ? { title: 'Pay for your ride', body: `${rupees(ride.totalPaise)} is open.` }
-        : { title: isParcel ? 'Delivered' : 'Ride finished', body: 'Thank you for riding with us.' }
+        ? { title: 'Payment due', body: `${rupees(ride.totalPaise)} is open` }
+        : { title: isParcel ? 'Parcel delivered' : 'Ride completed', body: 'Thanks for riding with us' }
     case 'cancelled':
-      return { title: 'Cancelled', body: ride.cancelReason || (ride.cancelledBy === 'customer' ? 'You cancelled this.' : 'No driver was found.') }
+      return {
+        title: isBusy(ride) ? 'Drivers are busy' : isParcel ? 'Parcel cancelled' : 'Ride cancelled',
+        body: isBusy(ride)
+          ? 'No driver accepted this in time. Nothing was charged.'
+          : ride.cancelFeePaise > 0
+            ? `A cancellation fee of ${rupees(ride.cancelFeePaise)} is added to your next ride.`
+            : 'No payment was taken.',
+      }
   }
 }
+
+/** A few letters of the address for the map. */
+export const mapName = (address: string) => address.split(',').slice(0, 2).join(',').trim()
 
 type Line = [name: string, paise: number]
 export const linesOf = (fare: FareLines): Line[] => [
@@ -93,6 +110,7 @@ export const linesOf = (fare: FareLines): Line[] => [
   ['Weight', fare.goodsPaise],
   ["Driver's stay", fare.driverAllowancePaise],
   ['Airport fee', fare.airportPaise],
+  ['Your own price', fare.offeredPaise],
 ]
 /** Every line of the bill of a ride. They add up to its total. */
 export const billOf = (ride: RideDto): Line[] => [
@@ -104,6 +122,15 @@ export const billOf = (ride: RideDto): Line[] => [
   ['Tip', ride.tipPaise],
   ['Promo code', -ride.discountPaise],
 ]
+
+/** The prices a customer can choose: steps around the normal one, and both ends. */
+export function priceStops({ minPaise, maxPaise, stepPaise }: PriceRange, normalPaise: number) {
+  const stops = new Set([minPaise, normalPaise, maxPaise])
+  const step = Math.max(100, stepPaise)
+  for (let paise = normalPaise - step; paise > minPaise; paise -= step) stops.add(paise)
+  for (let paise = normalPaise + step; paise < maxPaise; paise += step) stops.add(paise)
+  return [...stops].sort((a, b) => a - b)
+}
 
 /** Prices to offer when no driver comes. Half of the fare is the most the server allows, unless an admin changed it. */
 export function boostChoices(farePaise: number, boostPaise: number) {
@@ -118,6 +145,12 @@ export const rentalWords: Record<RentalState, string> = {
   end_requested: 'Waiting for the store',
   handed_over: 'With you',
   pending: 'Waiting for the store',
+}
+
+/** A package kept longer costs its extra hours too. Every started hour counts, as on the server. */
+export function rentalPrice({ hours, pricePaise, extraHourPaise }: RentalPackage, pickupAt: Date, returnAt: Date) {
+  const extraHours = Math.max(0, Math.ceil((returnAt.getTime() - pickupAt.getTime()) / 3_600_000 - hours))
+  return pricePaise + extraHours * extraHourPaise
 }
 
 /** The last places someone went to, without repeats. */

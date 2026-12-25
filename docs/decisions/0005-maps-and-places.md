@@ -4,8 +4,8 @@ Date: 2026-12-24. Status: proposed, needs the head's approval.
 
 **Map in the Customer app**
 
-- The map is our own small component (`StreetMap.tsx`) that shows pictures from OpenStreetMap. It needs no native package and no key in the app.
-- OpenStreetMap allows this for testing and light use only. Before many customers use the app, choose a paid provider and change `tileUrl` in `StreetMap.tsx`. The OpenStreetMap credit must stay visible.
+- Since 2026-12-25 the ride pages use MapLibre (`src/modules/mobility/RideMap.tsx`), which the location pages already had. It needs no key in the app. It replaces our own `StreetMap.tsx`.
+- The map comes from OpenFreeMap. It is free and needs no key, but nobody promises that it is always up. Before many customers use the app, choose a paid provider and change `MAP_STYLE`. The browser preview uses OpenStreetMap pictures. The OpenStreetMap credit must stay visible.
 
 **Places and distance (`core/location`)**
 
@@ -15,7 +15,7 @@ Date: 2026-12-24. Status: proposed, needs the head's approval.
 
 **Driver app**
 
-- It has no map. "Show the way" opens Google Maps with the pickup or drop.
+- It has a small map of its own (`src/StreetMap.tsx`) without a native package. "Show the way" opens Google Maps with the pickup, or with all stops and the drop.
 
 **Open**
 

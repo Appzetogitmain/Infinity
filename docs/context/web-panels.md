@@ -24,6 +24,7 @@
 
 ## Log
 
+- 2026-12-25, Aman: the Taxi section got pages for the own-price range, services in the app, banners and quick messages. Pictures there are uploaded now, not linked.
 - 2026-12-24, shubhamjamliya: all Food and Grocery admin pages share one look, from the shared parts above; use them for other modules too. Loading is now a blue spinner with "Loading...", and a small "Updating..." badge while a filter changes. `useLoad` ignores an answer that arrives after a newer request and returns `isUpdating`. The filters of a dashboard stand beside its first heading (`filters` of `MetricGrid`), without a row of their own.
 - 2026-12-24, ajaypanchal761: moved the admin module switcher from the sidebar to a dropdown in the header, on every screen size. Short module names are in `moduleNames` in `src/admin/menu.ts`, which replaces `moduleTabs`.
 - 2026-12-24, Aman: added the Taxi section. Admins approve drivers for each service, set all fares and answer withdrawals there. Shared admin parts are in `src/admin/kit.tsx`.

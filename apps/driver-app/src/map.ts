@@ -1,6 +1,30 @@
 /** The maths of the map, without any screen. */
 export type Point = { latitude: number; longitude: number }
 export type View = { center: Point; zoom: number }
+
+/** The points of a road in Google's encoding. What cannot be read gives no points. */
+export function decodePolyline(text: string): Point[] {
+  const points: Point[] = []
+  const at = [0, 0]
+  let i = 0
+  while (i < text.length) {
+    for (const axis of [0, 1]) {
+      let value = 0
+      let shift = 0
+      let byte: number
+      do {
+        if (i >= text.length) return points
+        byte = text.charCodeAt(i++) - 63
+        value |= (byte & 31) << shift
+        shift += 5
+      } while (byte >= 32)
+      at[axis]! += value & 1 ? ~(value >> 1) : value >> 1
+    }
+    points.push({ latitude: at[0]! / 1e5, longitude: at[1]! / 1e5 })
+  }
+  return points
+}
+
 type Size = { width: number; height: number }
 
 const TILE = 256
@@ -65,4 +89,23 @@ export function tilesOf({ center, zoom }: View, { width, height }: Size) {
 export function onScreen(point: Point, { center, zoom }: View, { width, height }: Size) {
   const [at, middle] = [toWorld(point, zoom), toWorld(center, zoom)]
   return { left: at.x - middle.x + width / 2, top: at.y - middle.y + height / 2 }
+}
+
+/** The straight pieces of a road on the screen. Points closer than `apart` pixels are left out. */
+export function piecesOf(road: Point[], view: View, size: Size, apart = 6) {
+  const dots: { left: number; top: number }[] = []
+  road.forEach((point, i) => {
+    const dot = onScreen(point, view, size)
+    const last = dots.at(-1)
+    if (!last || i === road.length - 1 || Math.hypot(dot.left - last.left, dot.top - last.top) >= apart) dots.push(dot)
+  })
+  const near = ({ left, top }: { left: number; top: number }) =>
+    left > -size.width && left < 2 * size.width && top > -size.height && top < 2 * size.height
+  return dots.slice(1).flatMap((to, i) => {
+    const from = dots[i]!
+    if (!near(from) && !near(to)) return []
+    const length = Math.hypot(to.left - from.left, to.top - from.top)
+    const angle = Math.atan2(to.top - from.top, to.left - from.left)
+    return [{ angle, left: (from.left + to.left) / 2, length, top: (from.top + to.top) / 2 }]
+  })
 }

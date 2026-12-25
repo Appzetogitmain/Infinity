@@ -5,13 +5,15 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { nearbyDrivers } from '@/core/dispatch/nearby'
 import { metersBetween, type Point } from '@/core/location/geo'
+import { cityMinutes } from '@/core/location/route'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
 import { Prisma, type TaxiRide } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { askDrivers, startSearch } from './dispatch.service'
-import { cancellationFee, waitingCharge } from './fare'
+import { atOwnPrice, cancellationFee, waitingCharge } from './fare'
 import { mobilityFlow as flow } from './mobility.flow'
+import { kindOf } from './nearby.service'
 import { findPromo, lockPromo } from './promos.service'
 import { priceTrip } from './quote.service'
 import { rewardReferral } from './referral.service'
@@ -103,7 +105,13 @@ export async function book(customerId: string, input: BookRide, idempotencyKey: 
   const trip = await priceTrip(input, goods?.pricePaise)
   const priced = trip.vehicles.find(({ vehicle }) => vehicle.id === input.vehicleTypeId)
   if (!priced) throw ApiError.conflict('This vehicle is not available for this trip.', 'VEHICLE_NOT_AVAILABLE')
-  const { rule, fare } = priced
+  const { rule } = priced
+  if (input.promoCode && input.offeredFarePaise !== null) {
+    throw ApiError.validation({ promoCode: 'Use a promo code or your own price, not both.' })
+  }
+  const fare =
+    input.offeredFarePaise === null ? priced.fare : atOwnPrice(priced.fare, input.offeredFarePaise, (await getSettings()).ownPrice)
+  if (!fare) throw ApiError.conflict('This price is not possible now. Please choose again.', 'PRICE_CHANGED')
   if (!rule.paymentMethods.includes(input.paymentMethod)) {
     throw ApiError.validation({ paymentMethod: 'This payment method is not accepted for this vehicle.' })
   }
@@ -409,7 +417,10 @@ export async function alternatives(customerId: string, id: string): Promise<Ride
         service: 'ride', vehicleTypes: vehicle.driverVehicles, around: pickupOf(ride), radiusKm: maxRadiusKm,
       })
       return nearest
-        ? [{ vehicleTypeId: vehicle.id, name: vehicle.name, totalPaise: fare.totalPaise + ride.insurancePaise, metersAway: nearest.meters }]
+        ? [{
+            vehicleTypeId: vehicle.id, name: vehicle.name, imageUrl: vehicle.imageUrl, kind: kindOf(vehicle),
+            totalPaise: fare.totalPaise + ride.insurancePaise, metersAway: nearest.meters, etaMinutes: cityMinutes(nearest.meters),
+          }]
         : []
     })
   )

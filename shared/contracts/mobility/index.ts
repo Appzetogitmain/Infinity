@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { locationSchema, phoneSchema } from '../accounts'
 import { paiseSchema } from '../orders'
+import { imageSchema } from '../files'
 
 /** Contracts for Mobility & Transport (M01). Money is whole paise; percentages are bps: 1550 is 15.5%. */
 const price = paiseSchema.max(100_000_000, 'This price is too high.')
@@ -31,6 +32,10 @@ export const rideServices = ['ride', 'parcel', 'outstation'] as const
 export type RideService = (typeof rideServices)[number]
 export const ridePaymentMethods = ['cash', 'online'] as const
 export type RidePaymentMethod = (typeof ridePaymentMethods)[number]
+/** Which picture a vehicle has on the map and in lists without a photo. */
+export const vehicleKinds = ['bike', 'auto', 'car'] as const
+export type VehicleKind = (typeof vehicleKinds)[number]
+const kind = z.enum(vehicleKinds).default('car')
 
 /* ---------- Fares (admin) ---------- */
 
@@ -53,6 +58,8 @@ export const outstationRatesSchema = z.object({
 })
 
 export const fareRuleSchema = z.object({
+  /** One line the passenger reads under the vehicle, such as "Quick rides for one". */
+  description: text(80).default(''),
   basePaise: price,
   /** Kilometres the base price covers. Within them neither distance nor time is charged. */
   includedKm: z.number().min(0).max(1000).default(0),
@@ -113,6 +120,8 @@ export const fareLinesSchema = z.object({
   goodsPaise: price,
   driverAllowancePaise: price,
   airportPaise: price,
+  /** What the passenger moved the price by before booking. Can be below zero. */
+  offeredPaise: z.number().int().default(0),
   totalPaise: price,
 })
 export type FareLines = z.infer<typeof fareLinesSchema>
@@ -165,24 +174,43 @@ export const bookRideSchema = tripSchema.extend({
   parcel: parcelSchema.nullable().default(null),
   promoCode: z.string().trim().toUpperCase().max(20).default(''),
   insurancePlanId: z.uuid().nullable().default(null),
+  /** The fare the passenger chose within the price range of the quote. Null takes the normal fare. */
+  offeredFarePaise: price.nullable().default(null),
   /** What the passenger saw. A different price is refused, so nobody is charged a surprise. */
   expectedTotalPaise: price,
 })
 export type BookRide = z.infer<typeof bookRideSchema>
 
+/** How far a passenger can move the fare, and in which steps. */
+export const priceRangeSchema = z.object({ minPaise: price, maxPaise: price, stepPaise: price })
+export type PriceRange = z.infer<typeof priceRangeSchema>
+
+/** A vehicle that can be booked from a place. */
+export const vehicleNearSchema = z.object({
+  vehicleTypeId: z.uuid(),
+  name: z.string(),
+  seats: z.number().int(),
+  imageUrl: z.string(),
+  description: z.string().default(''),
+  kind,
+  /** How long the nearest free driver needs. Null when none is near. */
+  etaMinutes: z.number().int().nullable().default(null),
+})
+export type VehicleNear = z.infer<typeof vehicleNearSchema>
+
 export const rideQuoteSchema = z.object({
   distanceMeters: z.number().int(),
   durationMinutes: z.number().int(),
+  /** The way by road in Google's encoding. Empty when it is not known. */
+  polyline: z.string().default(''),
   vehicles: z.array(
-    z.object({
-      vehicleTypeId: z.uuid(),
-      name: z.string(),
-      seats: z.number().int(),
-      imageUrl: z.string(),
+    vehicleNearSchema.extend({
       fare: fareLinesSchema,
       /** What the promo code takes off this vehicle. */
       discountPaise: price,
       paymentMethods: z.array(z.enum(ridePaymentMethods)),
+      /** Null when the price is fixed, such as with a promo code. */
+      priceRange: priceRangeSchema.nullable().default(null),
     })
   ),
 })
@@ -221,7 +249,7 @@ export const vehicleTypeInputSchema = z.object({
     .array(z.enum(['bicycle', 'scooter', 'motorcycle', 'auto', 'car']))
     .min(1, 'Choose which driver vehicles can take it.'),
   seats: z.number().int().min(0).max(60).default(1),
-  imageUrl: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(500)]).default(''),
+  imageUrl: imageSchema.default(''),
   sortOrder: z.number().int().min(0).max(999).default(0),
   /** A driver can ask for this much more, or a multiple of it, up to the maximum. 0: no bidding. */
   bidStepPaise: price.default(0),
@@ -260,6 +288,20 @@ export type GoodsTypeInput = z.infer<typeof goodsTypeInputSchema>
 export type GoodsTypeDto = GoodsTypeInput & { id: string }
 export const goodsTypeSchema = goodsTypeInputSchema.extend({ id: z.uuid() })
 
+/** What the ride page of the Customer app opens. "bike" is a normal ride with a bike chosen. */
+export const taxiShortcuts = ['ride', 'bike', 'parcel', 'outstation', 'rental'] as const
+export type TaxiShortcut = (typeof taxiShortcuts)[number]
+export const taxiBannerSchema = z.object({
+  title: text(40).default(''),
+  highlight: text(40).default(''),
+  text: text(120).default(''),
+  /** Fills the whole banner, without the words. */
+  imageUrl: imageSchema.default(''),
+  opens: z.enum(taxiShortcuts).default('ride'),
+})
+export type TaxiBanner = z.infer<typeof taxiBannerSchema>
+const quickMessages = z.array(text(80).min(2)).max(10)
+
 /** How drivers are looked for. The defaults are those of the team's existing taxi product. */
 export const taxiSettingsSchema = z
   .object({
@@ -279,6 +321,28 @@ export const taxiSettingsSchema = z
     driverCancelReasons: reasons.default(['Customer does not answer', 'Vehicle problem', 'Wrong pickup place', 'Too many people or bags']),
     ticketCategories: reasons.default(['Fare or payment', 'Driver or customer', 'Lost item', 'Safety', 'App problem', 'Other']),
     emergencyNumber: z.string().regex(/^\d{3,13}$/, 'Enter only digits.').default('112'),
+    /** "Set a price that works for you": how far a passenger can move the fare before booking. */
+    ownPrice: z
+      .object({
+        isEnabled: z.boolean().default(true),
+        lowerBps: bps.default(1_000),
+        higherBps: bps.default(2_000),
+        stepPaise: price.min(100, 'Use at least Rs 1.').default(1_000),
+      })
+      .prefault({}),
+    /** What the ride page of the Customer app shows. */
+    services: z
+      .object({
+        bike: z.boolean().default(true),
+        parcel: z.boolean().default(true),
+        outstation: z.boolean().default(true),
+        rental: z.boolean().default(true),
+      })
+      .prefault({}),
+    /** Slides on that page. Empty: the app shows its own. */
+    banners: z.array(taxiBannerSchema).max(8).default([]),
+    customerQuickMessages: quickMessages.default(['I am at the pickup point', 'I will be there in 2 minutes', 'Where are you?', 'Please call me']),
+    driverQuickMessages: quickMessages.default(['I am on the way', 'I have reached the pickup point', 'Stuck in traffic, 5 minutes', 'Please share your exact location']),
     /** Paid once to both people, after the invited one has finished this many rides. */
     referral: z
       .object({
@@ -315,6 +379,9 @@ export const rideSchema = z.object({
   service: z.enum(rideServices),
   status: z.enum(rideStates),
   vehicle: z.string(),
+  vehicleTypeId: z.uuid().nullable().default(null),
+  vehicleKind: kind,
+  vehicleImageUrl: z.string().default(''),
   pickup: placeSchema,
   drop: placeSchema,
   stops: z.array(placeSchema),
@@ -344,6 +411,7 @@ export const rideSchema = z.object({
       name: z.string(),
       phone: z.string(),
       vehicleNumber: z.string(),
+      vehicleModel: z.string().default(''),
       location: locationSchema.nullable(),
       rating: z.number().nullable(),
     })
@@ -357,6 +425,8 @@ export const rideSchema = z.object({
   /** What cancelling costs right now. Null when it is not possible. */
   cancelNowPaise: price.nullable(),
   rating: z.number().int().nullable(),
+  /** Chat messages the reader has not opened yet. */
+  unread: z.number().int().default(0),
   createdAt: z.iso.datetime(),
 })
 export type RideDto = z.infer<typeof rideSchema>
@@ -372,6 +442,12 @@ export const rideOfferSchema = z.object({
   totalPaise: price,
   driverPaise: price,
   paymentMethod: z.enum(ridePaymentMethods),
+  durationMinutes: z.number().int().default(0),
+  stops: z.array(placeSchema).default([]),
+  /** Null is a ride for now. */
+  scheduledFor: z.iso.datetime().nullable().default(null),
+  outstation: rideSchema.shape.outstation.default(null),
+  parcel: z.object({ goods: z.string(), weight: z.string(), payer: z.enum(['sender', 'receiver']) }).nullable().default(null),
   /** How much more the driver can ask for. Empty when bidding is off or a price was already asked. */
   bidChoicesPaise: z.array(price),
   /** The price this driver asked for and waits on. */
@@ -411,13 +487,41 @@ export const rideAlternativeSchema = z.object({
   name: z.string(),
   totalPaise: price,
   metersAway: z.number().int(),
+  etaMinutes: z.number().int().default(1),
+  imageUrl: z.string().default(''),
+  kind,
 })
 export type RideAlternativeDto = z.infer<typeof rideAlternativeSchema>
 
 export const nearbySchema = z.object({
   latitude: z.coerce.number().min(-90).max(90),
   longitude: z.coerce.number().min(-180).max(180),
+  vehicleTypeId: z.uuid().optional(),
 })
+export const vehiclesAtSchema = nearbySchema.pick({ latitude: true, longitude: true }).extend({ service: z.enum(rideServices).default('ride') })
+/** A free vehicle on the map. The id stays the same for one day and says nothing about the driver. */
+export const nearbyVehicleSchema = locationSchema.extend({ id: z.string().default(''), vehicle: z.string() })
+export type NearbyVehicle = z.infer<typeof nearbyVehicleSchema>
+
+/** The road to draw on the map now: to the pickup while the driver comes, otherwise the trip. */
+export const rideRouteSchema = z.object({ polyline: z.string(), minutes: z.number().int() })
+export type RideRoute = z.infer<typeof rideRouteSchema>
+
+/** A link that shows a ride to anyone who has it. */
+export const rideShareSchema = z.object({ url: z.url() })
+/** What the page behind that link shows. No surname, no phone number and no codes. */
+export const sharedRideSchema = z.object({
+  status: z.enum(rideStates),
+  isLive: z.boolean(),
+  driver: z.string(),
+  vehicle: z.string(),
+  vehicleNumber: z.string(),
+  pickup: z.string(),
+  drop: z.string(),
+  location: locationSchema.nullable(),
+  etaMinutes: z.number().int().nullable(),
+})
+export type SharedRide = z.infer<typeof sharedRideSchema>
 
 /* ---------- Offers and insurance ---------- */
 
@@ -465,17 +569,26 @@ export const taxiConfigSchema = z.object({
   emergencyNumber: z.string(),
   insurancePlans: z.array(z.object({ id: z.uuid(), name: z.string(), description: z.string(), pricePaise: price })),
   promos: z.array(z.object({ code: z.string(), description: z.string() })),
+  quickMessages: z.array(z.string()).default([]),
+  services: taxiSettingsSchema.shape.services,
+  banners: z.array(taxiBannerSchema).default([]),
 })
 export type TaxiConfig = z.infer<typeof taxiConfigSchema>
 
 /* ---------- Chat, safety and support ---------- */
 
-export const sendMessageSchema = z.object({ text: text(500).min(1, 'Write a message.') })
+export const sendMessageSchema = z.object({
+  text: text(500).min(1, 'Write a message.'),
+  /** Made by the app, so sending again after a lost answer does not add the message twice. */
+  id: z.uuid().optional(),
+})
 export const messageSchema = z.object({
   id: z.uuid(),
   isMine: z.boolean(),
   sender: z.string(),
   text: z.string(),
+  /** The other person has opened the chat since. */
+  isSeen: z.boolean().default(false),
   createdAt: z.iso.datetime(),
 })
 export type MessageDto = z.infer<typeof messageSchema>
@@ -570,7 +683,7 @@ export const rentalVehicleInputSchema = z.object({
   name: text(60).min(2, 'Enter a name.'),
   description: text(500).default(''),
   seats: z.number().int().min(1).max(60),
-  imageUrl: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(500)]).default(''),
+  imageUrl: imageSchema.default(''),
   storeIds: z.array(z.uuid()).min(1, 'Choose a store.'),
   unitsPerStore: z.number().int().min(1).max(500).default(1),
   packages: z.array(rentalPackageSchema).min(1, 'Add a package.').max(20),
@@ -591,6 +704,8 @@ export const bookRentalSchema = z.object({
   storeId: z.uuid(),
   packageId: z.uuid(),
   pickupAt: z.iso.datetime(),
+  /** Later than the package lasts: the extra hours are added to the price. Null is the end of the package. */
+  returnAt: z.iso.datetime().nullable().default(null),
   /** What the customer saw. */
   expectedTotalPaise: price,
 })
@@ -627,6 +742,10 @@ export const rentalSchema = z.object({
   meterStart: z.number().int().nullable(),
   meterEnd: z.number().int().nullable(),
   bill: rentalBillSchema.nullable(),
+  /** The price before the return, with the extra hours that were booked. */
+  estimatePaise: price.default(0),
+  /** Where the customer's phone last was while the vehicle is out. Only our team sees it. */
+  location: locationSchema.extend({ at: z.iso.datetime() }).nullable().default(null),
   cancelReason: z.string(),
   customer: z.object({ name: z.string(), phone: z.string() }),
   createdAt: z.iso.datetime(),

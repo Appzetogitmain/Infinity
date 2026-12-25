@@ -188,9 +188,12 @@ export function RentalRequestsPage() {
                 <Two top={dateTime(rental.pickupAt)} bottom={`back ${dateTime(rental.returnAt)}`} />,
                 <Two top={rental.customer.name || 'No name'} bottom={rental.customer.phone} />,
                 <Two top={`${rental.vehicle} ${rental.registrationNumber}`} bottom={rental.store.name} />,
-                <Two top={rental.package.label} bottom={rental.bill ? `Bill ${rupees(rental.bill.totalPaise)}` : rupees(rental.package.pricePaise)} />,
+                <Two top={rental.package.label} bottom={rental.bill ? `Bill ${rupees(rental.bill.totalPaise)}` : `Expected ${rupees(rental.estimatePaise)}`} />,
                 <Two top={rupees(rental.paidPaise)} bottom={rental.duePaise ? `${rupees(rental.duePaise)} open` : ''} />,
-                <Badge value={rental.status} />,
+                <>
+                  <Badge value={rental.status} />
+                  {rental.location && <a className="block text-xs underline" href={mapLink(rental.location)} target="_blank" rel="noreferrer">Where the vehicle is</a>}
+                </>,
                 <RentalActions rental={rental} busy={busy} send={send} />,
               ],
             }))}

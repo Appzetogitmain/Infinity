@@ -17,12 +17,13 @@ import type { Driver, Session } from './src/auth'
 import { Chat } from './src/modules/mobility/Chat'
 import { Help, Invite, Safety, Ticket } from './src/modules/mobility/Support'
 import { CurrentTrip, TripPage } from './src/modules/mobility/Trip'
+import { Offers } from './src/modules/mobility/Offers'
 import { Trips } from './src/modules/mobility/Trips'
 import { isOver } from './src/modules/mobility/model'
 import { TaxiProvider } from './src/modules/mobility/store'
 import type { Route } from './src/modules/mobility/store'
 import { useRides } from './src/modules/mobility/useRides'
-import { Page, State } from './src/parts'
+import { Page, Sheet, State } from './src/parts'
 import { color, useBack } from './src/ui'
 import { useDuty } from './src/useDuty'
 import { useEarnings } from './src/useEarnings'
@@ -122,7 +123,7 @@ function Member({ session, onLogout }: { session: Session; onLogout: () => void 
 }
 
 const fetchConfig = () => api('/mobility/driver/config', taxiConfigSchema)
-const RING = [0, 500, 250, 500, 250, 500]
+const RING = [0, 500, 250, 500, 250, 500, 1200]
 
 function Approved({
   driver,
@@ -150,19 +151,31 @@ function Approved({
   const route = routes.at(-1)
   useBack(route || tab === 'home' ? undefined : goHome)
 
-  // A new offer or trip cannot wait: ring, and show it wherever the driver is.
-  const news = ride ? `trip ${ride.id}` : offers[0]?.rideId
-  const [seen, setSeen] = useState(news)
-  if (news !== seen) {
-    setSeen(news)
-    if (news) {
+  // A new trip opens at once. An offer stands over the open page, so nothing typed there is lost.
+  const tripId = ride?.id
+  const [seenTrip, setSeenTrip] = useState(tripId)
+  if (tripId !== seenTrip) {
+    setSeenTrip(tripId)
+    if (tripId) {
       setTab('home')
       setRoutes([])
     }
   }
+  const offerId = offers[0]?.rideId
+  const [hiddenOffer, setHiddenOffer] = useState<string>()
+  const isAway = route !== undefined || tab !== 'home'
+  const hasSheet = isAway && offerId !== undefined && offerId !== hiddenOffer
+
   useEffect(() => {
-    if (news) Vibration.vibrate(RING)
-  }, [news])
+    if (tripId) Vibration.vibrate(RING)
+  }, [tripId])
+  /** Rings until the driver answers or the offer ends. */
+  const ringFor = offers.find(({ askedPaise, rideId }) => askedPaise === null && rideId !== hiddenOffer)?.rideId
+  useEffect(() => {
+    if (!ringFor) return
+    Vibration.vibrate(RING, true)
+    return () => Vibration.cancel()
+  }, [ringFor])
 
   const { phone } = session
   const taxi = useMemo(() => ({ back, config, duty, open, phone }), [back, config, duty, open, phone])
@@ -176,7 +189,7 @@ function Approved({
   const page = () => {
     switch (route?.name) {
       case 'chat':
-        return <Chat id={route.id} />
+        return <Chat id={route.id} ride={ride?.id === route.id ? ride : null} />
       case 'trip':
         return <TripPage id={route.id} />
       case 'help':
@@ -197,7 +210,7 @@ function Approved({
             ) : tab === 'profile' ? (
               <ProfileScreen driver={driver} onLogout={() => void logout()} online={duty.isOnline} />
             ) : ride ? (
-              <CurrentTrip onRide={show} ride={ride} />
+              <CurrentTrip onRefresh={rides.refresh} onRide={show} problem={rides.error} ride={ride} />
             ) : (
               <HomeScreen driver={driver} duty={duty} earnings={earnings} onProfile={() => setTab('profile')} rides={rides} />
             )}
@@ -206,7 +219,16 @@ function Approved({
         )
     }
   }
-  return <TaxiProvider value={taxi}>{page()}</TaxiProvider>
+  return (
+    <TaxiProvider value={taxi}>
+      {page()}
+      {hasSheet && (
+        <Sheet onClose={() => setHiddenOffer(offerId)} title="New ride for you">
+          <Offers offers={offers} onAccepted={show} onChanged={rides.refresh} />
+        </Sheet>
+      )}
+    </TaxiProvider>
+  )
 }
 
 const styles = StyleSheet.create({ root: { backgroundColor: color.night, flex: 1 } })

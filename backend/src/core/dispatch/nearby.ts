@@ -24,14 +24,14 @@ export async function nearbyDrivers({ service, vehicleTypes, around, radiusKm }:
       account: { isActive: true },
       ...boxAround(around, radiusKm),
     },
-    select: { accountId: true, latitude: true, longitude: true },
+    select: { accountId: true, vehicleType: true, latitude: true, longitude: true },
     take: 500,
   })
   return rows
-    .map(({ accountId, latitude, longitude }) => ({
-      accountId,
-      meters: Math.round(metersBetween(around, { latitude: latitude!, longitude: longitude! })),
-    }))
+    .map(({ accountId, vehicleType, latitude, longitude }) => {
+      const place = { latitude: latitude!, longitude: longitude! }
+      return { accountId, vehicleType, ...place, meters: Math.round(metersBetween(around, place)) }
+    })
     .filter(({ meters }) => meters <= radiusKm * 1000)
     .sort((a, b) => a.meters - b.meters)
 }

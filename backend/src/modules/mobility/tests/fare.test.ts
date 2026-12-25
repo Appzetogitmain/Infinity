@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { fareRuleSchema } from '@contracts/mobility'
+import { fareRuleSchema, taxiSettingsSchema } from '@contracts/mobility'
 import { defineOrderFlow } from '@/core/orders/order-flow'
 import {
-  cancellationFee, discountOn, outstationFare, rideFare, splitFare, surgeFor, surgeSlotAt, waitingCharge, type SurgeSlot,
+  atOwnPrice, cancellationFee, discountOn, outstationFare, priceRangeFor, rideFare, splitFare, surgeFor, surgeSlotAt, waitingCharge, type SurgeSlot,
 } from '../fare'
 import { mobilityFlow } from '../mobility.flow'
-import { cancelRefund, rentalBill, rentalFlow } from '../rental'
+import { bookedPrice, cancelRefund, rentalBill, rentalFlow } from '../rental'
 
 const rule = fareRuleSchema.parse({
   basePaise: 5_000,
@@ -139,4 +139,44 @@ describe('self-drive rental', () => {
 it('has valid order flows', () => {
   expect(() => defineOrderFlow(mobilityFlow)).not.toThrow()
   expect(() => defineOrderFlow(rentalFlow)).not.toThrow()
+})
+
+describe('own price', () => {
+  const { ownPrice } = taxiSettingsSchema.parse({})
+  it('reaches from 10% below to 20% above the fare, in whole rupees', () => {
+    expect(priceRangeFor(13_400, ownPrice)).toEqual({ minPaise: 12_100, maxPaise: 16_000, stepPaise: 1_000 })
+    expect(priceRangeFor(10_000, ownPrice)).toEqual({ minPaise: 9_000, maxPaise: 12_000, stepPaise: 1_000 })
+  })
+  it('is not offered when it is off or there is no room', () => {
+    expect(priceRangeFor(10_000, { ...ownPrice, isEnabled: false })).toBeNull()
+    expect(priceRangeFor(10_000, { ...ownPrice, lowerBps: 0, higherBps: 0 })).toBeNull()
+  })
+  it('changes the total and keeps the lines adding up', () => {
+    const fare = atOwnPrice(rideFare(rule, 5.5, 12)!, 10_300, ownPrice)!
+    expect(fare).toMatchObject({ offeredPaise: -1_100, totalPaise: 10_300 })
+    const [sum, total] = lines(fare)
+    expect(sum).toBe(total)
+  })
+  it('leaves the weight of a parcel out of the choice', () => {
+    const fare = rideFare(rule, 5.5, 12, { goodsPaise: 5_000 })!
+    expect(atOwnPrice(fare, 11_400, ownPrice)).toBe(fare)
+    expect(atOwnPrice(fare, 12_000, ownPrice)!.totalPaise).toBe(17_000)
+  })
+  it('refuses a price outside the range', () => {
+    const fare = rideFare(rule, 5.5, 12)!
+    expect(atOwnPrice(fare, 1_000, ownPrice)).toBeUndefined()
+    expect(atOwnPrice(fare, 13_800, ownPrice)).toBeUndefined()
+  })
+})
+
+describe('booked rental price', () => {
+  const chosen = { id: 'a', label: 'Day', hours: 24, pricePaise: 200_000, includedKm: 100, extraHourPaise: 10_000, extraKmPaise: 1_000 }
+  const pickup = at('2026-01-05T04:00:00Z')
+  it('adds every started hour after the package', () => {
+    expect(bookedPrice(chosen, pickup, at('2026-01-06T04:00:00Z'))).toBe(200_000)
+    expect(bookedPrice(chosen, pickup, at('2026-01-06T06:30:00Z'))).toBe(230_000)
+  })
+  it('costs the whole package when the vehicle comes back early', () => {
+    expect(bookedPrice(chosen, pickup, at('2026-01-05T08:00:00Z'))).toBe(200_000)
+  })
 })

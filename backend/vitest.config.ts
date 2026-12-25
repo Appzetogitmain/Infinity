@@ -12,8 +12,8 @@ export default defineConfig({
     ],
   },
   test: {
-    // A test-only value, so tests never depend on a real key.
-    env: { ENCRYPTION_KEY: '0'.repeat(64) },
+    // Test-only values, so tests never depend on a real key or call Google with it.
+    env: { ENCRYPTION_KEY: '0'.repeat(64), GOOGLE_MAPS_SERVER_API_KEY: '' },
     projects: [
       {
         extends: true,

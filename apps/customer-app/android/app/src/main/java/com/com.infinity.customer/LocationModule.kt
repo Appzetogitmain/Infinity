@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.CancellationSignal
 import androidx.core.location.LocationManagerCompat
@@ -27,14 +28,14 @@ class LocationModule(context: ReactApplicationContext) : NativeLocationSpec(cont
 
   override fun city(promise: Promise) =
     // The phone often knows its place already. That saves seconds, and a city does not change fast.
-    locate(10 * 60 * 1000L, promise) {
+    locate(10 * 60 * 1000L, false, promise) {
       names.getFromLocation(it.latitude, it.longitude, 1)?.firstOrNull()?.run {
         locality ?: subAdminArea ?: adminArea
       }
     }
 
   override fun here(promise: Promise) =
-    locate(15 * 1000L, promise) { point(it.latitude, it.longitude) }
+    locate(15 * 1000L, true, promise) { point(it.latitude, it.longitude) }
 
   override fun address(latitude: Double, longitude: Double, promise: Promise) =
     background.execute {
@@ -59,9 +60,9 @@ class LocationModule(context: ReactApplicationContext) : NativeLocationSpec(cont
       }
     }
 
-  /** Answers with a place that is at most `maxAge` milliseconds old. */
+  /** Answers with a place that is at most `maxAge` milliseconds old, `exact` enough to know the street. */
   @SuppressLint("MissingPermission") // The screens ask for it. Without it, this fails below.
-  private fun locate(maxAge: Long, promise: Promise, result: (Location) -> Any?) {
+  private fun locate(maxAge: Long, exact: Boolean, promise: Promise, result: (Location) -> Any?) {
     try {
       val manager = reactApplicationContext.getSystemService(LocationManager::class.java)
       val provider =
@@ -70,12 +71,19 @@ class LocationModule(context: ReactApplicationContext) : NativeLocationSpec(cont
           manager.hasProvider(LocationManager.FUSED_PROVIDER)
         ) LocationManager.FUSED_PROVIDER else LocationManager.NETWORK_PROVIDER
       val last = manager.getLastKnownLocation(provider)
-      if (last != null && System.currentTimeMillis() - last.time < maxAge) {
+      val isGood = last != null && (!exact || last.accuracy <= STREET)
+      if (last != null && isGood && System.currentTimeMillis() - last.time < maxAge) {
         return background.execute { answer(promise) { result(last) } }
       }
       val noCancel: CancellationSignal? = null
-      LocationManagerCompat.getCurrentLocation(manager, provider, noCancel, background) { now ->
-        answer(promise) { (now ?: last)?.let(result) }
+      val found = { now: Location? -> answer(promise) { (now ?: last)?.let(result) } }
+      if (exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Without this Android saves battery and can be a few streets off.
+        val request =
+          LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+        manager.getCurrentLocation(provider, request, noCancel, background, found)
+      } else {
+        LocationManagerCompat.getCurrentLocation(manager, provider, noCancel, background, found)
       }
     } catch (e: RuntimeException) { // no permission, or a phone without this provider
       promise.reject("no_location", e)
@@ -103,6 +111,7 @@ class LocationModule(context: ReactApplicationContext) : NativeLocationSpec(cont
   }
 
   private companion object {
+    const val STREET = 30f // metres
     const val AROUND = 0.3 // degrees, about 30 km: a city and its surroundings
   }
 }

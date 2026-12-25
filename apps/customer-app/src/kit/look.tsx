@@ -29,7 +29,9 @@ export type Banner = {
   /** A picture in the app, or the photo value of one on the server. */
   image: number | string
   badge?: string
-  title: string
+  /** The words on the picture. Left out when the picture has words of its own: then `label` says them to a screen reader. */
+  title?: string
+  label?: string
   subtitle?: string
   /** The words on the button. Shown only when a tap does something. */
   cta?: string
@@ -321,13 +323,14 @@ export function makeLook(p: Palette) {
       position: 'absolute',
       right: 16,
     },
+    tabBarFull: { borderRadius: 0, borderWidth: 0, borderTopWidth: 1, bottom: 0, boxShadow: '0px -4px 12px #0000000F', left: 0, right: 0 },
     tabPill: { backgroundColor: p.tint, borderRadius: 20, height: 46, left: 0, position: 'absolute', top: 7 },
     tab: { alignItems: 'center', flexBasis: 0, flexGrow: 1, gap: 2, height: 60, justifyContent: 'center' },
     tabLabel: { color: p.sub, fontSize: 11, fontWeight: '600', lineHeight: 14 },
     tabLabelOn: { color: p.dark, fontWeight: '800' },
 
     banners: { marginBottom: 8, marginTop: 4 },
-    banner: { backgroundColor: p.lineLight, borderRadius: 22, overflow: 'hidden' },
+    banner: { backgroundColor: p.lineLight, overflow: 'hidden' },
     bannerNext: { marginLeft: BANNER_GAP },
     bannerShade: { backgroundColor: '#0000006B', inset: 0, position: 'absolute' },
     bannerWords: { inset: 0, padding: 14, position: 'absolute' },
@@ -855,7 +858,7 @@ export function makeLook(p: Palette) {
   }
 
   /** One banner. The picture settles and the words rise when it comes to the front. */
-  function BannerCard({ banner, wide, high, isInFront }: { banner: Banner; wide: number; high: number; isInFront: boolean }) {
+  function BannerCard({ banner, wide, high, round, isInFront }: { banner: Banner; wide: number; high: number; round: number; isInFront: boolean }) {
     const front = useAnimatedValue(isInFront ? 1 : 0)
     useEffect(() => {
       Animated.timing(front, { duration: isInFront ? 420 : 160, toValue: isInFront ? 1 : 0, useNativeDriver: true }).start()
@@ -868,7 +871,7 @@ export function makeLook(p: Palette) {
     const textAlign = column === 'center' ? 'center' : column === 'right' ? 'right' : 'left'
     const tone = banner.accent ?? p.accent
     const card = (
-      <View style={[styles.banner, { height: high, width: wide }]}>
+      <View style={[styles.banner, { borderRadius: round, height: high, width: wide }]}>
         <Animated.View style={{ transform: [{ scale: front.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1] }) }] }}>
           {typeof banner.image === 'number' ? (
             <Image source={banner.image} style={{ height: high, width: wide }} />
@@ -890,9 +893,11 @@ export function makeLook(p: Palette) {
                 <Label style={styles.bannerBadgeText}>{banner.badge}</Label>
               </View>
             ) : null}
-            <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.bannerTitle, { textAlign }]}>
-              {banner.title}
-            </Label>
+            {banner.title ? (
+              <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.bannerTitle, { textAlign }]}>
+                {banner.title}
+              </Label>
+            ) : null}
             {banner.subtitle ? (
               <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.bannerSub, { textAlign }]}>
                 {banner.subtitle}
@@ -908,7 +913,7 @@ export function makeLook(p: Palette) {
         </View>
       </View>
     )
-    const label = [banner.badge, banner.title, banner.subtitle].filter(Boolean).join('. ')
+    const label = banner.label ?? [banner.badge, banner.title, banner.subtitle].filter(Boolean).join('. ')
     return banner.onPress ? (
       <Press accessibilityLabel={label} onPress={banner.onPress}>
         {card}
@@ -923,8 +928,9 @@ export function makeLook(p: Palette) {
   /**
    * The banners of a first page as a strip: one at a time, sliding by itself every few seconds.
    * It waits a while after the customer has moved it. Shows nothing when there are no banners.
+   * `ratio` is its height for a width of 1, `round` the radius of its corners.
    */
-  function Banners({ banners }: { banners: Banner[] }) {
+  function Banners({ banners, dots = true, ratio = 0.52, round = 22 }: { banners: Banner[]; dots?: boolean; ratio?: number; round?: number }) {
     const strip = useRef<ComponentRef<typeof ScrollView>>(null)
     const moved = useRef({ at: 0, index: 0 })
     const [wide, setWide] = useState(0)
@@ -967,16 +973,16 @@ export function makeLook(p: Palette) {
             scrollEventThrottle={64}
             showsHorizontalScrollIndicator={false}
             snapToInterval={step}
-            style={{ height: Math.round(wide * 0.52) }}
+            style={{ height: Math.round(wide * ratio) }}
           >
             {banners.map((banner, i) => (
               <View key={banner.id} style={i > 0 && styles.bannerNext}>
-                <BannerCard banner={banner} high={Math.round(wide * 0.52)} isInFront={i === shown} wide={wide} />
+                <BannerCard banner={banner} high={Math.round(wide * ratio)} isInFront={i === shown} round={round} wide={wide} />
               </View>
             ))}
           </ScrollView>
         )}
-        {count > 1 && (
+        {dots && count > 1 && (
           <View aria-hidden style={styles.bannerDots}>
             {banners.map((banner, i) => (
               <View key={banner.id} style={[styles.bannerDot, i === shown && styles.bannerDotOn]} />
@@ -987,8 +993,11 @@ export function makeLook(p: Palette) {
     )
   }
 
-  /** The bar at the bottom of a module's main pages. A soft pill slides to the open one. */
-  function TabBar({ tabs, active, onPress }: { tabs: Tab[]; active: string; onPress: (key: string) => void }) {
+  /**
+   * The bar at the bottom of a module's main pages. It floats over the page and a soft pill slides to the open one.
+   * With `isFull` it fills the bottom of the screen from side to side, and only the colour shows the open one.
+   */
+  function TabBar({ tabs, active, isFull = false, onPress }: { tabs: Tab[]; active: string; isFull?: boolean; onPress: (key: string) => void }) {
     const { bottom } = useSafeAreaInsets()
     const [wide, setWide] = useState(0)
     const at = Math.max(0, tabs.findIndex((tab) => tab.key === active))
@@ -998,8 +1007,8 @@ export function makeLook(p: Palette) {
     }, [at, x])
     const slot = wide > 0 ? (wide - TAB_PAD * 2) / tabs.length : 0
     return (
-      <View accessibilityRole="tablist" onLayout={(event) => setWide(event.nativeEvent.layout.width)} style={[styles.tabBar, { bottom: bottom + 8 }]}>
-        {slot > 0 && (
+      <View accessibilityRole="tablist" onLayout={(event) => setWide(event.nativeEvent.layout.width)} style={[styles.tabBar, isFull ? [styles.tabBarFull, { height: 62 + bottom, paddingBottom: bottom }] : { bottom: bottom + 8 }]}>
+        {!isFull && slot > 0 && (
           <Animated.View
             pointerEvents="none"
             style={[styles.tabPill, { transform: [{ translateX: Animated.add(TAB_PAD + 3, Animated.multiply(x, slot)) }], width: slot - 6 }]}

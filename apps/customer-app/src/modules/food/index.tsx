@@ -4,6 +4,7 @@ import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack } from '../../kit/pages'
 import { Browse } from './Browse'
 import { CartPage } from './Cart'
+import { Dining } from './Dining'
 import { DishList } from './DishList'
 import { OrderPage, Orders } from './Orders'
 import { Placed } from './Placed'
@@ -11,14 +12,15 @@ import { Restaurant } from './Restaurant'
 import { Saved } from './Saved'
 import { Page } from '../../kit/parts'
 import type { Tab } from '../../kit/look'
+import { Under150 } from './Under150'
 import { Loading, TabBar, box, icons } from './parts'
 import { FoodProvider, useFood, useFoodLoading } from './store'
 import type { Route } from './store'
 
 /** Food & Dining (M02) for customers. Opens from the Food card on the home page. */
-export function FoodModule({ user, onClose, onProfile }: { user: User; onClose: () => void; onProfile: () => void }) {
+export function FoodModule({ user, onClose }: { user: User; onClose: () => void }) {
   return (
-    <FoodProvider onClose={onClose} onProfile={onProfile} user={user}>
+    <FoodProvider onClose={onClose} user={user}>
       <Page>
         <Ready />
       </Page>
@@ -30,17 +32,16 @@ const Ready = () => (useFoodLoading() ? <Loading /> : <Pages />)
 
 const tabs: Tab[] = [
   { icon: icons.house, key: 'home', label: 'Home' },
+  { icon: icons.coupon, key: 'under150', label: 'Under ₹150' },
+  { icon: icons.utensils, key: 'dining', label: 'Dining' },
   { icon: icons.receipt, key: 'orders', label: 'Orders' },
-  { icon: icons.heart, key: 'saved', label: 'Wishlist' },
-  { icon: icons.person, key: 'profile', label: 'Profile' },
 ]
 
 function Pages() {
-  const { pages, back, open, book, onClose, home, reset, onProfile, tab } = useFood()
+  const { pages, back, open, book, onClose, home, reset, tab } = useFood()
   const go = (key: string) => {
     if (key === 'home') home()
-    else if (key === 'profile') onProfile()
-    else if (key === 'orders' || key === 'saved') reset({ name: key })
+    else if (key === 'orders' || key === 'dining' || key === 'under150') reset({ name: key })
   }
   const show = (page: Route, isInFront: boolean) => {
     switch (page.name) {
@@ -54,6 +55,10 @@ function Pages() {
         return <NewAddress back={back} book={book} />
       case 'orders':
         return <Orders />
+      case 'dining':
+        return <Dining isInFront={isInFront} />
+      case 'under150':
+        return <Under150 isInFront={isInFront} />
       case 'saved':
         return <Saved isInFront={isInFront} />
       case 'order':
@@ -64,7 +69,7 @@ function Pages() {
         return <DishList isInFront={isInFront} kind={page.id} />
     }
   }
-  // Every page stands on the grey of the module, not on the purple page of the app.
+  // Every page stands on the white of the module, not on the purple page of the app.
   return (
     <>
       <Stack
@@ -74,7 +79,7 @@ function Pages() {
         pages={pages}
         show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>}
       />
-      {tab !== '' && <TabBar active={tab} onPress={go} tabs={tabs} />}
+      {tab !== '' && <TabBar active={tab} isFull onPress={go} tabs={tabs} />}
     </>
   )
 }

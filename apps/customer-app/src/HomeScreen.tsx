@@ -62,7 +62,7 @@ type Open = (
 
 type HeaderProps = {
   name: string
-  place?: string // city or picked place
+  place?: string // street, saved address or city
   unread: number // notifications
   pin: RefObject<ViewInstance | null>
   locating: boolean // the pin is still on its way to `pin`
@@ -148,7 +148,7 @@ function Header({ name, place, unread, pin, locating, onOpen }: HeaderProps) {
           <View ref={pin} style={locating && styles.hidden}>
             <Icon source={require('./images/pin.png')} size={20.5} tint={color.brand} />
           </View>
-          <Label style={styles.city}>{place ?? 'Set location'}</Label>
+          <Label adjustsFontSizeToFit={false} style={styles.city}>{place ?? 'Set location'}</Label>
           <Icon source={require('./images/chevron.png')} size={18.5} tint={tone('#6FA79C')} />
         </Pressable>
         <Label style={styles.hello}>

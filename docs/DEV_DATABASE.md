@@ -27,6 +27,17 @@ Redis is not shared. Run `docker compose up -d redis` in the project root, or wo
 | `Host denied` | `DB_TUNNEL_HOST_KEY` is wrong. If the server was replaced, ask for new lines. |
 | `Timed out` or `ECONNREFUSED` | No internet, or the server is down |
 
+## Photos
+
+The database stores only the path of an uploaded photo. The file is in `backend/storage` on the PC where it was added. To share the files, run this in `backend/`:
+
+```bash
+npm run files:sync              # once
+npm run files:sync -- --watch   # again every 30 seconds
+```
+
+It copies missing photos both ways between your PC and a development folder on our server. It never deletes or replaces a photo, and does not touch the live site. It needs `FILES_SYNC_LOGIN` in `backend/.env` (see `.env.example`).
+
 ## For the server admin
 
 Run these in `~/infinity/deploy`.

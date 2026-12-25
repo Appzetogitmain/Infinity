@@ -236,6 +236,24 @@ describe('food', () => {
     expect((await quote({ couponCode: code })).coupon).toMatchObject({ isApplied: true })
   })
 
+  it('shows a new category at once, also without a dish', async () => {
+    const seen = (await call('get', '/changes').expect(200)).body.data as number
+    const made = await call('post', '/admin/categories', admin, { name: `New ${randomInt(1e6)}` }).expect(201)
+    expect((await call('get', `/changes?seen=${seen}`).expect(200)).body.data).toBeGreaterThan(seen)
+    const shown = (await call('get', '/categories').expect(200)).body.data as { id: string }[]
+    expect(shown.some(({ id }) => id === made.body.data.id)).toBe(true)
+  })
+
+  it('keeps the picture of "All"', async () => {
+    const all = async () => (await call('get', '/categories/all').expect(200)).body.data as { image: string }
+    const image = '/files/public/food/categories/all.png'
+    await call('put', '/admin/categories/all', admin, { image }).expect(200)
+    expect(await all()).toEqual({ image })
+    await call('put', '/admin/categories/all', customer, { image: '' }).expect(401)
+    await call('put', '/admin/categories/all', admin, { image: '' }).expect(200)
+    expect(await all()).toEqual({ image: '' })
+  })
+
   it('shows customers the shared categories and only the offers they can use here', async () => {
     const categories = (await call('get', '/categories').expect(200)).body.data as { id: string; name: string }[]
     const category = (await db.foodItem.findUniqueOrThrow({ where: { id: itemId } })).categoryId!

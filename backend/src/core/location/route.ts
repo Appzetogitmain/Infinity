@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { env } from '../../config/env'
 import { logger } from '../../config/logger'
 import { redis } from '../../config/redis'
 import { getAppSettings } from '../settings/app-settings'
@@ -53,7 +54,7 @@ export async function measureRoute(points: Point[]): Promise<Route> {
 
 async function askGoogle(points: Point[]): Promise<Route | undefined> {
   try {
-    const key = (await getAppSettings()).keys.GOOGLE_MAPS_SERVER_API_KEY?.value
+    const key = (await getAppSettings()).keys.GOOGLE_MAPS_SERVER_API_KEY?.value ?? env.GOOGLE_MAPS_SERVER_API_KEY
     if (!key) return undefined
     const [origin, ...rest] = points.map((latLng) => ({ location: { latLng } }))
     const response = await fetch(URL, {

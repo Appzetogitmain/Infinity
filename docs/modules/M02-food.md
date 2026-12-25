@@ -48,13 +48,15 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 **Customer app** (`apps/customer-app/src/modules/food`). The Food card on the home page opens it.
 
-- The first page: the address and a greeting, search with "Veg Mode", cuisine circles, then dish rows chosen by the server ("Popular Dishes", "Best Deals", "99 Store", "Pocket Friendly") to add a dish at once, and the restaurants with their rating and filters. Dishes show the price before a discount when there is one.
+- The categories on the first page are all shared ones that are switched on, also those without a dish. What an admin changes shows at once on an open page (`/changes`).
+- The first page: the address and the search with "Veg Mode", which stay in view, a strip of banners (our own first, then those of the admin), the categories, up to 16 open restaurants as "Recommended for you", and all restaurants that deliver here. The "Filters" button beside the title of the list opens the order of the list and the filters. While a filter is on, only the list shows.
+- "Under ₹150" lists dishes below that price under the name of their restaurant, at most 60. "Dining" lists the restaurants with address, menu and directions, without booking a table.
 - Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
-- The restaurant page: photo on top, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
+- The restaurant page: the name and details on plain white without the cover photo, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
 - The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.
-- Coupon, tip, note, cutlery and the full bill from the server. Payment is cash on delivery.
+- Coupon, note, cutlery and the full bill from the server. The server can take a tip, but the app does not ask for one. Payment is cash on delivery.
 - Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
-- Addresses and the cart are saved on the phone only. There is no map, so a new address uses the place where the customer is standing.
+- Addresses and the cart are saved on the phone only. The first address is the place on the home page of the app: where the phone is, or what the customer picked there.
 
 **Admin panel** (`frontend/src/modules/food/admin`). All pages work with the API, except "Application Support Deposit", which shows the "Screen only" notice because nobody has said what it is for. These pages save, but what they save has no effect yet:
 

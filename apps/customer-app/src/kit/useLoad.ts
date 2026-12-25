@@ -8,7 +8,8 @@ const kept = new Map<string, unknown>()
 
 /**
  * Loads data when `load` changes, and again every `repeat` milliseconds when that is given.
- * `load` must be stable (useCallback). The last data stays visible while new data loads or fails.
+ * `load` must be stable (useCallback). The last data stays visible while new data loads, and when asking again fails.
+ * When `load` changed and fails, the data is gone: it was the answer to something else, and the page can show the error.
  *
  * With a `key` the data is remembered: a page that opens again shows it at once and loads the new data quietly.
  * The key must name everything the answer depends on, such as the place.
@@ -25,7 +26,11 @@ export function useLoad<T>(load: () => Promise<T>, repeat = 0, key = '') {
       if (turn === latest.current) setState({ data, loaded: load })
     } catch (error) {
       if (turn === latest.current) {
-        setState((now) => ({ ...now, error: messageOf(error), loaded: load }))
+        setState((now) => ({
+          data: now.loaded === load ? now.data : (kept.get(key) as T | undefined),
+          error: messageOf(error),
+          loaded: load,
+        }))
       }
     }
   }, [key, load])

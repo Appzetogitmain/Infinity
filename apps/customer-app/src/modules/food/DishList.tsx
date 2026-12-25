@@ -103,36 +103,7 @@ export function DishList({ kind, isInFront }: { kind: DishKind; isInFront: boole
         numColumns={2}
         renderItem={({ item: dish }) =>
           dish ? (
-            <View style={styles.card}>
-              <Press accessibilityLabel={`${dish.item.name}, details`} onPress={() => setChoosing(dish)}>
-                <Photo style={styles.photo} uri={dish.item.image} />
-                <View style={styles.mark}>
-                  <FoodMark type={dish.item.foodType} />
-                </View>
-                {offOf(dish.item) > 0 && <Label style={styles.off}>{offOf(dish.item)}% OFF</Label>}
-              </Press>
-              <View style={styles.body}>
-                <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.name}>
-                  {dish.item.name}
-                </Label>
-                <View style={styles.shop}>
-                  <Icon size={12} source={icons.store} tint={f.sub} />
-                  <Label adjustsFontSizeToFit={false} style={styles.shopName}>
-                    {dish.shop.name}
-                  </Label>
-                </View>
-                <View style={styles.priceRow}>
-                  <Label style={styles.price}>
-                    {dish.item.variants.length > 0 && 'From '}
-                    {rupees(lowestPrice(dish.item))}
-                  </Label>
-                  {offOf(dish.item) > 0 && <Label style={styles.mrp}>{rupees(dish.item.mrpPaise)}</Label>}
-                </View>
-                <View style={styles.add}>
-                  <AddButton dish={dish} onChoose={setChoosing} />
-                </View>
-              </View>
-            </View>
+            <DishTile dish={dish} onChoose={setChoosing} />
           ) : (
             <View style={styles.cell} />
           )
@@ -141,6 +112,42 @@ export function DishList({ kind, isInFront }: { kind: DishKind; isInFront: boole
       />
       <CartBar />
       {choosing && <Customize item={choosing.item} onClose={() => setChoosing(undefined)} shop={choosing.shop} />}
+    </View>
+  )
+}
+
+/** A dish in a list with two in a row. */
+function DishTile({ dish, onChoose }: { dish: FeedDish; onChoose: (dish: FeedDish) => void }) {
+  return (
+    <View style={styles.card}>
+      <Press accessibilityLabel={`${dish.item.name}, details`} onPress={() => onChoose(dish)}>
+        <Photo style={styles.photo} uri={dish.item.image} />
+        <View style={styles.mark}>
+          <FoodMark type={dish.item.foodType} />
+        </View>
+        {offOf(dish.item) > 0 && <Label style={styles.off}>{offOf(dish.item)}% OFF</Label>}
+      </Press>
+      <View style={styles.body}>
+        <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.name}>
+          {dish.item.name}
+        </Label>
+        <View style={styles.shop}>
+          <Icon size={12} source={icons.store} tint={f.sub} />
+          <Label adjustsFontSizeToFit={false} style={styles.shopName}>
+            {dish.shop.name}
+          </Label>
+        </View>
+        <View style={styles.priceRow}>
+          <Label style={styles.price}>
+            {dish.item.variants.length > 0 && 'From '}
+            {rupees(lowestPrice(dish.item))}
+          </Label>
+          {offOf(dish.item) > 0 && <Label style={styles.mrp}>{rupees(dish.item.mrpPaise)}</Label>}
+        </View>
+        <View style={styles.add}>
+          <AddButton dish={dish} onChoose={onChoose} />
+        </View>
+      </View>
     </View>
   )
 }

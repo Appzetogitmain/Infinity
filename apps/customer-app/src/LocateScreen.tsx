@@ -15,6 +15,9 @@ import { flight } from './flight'
 import { t } from './language'
 import { follow } from './LoginHero'
 import location from './NativeLocation'
+import { lineAt, phonePoint } from './PlaceSearch'
+import { lineOf, toFields, toPlace } from './places'
+import type { Place } from './places'
 import { Appear, Icon, Label, Text, color, themed, tone } from './ui'
 
 const PIN = 54 // size of the pin before it flies
@@ -26,52 +29,64 @@ const play = (value: Animated.Value, duration: number, easing = Easing.inOut(Eas
   Animated.timing(value, { duration, easing, toValue: 1, useNativeDriver: true })
 
 const COARSE = 'android.permission.ACCESS_COARSE_LOCATION'
+const FINE = 'android.permission.ACCESS_FINE_LOCATION'
 
-/** City of the phone. Nothing when the user says no, location is off or it takes too long. */
-async function findCity() {
-  if (!location) return
+type Found = { city: string; place: Place }
+
+/** The street the phone is in. Nothing when the user says no or location is off. */
+async function findPlace(): Promise<Found | undefined> {
   try {
-    const answer = await PermissionsAndroid.request(COARSE)
-    if (answer === 'granted') return await Promise.race([location.city(), wait(MAX_WAIT_MS)])
+    // Android asks for the exact place only together with the rough one.
+    const answers = location && (await PermissionsAndroid.requestMultiple([FINE, COARSE]))
+    if (answers && answers[COARSE] !== 'granted') return
+    const point = await phonePoint()
+    const line = await lineAt(point)
+    const { city } = toFields(line)
+    const place = toPlace(line, point)
+    if (!place.name) return
+    // The rough place can be 2 km off: good for the city, wrong for a street or a delivery.
+    if (answers && answers[FINE] !== 'granted') return city ? { city, place: { ...point, name: city, address: '' } } : undefined
+    return { city: city || place.name, place }
   } catch {
-    // The home page stays usable without a city.
+    // The home page stays usable without a place.
   }
 }
 
 /**
- * Covers the home page while the phone finds its city. The infinity symbol draws itself, bends into
+ * Covers the home page while the phone finds its place. The infinity symbol draws itself, bends into
  * a pin and flies to `pin`, the place of the location icon on the home page.
  */
 export function LocateScreen({
   start,
   pin,
-  onCity,
+  onPlace,
   onDone,
 }: {
   start: boolean
   pin: RefObject<ViewInstance | null>
-  onCity: (city: string) => void
+  /** May come after `onDone`, when the phone needed long. */
+  onPlace: (found: Found) => void
   onDone: () => void
 }) {
   const { width } = useWindowDimensions()
   const middle = useRef<ViewInstance>(null)
-  const early = useRef<ReturnType<typeof findCity>>(undefined)
+  const early = useRef<ReturnType<typeof findPlace>>(undefined)
   const form = useAnimatedValue(0) // the symbol draws itself
   const clock = useAnimatedValue(0) // waves while it searches
   const turn = useAnimatedValue(0) // the symbol turns into the pin
   const fly = useAnimatedValue(0)
   const land = useAnimatedValue(0)
-  const [result, setResult] = useState<{ city?: string }>()
+  const [result, setResult] = useState<{ found?: Found }>()
   const [way, setWay] = useState<{ x: number; y: number; scale: number }>()
-  const tellCity = useEffectEvent(onCity)
+  const tellPlace = useEffectEvent(onPlace)
   const tellDone = useEffectEvent(onDone)
 
-  // The search already runs behind the splash, so the city is there within a second of this page.
+  // The search already runs behind the splash, so the place is there within a second of this page.
   // The first time it waits, because the question for the permission must not cover the splash.
   useEffect(() => {
     if (!location) return
-    void PermissionsAndroid.check(COARSE).then((allowed) => {
-      if (allowed) early.current ??= findCity()
+    void PermissionsAndroid.check(FINE).then((allowed) => {
+      if (allowed) early.current ??= findPlace()
     })
   }, [])
 
@@ -81,17 +96,18 @@ export function LocateScreen({
     const waves = Animated.loop(play(clock, 2400, Easing.linear))
     waves.start()
     play(form, 850).start()
+    const looking = (early.current ??= findPlace())
+    void looking.then((found) => found && tellPlace(found))
     const search = async () => {
-      const [city, reduceMotion] = await Promise.all([
-        (early.current ??= findCity()),
+      const [found, reduceMotion] = await Promise.all([
+        Promise.race([looking, wait(MAX_WAIT_MS)]),
         AccessibilityInfo.isReduceMotionEnabled(),
         wait(1000), // time to see the symbol
       ])
       if (gone) return
-      setResult({ city })
-      if (city) tellCity(city)
+      setResult({ found })
       play(turn, 600).start()
-      await wait(city ? 900 : 2200) // time to read the text
+      await wait(found ? 1300 : 2200) // time to read the text
       const from = middle.current?.getBoundingClientRect()
       const to = pin.current?.getBoundingClientRect()
       if (gone) return
@@ -161,9 +177,14 @@ export function LocateScreen({
           <Appear key={String(result === undefined)}>
             <Label accessibilityLiveRegion="polite" style={styles.title}>
               {!result && 'Finding your location...'}
-              {result && (result.city ? t('You are in {city}', { city: result.city }) : 'Could not find your location')}
+              {result && (result.found ? t('You are in {city}', { city: result.found.city }) : 'Could not find your location')}
             </Label>
-            {result && !result.city && (
+            {result?.found?.place.address ? (
+              <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.text}>
+                {lineOf(result.found.place)}
+              </Text>
+            ) : null}
+            {result && !result.found && (
               <Text maxFontSizeMultiplier={1.3} style={styles.text}>
                 Check that location is on, then tap it at the top of the home page.
               </Text>

@@ -53,7 +53,11 @@ async function openTunnel({ DB_TUNNEL, DB_TUNNEL_KEY, DB_TUNNEL_HOST_KEY, DATABA
       const client = new ssh2.Client()
       const forget = () => (connection = undefined)
       client
-        .on('ready', () => resolve(client))
+        .on('ready', () => {
+          // Sends small packets at once. Without this every query waits for the answer to the packet before it.
+          client.setNoDelay(true)
+          resolve(client)
+        })
         .on('error', (error) => {
           forget()
           reject(error)
@@ -80,7 +84,7 @@ async function openTunnel({ DB_TUNNEL, DB_TUNNEL_KEY, DB_TUNNEL_HOST_KEY, DATABA
   await connect()
 
   // Every database connection reuses the SSH connection, or opens a new one if it dropped.
-  const local = createServer((socket) => {
+  const local = createServer({ noDelay: true }, (socket) => {
     socket.on('error', () => socket.destroy())
     connect().then(
       (client) =>

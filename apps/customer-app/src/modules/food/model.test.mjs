@@ -67,3 +67,40 @@ test('offers and orders are put in words', () => {
   assert.equal(m.stepOf('cancelled_by_admin'), -1)
   assert.ok(m.isLive('created') && !m.isLive('delivered') && !m.isLive('cancelled_by_customer'))
 })
+
+test('ratings and big numbers are short', () => {
+  assert.deepEqual([4.5, 4, 0].map((rating) => m.ratingOf({ rating })), ['4.5', '4.0', 'New'])
+  assert.deepEqual([0, 999, 1000, 2141].map(m.shortCount), ['0', '999', '1K', '2.1K'])
+})
+
+test('dishes are put under their restaurant', () => {
+  const dish = (name, id) => ({ name, shop: { id } })
+  const groups = m.byShop([dish('tea', 'a'), dish('idli', 'b'), dish('samosa', 'a')])
+  assert.deepEqual(groups.map((dishes) => dishes.map(({ name }) => name)), [['tea', 'samosa'], ['idli']])
+  assert.deepEqual(m.byShop([]), [])
+})
+
+test('restaurants are timed, filtered and sorted for the first page', () => {
+  const shop = (id, more) => ({ id, isOpen: true, prepMinutes: 25, distanceKm: 2, rating: 0, ...more })
+  assert.equal(m.timeOf(shop('a')), '30-35 min') // 25 to cook and 5 to ride
+  assert.equal(m.timeOf(shop('a', { distanceKm: null })), '25-30 min')
+  assert.equal(m.distanceOf(2.04), '2 km')
+  assert.equal(m.distanceOf(2.44), '2.4 km')
+
+  const shops = [
+    shop('near'),
+    shop('far', { distanceKm: 9, prepMinutes: 5, rating: 4.5 }),
+    shop('slow', { distanceKm: 1, prepMinutes: 60, rating: 4 }),
+    shop('closed', { distanceKm: 0.5, isOpen: false, prepMinutes: 5, rating: 5 }),
+  ]
+  const pick = (on, sort = 'best') => m.pickShops(shops, on, sort, new Set(['far', 'slow']), new Set(['near'])).map(({ id }) => id)
+  assert.deepEqual(pick([]), ['near', 'far', 'slow', 'closed'])
+  assert.deepEqual(pick(['near']), ['near'])
+  assert.deepEqual(pick(['cheap', 'rated']), ['far', 'slow'])
+  assert.deepEqual(pick(['fresh', 'open']), ['far', 'slow'])
+  // A closed one is always last, also when it is the nearest, the fastest and the best.
+  assert.deepEqual(pick([], 'near'), ['slow', 'near', 'far', 'closed'])
+  assert.deepEqual(pick([], 'fast'), ['far', 'near', 'slow', 'closed'])
+  assert.deepEqual(pick([], 'rated'), ['far', 'slow', 'near', 'closed'])
+  assert.equal(shops[0].id, 'near') // the list itself is left alone
+})

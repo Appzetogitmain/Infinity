@@ -23,7 +23,7 @@ import { applyLanguage, t } from './src/language'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule } from './src/modules/grocery'
 import { MobilityModule } from './src/modules/mobility'
-import { titleOf } from './src/places'
+import { AT_HOME, lineOf, metresBetween, titleOf } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
@@ -37,6 +37,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>()
   const [login, setLogin] = useState(false)
   const [locating, setLocating] = useState(true) // each time the app starts
+  const latest = useRef(user)
   const pin = useRef<ViewInstance>(null) // location icon on the home page
   // Each page opens from a point. Services and history lie under the tab bar, the other pages over
   // it. The last tab stays below the new one, so the home page does not flash between them.
@@ -52,6 +53,10 @@ export default function App() {
   }, [])
   const covered = (page ?? notifications ?? module) !== undefined
   const openerOf = (id: ModuleId) => (built.includes(id) ? () => setModule(id) : undefined)
+
+  useEffect(() => {
+    latest.current = user
+  }, [user])
 
   // Someone who logged in before goes straight to the home page.
   useEffect(() => {
@@ -122,7 +127,7 @@ export default function App() {
                 onOpen={open}
                 openerOf={openerOf}
                 pin={pin}
-                place={user.place ? titleOf(user.place) : user.city}
+                place={user.place ? ('label' in user.place ? titleOf(user.place) : lineOf(user.place)) : user.city}
                 unread={countUnread(user)}
               />
             </View>
@@ -148,7 +153,7 @@ export default function App() {
       )}
       {user && module === 'mobility' && <MobilityModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
-        <FoodModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
+        <FoodModule onClose={closeModule} user={user} />
       )}
       {user && module === 'grocery' && (
         <GroceryModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
@@ -185,10 +190,14 @@ export default function App() {
       )}
       {user && locating && (
         <LocateScreen
-          // A saved address stays picked. Any other place was for the last visit.
-          onCity={(city) =>
-            save({ ...user, city, place: user.place && 'id' in user.place ? user.place : undefined })
-          }
+          // Every visit starts where the phone is, or at the saved address the user is standing at.
+          onPlace={({ city, place }) => {
+            const now = latest.current
+            // It can come late, when the user already picked another place.
+            if (!now || now.place !== user.place) return
+            const saved = now.addresses?.find((address) => metresBetween(address, place) < AT_HOME)
+            save({ ...now, city, place: saved ?? place })
+          }}
           onDone={() => setLocating(false)}
           pin={pin}
           start={!login && !showSplash}

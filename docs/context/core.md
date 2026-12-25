@@ -9,7 +9,7 @@
 - Phone login for customers, partners and drivers (`core/auth/accounts.ts`, `otp.ts`, `sms.ts`). Phones listed under Test phones in the developer panel log in with `123456`, without an SMS. So do the team's [test phones](../DATABASE.md) on a developer's PC. While OTP & Login → Default OTP is on, no SMS is sent and **every** phone logs in with `123456`, on the live server too.
 - Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload.
 - Online payments with Razorpay, a balance for customers and drivers, and withdrawals (`core/payments`). A module joins with `registerPayable`. See [decision 0004](../decisions/0004-payments-and-balance.md). Not tested with real Razorpay keys.
-- Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Not tested with a real Google key.
+- Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Place search and addresses work with a real Google key. Road distance is still estimated, see Blocked.
 - Categories: list, add and edit. The database table is now called `modules`.
 - Module on/off switches
 - Audit log for staff actions
@@ -29,7 +29,9 @@
 
 - Notifications are not built
 - Only staff can upload photos (`core/media/files.ts`). Drivers and customers cannot yet.
-- Online payment needs Razorpay keys and the webhook secret in the developer panel, and place search needs a Google Maps server key
+- Online payment needs Razorpay keys and the webhook secret in the developer panel
+- Google refuses road distance until the Routes API is switched on for the key in Google Cloud
+- The live server needs `GOOGLE_MAPS_SERVER_API_KEY` in `deploy/.env` and in the `environment` of the api in the compose files. A key in the developer panel does not work there while `ENCRYPTION_KEY` is taken away.
 
 ## Log
 
@@ -37,6 +39,7 @@
 - 2026-12-25, Aman: `core/location/route.ts` also gives the points of the road, and `core/dispatch/nearby.ts` can list the vehicles near a place. Needs the head's review.
 - 2026-12-24, Ankit: one fixed test phone for each app, in `core/auth/sms.ts`. Test phones now have no limit on codes and store nothing. `TEST_PHONES` in `deploy/.env` turns numbers on for the live server, because the keys of the developer panel are off there. Not deployed. Rule: nobody creates another database, see [Database rules](../DATABASE.md).
 - 2026-12-24, shubhamjamliya: new contracts for the Food and Grocery admin pages in `shared/contracts/food` and `shared/contracts/grocery`, and seven migrations that only add, applied to `infinity_dev`, which the live site uses too (`20261226100000` to `20261226108000`, listed in the Food and Grocery logs). They were applied before the new rule to ask Ankit first was known on this branch. Pull before you run `prisma migrate`, or Prisma will not know them. Needs the head's review.
+- 2026-12-24, ajaypanchal761: the Google Maps key can also stand in `backend/.env` as `GOOGLE_MAPS_SERVER_API_KEY`. A key saved in the developer panel goes first. Without Redis on your PC every place request takes about 6 seconds, so run `docker compose up -d redis`. Changes `core/location`: needs the head's review.
 - 2026-12-24, Aman: the backend now follows OTP & Login → Test phones of the developer panel. Until now only the page existed. It works on the live server after a deploy and needs no new app. The limits on the same page still do nothing. Switch Test phones off before real customers use the apps. Needs the head's review.
 - 2026-12-24, Ankit: the admin database test now switches Laundry off instead of Food, because the Food tests run at the same time and failed now and then. When Laundry gets database tests, give this test its own database.
 - 2026-12-24, shubhamjamliya: migration `20261224220000_staff_roles` is applied to the development database. `requireModuleAccess` exists but is attached to no route, so a role limits nothing yet.

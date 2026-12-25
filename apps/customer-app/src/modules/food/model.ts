@@ -117,6 +117,64 @@ export function reorder(order: Pick<FoodOrderDto, 'lines'>, menu: Pick<MenuDto, 
   return { lines, missing }
 }
 
+/* ---------- Restaurants on the first page ---------- */
+
+/** What "Under ₹200" keeps: restaurants that sell a dish for this many rupees or less. */
+export const CHEAP = 200
+export const filterNames = {
+  near: 'Near & Fast',
+  cheap: `Under ₹${CHEAP}`,
+  fresh: 'New to you',
+  open: 'Open now',
+  rated: 'Rated 4.0 or more',
+}
+export type Filter = keyof typeof filterNames
+export const sortNames = { best: 'Recommended', near: 'Nearest first', fast: 'Fastest first', rated: 'Top rated' }
+export type Sort = keyof typeof sortNames
+
+/** Cooking, and the ride at the 25 km an hour the server counts with. Without a location only the cooking. */
+const minutesOf = ({ prepMinutes, distanceKm }: Shop) => prepMinutes + ((distanceKm ?? 0) / 25) * 60
+
+/** "35-40 min", in steps of five. */
+export function timeOf(shop: Shop) {
+  const from = Math.ceil(minutesOf(shop) / 5) * 5
+  return `${from}-${from + 5} min`
+}
+
+/** "2 km" or "2.4 km". */
+export const distanceOf = (km: number) => `${Number(km.toFixed(1))} km`
+
+/** "4.5", or "New" while nobody has rated the restaurant. */
+export const ratingOf = ({ rating }: Pick<Shop, 'rating'>) => (rating ? rating.toFixed(1) : 'New')
+
+/** "941" or "2.1K". */
+export const shortCount = (count: number) => (count < 1000 ? String(count) : `${Number((count / 1000).toFixed(1))}K`)
+
+/** Without a location only the time counts. */
+export const isNearAndFast = (shop: Shop) => shop.isOpen && (shop.distanceKm ?? 0) <= 4 && minutesOf(shop) <= 35
+
+/** The restaurants that pass every filter. `cheap` and `known` are ids: who sells cheap dishes, and where this customer ordered before. */
+export function pickShops(shops: Shop[], on: Filter[], sort: Sort, cheap: ReadonlySet<string>, known: ReadonlySet<string>) {
+  const keeps: Record<Filter, (shop: Shop) => boolean> = {
+    near: isNearAndFast,
+    cheap: ({ id }) => cheap.has(id),
+    fresh: ({ id }) => !known.has(id),
+    open: ({ isOpen }) => isOpen,
+    rated: ({ rating }) => rating >= 4,
+  }
+  const kept = shops.filter((shop) => on.every((name) => keeps[name](shop)))
+  if (sort === 'best') return kept // the order of the server: open ones first, then the nearest
+  const rank = { near: (shop: Shop) => shop.distanceKm ?? 0, fast: minutesOf, rated: (shop: Shop) => -shop.rating }[sort]
+  return kept.sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || rank(a) - rank(b))
+}
+
+/** Dishes under their restaurant. Both keep the order they came in. */
+export function byShop<Dish extends { shop: Pick<Shop, 'id'> }>(dishes: Dish[]) {
+  const groups = new Map<string, Dish[]>()
+  for (const dish of dishes) groups.set(dish.shop.id, [...(groups.get(dish.shop.id) ?? []), dish])
+  return [...groups.values()]
+}
+
 /* ---------- Offers ---------- */
 
 export function describeOffer(offer: OfferDto) {

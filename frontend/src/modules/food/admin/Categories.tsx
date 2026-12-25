@@ -11,9 +11,10 @@ import { printTable } from '../../../admin/exports'
 
 const listSchema = z.array(adminCategorySchema)
 const zonesSchema = z.array(zoneSchema)
+const allSchema = adminCategorySchema.pick({ image: true })
 const fetchPage = async () => {
-  const [categories, zones] = await Promise.all([api('/categories', listSchema), api('/zones', zonesSchema)])
-  return { categories, zones }
+  const [categories, zones, all] = await Promise.all([api('/categories', listSchema), api('/zones', zonesSchema), api('/categories/all', allSchema)])
+  return { categories, zones, all }
 }
 
 const diets: Record<DietScope, [label: string, tone: string]> = {
@@ -43,11 +44,22 @@ export function CategoriesPage() {
   /** The category in the window. "new" is an empty form. */
   const [open, setOpen] = useState<AdminCategoryDto | 'new'>()
 
+  /** Shows what the server saved at once. The list loads again behind it, for the order and the counts. */
+  const show = (saved: AdminCategoryDto) => {
+    state.setData(
+      (now) =>
+        now && {
+          ...now,
+          categories: now.categories.some(({ id }) => id === saved.id)
+            ? now.categories.map((category) => (category.id === saved.id ? saved : category))
+            : [saved, ...now.categories],
+        }
+    )
+    return state.reload()
+  }
+  // The buttons wait for the list, so an older answer never undoes a newer change.
   const change = (path: string, method: 'POST' | 'PATCH', body?: unknown) =>
-    run(async () => {
-      await api(path, adminCategorySchema, { method, body })
-      await state.reload()
-    })
+    run(async () => show(await api(path, adminCategorySchema, { method, body })))
   const reject = (category: AdminCategoryDto) => {
     const reason = window.prompt(`Reject "${category.name}" with a reason. The restaurant will read it:`)?.trim()
     if (reason) void change(`/categories/${category.id}/decision`, 'POST', { decision: 'reject', reason })
@@ -59,13 +71,14 @@ export function CategoriesPage() {
     if (!window.confirm(`Delete "${category.name}"? This cannot be undone.`)) return
     void run(async () => {
       await api(`/categories/${category.id}`, z.null(), { method: 'DELETE' })
+      state.setData((now) => now && { ...now, categories: now.categories.filter(({ id }) => id !== category.id) })
       await state.reload()
     })
   }
 
   return (
     <LoadState {...state}>
-      {({ categories, zones }) => {
+      {({ categories, zones, all }) => {
         const wanted = query.trim().toLowerCase()
         const shown = categories.filter(
           (category) =>
@@ -140,6 +153,7 @@ export function CategoriesPage() {
                 </button>
               </div>
             </div>
+            <AllIcon image={all.image} onSaved={(saved) => state.setData((now) => now && { ...now, all: saved })} />
             <ActionError error={error} />
 
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -188,7 +202,7 @@ export function CategoriesPage() {
                     !other.parentId && !other.restaurantId && other.approvalStatus === 'approved' && (open === 'new' || other.id !== open.id)
                 )}
                 onClose={() => setOpen(undefined)}
-                onSaved={state.reload}
+                onSaved={(category) => void show(category)}
               />
             )}
           </div>
@@ -346,7 +360,7 @@ function CategoryWindow({
   zones: z.infer<typeof zonesSchema>
   parents: AdminCategoryDto[]
   onClose: () => void
-  onSaved: () => Promise<unknown>
+  onSaved: (category: AdminCategoryDto) => void
 }) {
   const { run, busy, error } = useAction()
   const [form, setForm] = useState<AdminCategoryInput>(() => {
@@ -368,8 +382,7 @@ function CategoryWindow({
   async function submit(event: FormEvent) {
     event.preventDefault()
     const saved = await run(async () => {
-      await api(`/categories${category ? `/${category.id}` : ''}`, adminCategorySchema, { method: category ? 'PUT' : 'POST', body: form })
-      await onSaved()
+      onSaved(await api(`/categories${category ? `/${category.id}` : ''}`, adminCategorySchema, { method: category ? 'PUT' : 'POST', body: form }))
     })
     if (saved) onClose()
   }
@@ -460,6 +473,54 @@ function CategoryWindow({
   )
 }
 
+function UploadButton({ label, busy, onFile }: { label: string; busy: boolean; onFile: (file: File) => void }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 focus-within:border-slate-900">
+      <Upload className="size-4" /> {label}
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        disabled={busy}
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = '' // so the same file can be chosen again
+          if (file) onFile(file)
+        }}
+      />
+    </label>
+  )
+}
+
+/** The picture of "All", the first one in the app's row of categories. It is saved as soon as it is chosen. */
+function AllIcon({ image, onSaved }: { image: string; onSaved: (saved: z.infer<typeof allSchema>) => void }) {
+  const { run, busy, error } = useAction()
+  const save = async (path: string) => onSaved(await api('/categories/all', allSchema, { method: 'PUT', body: { image: path } }))
+  return (
+    <div className="space-y-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-sm font-medium text-slate-700 shadow-sm">
+      <div className="flex flex-wrap items-center gap-4">
+        <Picture image={image} name="All" className="size-11" />
+        <div className="min-w-0 flex-1">
+          <p className="text-base font-semibold text-slate-900">Icon for “All”</p>
+          <p className="text-xs font-normal text-slate-500">The first one in the row of categories in the app. A PNG without a background looks best.</p>
+        </div>
+        {busy && <LoaderCircle className="size-5 animate-spin text-blue-600" />}
+        <UploadButton
+          label={image ? 'Change Icon' : 'Upload Icon'}
+          busy={busy}
+          onFile={(file) => void run(async () => save(await adminSession.upload(file, 'food/categories')))}
+        />
+        {image && (
+          <button type="button" disabled={busy} onClick={() => void run(() => save(''))} className="rounded-xl px-3 py-2.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50">
+            Remove
+          </button>
+        )}
+      </div>
+      <ActionError error={error} />
+    </div>
+  )
+}
+
 function ImageField({ value, onChange }: { value: string; onChange: (path: string) => void }) {
   const { run, busy, error } = useAction()
   return (
@@ -469,22 +530,14 @@ function ImageField({ value, onChange }: { value: string; onChange: (path: strin
       </p>
       {value && <img src={photoUrl(value)} alt="Category preview" className="size-32 rounded-2xl border border-slate-300 object-cover" />}
       <div className="flex items-center gap-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 focus-within:border-slate-900">
-          <Upload className="size-4" /> {value ? 'Change Image' : 'Upload Image'}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={busy}
-            className="sr-only"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void run(async () => onChange(await adminSession.upload(file, 'food/categories')))
-            }}
-          />
-        </label>
+        <UploadButton
+          label={value ? 'Change Image' : 'Upload Image'}
+          busy={busy}
+          onFile={(file) => void run(async () => onChange(await adminSession.upload(file, 'food/categories')))}
+        />
         {busy && <LoaderCircle className="size-5 animate-spin text-blue-600" />}
       </div>
-      <p className="text-xs font-normal text-slate-500">A square picture. JPG, PNG or WebP, up to 5 MB.</p>
+      <p className="text-xs font-normal text-slate-500">A PNG without a background looks best. JPG, PNG or WebP, up to 5 MB.</p>
       <ActionError error={error} />
     </div>
   )

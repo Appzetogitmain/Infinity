@@ -18,20 +18,20 @@ type Saved = { cart: Cart | null }
 
 export type Route =
   | { name: 'restaurant'; id: string }
-  | { name: 'cart' | 'addresses' | 'new-address' | 'orders' | 'saved' }
+  | { name: 'cart' | 'addresses' | 'new-address' | 'orders' | 'saved' | 'dining' | 'under150' }
   | { name: 'order' | 'placed'; id: string }
   | { name: 'dishes'; id: 'popular' | 'deals' | 'budget' | 'store99' }
 
 const KEY = 'food'
 /** The pages that stand beside the first page in the bar at the bottom. */
-const tabPages: Route['name'][] = ['orders', 'saved']
+const tabPages: Route['name'][] = ['under150', 'dining', 'orders']
 const heartKey = (kind: Favorite['kind'], id: string) => `${kind}:${id}`
 
 /** The cart, kept on this phone, the addresses, the hearts and the open pages. */
-function useFoodState(user: User, onClose: () => void, onProfile: () => void) {
+function useFoodState(user: User, onClose: () => void) {
   const [saved, setSaved] = useState<Saved>()
   const pages = usePages<Route>()
-  const book = useAddressBook()
+  const book = useAddressBook(user.place)
   const [hearts, setHearts] = useState<ReadonlySet<string>>(new Set())
   // What was tapped on this phone, so the list from the server never undoes a heart tapped while it loaded.
   const tapped = useRef(new Map<string, boolean>())
@@ -93,7 +93,6 @@ function useFoodState(user: User, onClose: () => void, onProfile: () => void) {
   return {
     ...actions,
     ...pages,
-    onProfile,
     /** The open page of the bar at the bottom, or '' when the bar is hidden. */
     tab,
     /** The room the bar takes at the bottom of the screen. 0 when it is hidden. */
@@ -150,15 +149,13 @@ const FoodContext = createContext<ReturnType<typeof useFoodState>>(undefined)
 export function FoodProvider({
   user,
   onClose,
-  onProfile,
   children,
 }: {
   user: User
   onClose: () => void
-  onProfile: () => void
   children: ReactNode
 }) {
-  return <FoodContext value={useFoodState(user, onClose, onProfile)}>{children}</FoodContext>
+  return <FoodContext value={useFoodState(user, onClose)}>{children}</FoodContext>
 }
 
 /** Undefined until the saved cart is read. */

@@ -3,9 +3,13 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { addressSchema } from '@shared/contracts/addresses'
 import type { Address } from '@shared/contracts/addresses'
+import { PlaceResults, SearchField, lineAt } from '../PlaceSearch'
+import { toFields } from '../places'
+import type { Point } from '../places'
 import { Button, Icon, Label, color } from '../ui'
 import { locate } from './location'
 import { Chip, Field, Header, IconButton, Notice, Words, box, icons, text } from './parts'
+import { HERE } from './addressBook'
 import type { AddressBook } from './addressBook'
 import { messageOf } from './useLoad'
 
@@ -14,17 +18,17 @@ export const iconOf = (label: string) => (label === 'Home' ? icons.house : label
 
 /** The addresses saved on this phone. Tapping one delivers there. */
 export function Addresses({ book, back, onNew }: { book: AddressBook; back: () => void; onNew: () => void }) {
-  const { address: chosen, addresses, removeAddress, selectAddress } = book
+  const { address: chosen, addresses, here, removeAddress, selectAddress } = book
   const { bottom } = useSafeAreaInsets()
   return (
     <>
       <Header onBack={back} title="Your addresses" />
       <ScrollView contentContainerStyle={[box.content, { paddingBottom: bottom + 24 }]}>
         <Button icon={icons.plus} label="Add a new address" onPress={onNew} />
-        {addresses.length === 0 && (
+        {addresses.length === 0 && !here && (
           <Notice body="Add where we should come. It is saved on this phone." icon={icons.pin} title="No address yet" />
         )}
-        {addresses.map((address) => (
+        {[...(here ? [here] : []), ...addresses].map((address) => (
           <Pressable
             accessibilityRole="radio"
             accessibilityState={{ checked: address.id === chosen?.id }}
@@ -35,22 +39,24 @@ export function Addresses({ book, back, onNew }: { book: AddressBook; back: () =
             }}
             style={[box.card, box.row, address.id === chosen?.id && styles.chosen]}
           >
-            <Icon size={22} source={iconOf(address.label)} tint={color.purple} />
+            <Icon size={22} source={address.id === HERE ? icons.locate : iconOf(address.label)} tint={color.purple} />
             <View style={box.fill}>
               <Label style={text.strong}>{address.label || 'Address'}</Label>
               <Words>{[address.line, address.landmark, `${address.city} ${address.pincode}`].filter(Boolean).join(', ')}</Words>
             </View>
-            <IconButton
-              icon={icons.trash}
-              label={`Delete ${address.label || 'address'}`}
-              onPress={() =>
-                Alert.alert('Delete this address?', address.line, [
-                  { style: 'cancel', text: 'Cancel' },
-                  { onPress: () => removeAddress(address.id), style: 'destructive', text: 'Delete' },
-                ])
-              }
-              tint={color.error}
-            />
+            {address.id !== HERE && (
+              <IconButton
+                icon={icons.trash}
+                label={`Delete ${address.label || 'address'}`}
+                onPress={() =>
+                  Alert.alert('Delete this address?', address.line, [
+                    { style: 'cancel', text: 'Cancel' },
+                    { onPress: () => removeAddress(address.id), style: 'destructive', text: 'Delete' },
+                  ])
+                }
+                tint={color.error}
+              />
+            )}
           </Pressable>
         ))}
       </ScrollView>
@@ -59,13 +65,17 @@ export function Addresses({ book, back, onNew }: { book: AddressBook; back: () =
 }
 
 const empty = { city: '', landmark: '', line: '', pincode: '' }
+/** Fills a field, unless the customer changed what we filled in before. */
+const fill = (now: string, before: string, next: string) => (now === before ? next : now)
 
 export function NewAddress({ book, back }: { book: AddressBook; back: () => void }) {
-  const { saveAddress } = book
+  const { address: chosen, saveAddress } = book
   const { bottom } = useSafeAreaInsets()
   const [label, setLabel] = useState('Home')
   const [fields, setFields] = useState(empty)
   const [location, setLocation] = useState<Address['location']>()
+  const [query, setQuery] = useState('')
+  const [filled, setFilled] = useState({ city: '', line: '', pincode: '' }) // by us, from the place
   const [locating, setLocating] = useState(false)
   const [errors, setErrors] = useState<Partial<Record<keyof Address, string>>>({})
 
@@ -78,11 +88,26 @@ export function NewAddress({ book, back }: { book: AddressBook; back: () => void
     value: fields[name],
   })
 
-  const findPlace = async () => {
+  /** Keeps the place that `find` gives and fills in its address. */
+  const use = async (find: () => Promise<Point & { name?: string }>) => {
     setLocating(true)
     try {
-      setLocation(await locate())
-      setErrors((now) => ({ ...now, location: '' }))
+      const { latitude, longitude, name = '' } = await find()
+      setQuery('')
+      const next = toFields(await lineAt({ latitude, longitude }).catch(() => ''))
+      // The name of a shop is not always part of its address.
+      if (!next.line.includes(name)) next.line = [name, next.line].filter(Boolean).join(', ')
+      next.line = next.line.slice(0, 200)
+      // Together with the address, so one place is never saved with the address of another.
+      setLocation({ latitude, longitude })
+      setFilled(next)
+      setFields((now) => ({
+        ...now,
+        city: fill(now.city, filled.city, next.city),
+        line: fill(now.line, filled.line, next.line),
+        pincode: fill(now.pincode, filled.pincode, next.pincode),
+      }))
+      setErrors({})
     } catch (error) {
       setErrors((now) => ({ ...now, location: messageOf(error) }))
     }
@@ -96,7 +121,7 @@ export function NewAddress({ book, back }: { book: AddressBook; back: () => void
       return back()
     }
     const wrong = Object.fromEntries(checked.error.issues.map(({ path, message }) => [String(path[0]), message]))
-    setErrors({ ...wrong, ...(location ? {} : { location: 'Tap "Use my current location" first.' }) })
+    setErrors({ ...wrong, ...(location ? {} : { location: 'Search for the place or tap "Use my current location" first.' }) })
   }
 
   return (
@@ -111,14 +136,18 @@ export function NewAddress({ book, back }: { book: AddressBook; back: () => void
             <Icon size={22} source={location ? icons.check : icons.locate} tint={location ? color.success : color.purple} />
             <View style={box.fill}>
               <Label style={text.strong}>{location ? 'Location saved' : 'Where should we come?'}</Label>
-              <Words>Be at the place when you tap the button. Whoever comes is sent to this point.</Words>
+              <Words>Search for the place, or tap the button when you are there. Whoever comes is sent to this point.</Words>
             </View>
           </View>
+          <SearchField label="Search for area, street name" onChange={setQuery} text={query} />
+          {query.trim() !== '' && !locating && (
+            <PlaceResults near={location ?? chosen?.location} onPick={(place) => void use(async () => place)} text={query.trim()} />
+          )}
           <Button
             busy={locating}
             icon={icons.locate}
             label={location ? 'Update location' : 'Use my current location'}
-            onPress={() => void findPlace()}
+            onPress={() => void use(locate)}
           />
           {errors.location ? <Words style={text.error}>{errors.location}</Words> : null}
         </View>
@@ -140,7 +169,7 @@ export function NewAddress({ book, back }: { book: AddressBook; back: () => void
             {...input('pincode')}
           />
         </View>
-        <Button icon={icons.check} label="Save address" onPress={save} />
+        <Button disabled={locating} icon={icons.check} label="Save address" onPress={save} />
       </ScrollView>
     </KeyboardAvoidingView>
   )

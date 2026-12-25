@@ -2,7 +2,8 @@ import { VectorTile } from '@mapbox/vector-tile'
 import Pbf from 'pbf'
 
 export type Point = { latitude: number; longitude: number }
-export type Place = Point & { name: string; address: string }
+/** `full` is the address as it was found, with the pincode. */
+export type Place = Point & { name: string; address: string; full?: string }
 export type Spot = Point & { name: string; metres: number }
 
 /** An address the user saved. */
@@ -17,7 +18,12 @@ export type Address = Place & {
 export const titleOf = (place: Place | Address) =>
   'label' in place && place.label !== 'Other' ? place.label : place.name
 
+/** A place in one line, the street first. */
+export const lineOf = ({ name, address }: Place) => [name, address].filter(Boolean).join(', ')
+
 const plusCode = /^[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}\s*/
+
+const partOfHouse = /\b(block|door|flat|floor|gate|house|office|plot|room|shop|unit|wing)\b/gi
 
 /** Splits the full address of a point into its name and the rest, without codes and the country. */
 export function toPlace(line: string, { latitude, longitude }: Point): Place {
@@ -30,11 +36,12 @@ export function toPlace(line: string, { latitude, longitude }: Point): Place {
         .replace(/\s*\b\d{6}$/, '')
     )
     .filter((part, i, all) => part && part !== 'India' && all.indexOf(part) === i)
-  // A house number says nothing without its street.
-  const end = /[a-z]{3}/i.test(parts[0] ?? '') ? 1 : 2
+  // "12/3", "Block" or "3rd floor" says nothing without the building or the street behind it.
+  const end = parts.findIndex((part) => /[a-z]{3}/i.test(part.replace(partOfHouse, ''))) + 1 || 2
   return {
     name: parts.slice(0, end).join(', '),
     address: parts.slice(end).join(', '),
+    full: line,
     latitude,
     longitude,
   }
@@ -46,6 +53,46 @@ export function named(name: string, line: string, point: Point): Place {
   const address = [place.name, place.address].filter((part) => part && part !== name).join(', ')
   return { ...place, name, address }
 }
+
+/**
+ * What an address form asks for, read from a full address such as "RNT Marg, Indore, Madhya Pradesh
+ * 452001, India". Empty where the address does not say it.
+ */
+export function toFields(full: string) {
+  const parts = full
+    .split(',')
+    .map((part) => part.trim().replace(plusCode, ''))
+    .filter((part) => part && part !== 'India')
+  const coded = parts.findIndex((part) => /\b[1-9]\d{5}$/.test(part))
+  const last = parts.length - 1
+  // The code stands behind the state, which comes after the city. Rarely it stands behind the city.
+  const city = coded === -1 || coded === last ? last - 1 : coded
+  return {
+    line: parts.slice(0, Math.max(city, 0)).join(', '),
+    city: (parts[city] ?? '').replace(/\s*\b\d{6}$/, ''),
+    pincode: parts[coded]?.slice(-6) ?? '',
+  }
+}
+
+/** A place as an address to deliver to. City and pincode are empty where the place does not say them. */
+export function toDelivery(place: Place | Address) {
+  const { latitude, longitude, name, full = '' } = place
+  const { line, city, pincode } = toFields(full)
+  const details = 'details' in place ? place.details : ''
+  // The name of a shop is not always part of its address.
+  const parts = [details, line.includes(name) ? '' : name, line]
+  return {
+    label: titleOf(place).slice(0, 40),
+    line: parts.filter(Boolean).join(', ').slice(0, 200),
+    landmark: '',
+    city,
+    pincode,
+    location: { latitude, longitude },
+  }
+}
+
+/** So many metres from a saved address, the phone is at it. The address says more than the street, such as the flat. */
+export const AT_HOME = 60
 
 export function metresBetween(a: Point, b: Point) {
   const rad = Math.PI / 180

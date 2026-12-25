@@ -1,12 +1,13 @@
 import type { z } from 'zod'
 import type { Decision } from '@contracts/accounts'
-import { categoryEditSchema, type categoryInputSchema, type FoodCategoryDto } from '@contracts/food'
+import { categoryEditSchema, categoryInputSchema, type FoodCategoryDto } from '@contracts/food'
 import type { AdminCategoryDto, AdminCategoryInput, browseCategoriesSchema, DietScope } from '@contracts/food/categories'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { Prisma, type FoodCategory } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { needsApproval, shownCategory } from './categories'
+import { readSetting, writeSetting } from './saved-settings'
 import { check } from './zones.service'
 
 /**
@@ -33,22 +34,27 @@ export const toCategoryDto = (row: FoodCategory): FoodCategoryDto => ({
 
 /* ---------- Customer ---------- */
 
-/** The categories customers choose from on the first food page. Empty ones, and those of another zone, are left out. */
+/** The categories customers choose from on the first food page, also those without a dish. Those of another zone are left out. */
 export async function browse({ latitude, longitude }: z.infer<typeof browseCategoriesSchema>) {
   const zone = latitude === undefined || longitude === undefined ? null : (await check({ latitude, longitude })).zone
-  const items = { some: { approvalStatus: 'approved', isDeleted: false, restaurant: { status: 'approved', isActive: true } } }
   const rows = await db.foodCategory.findMany({
     where: {
       restaurantId: null,
       ...shownCategory,
-      AND: [
-        { OR: [{ zoneId: null }, ...(zone ? [{ zoneId: zone.id }] : [])] },
-        { OR: [{ items }, { children: { some: { ...shownCategory, items } } }] },
-      ],
+      OR: [{ zoneId: null }, ...(zone ? [{ zoneId: zone.id }] : [])],
     },
     orderBy: inOrder,
   })
   return rows.map(toCategoryDto)
+}
+
+/** "All", the first one in the app's row, is not a category. Only its picture is kept; without one the app draws its own icon. */
+const ALL = 'category-all'
+export const allSchema = categoryInputSchema.pick({ image: true })
+export const getAll = async () => allSchema.parse(await readSetting(ALL))
+export async function saveAll(value: z.infer<typeof allSchema>, staffId: string) {
+  await writeSetting(ALL, value, staffId, 'food.category.all')
+  return value
 }
 
 /* ---------- Owner. The routes have already checked that the restaurant is theirs. ---------- */

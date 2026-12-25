@@ -80,7 +80,7 @@ export const DishCard = memo(function DishCard({
 })
 
 /** The round "add" in the corner of a dish photo. It becomes − 1 + once the dish is in the cart. */
-function CornerAdd({ dish, onChoose }: { dish: FeedDish; onChoose: (dish: FeedDish) => void }) {
+export function CornerAdd({ dish, onChoose }: { dish: FeedDish; onChoose: (dish: FeedDish) => void }) {
   const { item, shop } = dish
   const { add, cart, setLines } = useFood()
   const lines = cart?.lines.filter((line) => line.itemId === item.id) ?? []
@@ -366,7 +366,6 @@ const styles = StyleSheet.create({
     backgroundColor: f.red,
     borderRadius: 15,
     bottom: 8,
-    boxShadow: '0px 3px 6px #11182740',
     height: 30,
     justifyContent: 'center',
     position: 'absolute',
@@ -378,7 +377,6 @@ const styles = StyleSheet.create({
     backgroundColor: f.red,
     borderRadius: 14,
     bottom: 8,
-    boxShadow: '0px 3px 6px #11182740',
     flexDirection: 'row',
     height: 28,
     position: 'absolute',

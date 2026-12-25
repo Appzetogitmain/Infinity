@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { placeAtSchema, searchPlacesSchema, type FoundPlace } from '@contracts/places'
+import { env } from '../../config/env'
 import { logger } from '../../config/logger'
 import { redis } from '../../config/redis'
 import { ApiError } from '../../utils/ApiError'
@@ -32,7 +33,7 @@ const geocodeAnswer = z.object({
 })
 
 async function mapsKey() {
-  const key = (await getAppSettings()).keys.GOOGLE_MAPS_SERVER_API_KEY?.value
+  const key = (await getAppSettings()).keys.GOOGLE_MAPS_SERVER_API_KEY?.value ?? env.GOOGLE_MAPS_SERVER_API_KEY
   if (!key) throw new ApiError(503, 'Place search is not set up. Choose the place on the map.', 'PLACES_UNAVAILABLE')
   return key
 }

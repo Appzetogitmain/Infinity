@@ -9,7 +9,7 @@ Date: 2026-12-24. Status: proposed, needs the head's approval.
 
 **Places and distance (`core/location`)**
 
-- The apps never call Google. The backend does, with `GOOGLE_MAPS_SERVER_API_KEY` from the developer panel, so no key is in an app. Answers are kept in Redis for a while to save cost.
+- The apps never call Google. The backend does, with `GOOGLE_MAPS_SERVER_API_KEY` from the developer panel or else from `backend/.env`, so no key is in an app. Answers are kept in Redis for a while to save cost.
 - Without a key or an answer, the customer chooses the place on the map and types the address, and the road distance is estimated from the straight line. A booking never fails because of the map service.
 - The server measures every distance. A distance or price from an app is never used.
 
@@ -19,5 +19,5 @@ Date: 2026-12-24. Status: proposed, needs the head's approval.
 
 **Open**
 
-- Not tested with a real Google key yet.
+- Places API (New) and Geocoding API were tested with a real key on 2026-12-24. The Routes API is not switched on for it yet, so road distance is estimated.
 - Which map provider to pay for.

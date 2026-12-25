@@ -29,7 +29,7 @@ const heartKey = (kind: Favorite['kind'], id: string) => `${kind}:${id}`
 function useGroceryState(user: User, onClose: () => void, onProfile: () => void) {
   const [saved, setSaved] = useState<Saved>()
   const pages = usePages<Route>()
-  const book = useAddressBook()
+  const book = useAddressBook(user.place)
   const [hearts, setHearts] = useState<ReadonlySet<string>>(new Set())
   // What was tapped on this phone, so the list from the server never undoes a heart tapped while it loaded.
   const tapped = useRef(new Map<string, boolean>())

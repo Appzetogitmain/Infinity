@@ -26,6 +26,8 @@ const schema = z.object({
    * the numbers in core/auth/sms.ts and the live server has none.
    */
   TEST_PHONES: list.optional(),
+  /** Google Maps for places and road distance. A key saved in the developer panel goes before this one. */
+  GOOGLE_MAPS_SERVER_API_KEY: z.string().trim().optional(),
   /** The folder for uploaded photos. Without it: the folder `storage` beside the backend. */
   STORAGE_ROOT: z.string().min(1).optional(),
 })

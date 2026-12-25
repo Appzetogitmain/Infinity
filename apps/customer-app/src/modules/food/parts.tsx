@@ -11,11 +11,10 @@ export { Press, icons } from '../../kit/parts'
 
 /** The red of Food and the greys that go with it. Only this module uses them. */
 export const f = {
-  red: '#DC2626',
-  dark: '#B91C1C',
-  hero: '#C81E3A',
-  tint: '#FEF2F2',
-  page: '#F8F9FA',
+  red: '#E11D48',
+  dark: '#BE123C',
+  tint: '#FFF1F2',
+  page: '#FFFFFF',
   white: '#FFFFFF',
   text: '#111827',
   sub: '#4B5563',
@@ -33,6 +32,8 @@ export const f = {
   star: '#F59E0B',
   /** A see-through dark button that floats over the page. */
   floating: '#111827B8',
+  /** The green of a rating on the first page. */
+  rate: '#00A754',
 }
 
 const look = makeLook({
@@ -42,7 +43,7 @@ const look = makeLook({
   emptyIcon: icons.utensils,
   // Grey, so "Cancelled" does not look like the red of an order on its way.
   off: [f.sub, f.chip],
-  ring: '#FECACA',
+  ring: '#FECDD3',
 })
 
 export const {
@@ -82,12 +83,12 @@ const foodColor: Record<string, [string, string]> = {
   egg: ['#D08700', 'Contains egg'],
   non_veg: [f.danger, 'Non-vegetarian'],
 }
-/** The square mark on Indian food packs. */
-export function FoodMark({ type }: { type: string }) {
+/** The square mark on Indian food packs. The small one has no ground of its own, so it can stand on a dark label too. */
+export function FoodMark({ type, isSmall = false }: { type: string; isSmall?: boolean }) {
   const [shade, name] = foodColor[type] ?? [f.danger, 'Non-vegetarian']
   return (
-    <View accessibilityLabel={name} accessible style={[styles.mark, { borderColor: shade }]}>
-      <View style={[styles.markDot, { backgroundColor: shade }]} />
+    <View accessibilityLabel={name} accessible style={[styles.mark, { borderColor: shade }, isSmall && styles.markSmall]}>
+      <View style={[styles.markDot, { backgroundColor: shade }, isSmall && styles.markDotSmall]} />
     </View>
   )
 }
@@ -184,6 +185,8 @@ export function Switch({ label, on, onChange }: { label: string; on: boolean; on
 const styles = StyleSheet.create({
   mark: { alignItems: 'center', backgroundColor: f.white, borderRadius: 3, borderWidth: 1.5, height: 15, justifyContent: 'center', width: 15 },
   markDot: { borderRadius: 4, height: 7, width: 7 },
+  markSmall: { backgroundColor: 'transparent', borderRadius: 2, height: 11, width: 11 },
+  markDotSmall: { height: 5, width: 5 },
   stars: { alignItems: 'center', flexDirection: 'row' },
   skeletons: { gap: 12, padding: 16 },
   chips: { gap: 8, paddingHorizontal: 16 },

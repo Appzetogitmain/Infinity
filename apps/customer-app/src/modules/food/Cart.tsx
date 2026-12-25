@@ -15,8 +15,6 @@ import { useFood } from './store'
 import type { SavedAddress } from '../../kit/addressBook'
 import { messageOf, useLoad } from '../../kit/useLoad'
 
-const tips = [0, 2000, 3000, 5000]
-
 export function CartPage() {
   const { back, cart, setCart } = useFood()
   const clear = () =>
@@ -61,7 +59,7 @@ export function CartPage() {
 }
 
 /** Asks the server for the bill whenever something in the order changes. */
-function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: string, tipPaise: number) {
+function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: string) {
   const body = useMemo(
     () =>
       address && {
@@ -73,9 +71,8 @@ function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: str
           variantId,
         })),
         restaurantId: cart.restaurantId,
-        tipPaise,
       },
-    [address, cart, couponCode, tipPaise]
+    [address, cart, couponCode]
   )
   const [answer, setAnswer] = useState<{ body: typeof body; quote?: Quote; error?: string }>()
 
@@ -117,13 +114,12 @@ function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: str
 function Checkout({ cart }: { cart: Cart }) {
   const { address, back, open, reset, setCart, setLines, user } = useFood()
   const [couponCode, setCouponCode] = useState('')
-  const [tipPaise, setTip] = useState(0)
   const [note, setNote] = useState('')
   const [sendCutlery, setCutlery] = useState(false)
   const [choosingCoupon, setChoosingCoupon] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [refused, setRefused] = useState('')
-  const { body, error, isFresh, quote, refresh } = useQuote(cart, address, couponCode, tipPaise)
+  const { body, error, isFresh, quote, refresh } = useQuote(cart, address, couponCode)
 
   const coupon = isFresh ? quote?.coupon : undefined
   const problem = error || (isFresh ? quote?.problem : '') || ''
@@ -163,7 +159,7 @@ function Checkout({ cart }: { cart: Cart }) {
   )
 
   const blocks: (ReactElement | false | undefined)[] = [
-    <Press accessibilityLabel={`${cart.restaurantName}. Add more dishes`} key="shop" onPress={back} style={[styles.card, box.row]}>
+    <Press accessibilityLabel={`${cart.restaurantName}. Add more dishes`} key="shop" onPress={back} style={[styles.item, box.row]}>
       <Tile icon={icons.store} size={48} />
       <View style={box.fill}>
         <Label adjustsFontSizeToFit={false} style={styles.name}>
@@ -175,7 +171,7 @@ function Checkout({ cart }: { cart: Cart }) {
     </Press>,
 
     ...cart.lines.map((line) => (
-      <View key={line.key} style={styles.card}>
+      <View key={line.key} style={styles.item}>
         <View style={styles.lineTop}>
           <View style={styles.lineMark}>
             <FoodMark type={line.foodType} />
@@ -200,7 +196,7 @@ function Checkout({ cart }: { cart: Cart }) {
       accessibilityLabel={couponCode ? `Coupon ${couponCode}. Remove` : 'Apply a coupon'}
       key="coupon"
       onPress={() => (couponCode ? setCouponCode('') : setChoosingCoupon(true))}
-      style={[styles.card, styles.coupon, box.row]}
+      style={[styles.item, box.row]}
     >
       <Tile icon={icons.coupon} ink={f.white} shade={f.red} size={48} />
       <View style={box.fill}>
@@ -222,7 +218,7 @@ function Checkout({ cart }: { cart: Cart }) {
         right={<TextLink label={address ? 'Change' : 'Add'} onPress={() => open({ name: 'addresses' })} />}
         title="Deliver to"
       />
-      <Press onPress={() => open({ name: 'addresses' })} style={[styles.card, box.row]}>
+      <Press onPress={() => open({ name: 'addresses' })} style={box.row}>
         <Tile icon={address ? iconOf(address.label) : icons.pin} />
         <View style={box.fill}>
           <Label style={styles.name}>{address ? address.label || 'Address' : 'Where should we deliver?'}</Label>
@@ -234,19 +230,9 @@ function Checkout({ cart }: { cart: Cart }) {
       </Press>
     </View>,
 
-    <View key="tip" style={styles.section}>
-      <SectionTitle icon={icons.bike} title="Tip your delivery partner" />
-      <View style={styles.tips}>
-        {tips.map((tip) => (
-          <Chip key={tip} label={tip ? rupees(tip) : 'No tip'} on={tip === tipPaise} onPress={() => setTip(tip)} />
-        ))}
-      </View>
-      <Words style={text.small}>All of it goes to them.</Words>
-    </View>,
-
     <View key="note" style={styles.section}>
       <SectionTitle icon={icons.utensils} title="For the restaurant" />
-      <View style={styles.card}>
+      <View style={styles.section}>
         <Field label="Note (optional)" maxLength={300} onChangeText={setNote} placeholder="Less spicy, no onion..." value={note} />
         <Option label="Send cutlery" on={sendCutlery} onPress={() => setCutlery(!sendCutlery)} role="checkbox" />
       </View>
@@ -254,7 +240,7 @@ function Checkout({ cart }: { cart: Cart }) {
 
     <View key="pay" style={styles.section}>
       <SectionTitle icon={icons.wallet} title="Payment method" />
-      <View style={[styles.card, styles.chosen, box.row]}>
+      <View style={box.row}>
         <Tile icon={icons.wallet} />
         <View style={box.fill}>
           <Label style={styles.name}>Cash on delivery</Label>
@@ -269,7 +255,7 @@ function Checkout({ cart }: { cart: Cart }) {
     address && (quote || !error) && (
       <View key="bill" style={styles.section}>
         <SectionTitle icon={icons.receipt} title="Bill details" />
-        {quote ? <BillCard bill={quote.bill} isOld={!isFresh || Boolean(error)} /> : <Skeleton height={150} radius={22} />}
+        {quote ? <BillCard bill={quote.bill} isPlain isOld={!isFresh || Boolean(error)} /> : <Skeleton height={150} radius={22} />}
       </View>
     ),
   ]
@@ -377,8 +363,8 @@ function Coupons({
   )
 }
 
-/** Every line of the bill, in the order it adds up. */
-export function BillCard({ bill, isOld = false, total = 'To pay' }: { bill: Bill; isOld?: boolean; total?: string }) {
+/** Every line of the bill, in the order it adds up. `isPlain` leaves out the card around it. */
+export function BillCard({ bill, isOld = false, isPlain = false, total = 'To pay' }: { bill: Bill; isOld?: boolean; isPlain?: boolean; total?: string }) {
   const lines: [name: string, paise: number][] = [
     ['Item total', bill.itemsPaise],
     ['Packaging', bill.packagingPaise],
@@ -389,7 +375,7 @@ export function BillCard({ bill, isOld = false, total = 'To pay' }: { bill: Bill
     ['Round off', bill.roundOffPaise],
   ]
   return (
-    <View style={[styles.card, styles.bill, isOld && styles.old]}>
+    <View style={[!isPlain && [styles.card, styles.billCard], styles.bill, isOld && styles.old]}>
       {lines
         .filter(([, paise]) => paise !== 0)
         .map(([name, paise]) => (
@@ -423,6 +409,7 @@ export function BillCard({ bill, isOld = false, total = 'To pay' }: { bill: Bill
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   content: { gap: 14, padding: 16, paddingBottom: 28 },
+  item: { borderBottomColor: f.line, borderBottomWidth: 1, gap: 10, paddingBottom: 14 },
   card: {
     backgroundColor: f.white,
     borderColor: f.line,
@@ -452,11 +439,8 @@ const styles = StyleSheet.create({
   lineMark: { paddingTop: 3 },
   linePrice: { color: f.text, fontSize: 18, fontWeight: '700' },
 
-  coupon: { backgroundColor: f.tint, boxShadow: 'none', minHeight: 72 },
   remove: { color: f.danger, fontSize: 13, fontWeight: '700' },
   good: { color: f.successText, fontWeight: '600' },
-  tips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chosen: { backgroundColor: '#FEF2F2', borderColor: f.red },
   tick: {
     alignItems: 'center',
     backgroundColor: f.success,
@@ -466,7 +450,8 @@ const styles = StyleSheet.create({
     width: 22,
   },
 
-  bill: { gap: 8, padding: 16 },
+  bill: { gap: 8 },
+  billCard: { padding: 16 },
   old: { opacity: 0.5 },
   billName: { fontSize: 13.5 },
   billAmount: { color: f.text, fontSize: 13.5, fontWeight: '600' },

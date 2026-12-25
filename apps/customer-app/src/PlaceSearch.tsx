@@ -3,6 +3,10 @@ import { useEffect, useState } from 'react'
 import type { Ref } from 'react'
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
 import type { TextInputInstance } from 'react-native'
+import { foundPlaceSchema } from '@shared/contracts/places'
+import { z } from 'zod'
+import { api } from './api'
+import { locate } from './kit/location'
 import { t } from './language'
 import location from './NativeLocation'
 import { metresBetween, named, nearby, showDistance, toPlace } from './places'
@@ -12,11 +16,35 @@ import { Icon, Label, Text, color, themed, tone } from './ui'
 /** Middle of India, for phones that do not share where they are. */
 export const INDIA: Point = { latitude: 22.6, longitude: 78.9 }
 
-const lineAt = async ({ latitude, longitude }: Point) =>
+const MAX_WAIT_MS = 8000 // then the phone is asked instead
+const LINE_WAIT_MS = 3000 // the same for one address, which the phone finds at the same time
+
+/** What our server says, or undefined when it has no answer or takes too long. */
+const ask = <T extends z.ZodType>(path: string, schema: T) =>
+  Promise.race([
+    api(path, schema).catch(() => undefined),
+    new Promise<undefined>((done) => setTimeout(() => done(undefined), MAX_WAIT_MS)),
+  ])
+
+/** Where the phone is. On Android the page asks for the permission first, an iPhone asks by itself. */
+export const phonePoint = () => location?.here() ?? locate()
+
+const query = ({ latitude, longitude }: Point) => `latitude=${latitude}&longitude=${longitude}`
+
+const phoneLineAt = async ({ latitude, longitude }: Point) =>
   (await location?.address(latitude, longitude)) ?? ''
 
+/** Full address of a point: from Google through our server, or else from the phone. */
+export async function lineAt(point: Point) {
+  const server = ask(`/places/at?${query(point)}`, foundPlaceSchema).then((found) => found?.address)
+  const phone = phoneLineAt(point).catch(() => '')
+  const early = new Promise<undefined>((done) => setTimeout(() => done(undefined), LINE_WAIT_MS))
+  return (await Promise.race([server, early])) || (await phone) || (await server) || ''
+}
+
+/** Asks only the phone, because a list needs many at once and Google costs money for each. */
 export const describe = async (spot: Spot): Promise<Place> =>
-  named(spot.name, await lineAt(spot).catch(() => ''), spot)
+  named(spot.name, await phoneLineAt(spot).catch(() => ''), spot)
 
 /** Name and address of a point. A known place next to it, like a shop, gives it its name. */
 export async function placeAt(point: Point): Promise<Place> {
@@ -27,9 +55,15 @@ export async function placeAt(point: Point): Promise<Place> {
   return place
 }
 
-/** First the known places close by, then what the phone finds for the text. */
+/** What Google finds. Without its answer: the known places close by, then what the phone finds. */
 async function find(text: string, near?: Point) {
   const { latitude, longitude } = near ?? INDIA
+  // The server wants at least 3 letters.
+  if (text.length >= 3) {
+    const path = `/places?q=${encodeURIComponent(text)}&${query({ latitude, longitude })}`
+    const google = await ask(path, z.array(foundPlaceSchema))
+    if (google?.length) return google.map((each) => named(each.name, each.address, each))
+  }
   const words = text.toLowerCase()
   const [spots, found] = await Promise.all([
     near ? nearby(near).catch(() => []) : [],

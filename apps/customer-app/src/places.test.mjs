@@ -4,7 +4,7 @@ import { test } from 'node:test'
 // The JS engine of the phones has none. pbf 5 needs it, so stay on 4.
 delete globalThis.TextDecoder
 const { default: Pbf } = await import('pbf')
-const { metresBetween, named, readTile, showDistance, tilesAround, titleOf, toPlace } = await import(
+const { metresBetween, named, readTile, showDistance, tilesAround, titleOf, toDelivery, toFields, toPlace } = await import(
   './places.ts'
 )
 
@@ -20,6 +20,8 @@ test('an address is split into a name and the rest', () => {
     ['PV94+XGR, Chhoti Gwaltoli, Indore, Madhya Pradesh 452001, India', 'Chhoti Gwaltoli', 'Indore, Madhya Pradesh'],
     ['PV94+XG Indore, Madhya Pradesh, India', 'Indore', 'Madhya Pradesh'],
     ['12/3, RNT Marg, Indore, Indore, Madhya Pradesh 452001, India', '12/3, RNT Marg', 'Indore, Madhya Pradesh'],
+    ['Block, 3rd floor, Corporate House, 307 B, Indore', 'Block, 3rd floor, Corporate House', '307 B, Indore'],
+    ['Plot 5, 12', 'Plot 5, 12', ''],
     ['Indore', 'Indore', ''],
     ['', '', ''],
   ]) assert.deepEqual(split(line), [name, address], line)
@@ -29,6 +31,33 @@ test('a known name replaces the first part only when that says the same', () => 
   const line = 'Central Mall, RNT Marg, Indore, Madhya Pradesh 452001, India'
   assert.equal(named('Central Mall', line, point).address, 'RNT Marg, Indore, Madhya Pradesh')
   assert.equal(named('Cafe', line, point).address, 'Central Mall, RNT Marg, Indore, Madhya Pradesh')
+})
+
+test('an address fills in the form', () => {
+  for (const [full, line, city, pincode] of [
+    ['Jhabua Tower, RNT Marg, Indore, Madhya Pradesh 452001, India', 'Jhabua Tower, RNT Marg', 'Indore', '452001'],
+    ['PV94+XGR, Chhoti Gwaltoli, Indore, Madhya Pradesh 452001, India', 'Chhoti Gwaltoli', 'Indore', '452001'],
+    ['Rajwada, Indore, Madhya Pradesh 452007', 'Rajwada', 'Indore', '452007'],
+    ['MG Road, Indore 452001, Madhya Pradesh, India', 'MG Road', 'Indore', '452001'],
+    ['RNT Marg, Indore, Madhya Pradesh, India', 'RNT Marg', 'Indore', ''],
+    ['Indore, Madhya Pradesh', '', 'Indore', ''],
+    ['', '', '', ''],
+  ]) assert.deepEqual(toFields(full), { line, city, pincode }, full)
+})
+
+test('a place becomes an address to deliver to', () => {
+  const line = 'Jhabua Tower, RNT Marg, Indore, Madhya Pradesh 452001, India'
+  const rest = { landmark: '', city: 'Indore', pincode: '452001', location: point }
+  const place = toPlace(line, point)
+  assert.deepEqual(toDelivery(place), { ...rest, label: 'Jhabua Tower', line: 'Jhabua Tower, RNT Marg' })
+  assert.equal(toDelivery(named('Cafe', line, point)).line, 'Cafe, Jhabua Tower, RNT Marg')
+  assert.deepEqual(toDelivery({ ...place, id: '1', label: 'Home', details: 'Flat 4' }), {
+    ...rest,
+    label: 'Home',
+    line: 'Flat 4, Jhabua Tower, RNT Marg',
+  })
+  // Kept by an older version of the app, without the full address.
+  assert.equal(toDelivery({ ...point, name: 'Indore', address: '' }).pincode, '')
 })
 
 test('distances', () => {

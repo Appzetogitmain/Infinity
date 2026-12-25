@@ -7,7 +7,8 @@
 - Splash with sound
 - Login by phone code, connected to the backend
 - Home, profile and offline screens, and pages for services, history, wallet, notifications, about, terms and privacy
-- The city is found at the start. The customer can pick a place on a map or by search and save addresses (`src/LocationScreen.tsx`, `src/AddAddressScreen.tsx`)
+- The street the phone is in is found at each start and shown on the home page. Food and Grocery deliver there until the customer picks another address. Mobility finds its pickup itself. The customer can also pick a place on a map or by search and save addresses (`src/LocationScreen.tsx`, `src/AddAddressScreen.tsx`)
+- Place search and addresses come from Google through our server, and from the phone when the server has no answer (`src/PlaceSearch.tsx`). The new address of Food and Grocery can be searched, and fills in street, city and pincode. Tried in the browser preview, not on a phone yet
 - Edit profile with a photo from the camera or gallery, email, date of birth and gender
 - 12 themes in the colours of the home cards. A style that uses colours goes in `themed(() => ({ ... }))` of `src/ui.tsx`, or it stays teal
 - 249 languages, in the app itself, so a change is instant and needs no internet
@@ -28,6 +29,7 @@
 
 ## Blocked
 
+- Google places do not work on the live server until it has `GOOGLE_MAPS_SERVER_API_KEY` (see [core](core.md)). Until then the app uses the places of the phone.
 - Photo, email, birth date, gender, addresses, theme and language are only on the phone, and logging out deletes them, until the backend stores them
 - Wallet, bookings and notifications show no real data until their backend exists
 - Login on the live server needs SMS keys. Test phones from the developer panel can log in without them after the next deployment ([core](core.md))
@@ -35,8 +37,13 @@
 
 ## Log
 
+- 2026-12-25, ajaypanchal761: the app looks for the exact street at the start (`LocateScreen`), not only the city. `useAddressBook(user.place)` gives Food and Grocery that place as their address, with `here` as the first row of "Your addresses"; a saved address within 60 m goes before it, and an address picked in a module counts until the place on the home page changes. A module that delivers should pass `user.place` too. `LocationModule.kt` now asks for the exact place: rebuild the app.
+- 2026-12-25, ajaypanchal761: `makeLook`: `TabBar` takes `isFull` (fills the bottom of the screen, no pill behind the open one), and a `Banner` whose words are in its picture has a `label` instead of a `title`; `Banners` takes `round`, the radius of its corners. `useLoad`, also used by Grocery: when something else is asked for and that fails, the old list no longer stays as if it were the answer; the page shows the error.
 - 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
+- 2026-12-24, ajaypanchal761: the location pages and the address form of Food and Grocery use Google through our server. For an address or a search use `lineAt` and `PlaceResults` of `src/PlaceSearch.tsx`. The list of nearby places and the map pictures stay on the free OpenStreetMap data, so no key is in the app.
+- 2026-12-24, ajaypanchal761: `Banners` of `makeLook` takes `dots` (false hides the dots) and `ratio` (its height for a width of 1). Without them it is as before, so Grocery did not change.
+- 2026-12-24, ajaypanchal761: tried the app on a phone with the development database: the local address in `src/api.ts`, `npm run dev` in `backend`, Metro, and `adb reverse` for ports 5000 and 8081. Only a debug build works this way, because a release build blocks `http`. Never commit the local address.
 - 2026-12-24, Ankit: the newest test APK, with Mobility, is built from the tag `customer-test-apk-6`. It has no real login, so pages that need an account, such as booking a ride or ordering, do not work in it. Never merge that tag.
 - 2026-12-24, Ankit: all work is on `main` and the other branches are deleted. The code of the test APKs is kept as the tag `archive/customer-test-login`, and the older phone login as `archive/customer-login`. Never merge either.
 - 2026-12-24, Ankit: opening Services or History from the profile now also closes the module below it, when the profile was opened from Food or Grocery.
@@ -50,6 +57,3 @@
 - 2026-12-24, shubhamjamliya: the press feedback (`Press`) and loading blocks (`Skeleton`) moved from the Food module to `src/kit/parts.tsx`, so every module can use them.
 - 2026-12-24, shubhamjamliya: the address book, icons, page stack and common parts moved from the Food module to `src/kit`, so other modules can use them. Food keeps its own look in `src/modules/food/parts.tsx`.
 - 2026-12-24, shubhamjamliya: added a browser preview (`npm run web`, port 5174). It is for trying screens on a PC, not for release. New dev packages: run `npm install`.
-- 2026-12-24, shubhamjamliya: login now uses the backend and Food ordering works. New native packages: run `npm install` and rebuild.
-- 2026-12-24, Ankit: test APKs come from `test/customer-login-dev`, which accepts a fixed test code. Never merge that branch.
-- 2026-12-23, Ankit: created this file from the state of the code.

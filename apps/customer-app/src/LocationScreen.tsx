@@ -18,7 +18,7 @@ import { t } from './language'
 import location from './NativeLocation'
 import { nearby, showDistance, titleOf } from './places'
 import type { Address, Place } from './places'
-import { SearchField, PlaceResults, PlaceRow, describe, placeAt } from './PlaceSearch'
+import { SearchField, PlaceResults, PlaceRow, describe, phonePoint, placeAt } from './PlaceSearch'
 import { RevealScreen, rise } from './RevealScreen'
 import { Icon, Label, Text, color, themed, tone } from './ui'
 
@@ -39,11 +39,12 @@ type Here =
 
 /** Where the phone is now. Android asks for the exact place only together with the rough one. */
 async function findHere(): Promise<Here> {
-  if (!location) return { state: 'failed' }
   try {
-    const answers = await PermissionsAndroid.requestMultiple([FINE, COARSE])
-    if (answers[COARSE] !== 'granted') return { state: 'refused' }
-    return { state: 'found', place: await placeAt(await location.here()) }
+    if (location) {
+      const answers = await PermissionsAndroid.requestMultiple([FINE, COARSE])
+      if (answers[COARSE] !== 'granted') return { state: 'refused' }
+    }
+    return { state: 'found', place: await placeAt(await phonePoint()) }
   } catch {
     return { state: 'failed' }
   }

@@ -9,6 +9,7 @@ import { parse } from '@/utils/parse'
 import * as banners from './banners.service'
 import * as brands from './brands.service'
 import * as categories from './categories.service'
+import { changed, nextVersion } from './changes'
 import { getContent, saveContent } from './content.service'
 import * as coupons from './coupons.service'
 import { documentAdminRoutes, documentDriverRoutes, documentPartnerRoutes } from './documents.routes'
@@ -50,6 +51,9 @@ const customer = (_req: Request, res: Response) => orders.customerScope(accountO
 
 const customerRoutes = Router()
   .get('/categories', send((req) => categories.browse(parse(browseCategoriesSchema, req.query))))
+  .get('/categories/all', send(() => categories.getAll()))
+  /** Answers when an admin changes something. The app keeps this open, so it shows the change at once. */
+  .get('/changes', send((req) => nextVersion(Number(req.query.seen))))
   .get('/content/:key', send((req) => getContent(contentKey(req))))
   .get('/offers', send((req) => coupons.offers(parse(c.listOffersSchema, req.query).restaurantId)))
   .get('/restaurants', send((req) => restaurants.browse(parse(c.browseRestaurantsSchema, req.query))))
@@ -190,6 +194,11 @@ const admin = (res: Response) => orders.adminScope(staff(res))
 
 const adminRoutes = Router()
   .use(requireStaff('admin'))
+  // Whatever an admin adds, changes or removes below, the open apps hear of it.
+  .use((req, res, next) => {
+    if (req.method !== 'GET') res.on('finish', changed)
+    next()
+  })
   .use(documentAdminRoutes)
   .use(zoneAdminRoutes)
   .use(restaurantAdminRoutes)
@@ -220,7 +229,9 @@ const adminRoutes = Router()
     send((req, res) => restaurants.decide(param(req, 'id'), staff(res), parse(decisionSchema, req.body)))
   )
   .get('/categories', send(() => categories.list()))
+  .get('/categories/all', send(() => categories.getAll()))
   .post('/categories', send((req, res) => categories.save(null, staff(res), parse(adminCategoryInputSchema, req.body)), 201))
+  .put('/categories/all', send((req, res) => categories.saveAll(parse(categories.allSchema, req.body), staff(res))))
   .put(
     '/categories/:id',
     send((req, res) => categories.save(param(req, 'id'), staff(res), parse(adminCategoryInputSchema, req.body)))

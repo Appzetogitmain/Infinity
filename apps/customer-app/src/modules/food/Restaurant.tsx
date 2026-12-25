@@ -19,7 +19,6 @@ const reviewsSchema = z.array(reviewSchema)
 export const fetchOffers = (restaurantId: string) =>
   api(`/food/offers?restaurantId=${listOffersSchema.parse({ restaurantId }).restaurantId}`, offersSchema)
 
-const HERO = 224
 const BAR = 52
 
 type Row =
@@ -47,7 +46,6 @@ export function Restaurant({ id, isInFront }: { id: string; isInFront: boolean }
           <Failed error={error} onRetry={() => void reload()} />
         ) : (
           <View accessibilityLabel="Loading" accessible style={styles.loading}>
-            <Skeleton height={HERO} radius={22} />
             <Skeleton height={22} width="60%" />
             <Skeleton height={14} width="40%" />
             <Skeleton height={120} radius={18} />
@@ -116,13 +114,8 @@ function Menu({
   }
   const toggle = useCallback((title: string) => setFolded((now) => ({ ...now, [title]: !now[title] })), [])
 
-  // The white bar fades in as the photo leaves the screen.
-  const shown = scrollY.interpolate({
-    extrapolate: 'clamp',
-    inputRange: [HERO - barHeight - 48, HERO - barHeight],
-    outputRange: [0, 1],
-  })
-  const hidden = shown.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
+  // The name shows in the bar once the big one has gone under it.
+  const shown = scrollY.interpolate({ extrapolate: 'clamp', inputRange: [16, 40], outputRange: [0, 1] })
   const place = [shop.distanceKm !== null && `${shop.distanceKm.toFixed(1)} km`, shop.area || shop.city].filter(Boolean).join(' | ')
 
   return (
@@ -141,69 +134,65 @@ function Menu({
           ) : undefined
         }
         ListHeaderComponent={
-          <View style={styles.bleed}>
-            <Photo icon={icons.store} style={styles.hero} uri={shop.coverImage} />
-            <View style={styles.summary}>
-              <View style={styles.summaryBar} />
-              <View style={styles.nameRow}>
-                <Words style={[styles.name, box.fill]}>{shop.name}</Words>
-                {shop.ratingCount > 0 && (
-                  <Press
-                    accessibilityLabel={`Rated ${shop.rating} by ${shop.ratingCount} customers. Show reviews`}
-                    hitSlop={8}
-                    onPress={() => setShowingReviews(true)}
-                    style={styles.rating}
-                  >
-                    <View style={styles.ratePill}>
-                      <Icon size={12} source={icons.star} tint={f.white} />
-                      <Label style={styles.rateText}>{shop.rating.toFixed(1)}</Label>
-                    </View>
-                    <Label style={styles.rateCount}>{shop.ratingCount} reviews</Label>
-                  </Press>
-                )}
-              </View>
-              {shop.cuisines.length > 0 && (
-                <View style={styles.meta}>
-                  <Icon size={14} source={icons.utensils} tint={f.sub} />
-                  <Label adjustsFontSizeToFit={false} style={styles.metaText}>
-                    {shop.cuisines.join(', ')}
-                  </Label>
-                </View>
-              )}
-              <View style={styles.summaryRow}>
-                <View style={[styles.meta, box.fill]}>
-                  <Icon size={14} source={icons.pin} tint={f.sub} />
-                  <Label adjustsFontSizeToFit={false} style={styles.metaText}>
-                    {place}
-                  </Label>
-                </View>
-                <Label style={[styles.openBadge, !shop.isOpen && styles.closedBadge]}>
-                  {shop.isOpen ? 'Open now' : 'Closed now'}
-                </Label>
-              </View>
-              <View style={styles.summaryRow}>
-                <View style={styles.meta}>
-                  <Icon size={15} source={icons.bike} tint={f.sub} />
-                  <Label style={styles.metaText}>Ready in about {shop.prepMinutes} min</Label>
-                </View>
-                {shop.isPureVeg && <Label style={styles.vegBadge}>Pure veg</Label>}
-              </View>
-              {offers.map((offer) => (
-                <View accessible key={offer.code} style={styles.offer}>
-                  <Icon size={16} source={icons.coupon} tint={f.red} />
-                  <Words style={styles.offerText}>
-                    {offer.code}: {describeOffer(offer)}
-                  </Words>
-                </View>
-              ))}
-              {!shop.isOpen && (
-                <Words style={text.error}>{shop.closedReason}. You can still look at the menu.</Words>
+          <View style={[styles.summary, { paddingTop: barHeight + 4 }]}>
+            <View style={styles.nameRow}>
+              <Words style={[styles.name, box.fill]}>{shop.name}</Words>
+              {shop.ratingCount > 0 && (
+                <Press
+                  accessibilityLabel={`Rated ${shop.rating} by ${shop.ratingCount} customers. Show reviews`}
+                  hitSlop={8}
+                  onPress={() => setShowingReviews(true)}
+                  style={styles.rating}
+                >
+                  <View style={styles.ratePill}>
+                    <Icon size={12} source={icons.star} tint={f.white} />
+                    <Label style={styles.rateText}>{shop.rating.toFixed(1)}</Label>
+                  </View>
+                  <Label style={styles.rateCount}>{shop.ratingCount} reviews</Label>
+                </Press>
               )}
             </View>
+            {shop.cuisines.length > 0 && (
+              <View style={styles.meta}>
+                <Icon size={14} source={icons.utensils} tint={f.sub} />
+                <Label adjustsFontSizeToFit={false} style={styles.metaText}>
+                  {shop.cuisines.join(', ')}
+                </Label>
+              </View>
+            )}
+            <View style={styles.summaryRow}>
+              <View style={[styles.meta, box.fill]}>
+                <Icon size={14} source={icons.pin} tint={f.sub} />
+                <Label adjustsFontSizeToFit={false} style={styles.metaText}>
+                  {place}
+                </Label>
+              </View>
+              <Label style={[styles.openBadge, !shop.isOpen && styles.closedBadge]}>
+                {shop.isOpen ? 'Open now' : 'Closed now'}
+              </Label>
+            </View>
+            <View style={styles.summaryRow}>
+              <View style={styles.meta}>
+                <Icon size={15} source={icons.bike} tint={f.sub} />
+                <Label style={styles.metaText}>Ready in about {shop.prepMinutes} min</Label>
+              </View>
+              {shop.isPureVeg && <Label style={styles.vegBadge}>Pure veg</Label>}
+            </View>
+            {offers.map((offer) => (
+              <View accessible key={offer.code} style={styles.offer}>
+                <Icon size={16} source={icons.coupon} tint={f.red} />
+                <Words style={styles.offerText}>
+                  {offer.code}: {describeOffer(offer)}
+                </Words>
+              </View>
+            ))}
+            {!shop.isOpen && (
+              <Words style={text.error}>{shop.closedReason}. You can still look at the menu.</Words>
+            )}
           </View>
         }
         // The search row has an empty top as high as the bar, so it stops just below the bar. Until then that
-        // empty part lies over the end of the summary card.
+        // empty part lies over the end of the summary.
         ListHeaderComponentStyle={{ marginBottom: 10 - barHeight }}
         contentContainerStyle={{ paddingBottom: bottom + (cart ? 150 : 90), paddingHorizontal: 16 }}
         data={rows}
@@ -259,26 +248,21 @@ function Menu({
         }
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={categories.length ? [1] : undefined} // the photo and summary are cell 0
+        stickyHeaderIndices={categories.length ? [1] : undefined} // the summary is cell 0
       />
 
       <View pointerEvents="box-none" style={[styles.bar, { height: barHeight, paddingTop: top }]}>
-        <Animated.View style={[styles.barFill, { opacity: shown }]} />
+        <Animated.View style={[styles.barLine, { opacity: shown }]} />
         <Press accessibilityLabel="Back" hitSlop={6} onPress={back} style={styles.barButton}>
-          <Animated.View style={[styles.barRound, { opacity: hidden }]} />
-          <Animated.View style={[styles.barIcon, { opacity: hidden }]}>
-            <Icon size={21} source={icons.chevron} tint={f.white} />
-          </Animated.View>
-          <Animated.View style={[styles.barIcon, { opacity: shown }]}>
+          <View style={styles.barIcon}>
             <Icon size={21} source={icons.chevron} tint={f.text} />
-          </Animated.View>
+          </View>
         </Press>
         <Animated.View style={[box.fill, { opacity: shown }]}>
           <Label adjustsFontSizeToFit={false} style={styles.barTitle}>
             {shop.name}
           </Label>
         </Animated.View>
-        {/* Like "back": on a dark circle over the photo, plain on the white bar. */}
         <Press
           accessibilityLabel={saved ? `Remove ${shop.name} from saved` : `Save ${shop.name}`}
           accessibilityState={{ selected: saved }}
@@ -287,19 +271,7 @@ function Menu({
           onPress={() => toggleSaved('restaurant', shop.id)}
           style={styles.barButton}
         >
-          <Animated.View style={[styles.barRound, saved && styles.barRoundSaved, { opacity: hidden }]} />
-          {saved ? (
-            <Icon size={20} source={icons.heartFull} tint={f.red} />
-          ) : (
-            <>
-              <Animated.View style={[styles.barHeart, { opacity: hidden }]}>
-                <Icon size={20} source={icons.heart} tint={f.white} />
-              </Animated.View>
-              <Animated.View style={[styles.barHeart, { opacity: shown }]}>
-                <Icon size={20} source={icons.heart} tint={f.text} />
-              </Animated.View>
-            </>
-          )}
+          <Icon size={20} source={saved ? icons.heartFull : icons.heart} tint={saved ? f.red : f.text} />
         </Press>
       </View>
 
@@ -532,24 +504,9 @@ function Dish({ item, shop, onChoose }: { item: Item; shop: MenuDto['restaurant'
 const styles = StyleSheet.create({
   page: { backgroundColor: f.white, flex: 1 },
   loading: { gap: 12, padding: 16 },
-  bleed: { marginHorizontal: -16 },
   gone: { opacity: 0.5 },
 
-  hero: { height: HERO, width: '100%' },
-  summary: {
-    backgroundColor: f.white,
-    borderColor: f.line,
-    borderRadius: 24,
-    borderWidth: 1,
-    boxShadow: '0px 12px 20px #0000001F',
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: -28,
-    overflow: 'hidden',
-    padding: 16,
-    paddingTop: 20,
-  },
-  summaryBar: { backgroundColor: f.red, height: 5, left: 0, position: 'absolute', right: 0, top: 0 },
+  summary: { gap: 10 },
   nameRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
   name: { color: f.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3, lineHeight: 28 },
   rating: { alignItems: 'center' },
@@ -642,19 +599,10 @@ const styles = StyleSheet.create({
   chipText: { color: f.sub, fontSize: 13, fontWeight: '600' },
   chipTextOn: { color: f.red, fontWeight: '700' },
 
-  bar: { alignItems: 'center', flexDirection: 'row', left: 0, paddingHorizontal: 12, position: 'absolute', right: 0, top: 0 },
-  barFill: {
-    backgroundColor: f.white,
-    borderBottomColor: f.line,
-    borderBottomWidth: 1,
-    inset: 0,
-    position: 'absolute',
-  },
+  bar: { alignItems: 'center', backgroundColor: f.white, flexDirection: 'row', left: 0, paddingHorizontal: 12, position: 'absolute', right: 0, top: 0 },
+  barLine: { backgroundColor: f.line, bottom: 0, height: 1, left: 0, position: 'absolute', right: 0 },
   barButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
-  barRound: { backgroundColor: '#11182780', borderRadius: 22, inset: 0, position: 'absolute' },
-  barRoundSaved: { backgroundColor: f.white },
-  barIcon: { position: 'absolute', transform: [{ rotate: '90deg' }] },
-  barHeart: { position: 'absolute' },
+  barIcon: { transform: [{ rotate: '90deg' }] },
   barTitle: { color: f.text, fontSize: 15, fontWeight: '700', textAlign: 'center' },
 
   head: {

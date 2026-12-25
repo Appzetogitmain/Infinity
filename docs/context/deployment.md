@@ -11,6 +11,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 - Shared development database with an automatic tunnel. For now the live site uses it too (`deploy/docker-compose.one-db.yml`)
 - Mobile apps point to the live API
 - The live server follows `main`, and uploaded files are kept in a Docker volume
+- Photos of the development database have a shared folder on the server. `npm run files:sync` in `backend/` copies them both ways
 
 ## In progress
 
@@ -27,9 +28,12 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-25, ajaypanchal761: the development database answers faster on our PCs. The tunnel of `npm run dev` now sends small packets at once (one query 33 ms instead of 106 ms, ten at once 334 ms instead of 1467 ms, measured one after the other), and the API keeps a database connection for 5 minutes instead of 10 seconds (`backend/src/config/database.ts`). Stop and start `npm run dev` once to get it. The 5 minutes also reach the live site with the next deploy. Each running backend can hold 10 connections and the database allows 100; 25 were open. The API also keeps a request open for every customer who looks at Food, so after the next deploy a restart can take up to 10 seconds. Nothing was deployed.
+- 2026-12-25, ajaypanchal761: deleted Food data from `infinity_dev`, so from the live site too, because a new Food design comes: 14 restaurants with their 45 dishes and 26 variants, and 5 categories. One more restaurant was deleted in the admin panel the same morning. Two restaurants with 10 dishes and 2 categories stay, because they have orders. The rows were first saved to files on Ajay's PC and compared with the tables; `backup.sh` was not run. Nothing was deployed.
 - 2026-12-25, Ankit: Ajay and Shubham may now deploy, change the server, change data and run migrations without asking each time. Resets, passwords, containers and restores still need Ankit. See [Database rules](../DATABASE.md).
 - 2026-12-24, Ankit: `main` has the new Driver app look and the Food and Grocery admin work, ready to deploy. `docker-compose.one-db.yml` now also passes `TEST_PHONES`, which is optional.
 - 2026-12-24, shubhamjamliya: copied the 127 sample Food and Grocery photos into the live file volume (`/storage/public`) and checked them against the originals. Nothing was deployed.
+- 2026-12-24, ajaypanchal761: added `npm run files:sync` (`backend/scripts/sync-files.mjs`) and the server folder for development photos, apart from the live file volume. The folder is still empty: the photos the development database names are on the PC they were added on, so run it there once. It is not backed up. Nothing was deployed and the live database was not touched.
 - 2026-12-24, Aman: phone login did not work on the live site, because it had no `ENCRYPTION_KEY` for `infinity_dev`. `docker-compose.one-db.yml` now takes it from `DEV_ENCRYPTION_KEY` in `deploy/.env`. **Before the next deploy**, add that line on the server with the key of the development database: deploys and backups stop without it. The keys saved in that database, such as SMS and Razorpay, then also work on the live site. Not deployed yet.
 - 2026-12-24, Ankit: the live site now uses `infinity_dev`, and the old live database is switched off but kept. Data changed from any PC shows on the live site at once, so read [Database rules](../DATABASE.md) first. Added `20261224160000_mobility_and_payments` there. Its `20261225110000_food_withdrawals` is not on `main` yet: please push it. Saved keys and phone login are off on the live site. `backup.sh` now saves the uploaded files too.
 - 2026-12-24, Ankit: the live API now gets a Docker volume `storage` for uploaded files. Not deployed yet and not tried with Docker.

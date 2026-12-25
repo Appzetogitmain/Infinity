@@ -9,7 +9,6 @@ import vendorIcon from './images/icon-vendor.webp'
 import { useStill, whileSeen } from './motion'
 import { OrderStory } from './OrderStory'
 import { NAME, NAME_BOX } from './ribbon/logo'
-import { canDraw } from './ribbon/Ribbon'
 import { Sentence } from './Sentence'
 import { Stage } from './Stage'
 import symbol from './symbol.webp'
@@ -128,8 +127,7 @@ function useReveal(still: boolean) {
 }
 
 export function LandingPage() {
-  const isCalm = useStill()
-  const still = isCalm || !canDraw()
+  const still = useStill()
   const root = useReveal(still)
 
   useEffect(() => {

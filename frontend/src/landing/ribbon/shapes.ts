@@ -107,9 +107,9 @@ export function layoutOf(
     y: above + space / 2,
     half,
     band: half * thin,
-    roadY: height * (isTall ? 0.49 : 0.5),
+    roadY: height * (isTall ? 0.56 : 0.5),
     roadBand: clamp(width * 0.075, 58, 104),
-    gap: Math.min(clamp(width * (isTall ? 0.36 : 0.142), 112, 236), height * 0.275),
+    gap: Math.min(clamp(width * (isTall ? 0.42 : 0.142), 112, 236), height * 0.275),
   }
 }
 
@@ -252,7 +252,8 @@ export function shapeStage(line: Line, l: Layout, coil: Coil, m: Moment) {
     const zSymbol =
       l.band * (0.62 * Math.cos((away / MIDDLE) * Math.PI) - 0.5 * outside) +
       Math.sin(m.time * 0.7 + stop * 1.05) * l.band * 0.1
-    const zRoad = 60 - 300 * Math.min(side * side, 4)
+    // On a narrow page a deep road would cut through the pictures next to the middle one.
+    const zRoad = 60 - (l.isTall ? 40 : 300) * Math.min(side * side, 4)
     let z = mix(zSymbol, zRoad, open)
     if (open < 1) {
       // The whole symbol turns a little towards the pointer.

@@ -1184,15 +1184,8 @@ html:has(.lp) {
   }
 }
 
-/* ---------- Without motion, or without a way to draw the band ---------- */
+/* ---------- Without motion ---------- */
 
-.lp-flat {
-  position: absolute;
-  top: var(--bar);
-  left: 50%;
-  width: min(92vw, 118svh);
-  translate: -50% 0;
-}
 .is-still .lp-pin {
   position: relative;
   height: auto;
@@ -1255,21 +1248,6 @@ html:has(.lp) {
 .lp-story.is-still .lp-says li {
   break-inside: avoid;
   padding-bottom: 8px;
-}
-/* Without the band: a plain line for the road, and room for the words in the flat symbol. */
-.lp-story.is-flat .lp-ground {
-  stroke: var(--violet);
-  stroke-width: 12px;
-}
-.lp-stage.is-flat {
-  --half: calc(min(92vw, 118svh) / 2.16);
-  --ax: calc(50% - var(--half) * 0.637);
-  --ay: calc(var(--bar) + var(--half) * 0.61);
-  --bx: calc(50% + var(--half) * 0.595);
-  --by: calc(var(--bar) + var(--half) * 0.515);
-}
-.lp-end .lp-flat {
-  width: min(84vw, 620px);
 }
 .lp-story.is-still .lp-says li {
   opacity: 1;

@@ -1,9 +1,8 @@
 /** The end of the page: the vehicles drive off, and the road closes into the logo again. */
 import { useEffect, useRef } from 'react'
 import { whileSeen } from './motion'
-import { FlatSymbol } from './Picture'
 import { NAME, NAME_BOX } from './ribbon/logo'
-import { Ribbon, canDraw, keepDrawn } from './ribbon/Ribbon'
+import { Ribbon, keepDrawn } from './ribbon/Ribbon'
 import {
   MIDDLE,
   coilOf,
@@ -87,11 +86,7 @@ export function Ending({
       style={still ? undefined : { height: `${(1 + CLOSING) * 100}svh` }}
     >
       <div className="lp-pin">
-        {canDraw() ? (
-          <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
-        ) : (
-          <FlatSymbol />
-        )}
+        <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
         {!still && (
           <div className="lp-lane" ref={lane}>
             {convoy.map((type) => (

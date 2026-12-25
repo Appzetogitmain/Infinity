@@ -1,17 +1,19 @@
 /**
  * Draws the satin band, its shadow and the pictures that ride on it, with WebGL 2 and no library.
+ * Without a graphics card, plain.ts draws the same with an ordinary canvas.
  * It only draws. What the band looks like at a moment is worked out in shapes.ts.
  *
  * Getting WebGL ready takes a browser up to half a second, so the whole page shares one surface that is never
  * shown itself. Each Ribbon lets it draw, and copies the result to its own canvas.
  */
 import pictures from '../images/services.webp'
+import { GLOW, PlainPainter } from './plain'
 import { POINTS, type Line } from './shapes'
 
 /** How far the reader is from the page, in pixels. Things in front of the page look bigger. */
 const VIEW = 1700
 /** Dots for each pixel. More than two cannot be seen, but take time. */
-const sharpness = () => Math.min(window.devicePixelRatio || 1, 2)
+const sharpest = () => Math.min(window.devicePixelRatio || 1, 2)
 const nextFrame = () => new Promise((done) => requestAnimationFrame(done))
 
 /** A picture on the band. `cell` is its place in the picture file, 4 across and 3 down. */
@@ -95,7 +97,7 @@ void main() {
   // A soft light that keeps running along the band.
   float run = fract(vAlong / 34. - uTime * .13) - .5;
   float flow = uGlint * exp(-run * run * 110.) * (1. - .55 * vAcross * vAcross);
-  vec3 c = vColour * (.76 + .28 * lit + .14 * satin) + vec3(.62, .78, 1.) * (edge * .16 + satin * .13 + flow * .15);
+  vec3 c = vColour * (.76 + .28 * lit + .14 * satin) + vec3(.62, .78, 1.) * (edge * .16 + satin * .13 + flow * ${GLOW});
   colour = vec4(min(c, 1.), 1.);
 }`
 
@@ -328,8 +330,27 @@ class Painter {
     this.hasPictures = true
   }
 
-  /** Draws into the top left part of the surface, `across` by `down` dots. */
+  get sharpness() {
+    return sharpest()
+  }
+
+  /** Draws in the top left part of the surface and copies it to `paper`. */
   draw(
+    paper: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    line: Line,
+    time: number,
+    drop: Drop,
+    sprites: Sprite[]
+  ) {
+    const { width: across, height: down } = paper.canvas
+    this.render(width, height, across, down, line, time, drop, sprites)
+    paper.globalCompositeOperation = 'copy'
+    paper.drawImage(this.canvas, 0, 0, across, down, 0, 0, across, down)
+  }
+
+  private render(
     width: number,
     height: number,
     across: number,
@@ -392,27 +413,24 @@ class Painter {
   }
 }
 
-let shared: Painter | null | undefined
+let shared: Painter | PlainPainter | undefined
 
 function painter() {
   if (shared === undefined) {
     const canvas = document.createElement('canvas')
     // As large as the screen from the start: a later change of size makes the page wait for the graphics card.
-    canvas.width = Math.ceil(window.innerWidth * sharpness())
-    canvas.height = Math.ceil(window.innerHeight * sharpness())
-    // Without a graphics card a moving band would only jerk, so then there is none.
+    canvas.width = Math.ceil(window.innerWidth * sharpest())
+    canvas.height = Math.ceil(window.innerHeight * sharpest())
+    // Null when WebGL would run without a graphics card: that is slower than drawing the band plainly.
     const gl = canvas.getContext('webgl2', {
       antialias: true,
       failIfMajorPerformanceCaveat: true,
       powerPreference: 'high-performance',
     })
-    shared = gl ? new Painter(canvas, gl) : null
+    shared = gl ? new Painter(canvas, gl) : new PlainPainter(VIEW, pictures)
   }
   return shared
 }
-
-/** False when the browser cannot draw the band. The page then stands still and shows a flat symbol. */
-export const canDraw = () => painter() !== null
 
 /** One canvas of the page that shows the band. */
 export class Ribbon {
@@ -425,28 +443,25 @@ export class Ribbon {
   }
 
   get isReady() {
-    return Boolean(painter()?.isReady)
+    return painter().isReady
   }
   get hasPictures() {
-    return Boolean(painter()?.hasPictures)
+    return painter().hasPictures
   }
 
   resize(width: number, height: number) {
     if (this.width === width && this.height === height) return
     this.width = width
     this.height = height
-    this.canvas.width = Math.round(width * sharpness())
-    this.canvas.height = Math.round(height * sharpness())
+    const { sharpness } = painter()
+    this.canvas.width = Math.round(width * sharpness)
+    this.canvas.height = Math.round(height * sharpness)
   }
 
   draw(line: Line, time: number, drop: Drop, sprites: Sprite[] = []) {
-    const { paper } = this
-    const { width, height } = this.canvas
-    const from = painter()
-    if (!paper || !from?.isReady || !width || !height) return
-    from.draw(this.width, this.height, width, height, line, time, drop, sprites)
-    paper.globalCompositeOperation = 'copy'
-    paper.drawImage(from.canvas, 0, 0, width, height, 0, 0, width, height)
+    const { paper, width, height } = this
+    if (paper && width && height && this.isReady)
+      painter().draw(paper, width, height, line, time, drop, sprites)
   }
 }
 
@@ -454,7 +469,7 @@ export class Ribbon {
 export function keepDrawn(draw: () => void) {
   let isOver = false
   draw()
-  void painter()?.whole.then(() => !isOver && draw())
+  void painter().whole.then(() => !isOver && draw())
   window.addEventListener('resize', draw)
   return () => {
     isOver = true

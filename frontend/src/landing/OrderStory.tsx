@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { steps } from './content'
 import { isUpright, scrollInto, whileSeen } from './motion'
 import { CaptainScreen, CustomerScreen, Phone, VendorScreen } from './phones'
-import { Ribbon, canDraw, keepDrawn } from './ribbon/Ribbon'
+import { Ribbon, keepDrawn } from './ribbon/Ribbon'
 import { clamp, ease, newLine, shapeRoad } from './ribbon/shapes'
 import { Vehicle, drive } from './Vehicle'
 
@@ -98,7 +98,7 @@ export function OrderStory({ still }: { still: boolean }) {
   const isOn = (phone: number) => focus[step]!.includes(phone)
   return (
     <section
-      className={`lp-story ${still ? 'is-still' : ''} ${canDraw() ? '' : 'is-flat'}`}
+      className={`lp-story ${still ? 'is-still' : ''}`}
       id="how"
       ref={section}
       style={still ? undefined : { height: `${(1 + PER_STEP * (steps.length - 0.6)) * 100}svh` }}
@@ -131,9 +131,7 @@ export function OrderStory({ still }: { still: boolean }) {
         <svg aria-hidden="true" className="lp-ground">
           <path ref={ground} />
         </svg>
-        {canDraw() && (
-          <canvas aria-hidden="true" className="lp-strip" ref={canvas} style={{ height: STRIP }} />
-        )}
+        <canvas aria-hidden="true" className="lp-strip" ref={canvas} style={{ height: STRIP }} />
         <div className="lp-lane">
           <Vehicle ref={bike} type="parcel" />
         </div>

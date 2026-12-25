@@ -26,7 +26,7 @@
 
 ## Log
 
-- 2026-12-25, Ankit: made the landing page new, white with one moving band drawn with WebGL (no new package). It stands still for visitors who ask for less motion, on a phone held sideways, and without a graphics card. Checked in Chrome from 390 to 1920 wide; not deployed.
+- 2026-12-25, Ankit: made the landing page new, white with one moving band drawn with WebGL (no new package). Browsers without a graphics card get the same band from an ordinary canvas (`ribbon/plain.ts`). It stands still for visitors who ask for less motion and on a phone held sideways. Checked in Chrome from 390 to 1920 wide; not deployed.
 - 2026-12-25, shubhamjamliya: added the landing page at `/`, which used to go to `/admin`; other unknown addresses still do. It calls no API, has no sign-up or contact form and no store links yet. Checked in Chrome at 340, 390, 820 and 1366 wide; not deployed.
 - 2026-12-25, shubhamjamliya: the developer panel got "Order Sounds" (`src/developer/pages/OrderSounds.jsx`), the sound that rings for a new order. It previews the built-in one from `frontend/public/sounds/order_chime.wav`.
 - 2026-12-25, shubhamjamliya: the global page "Vendors" (`src/admin/Vendors.tsx`) shows the registrations from the Vendor app for the nine businesses without a module, and messages of the contact form about them. It reads the support requests of core with the kind `enquiry`.

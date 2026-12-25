@@ -6,8 +6,8 @@ import { ArrowDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { services } from './content'
 import { follow, scrollInto, whileSeen, type Frame } from './motion'
-import { FlatSymbol, Picture } from './Picture'
-import { Ribbon, canDraw, keepDrawn, type Sprite } from './ribbon/Ribbon'
+import { Picture } from './Picture'
+import { Ribbon, keepDrawn, type Sprite } from './ribbon/Ribbon'
 import {
   MIDDLE,
   STOPS,
@@ -278,16 +278,12 @@ export function Stage({ still }: { still: boolean }) {
 
   return (
     <section
-      className={`lp-stage ${still ? 'is-still' : ''} ${canDraw() ? '' : 'is-flat'}`}
+      className={`lp-stage ${still ? 'is-still' : ''}`}
       ref={section}
       style={still ? undefined : { height: `${(SCREENS * 100).toFixed(1)}svh` }}
     >
       <div className="lp-pin">
-        {canDraw() ? (
-          <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
-        ) : (
-          <FlatSymbol />
-        )}
+        <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
 
         <div className="lp-hero">
           <h1>

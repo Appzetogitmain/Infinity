@@ -1,11 +1,13 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, StyleSheet, View, useAnimatedValue } from 'react-native'
 import type { Mode } from './mode'
-import { Label, color } from './ui'
+import { icons } from './modules/mobility/icons'
+import { Icon, Label, color } from './ui'
 
-const options: { id: Mode; label: string }[] = [
-  { id: 'rides', label: 'Rides' },
-  { id: 'delivery', label: 'Delivery' },
+const options: { id: Mode; label: string; icon: number }[] = [
+  { icon: require('./images/car.png') as number, id: 'rides', label: 'Rides' },
+  { icon: icons.package, id: 'delivery', label: 'Delivery' },
 ]
 /** A shorter swipe is a tap that moved. */
 const SWIPE = 30
@@ -48,7 +50,7 @@ export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mo
       style={styles.track}
     >
       {half > 0 && <Animated.View style={[styles.thumb, { transform: [{ translateX: x }], width: half }]} />}
-      {options.map(({ id, label }) => (
+      {options.map(({ id, label, icon }) => (
         <Pressable
           accessibilityLabel={label}
           accessibilityRole="button"
@@ -58,6 +60,7 @@ export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mo
           onPress={() => !swiped.current && onChange(id)}
           style={styles.option}
         >
+          <Icon size={24} source={icon} tint={color.text} />
           <Label style={[styles.label, id === mode && styles.chosen]}>{label}</Label>
         </Pressable>
       ))}
@@ -66,9 +69,16 @@ export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mo
 }
 
 const styles = StyleSheet.create({
-  track: { backgroundColor: color.night, borderRadius: 24, flexDirection: 'row', height: 48, padding: PAD },
-  thumb: { backgroundColor: color.yellow, borderRadius: 20, bottom: PAD, left: PAD, position: 'absolute', top: PAD },
-  option: { alignItems: 'center', flex: 1, justifyContent: 'center' },
-  label: { color: color.white, fontSize: 16, fontWeight: '600' },
-  chosen: { color: color.text },
+  track: {
+    backgroundColor: color.white,
+    borderRadius: 27,
+    boxShadow: '0px 3px 14px #14130F1F',
+    flexDirection: 'row',
+    height: 54,
+    padding: PAD,
+  },
+  thumb: { backgroundColor: color.yellow, borderRadius: 23, bottom: PAD, left: PAD, position: 'absolute', top: PAD },
+  option: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 9, justifyContent: 'center' },
+  label: { color: color.text, fontSize: 16.5, fontWeight: '500' },
+  chosen: { fontWeight: '700' },
 })

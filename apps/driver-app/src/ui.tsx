@@ -67,7 +67,7 @@ export function useBack(onBack?: () => void) {
   }, [onBack])
 }
 
-/** The main button. Headlights sweep over it when it becomes active. */
+/** The main button. Headlights sweep over it when it becomes active. A null `icon` leaves the words alone. */
 export function Button({
   label,
   onPress,
@@ -77,7 +77,7 @@ export function Button({
 }: {
   label: string
   onPress: () => void
-  icon?: number
+  icon?: number | null
   disabled?: boolean
   busy?: boolean
 }) {
@@ -131,7 +131,7 @@ export function Button({
           ) : (
             <View style={styles.buttonContent}>
               <Label style={styles.buttonLabel}>{label}</Label>
-              <Icon size={19} source={icon} tint={color.text} />
+              {icon !== null && <Icon size={19} source={icon} tint={color.text} />}
             </View>
           )}
         </View>

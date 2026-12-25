@@ -39,6 +39,7 @@ import { useOrderRing } from './src/orderSound'
 import { Page, Sheet, State } from './src/parts'
 import { vehiclePhoto } from './src/Vehicles'
 import { color, useBack } from './src/ui'
+import { useAlerts } from './src/useAlerts'
 import { useDuty } from './src/useDuty'
 import { useEarnings } from './src/useEarnings'
 import { messageOf, useLoad } from './src/useLoad'
@@ -223,9 +224,11 @@ function Approved({
   useEffect(() => {
     if (tripId) Vibration.vibrate(RING)
   }, [tripId])
-  /** Rings until the driver answers or the offer ends. */
+  const [isAlerting, toggleAlerts] = useAlerts()
+  /** Rings until the driver answers or the offer ends, while the bell is on. */
   useOrderRing(
-    offers.some(({ askedPaise, rideId }) => askedPaise === null && !hidden.has(rideId)) || deliveries.ringing.length > 0
+    isAlerting &&
+      (offers.some(({ askedPaise, rideId }) => askedPaise === null && !hidden.has(rideId)) || deliveries.ringing.length > 0)
   )
 
   const { phone } = session
@@ -329,7 +332,8 @@ function Approved({
               onDuty={changeDuty}
               onMode={changeMode}
               onProfile={() => setTab('profile')}
-              onSafety={() => open({ name: 'safety' })}
+              isAlerting={isAlerting}
+              onAlerts={toggleAlerts}
               showProblem={tab !== 'home' || showsDelivery || showsTrip}
             />
             {/* The top bar already stands below the status bar, so the page does not leave that room again. */}

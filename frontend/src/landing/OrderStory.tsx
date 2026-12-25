@@ -90,7 +90,7 @@ export function OrderStory({ still }: { still: boolean }) {
 
     if (still) {
       shown = 4
-      return keepDrawn(() => draw(4 * PER_STEP, 0))
+      return keepDrawn(root, () => draw(4 * PER_STEP, 0))
     }
     return whileSeen(root, ({ at, seconds }) => draw(at, seconds))
   }, [still])

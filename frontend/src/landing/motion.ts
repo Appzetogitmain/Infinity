@@ -33,8 +33,9 @@ function run(now: number) {
   // Read the place of every section before changing any, so that the browser works out the page only once.
   for (const one of followers) one.box = one.root.getBoundingClientRect()
   for (const one of followers) {
-    const { top, bottom } = one.box!
-    if (bottom < 0 || top > screen) {
+    const { top, bottom, width } = one.box!
+    // While its window changes, a page can be 0 wide or high for a moment. Then there is nothing to draw.
+    if (bottom < 0 || top > screen || !width || !screen) {
       one.at = undefined
       continue
     }
@@ -65,7 +66,7 @@ export const follow = (value: number, goal: number, speed: number, step: number)
 /** One phone at a time in the order story. The style sheet has the same rule. */
 export const isUpright = (width: number, height: number) => width < 760 || height > width * 1.2
 
-const query = '(prefers-reduced-motion: reduce), (max-height: 479px)'
+const query = '(prefers-reduced-motion: reduce), (min-height: 1px) and (max-height: 479px)'
 
 /**
  * True when the visitor asked for less motion, and on a phone held sideways, which has no room for scenes that

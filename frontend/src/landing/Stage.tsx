@@ -252,7 +252,7 @@ export function Stage({ still }: { still: boolean }) {
       if (nextActive !== shownActive) setActive((shownActive = nextActive))
     }
 
-    if (still) return keepDrawn(() => draw({ at: 0, step: 0 }))
+    if (still) return keepDrawn(root, () => draw({ at: 0, step: 0 }))
 
     const move = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') return

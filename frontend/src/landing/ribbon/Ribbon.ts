@@ -468,13 +468,17 @@ export class Ribbon {
 }
 
 /** For the page without motion: draws once all is ready, and again when the window changes. */
-export function keepDrawn(draw: () => void) {
+export function keepDrawn(root: HTMLElement, draw: () => void) {
   let isOver = false
-  draw()
-  void painter().whole.then(() => !isOver && draw())
-  window.addEventListener('resize', draw)
+  // While its window changes, a page can be 0 wide for a moment. The next change of size draws it then.
+  const redraw = () => {
+    if (!isOver && root.clientWidth) draw()
+  }
+  redraw()
+  void painter().whole.then(redraw)
+  window.addEventListener('resize', redraw)
   return () => {
     isOver = true
-    window.removeEventListener('resize', draw)
+    window.removeEventListener('resize', redraw)
   }
 }

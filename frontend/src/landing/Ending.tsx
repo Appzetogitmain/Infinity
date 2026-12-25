@@ -75,7 +75,7 @@ export function Ending({
     }
 
     return still
-      ? keepDrawn(() => draw(CLOSING, 0))
+      ? keepDrawn(root, () => draw(CLOSING, 0))
       : whileSeen(root, ({ at, seconds }) => draw(at, seconds))
   }, [still])
 

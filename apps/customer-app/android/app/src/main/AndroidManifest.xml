@@ -14,6 +14,8 @@
       android:theme="@style/AppTheme"
       android:usesCleartextTraffic="${usesCleartextTraffic}"
       android:supportsRtl="true">
+      <!-- From app/build.gradle. Never write the key here: this repository is public. -->
+      <meta-data android:name="com.google.android.geo.API_KEY" android:value="${googleMapsKey}" />
       <activity
         android:name=".MainActivity"
         android:label="@string/app_name"

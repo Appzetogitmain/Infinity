@@ -16,7 +16,7 @@ import { getReferral, useCode } from './referral.service'
 import * as rental from './rental.service'
 import * as reports from './reports.service'
 import * as rides from './rides.service'
-import { getSettings, saveSettings } from './settings.service'
+import { adminMap, getSettings, saveSettings } from './settings.service'
 import { TRACK_PAGE_CSP, trackPage } from './share.page'
 import * as share from './share.service'
 import * as support from './support.service'
@@ -217,6 +217,7 @@ const adminRoutes = Router()
       return messagesOf(idOf(req), null)
     })
   )
+  .get('/map', send(() => adminMap()))
   .get('/settings', send(() => getSettings()))
   .put('/settings', send((req, res) => saveSettings(parse(c.taxiSettingsSchema, req.body), staff(res))))
   .get('/rides', send((req, res) => rides.list(admin(res), parse(c.listRidesSchema, req.query))))

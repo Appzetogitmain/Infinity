@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, Easing, Image, Linking, Platform, Pressable, StyleSheet, Text, View as Box, useAnimatedValue } from 'react-native'
 import type { GestureResponderEvent, ViewStyle } from 'react-native'
+import MapView, { Circle, PROVIDER_GOOGLE, Polyline, Marker as Spot } from 'react-native-maps'
+import { useNativeMap } from './googleMap'
 import { boundsOf, clampZoom, fitTo, moved, onScreen, piecesOf, tilesOf } from './map'
 import type { Point, View } from './map'
 import { icons } from './modules/mobility/icons'
@@ -13,8 +15,9 @@ import { tileFailed, tileLoaded, useGoogleMap, useMapData } from './useTiles'
 const locate = require('./images/locate.png') as number
 const rider = require('./images/rider.webp') as number
 
-// The pictures are Google's when our server hands out a key (src/useTiles.ts), and otherwise the free
-// ones of OpenStreetMap, so the map is never blank. The Customer app has its own copy of this map.
+// Google's own map comes first (src/googleMap.ts). When it does not work, the map is drawn from pictures:
+// Google's when our server hands out a key (src/useTiles.ts), and otherwise the free ones of OpenStreetMap,
+// so the map is never blank. See docs/decisions/0005.
 // The map service asks every app to say its name. A browser does that by itself.
 const headers = Platform.OS === 'web' ? undefined : { 'User-Agent': 'InfinityDriverApp/0.1' }
 
@@ -41,17 +44,7 @@ function touchOf({ nativeEvent: { touches } }: GestureResponderEvent): Touch | u
   }
 }
 
-/** A street map without a native package. It shows all of `fit` until someone moves it. */
-export function StreetMap({
-  fit,
-  markers = [],
-  road = [],
-  isFixed = false,
-  covered = 0,
-  centreAt,
-  style,
-  children,
-}: {
+type Props = {
   fit: Point[]
   markers?: Marker[]
   /** Points of the way to drive. */
@@ -64,7 +57,131 @@ export function StreetMap({
   centreAt?: number
   style?: ViewStyle
   children?: ReactNode
-}) {
+}
+
+/** Google's map, or the free one when Google's does not load. It shows all of `fit` until someone moves it. */
+export function StreetMap(props: Props) {
+  const { isGoogle, onStarted } = useNativeMap()
+  return (
+    <Box style={[styles.map, props.style]}>
+      {isGoogle ? <GoogleStreetMap {...props} onStarted={onStarted} /> : <FreeStreetMap {...props} />}
+      {props.children}
+    </Box>
+  )
+}
+
+function GoogleStreetMap({ fit, markers = [], road = [], isFixed = false, covered = 0, centreAt, onStarted }: Props & { onStarted: () => void }) {
+  const map = useRef<MapView>(null)
+  const [size, setSize] = useState({ height: 0, width: 0 })
+  const [isReady, setIsReady] = useState(false)
+  const [isMoved, setIsMoved] = useState(false)
+  // Google keeps the middle of the camera between the parts that are covered.
+  const { center, zoom } = fitTo(fit, { height: Math.max(80, size.height - covered - LOGO), width: size.width })
+  const { latitude, longitude } = center
+  const canFollow = isReady && size.width > 0 && !isMoved
+
+  useEffect(() => {
+    if (!canFollow) return
+    // The map first has to know its new padding.
+    const timer = setTimeout(() => map.current?.animateCamera({ center: { latitude, longitude }, zoom }, { duration: 500 }), 60)
+    return () => clearTimeout(timer)
+  }, [canFollow, latitude, longitude, zoom, covered])
+
+  return (
+    <Box
+      accessibilityLabel="Map"
+      onLayout={({ nativeEvent: { layout } }) => setSize({ height: layout.height, width: layout.width })}
+      style={styles.fill}
+    >
+      <MapView
+        initialCamera={{ altitude: 0, center, heading: 0, pitch: 0, zoom: 13 }}
+        mapPadding={{ bottom: LOGO, left: 0, right: 0, top: covered }}
+        moveOnMarkerPress={false}
+        onMapReady={() => {
+          onStarted()
+          setIsReady(true)
+        }}
+        onRegionChangeStart={(_, { isGesture }) => {
+          if (isGesture) setIsMoved(true)
+        }}
+        pitchEnabled={false}
+        provider={PROVIDER_GOOGLE}
+        ref={map}
+        rotateEnabled={false}
+        scrollEnabled={!isFixed}
+        showsCompass={false}
+        showsMyLocationButton={false}
+        style={StyleSheet.absoluteFill}
+        toolbarEnabled={false}
+        zoomEnabled={!isFixed}
+      >
+        {road.length > 1 && <Polyline coordinates={road} lineCap="round" lineJoin="round" strokeColor={color.night} strokeWidth={ROAD} zIndex={1} />}
+        {markers.map((marker) => (
+          <GooglePin key={marker.id} marker={marker} />
+        ))}
+      </MapView>
+      {(isMoved || centreAt !== undefined) && <Centre at={centreAt} onPress={() => setIsMoved(false)} />}
+    </Box>
+  )
+}
+
+function GooglePin({ marker: { latitude, longitude, kind, photo, isActive, isRider = false } }: { marker: Marker }) {
+  // Google draws a picture of the pin. It needs a moment until the photo is there.
+  const what = `${kind} ${photo} ${isRider}`
+  const [drawn, setDrawn] = useState<string>()
+  useEffect(() => {
+    const timer = setTimeout(() => setDrawn(what), 1_500)
+    return () => clearTimeout(timer)
+  }, [what])
+  const at = { latitude, longitude }
+  return (
+    <>
+      {isActive && <Waves at={at} tint={isRider ? BLUE : color.yellow} />}
+      <Spot anchor={{ x: 0.5, y: 0.5 }} coordinate={at} tappable={false} tracksViewChanges={drawn !== what} zIndex={kind === 'me' ? 3 : 2}>
+        {kind !== 'me' ? (
+          <Box style={[styles.pin, styles[kind]]} />
+        ) : isRider ? (
+          <Box style={styles.rider}>
+            <Rider />
+          </Box>
+        ) : (
+          <Me isFlat photo={photo} />
+        )}
+      </Spot>
+    </>
+  )
+}
+
+const WAVE_MS = 2_600
+const WAVE_STEP_MS = 80
+
+/** The same waves as Radar, on the ground: a picture of a pin cannot move. */
+function Waves({ at, tint }: { at: Point; tint: string }) {
+  const [clock, setClock] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setClock((now) => (now + WAVE_STEP_MS / WAVE_MS) % 1), WAVE_STEP_MS)
+    return () => clearInterval(timer)
+  }, [])
+  return [0, 0.5].map((delay) => {
+    const part = (clock + delay) % 1
+    const strength = Math.round(0.45 * Math.min(1, part / 0.15) * (1 - part) * 255)
+    return <Circle center={at} fillColor={`${tint}${strength.toString(16).padStart(2, '0')}`} key={delay} radius={50 + 210 * part} strokeWidth={0} />
+  })
+}
+
+const Centre = ({ at, onPress }: { at: number | undefined; onPress: () => void }) => (
+  <Pressable
+    accessibilityLabel="Centre the map"
+    accessibilityRole="button"
+    onPress={onPress}
+    style={at === undefined ? styles.centre : [styles.locate, { top: at }]}
+  >
+    <Icon size={at === undefined ? 21 : 25} source={at === undefined ? icons.navigate : locate} tint={color.text} />
+  </Pressable>
+)
+
+/** Drawn from pictures, without a native package. */
+function FreeStreetMap({ fit, markers = [], road = [], isFixed = false, covered = 0, centreAt }: Props) {
   const [size, setSize] = useState({ height: 0, width: 0 })
   const [own, setOwn] = useState<View>()
   const start = useRef<{ touch: Touch; view: View }>(undefined)
@@ -90,7 +207,7 @@ export function StreetMap({
   return (
     <Box
       onLayout={({ nativeEvent: { layout } }) => setSize({ height: layout.height, width: layout.width })}
-      style={[styles.map, style]}
+      style={styles.fill}
     >
       <Box
         accessibilityLabel="Map"
@@ -129,16 +246,7 @@ export function StreetMap({
           ))}
         {size.width > 0 && markers.map((marker) => <Pin key={marker.id} marker={marker} {...onScreen(marker, view, size)} />)}
       </Box>
-      {(own || centreAt !== undefined) && (
-        <Pressable
-          accessibilityLabel="Centre the map"
-          accessibilityRole="button"
-          onPress={() => setOwn(undefined)}
-          style={centreAt === undefined ? styles.centre : [styles.locate, { top: centreAt }]}
-        >
-          <Icon size={centreAt === undefined ? 21 : 25} source={centreAt === undefined ? icons.navigate : locate} tint={color.text} />
-        </Pressable>
-      )}
+      {(own || centreAt !== undefined) && <Centre at={centreAt} onPress={() => setOwn(undefined)} />}
       {google ? (
         <Text style={styles.credit}>Google Maps · {mapData}</Text>
       ) : (
@@ -146,34 +254,43 @@ export function StreetMap({
           © OpenStreetMap
         </Text>
       )}
-      {children}
     </Box>
   )
 }
 
 function Pin({ marker, left, top }: { marker: Marker; left: number; top: number }) {
   if (marker.kind !== 'me') {
-    return <Box style={[styles.pin, styles[marker.kind], { left: left - 11, top: top - 11 }]} />
+    return <Box style={[styles.pin, styles[marker.kind], styles.placed, { left: left - 11, top: top - 11 }]} />
   }
   if (marker.isRider) {
     return (
-      <Box style={[styles.rider, { left: left - HALO / 2, top: top - HALO / 2 }]}>
+      <Box style={[styles.rider, styles.placed, { left: left - HALO / 2, top: top - HALO / 2 }]}>
         {marker.isActive && <Radar reach={1.7} style={styles.riderWave} />}
-        <Box style={styles.halo} />
-        <Image resizeMode="contain" source={rider} style={styles.riderArt} />
-        <Box style={styles.here} />
+        <Rider />
       </Box>
     )
   }
   return (
     <Box style={[styles.me, { left: left - ME / 2, top: top - ME / 2 }]}>
       {marker.isActive && <Radar reach={4.2} style={styles.wave} />}
-      <Box style={styles.meDisc}>
-        {marker.photo !== undefined && <Image resizeMode="contain" source={marker.photo} style={styles.mePhoto} />}
-      </Box>
+      <Me photo={marker.photo} />
     </Box>
   )
 }
+
+/** The delivery rider in a blue circle. */
+const Rider = () => (
+  <>
+    <Box style={styles.halo} />
+    <Image resizeMode="contain" source={rider} style={styles.riderArt} />
+    <Box style={styles.here} />
+  </>
+)
+
+/** `isFlat`: a picture of a shadow gets a square edge. */
+const Me = ({ photo, isFlat = false }: { photo: number | undefined; isFlat?: boolean }) => (
+  <Box style={[styles.meDisc, isFlat && styles.flat]}>{photo !== undefined && <Image resizeMode="contain" source={photo} style={styles.mePhoto} />}</Box>
+)
 
 /** Waves around the driver while the app looks for rides. */
 function Radar({ reach, style }: { reach: number; style: ViewStyle }) {
@@ -207,6 +324,8 @@ const ME = 58
 const HALO = 92
 const BLUE = '#1A73E8'
 const ROAD = 5
+/** The panel covers this much at the bottom. Google's name has to stay visible above it. */
+const LOGO = 26
 
 const styles = StyleSheet.create({
   map: { backgroundColor: '#ECEAE4', overflow: 'hidden' },
@@ -222,9 +341,9 @@ const styles = StyleSheet.create({
     borderWidth: 5,
     boxShadow: '0px 2px 7px #14130F80',
     height: 22,
-    position: 'absolute',
     width: 22,
   },
+  placed: { position: 'absolute' },
   pickup: { backgroundColor: color.success },
   stop: { backgroundColor: color.amber },
   drop: { backgroundColor: color.error, borderRadius: 5 },
@@ -241,8 +360,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: ME,
   },
+  flat: { boxShadow: 'none' },
   mePhoto: { height: 40, width: 44 },
-  rider: { alignItems: 'center', height: HALO, justifyContent: 'center', position: 'absolute', width: HALO },
+  rider: { alignItems: 'center', height: HALO, justifyContent: 'center', width: HALO },
   halo: { backgroundColor: `${BLUE}26`, borderRadius: HALO / 2, inset: 0, position: 'absolute' },
   riderWave: { backgroundColor: BLUE, borderRadius: HALO / 2, height: HALO, position: 'absolute', width: HALO },
   riderArt: { height: 60, marginTop: 8, width: 42 },

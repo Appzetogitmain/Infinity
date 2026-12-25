@@ -20,6 +20,7 @@ vi.mock('@/core/settings/app-settings', () => ({
     keys: {
       RAZORPAY_MODE: { value: 'test' }, RAZORPAY_TEST_KEY_ID: { value: 'rzp_test_1' }, RAZORPAY_TEST_KEY_SECRET: { value: SECRET },
       RAZORPAY_WEBHOOK_SECRET: { value: WEBHOOK_SECRET },
+      GOOGLE_MAPS_API_KEY: { value: 'for-browsers' }, GOOGLE_MAPS_SERVER_API_KEY: { value: 'for-the-server' },
     },
   }),
 }))
@@ -331,6 +332,11 @@ describe('mobility', () => {
     })
   }
   const settings = (body: object) => call('put', '/admin/settings', admin, taxiSettingsSchema.parse(body)).expect(200)
+
+  it('gives the browser key of the map to admins only, and never the server key', async () => {
+    expect((await call('get', '/admin/map', admin).expect(200)).body.data).toEqual({ googleKey: 'for-browsers' })
+    await call('get', '/admin/map', await signIn('customer')).expect(401)
+  })
 
   it('settles an online ride only after a checked payment, and gives the tip to the driver', async () => {
     const [customer, driver] = [await signIn('customer'), await signIn('driver')]

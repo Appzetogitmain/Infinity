@@ -38,6 +38,7 @@ export default defineConfig(({ mode }) => ({
     alias: [
       { find: /^react-native$/, replacement: resolve(web, 'react-native.js') },
       { find: 'react-native-razorpay', replacement: resolve(web, 'razorpay.js') },
+      { find: 'react-native-maps', replacement: resolve(web, 'google-map.js') },
       { find: '@maplibre/maplibre-react-native', replacement: resolve(web, 'maplibre.jsx') },
       ...['contracts', 'mobile-core', 'mobile-ui', 'tokens'].map((name) => ({
         find: `@shared/${name}`,

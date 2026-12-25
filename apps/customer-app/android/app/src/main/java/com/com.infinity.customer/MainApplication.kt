@@ -17,6 +17,7 @@ class MainApplication : Application(), ReactApplication {
           add(LocationPackage())
           add(PickerPackage())
           add(VoicePackage())
+          add(GoogleMapPackage())
           add(SplashSoundPackage())
         },
     )

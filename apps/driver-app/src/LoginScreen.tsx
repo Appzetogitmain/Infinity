@@ -17,6 +17,7 @@ import {
 } from 'react-native'
 import type { TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ApiRequestError } from '@shared/contracts/http'
 import { VehicleShow } from './Vehicles'
 import { TEST_CODE, checkOtp, sendOtp, showPhone } from './auth'
 import type { Session } from './auth'
@@ -28,6 +29,8 @@ const PHONE = 0
 const OTP = 1
 const OTP_LENGTH = 6
 const RESEND_SECONDS = 30
+/** The shorter wait when nothing answered. */
+const RETRY_SECONDS = 5
 
 /** Mobile number, then OTP, below the city at night and the vehicles of the app. */
 export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }) {
@@ -39,6 +42,10 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [wait, setWait] = useState(0)
+  /** The number of the last send. `failed`: nothing was sent to it. */
+  const [sent, setSent] = useState({ to: '', failed: false })
+  /** Set at once, unlike `busy`, so taps in the same moment ask the server only once. */
+  const asking = useRef(false)
   const codeInput = useRef<TextInputInstance>(null)
 
   const open = useAnimatedValue(0)
@@ -96,16 +103,35 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
     }).start()
   }
 
+  const showCodeStep = () => {
+    setSent({ to: phone, failed: false })
+    setCode('')
+    setWait(RESEND_SECONDS)
+    goTo(OTP)
+  }
+
   const requestCode = async () => {
+    if (asking.current) return
+    // Asked a moment ago: that code still works, and the server refuses another one this soon.
+    if (phone === sent.to && wait > 0) {
+      if (!sent.failed) goTo(OTP)
+      return
+    }
+    asking.current = true
     setBusy(true)
     try {
       await sendOtp(phone)
-      setCode('')
-      setWait(RESEND_SECONDS)
-      goTo(OTP)
+      showCodeStep()
     } catch (e) {
-      fail(messageOf(e))
+      // For example when the first answer was lost on the way: the code may be on the phone already.
+      if (e instanceof ApiRequestError && e.code === 'OTP_COOLDOWN') showCodeStep()
+      else {
+        setSent({ to: phone, failed: true })
+        setWait(e instanceof ApiRequestError ? RESEND_SECONDS : RETRY_SECONDS)
+        fail(messageOf(e))
+      }
     }
+    asking.current = false
     setBusy(false)
   }
 
@@ -113,10 +139,13 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
     const next = text.replace(/\D/g, '').slice(0, OTP_LENGTH)
     setCode(next)
     setError(undefined)
-    if (next.length < OTP_LENGTH || busy || verified) return
+    if (next.length < OTP_LENGTH || asking.current || verified) return
+    asking.current = true
     setBusy(true)
     const session = await checkOtp(phone, next).catch((e: unknown) => messageOf(e))
     setBusy(false)
+    // A code that worked keeps the lock, so it is never sent a second time.
+    asking.current = typeof session !== 'string'
     if (typeof session !== 'string') {
       setVerified(true)
       Keyboard.dismiss()
@@ -133,6 +162,7 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
   }
 
   const phoneValid = rules.phone.error(phone) === ''
+  const held = sent.failed && phone === sent.to && wait > 0
 
   return (
     <Animated.View needsOffscreenAlphaCompositing style={[styles.screen, { opacity: fade }]}>
@@ -195,6 +225,7 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
                   keyboardType="number-pad"
                   label="Mobile number"
                   onChangeText={(text) => {
+                    if (asking.current) return // the number being sent stays in the field
                     setPhone(rules.phone.clean(text))
                     setError(undefined)
                   }}
@@ -277,8 +308,8 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
             ) : (
               <Button
                 busy={busy}
-                disabled={!phoneValid}
-                label="Send OTP"
+                disabled={!phoneValid || held}
+                label={held ? `Try again in ${wait}s` : 'Send OTP'}
                 onPress={() => void requestCode()}
               />
             )}

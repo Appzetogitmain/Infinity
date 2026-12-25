@@ -32,10 +32,11 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 - Sign-up photos are switched off (`canSendPhotos` in `src/SignUpScreen.tsx`) until `core/media` can store files. Our team checks the papers in person.
 - The client has to confirm the document list in `src/modules/mobility/vehicles.ts`
-- Login on the live server needs SMS keys. Test phones from the developer panel can log in without them after the next deployment ([core](core.md))
+- Login on the live server needs SMS keys, or the next deployment: then Default OTP of the developer panel, which is on, lets every phone log in without an SMS ([core](core.md))
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: sending or checking a code stays one request however fast it is tapped. After a failed send the button waits (30 seconds, 5 when nothing answered), sending gives up after 20 seconds, and "a code was just asked for" opens the code step. Tried in the browser preview with made-up answers.
 - 2026-12-25, Aman: added the missing parts of the existing driver app, in Ankit's new look. `StreetMap` takes a `road`, and `Sheet` scrolls when it is long. Tried in the browser preview with made-up answers.
 - 2026-12-24, Ankit: new look with real vehicle pictures, map home, map on trip pages and a light header everywhere. `src/map.ts` and `src/StreetMap.tsx` follow the customer app's map, so fix map bugs in both. A full ride with the real backend comes next.
 - 2026-12-24, Ankit: tried login and sign-up on an Android 14 phone with a backend on a PC and `infinity_dev`. Rides come next.

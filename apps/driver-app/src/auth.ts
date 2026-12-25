@@ -35,11 +35,21 @@ export function showPhone(phone: string) {
   return phone.length > 5 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone
 }
 
-/** The code a backend on your own PC accepts. The live server sends a real SMS instead. */
+/** The code a backend on your own PC accepts. The live server sends a real SMS, unless Default OTP is on. */
 export const TEST_CODE = '123456'
 
-export const sendOtp = (phone: string) =>
-  api('/accounts/driver/otp', otpSentSchema, { body: { phone }, method: 'POST' })
+/** Gives up after 20 seconds, so the button never spins for good. */
+export async function sendOtp(phone: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Could not connect. Check your internet and try again.')), 20_000)
+  })
+  try {
+    return await Promise.race([api('/accounts/driver/otp', otpSentSchema, { body: { phone }, method: 'POST' }), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** Throws with the reason when the code is refused. */
 export async function checkOtp(phone: string, code: string): Promise<Session> {

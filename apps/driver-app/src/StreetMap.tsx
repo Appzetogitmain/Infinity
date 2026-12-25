@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, Easing, Image, Linking, Platform, Pressable, StyleSheet, Text, View as Box, useAnimatedValue } from 'react-native'
@@ -9,12 +10,22 @@ import { tileUrl } from './tiles'
 import { Icon, color } from './ui'
 import { tileFailed, tileLoaded, useGoogleMap, useMapData } from './useTiles'
 
+const locate = require('./images/locate.png') as number
+const rider = require('./images/rider.webp') as number
+
 // The pictures are Google's when our server hands out a key (src/useTiles.ts), and otherwise the free
 // ones of OpenStreetMap, so the map is never blank. The Customer app has its own copy of this map.
 // The map service asks every app to say its name. A browser does that by itself.
 const headers = Platform.OS === 'web' ? undefined : { 'User-Agent': 'InfinityDriverApp/0.1' }
 
-export type Marker = Point & { id: string; kind: 'pickup' | 'stop' | 'drop' | 'me'; photo?: number; isActive?: boolean }
+export type Marker = Point & {
+  id: string
+  kind: 'pickup' | 'stop' | 'drop' | 'me'
+  photo?: number
+  isActive?: boolean
+  /** The driver drawn as the delivery rider, instead of the photo in a disc. */
+  isRider?: boolean
+}
 type Touch = { x: number; y: number; spread: number; count: number }
 
 /** The middle of the fingers, and how far they are apart. */
@@ -37,6 +48,7 @@ export function StreetMap({
   road = [],
   isFixed = false,
   covered = 0,
+  centreAt,
   style,
   children,
 }: {
@@ -48,6 +60,8 @@ export function StreetMap({
   isFixed?: boolean
   /** Height at the top that other things cover. The map keeps `fit` below it. */
   covered?: number
+  /** Keeps a "Centre the map" button this far below the top. Without it, one shows once the map was moved. */
+  centreAt?: number
   style?: ViewStyle
   children?: ReactNode
 }) {
@@ -115,9 +129,14 @@ export function StreetMap({
           ))}
         {size.width > 0 && markers.map((marker) => <Pin key={marker.id} marker={marker} {...onScreen(marker, view, size)} />)}
       </Box>
-      {own && (
-        <Pressable accessibilityLabel="Centre the map" accessibilityRole="button" onPress={() => setOwn(undefined)} style={styles.centre}>
-          <Icon size={21} source={icons.navigate} tint={color.text} />
+      {(own || centreAt !== undefined) && (
+        <Pressable
+          accessibilityLabel="Centre the map"
+          accessibilityRole="button"
+          onPress={() => setOwn(undefined)}
+          style={centreAt === undefined ? styles.centre : [styles.locate, { top: centreAt }]}
+        >
+          <Icon size={centreAt === undefined ? 21 : 25} source={centreAt === undefined ? icons.navigate : locate} tint={color.text} />
         </Pressable>
       )}
       {google ? (
@@ -136,9 +155,19 @@ function Pin({ marker, left, top }: { marker: Marker; left: number; top: number 
   if (marker.kind !== 'me') {
     return <Box style={[styles.pin, styles[marker.kind], { left: left - 11, top: top - 11 }]} />
   }
+  if (marker.isRider) {
+    return (
+      <Box style={[styles.rider, { left: left - HALO / 2, top: top - HALO / 2 }]}>
+        {marker.isActive && <Radar reach={1.7} style={styles.riderWave} />}
+        <Box style={styles.halo} />
+        <Image resizeMode="contain" source={rider} style={styles.riderArt} />
+        <Box style={styles.here} />
+      </Box>
+    )
+  }
   return (
     <Box style={[styles.me, { left: left - ME / 2, top: top - ME / 2 }]}>
-      {marker.isActive && <Radar />}
+      {marker.isActive && <Radar reach={4.2} style={styles.wave} />}
       <Box style={styles.meDisc}>
         {marker.photo !== undefined && <Image resizeMode="contain" source={marker.photo} style={styles.mePhoto} />}
       </Box>
@@ -147,7 +176,7 @@ function Pin({ marker, left, top }: { marker: Marker; left: number; top: number 
 }
 
 /** Waves around the driver while the app looks for rides. */
-function Radar() {
+function Radar({ reach, style }: { reach: number; style: ViewStyle }) {
   const clock = useAnimatedValue(0)
   useEffect(() => {
     const waves = Animated.loop(
@@ -162,10 +191,10 @@ function Radar() {
       <Animated.View
         key={delay}
         style={[
-          styles.wave,
+          style,
           {
             opacity: wave.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.45, 0] }),
-            transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.9, 4.2] }) }],
+            transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.9, reach] }) }],
           },
         ]}
       />
@@ -174,6 +203,9 @@ function Radar() {
 }
 
 const ME = 58
+/** The blue circle around the delivery rider, and the blue of "you are here" on maps. */
+const HALO = 92
+const BLUE = '#1A73E8'
 const ROAD = 5
 
 const styles = StyleSheet.create({
@@ -210,6 +242,22 @@ const styles = StyleSheet.create({
     width: ME,
   },
   mePhoto: { height: 40, width: 44 },
+  rider: { alignItems: 'center', height: HALO, justifyContent: 'center', position: 'absolute', width: HALO },
+  halo: { backgroundColor: `${BLUE}26`, borderRadius: HALO / 2, inset: 0, position: 'absolute' },
+  riderWave: { backgroundColor: BLUE, borderRadius: HALO / 2, height: HALO, position: 'absolute', width: HALO },
+  riderArt: { height: 60, marginTop: 8, width: 42 },
+  here: { backgroundColor: BLUE, borderRadius: 5, height: 10, position: 'absolute', top: 8, width: 10 },
+  locate: {
+    alignItems: 'center',
+    backgroundColor: color.white,
+    borderRadius: 14,
+    boxShadow: '0px 3px 10px #14130F30',
+    height: 48,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 12,
+    width: 48,
+  },
   centre: {
     alignItems: 'center',
     backgroundColor: color.white,

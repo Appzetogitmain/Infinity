@@ -3,19 +3,18 @@ import { useEffect } from 'react'
 import { Animated, Pressable, StyleSheet, View, useAnimatedValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Mode } from './mode'
-import { icons } from './modules/mobility/icons'
 import { Icon, Label, color } from './ui'
 
 const tabs = [
-  { icon: require('./images/home.png') as number, id: 'home', label: 'Home' },
+  { icon: require('./images/home-fill.png') as number, id: 'home', label: 'Feed' },
   { icon: require('./images/car.png') as number, id: 'trips', label: 'Trips' },
-  { icon: require('./images/wallet.png') as number, id: 'earnings', label: 'Earnings' },
+  { icon: require('./images/chart.png') as number, id: 'earnings', label: 'Earning' },
   { icon: require('./images/person.png') as number, id: 'profile', label: 'Profile' },
 ] as const
 export type Tab = (typeof tabs)[number]['id']
 
 /** In Delivery the second tab lists orders instead of trips. */
-const orders = { icon: icons.package, label: 'Orders' }
+const orders = { icon: require('./images/clipboard.png') as number, label: 'Orders' }
 
 export function TabBar({ tab, mode, onChange }: { tab: Tab; mode: Mode; onChange: (tab: Tab) => void }) {
   const { bottom } = useSafeAreaInsets()
@@ -44,7 +43,7 @@ function Item({
   useEffect(() => {
     Animated.spring(on, { friction: 7, tension: 90, toValue: active ? 1 : 0, useNativeDriver: true }).start()
   }, [active, on])
-  const tint = active ? color.amber : color.textMuted
+  const tint = active ? color.amber : color.text
   return (
     <Pressable
       accessibilityLabel={label}
@@ -53,10 +52,8 @@ function Item({
       onPress={onPress}
       style={styles.tab}
     >
-      <View style={styles.iconSpace}>
-        <Animated.View style={[styles.pill, { opacity: on, transform: [{ scaleX: on }] }]} />
-        <Icon size={23} source={icon} tint={tint} />
-      </View>
+      <Animated.View style={[styles.pill, { opacity: on, transform: [{ scaleX: on }] }]} />
+      <Icon size={25} source={icon} tint={tint} />
       <Label style={[styles.label, { color: tint }, active && styles.labelActive]}>{label}</Label>
     </Pressable>
   )
@@ -74,9 +71,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingTop: 8,
   },
-  tab: { alignItems: 'center', flex: 1, gap: 2, minHeight: 52 },
-  iconSpace: { alignItems: 'center', height: 32, justifyContent: 'center', width: 60 },
-  pill: { backgroundColor: color.tint, borderRadius: 16, inset: 0, position: 'absolute' },
-  label: { fontSize: 11.5, fontWeight: '500' },
-  labelActive: { fontWeight: '600' },
+  tab: { alignItems: 'center', flex: 1, gap: 3, justifyContent: 'center', minHeight: 56 },
+  // Cream behind the whole chosen tab.
+  pill: { backgroundColor: `${color.yellow}2E`, borderRadius: 18, bottom: 0, left: 6, position: 'absolute', right: 6, top: 0 },
+  label: { fontSize: 12, fontWeight: '500' },
+  labelActive: { fontWeight: '700' },
 })

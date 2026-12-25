@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Image, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
-import { DutyProblem } from './DutySwitch'
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
+import { DutyProblem, OnlineTime } from './DutySwitch'
 import { StreetMap } from './StreetMap'
 import type { Marker } from './StreetMap'
 import { DrivingVehicle, Road, vehiclePhoto } from './Vehicles'
 import type { Driver } from './auth'
 import { DeliveryOffers } from './delivery/Offers'
+import { ringKey } from './delivery/model'
 import type { Deliveries } from './delivery/useDelivery'
 import { rupees } from './format'
 import { drawnVehicle, takesPassengers } from './mode'
@@ -25,7 +26,13 @@ const INDORE = [
 ]
 const none = { count: 0, paise: 0 }
 
-/** The map with the driver on it, the numbers of today above it, and requests when there are some. */
+/** The same way on the other side of the driver. Fitting both keeps the driver in the middle of the map. */
+const mirrored = (point: { latitude: number; longitude: number }, about: { latitude: number; longitude: number }) => ({
+  latitude: 2 * about.latitude - point.latitude,
+  longitude: 2 * about.longitude - point.longitude,
+})
+
+/** The map with the driver on it. The numbers of today lie over it, until a request comes up from below. */
 export function HomeScreen({
   driver,
   duty,
@@ -53,9 +60,15 @@ export function HomeScreen({
   const isRides = mode === 'rides'
   const pickup = hasOffers ? (hasRides ? rides.offers[0]?.pickup : (deliveries.offers[0]?.store.location ?? undefined)) : undefined
   const markers: Marker[] = []
-  if (place) markers.push({ ...place, id: 'me', isActive: online, kind: 'me', photo: vehiclePhoto[vehicle] })
+  if (place) {
+    markers.push({ ...place, id: 'me', isActive: online, isRider: mode === 'delivery', kind: 'me', photo: vehiclePhoto[vehicle] })
+  }
   if (pickup) markers.push({ ...pickup, id: 'pickup', kind: 'pickup' })
-  const [covered, setCovered] = useState(0) // height of the card over the map
+  const [covered, setCovered] = useState(0) // height of what lies over the map
+  // The handle makes the requests small, to see the map. A new request opens them again.
+  const asked = [...rides.offers.map((offer) => offer.rideId), ...deliveries.offers.map(ringKey)].join()
+  const [smallFor, setSmallFor] = useState('')
+  const isSmall = smallFor === asked
   const problem = rides.error || (isRides ? '' : deliveries.error)
   const noRides = isRides && !takesPassengers(services)
 
@@ -66,46 +79,50 @@ export function HomeScreen({
 
   return (
     <View style={styles.page}>
-      <View style={styles.fill}>
+      <View style={styles.mapFrame}>
         <StreetMap
+          centreAt={covered + 6}
           covered={pickup ? covered : 0}
-          fit={place ? (pickup ? [place, pickup] : [place]) : INDORE}
+          fit={place ? (pickup ? [place, pickup, mirrored(pickup, place)] : [place]) : INDORE}
           markers={markers}
           style={styles.fill}
         />
         <View onLayout={(e) => setCovered(e.nativeEvent.layout.height + 8)} pointerEvents="box-none" style={styles.top}>
-          <View style={[styles.card, styles.info]}>
-            {online && !hasOffers && <Searching />}
-            <View style={styles.fill}>
-              <View style={styles.row}>
-                <View style={[styles.dot, online && styles.dotOn]} />
-                <Label accessibilityLiveRegion="polite" style={styles.state}>
-                  {state}
-                </Label>
-                <Label accessibilityLabel={`Vehicle number ${driver.vehicleNumber}`} style={styles.number}>
-                  {driver.vehicleNumber}
-                </Label>
+          {!hasOffers && (
+            <View style={[styles.card, styles.info]}>
+              {online && <Searching />}
+              <View style={styles.fill}>
+                <View style={styles.row}>
+                  <View style={[styles.dot, online && styles.dotOn]} />
+                  <Label accessibilityLiveRegion="polite" style={styles.state}>
+                    {state}
+                  </Label>
+                  {online && <OnlineTime since={duty.since} />}
+                  <Label accessibilityLabel={`Vehicle number ${driver.vehicleNumber}`} style={styles.number}>
+                    {driver.vehicleNumber}
+                  </Label>
+                </View>
+                <View style={[styles.row, styles.sums]}>
+                  <Sum label="Today" value={rupees(today.paise)} />
+                  <View style={styles.divider} />
+                  <Sum label={isRides ? 'Trips' : 'Deliveries'} value={String(today.count)} />
+                  <View style={styles.divider} />
+                  <Sum label="7 days" value={rupees(week.paise)} />
+                </View>
               </View>
-              <View style={[styles.row, styles.sums]}>
-                <Sum label="Today" value={rupees(today.paise)} />
-                <View style={styles.divider} />
-                <Sum label={isRides ? 'Trips' : 'Deliveries'} value={String(today.count)} />
-                <View style={styles.divider} />
-                <Sum label="7 days" value={rupees(week.paise)} />
+              {/* It drives while online and waits while offline. */}
+              <View aria-hidden style={styles.vehicle}>
+                {online ? (
+                  <>
+                    <DrivingVehicle type={vehicle} width={vehicle === 'cab' ? 92 : 80} />
+                    <Road tint="#BDB7A6" />
+                  </>
+                ) : (
+                  <Image resizeMode="contain" source={vehiclePhoto[vehicle]} style={styles.photo} />
+                )}
               </View>
             </View>
-            {/* It drives while online and waits while offline. */}
-            <View aria-hidden style={styles.vehicle}>
-              {online ? (
-                <>
-                  <DrivingVehicle type={vehicle} width={vehicle === 'cab' ? 92 : 80} />
-                  <Road tint="#BDB7A6" />
-                </>
-              ) : (
-                <Image resizeMode="contain" source={vehiclePhoto[vehicle]} style={styles.photo} />
-              )}
-            </View>
-          </View>
+          )}
           {(duty.error !== '' || problem !== '' || noRides) && (
             <View style={[styles.card, styles.banner]}>
               <DutyProblem duty={duty} onChange={onDuty} />
@@ -117,7 +134,16 @@ export function HomeScreen({
       </View>
 
       {hasOffers && (
-        <View style={styles.requests}>
+        <View style={[styles.requests, isSmall && styles.small]}>
+          <Pressable
+            accessibilityLabel={isSmall ? 'Show the request' : 'Show more of the map'}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: !isSmall }}
+            onPress={() => setSmallFor(isSmall ? '' : asked)}
+            style={styles.grip}
+          >
+            <View style={styles.handle} />
+          </Pressable>
           <ScrollView contentContainerStyle={styles.content} refreshControl={pull} showsVerticalScrollIndicator={false}>
             {hasRides && <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />}
             <DeliveryOffers deliveries={deliveries} from={place} />
@@ -159,9 +185,10 @@ function Sum({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { backgroundColor: color.white, flex: 1 },
+  mapFrame: { borderTopLeftRadius: 22, borderTopRightRadius: 22, flex: 1, overflow: 'hidden' },
 
-  top: { gap: 8, left: 8, position: 'absolute', right: 8, top: 8 },
-  card: { backgroundColor: color.white, borderRadius: 12, boxShadow: '0px 2px 10px #14130F26', overflow: 'hidden' },
+  top: { gap: 8, left: 10, position: 'absolute', right: 10, top: 10 },
+  card: { backgroundColor: color.white, borderRadius: 16, boxShadow: '0px 2px 10px #14130F26', overflow: 'hidden' },
   info: { alignItems: 'center', flexDirection: 'row' },
   banner: { gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
@@ -181,12 +208,16 @@ const styles = StyleSheet.create({
 
   requests: {
     backgroundColor: color.white,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     boxShadow: '0px -4px 18px #14130F29',
-    marginTop: -16,
-    maxHeight: '68%',
+    marginTop: -22,
+    maxHeight: '76%',
     overflow: 'hidden',
   },
-  content: { gap: 12, padding: 14 },
+  small: { maxHeight: 100 },
+  grip: { alignItems: 'center', height: 24, justifyContent: 'center' },
+  handle: { backgroundColor: '#D8D4C8', borderRadius: 3, height: 5, width: 46 },
+  // The tab bar lies over the last 22 points.
+  content: { gap: 12, paddingBottom: 34, paddingHorizontal: 16, paddingTop: 4 },
 })

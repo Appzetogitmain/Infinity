@@ -5,15 +5,15 @@ import { Problem, SmallButton } from './parts'
 import { Label, color } from './ui'
 import type { Duty } from './useDuty'
 
-const TRACK = 58
-const THUMB = 26
+const TRACK = 46
+const THUMB = 20
 const PAD = 3
 /** A sideways move this long is a drag of the switch. */
 const DRAG = 10
 
-/** On or off duty: a switch with its state written beside it. Tap it, or drag the thumb. */
+/** On or off duty: a pill with the state written beside the switch. Tap it, or drag the thumb. */
 export function DutySwitch({ duty, onChange }: { duty: Duty; onChange: (online: boolean) => void }) {
-  const { busy, isOnline: online, since } = duty
+  const { busy, isOnline: online } = duty
   const x = useAnimatedValue(online ? TRACK - THUMB - PAD * 2 : 0)
   const start = useRef(0)
   // A browser also clicks after a drag that ends on the switch. Such a click is not a tap.
@@ -46,12 +46,10 @@ export function DutySwitch({ duty, onChange }: { duty: Duty; onChange: (online: 
         disabled={busy}
         hitSlop={8}
         onPress={() => !dragged.current && onChange(!online)}
-        style={styles.control}
+        style={[styles.control, online && styles.controlOn]}
       >
-        <View style={styles.words}>
-          <Label style={[styles.state, online && styles.stateOn]}>{online ? 'Online' : 'Offline'}</Label>
-          {online && <Timer since={since} />}
-        </View>
+        <View style={[styles.dot, online && styles.dotOn]} />
+        <Label style={styles.state}>{online ? 'Online' : 'Offline'}</Label>
         <View style={[styles.track, online && styles.trackOn]}>
           <Animated.View style={[styles.thumb, { transform: [{ translateX: x }] }]}>
             {busy && <ActivityIndicator color={color.amber} size="small" />}
@@ -78,7 +76,7 @@ export function DutyProblem({ duty, onChange }: { duty: Duty; onChange: (online:
 }
 
 /** Time since the driver went online: 0:05:09. */
-function Timer({ since }: { since: number }) {
+export function OnlineTime({ since }: { since: number }) {
   const [now, setNow] = useState(since)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -94,10 +92,20 @@ function Timer({ since }: { since: number }) {
 }
 
 const styles = StyleSheet.create({
-  control: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 },
-  words: { alignItems: 'flex-end', width: 62 },
-  state: { color: color.textMuted, fontSize: 15, fontWeight: '600' },
-  stateOn: { color: color.success },
+  control: {
+    alignItems: 'center',
+    backgroundColor: color.page,
+    borderRadius: 22,
+    flexDirection: 'row',
+    gap: 7,
+    height: 42,
+    paddingLeft: 11,
+    paddingRight: 7,
+  },
+  controlOn: { backgroundColor: `${color.success}1F` },
+  dot: { backgroundColor: '#9C9787', borderRadius: 5, height: 9, width: 9 },
+  dotOn: { backgroundColor: color.success },
+  state: { color: color.text, fontSize: 14, fontWeight: '600', minWidth: 44 },
   time: { color: color.textMuted, fontSize: 11, fontVariant: ['tabular-nums'], fontWeight: '400' },
   track: { backgroundColor: '#BDB7A6', borderRadius: 16, height: THUMB + PAD * 2, justifyContent: 'center', padding: PAD, width: TRACK },
   trackOn: { backgroundColor: color.success },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   addSums,
+  askedAgo,
   canRelease,
   cancelReason,
   cashDue,
@@ -201,4 +202,13 @@ test('a business that does not answer is named, and only that one', () => {
     unavailable(['food', 'grocery']),
     'Food and Grocery deliveries are not available right now.'
   )
+})
+
+test('how long a request has waited counts up, and never below zero', () => {
+  const at = '2026-12-25T10:00:00.000Z'
+  const after = (seconds) => askedAgo(at, Date.parse(at) + seconds * 1000)
+  assert.equal(after(-5), '0s ago')
+  assert.equal(after(29), '29s ago')
+  assert.equal(after(150), '2 min ago')
+  assert.equal(after(7300), '2 h ago')
 })

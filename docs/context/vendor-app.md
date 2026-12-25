@@ -9,6 +9,7 @@
 - Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
+  - The top bar of Home has a wallet with what is still to be paid to the restaurant (it replaced the rating, which stays further down). It opens Withdraw.
   - Home and Orders: orders are read every 5 seconds while the app is open. A new order shows over every page with Accept and View, and the phone rings and vibrates until it is answered (switched off under More).
   - Menu: dishes by category with photo, price, price before discount, sizes, add-ons and veg mark, search and filters, a stock switch that works at once, approval badges, and forms for dishes, categories and add-ons.
   - Insights: orders and sales by day, best-selling dishes, busiest hours and rates, counted on the phone from the orders of the last 30 days (500 at most).
@@ -17,6 +18,7 @@
 - The look of the team's existing partner app: teal bars and a floating tab bar. Its colours and parts are in `src/theme.ts` and `src/ui.tsx`, not `shared/`.
 - New order sound, for restaurant and grocery: `src/useRing.ts` plays the sound chosen in the developer panel (`GET /sounds/order`, asked every minute) in a loop with vibration, until the order is answered, opened or the alert is closed. Without an answer it plays the sound in the app. Android: the `OrderSound` module (`OrderSoundPackage.kt`), which follows the ringer mode and keeps the downloaded sound; the browser preview does it in `web/react-native.js`. The grocery alert now shows over every page and no longer stops after a minute.
 - Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
+- Splash (`src/Splash.tsx`): the infinity road lights up with 💸 flying round it once and into the wallet of the top bar (`src/FlyingMoney.tsx`, `src/walletSpot.ts`), then "infinity VENDOR" and "Run your business, Get new orders, Earn more", with a sound on Android (`SplashSound` module). The first page loads behind it, so no spinner follows. Artwork and sound: `design/vendor/splash.mjs`.
 - A browser preview for trying it on a PC: `npm run web`, port 5175
 - `npm test` runs every `src/**/*.test.mjs`: the model tests of Food and Grocery.
 
@@ -43,6 +45,7 @@
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: added an animated splash with sound, removed the loader that followed it, and put a wallet in place of the rating on the restaurant's Home. New native module and library (`animated-webp`): rebuild the app. Seen in the browser preview, not on a phone.
 - 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR", because the symbol alone is the Customer app's icon. Made by `design/vendor/icon.py` from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store
 - 2026-12-25, Ankit: the photo at the top of the login screens (`Hero` in `src/auth/ui.tsx`) and the green of the page headers (`Gradient` in `src/ui.tsx`) now fill the whole banner. On a phone it stopped before the right edge; the browser preview does not show this.
 - 2026-12-25, shubhamjamliya: new orders ring with the sound set in the developer panel (new native module `OrderSound`: rebuild the app), and accepted orders without a delivery partner can be sent to them again.

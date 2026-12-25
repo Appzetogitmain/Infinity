@@ -248,3 +248,11 @@ export type DeliveryRoute =
   | { name: 'delivery'; business: Business; id: string }
   | { name: 'deliveryHelp'; about?: { business: Business; id: string; number: string } }
   | { name: 'deliveryTicket'; id: string }
+
+/** How long drivers have been asked. A request has no time limit, so this only counts up. */
+export function askedAgo(askedAt: string, now: number) {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(askedAt)) / 1000))
+  if (seconds < 60) return `${seconds}s ago`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
+  return `${Math.floor(seconds / 3600)} h ago`
+}

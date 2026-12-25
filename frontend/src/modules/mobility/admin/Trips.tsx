@@ -40,6 +40,7 @@ const billOf = (ride: RideDto): [string, number][] => [
   ['Base', ride.fare.basePaise], ['Distance', ride.fare.distancePaise], ['Time', ride.fare.timePaise], ['Tax', ride.fare.taxPaise],
   ['Platform fee', ride.fare.platformFeePaise], ['Rounding', ride.fare.roundOffPaise], ['Surge', ride.fare.surgePaise],
   ['Weight of the parcel', ride.fare.goodsPaise], ['Driver per day', ride.fare.driverAllowancePaise], ['Airport', ride.fare.airportPaise],
+  ['Price chosen by the customer', ride.fare.offeredPaise],
   ['Waiting', ride.waitingPaise], ['Added price', ride.boostPaise], ['Tip', ride.tipPaise], [ride.insurance || 'Cover', ride.insurancePaise],
   ['Earlier cancellation', ride.duePaise], ['Promo code', -ride.discountPaise],
 ]

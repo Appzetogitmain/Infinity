@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useAnimatedValue } from 'react-native'
+import { Animated, Easing, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useAnimatedValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { DutySwitch } from './DutySwitch'
 import { StreetMap } from './StreetMap'
@@ -12,7 +12,7 @@ import { icons } from './modules/mobility/icons'
 import { useTaxi } from './modules/mobility/store'
 import type { Rides } from './modules/mobility/useRides'
 import { vehicleOf } from './modules/mobility/vehicles'
-import { Problem, Words } from './parts'
+import { Problem, SmallButton, Words, usePull } from './parts'
 import { Icon, Label, Plate, color } from './ui'
 import type { Duty } from './useDuty'
 import type { Earnings } from './useEarnings'
@@ -41,6 +41,7 @@ export function HomeScreen({
   const insets = useSafeAreaInsets()
   const { open } = useTaxi()
   const { name, services } = driver
+  const pull = usePull(rides.refresh)
   const { change, isOnline: online, place } = duty
   const vehicle = vehicleOf(driver.vehicleType)
   const { today = none, week = none } = earnings ?? {}
@@ -88,8 +89,14 @@ export function HomeScreen({
 
       <View style={styles.panel}>
         {online && !hasOffers && <Searching />}
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} refreshControl={pull} showsVerticalScrollIndicator={false}>
           <Problem text={duty.error || rides.error} />
+          {duty.isLocationOff && (
+            <View style={styles.help}>
+              <SmallButton icon={icons.navigate} label="Phone settings" onPress={() => void Linking.openSettings()} />
+              <SmallButton disabled={duty.busy} label="Try again" onPress={() => void change(true)} />
+            </View>
+          )}
           {hasOffers ? (
             <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />
           ) : (
@@ -120,7 +127,7 @@ export function HomeScreen({
           {services.length === 0 && (
             <Words>Our team has not switched on any service for you yet. You get no rides until then.</Words>
           )}
-          <DutySwitch onChange={(next) => void change(next)} online={online} />
+          <DutySwitch busy={duty.busy} onChange={(next) => void change(next)} online={online} />
           <View style={styles.sums}>
             <Sum label="Today" value={rupees(today.paise)} />
             <View style={styles.divider} />
@@ -229,6 +236,7 @@ const styles = StyleSheet.create({
   track: { backgroundColor: '#FFF0C4', height: 4, left: 0, overflow: 'hidden', position: 'absolute', right: 0, top: 0, zIndex: 1 },
   light: { backgroundColor: color.yellow, borderRadius: 2, height: 4, width: 140 },
   content: { gap: 16, padding: 18, paddingBottom: 38 },
+  help: { flexDirection: 'row', gap: 10 },
   intro: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   title: { color: color.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
   muted: { color: color.textMuted, fontSize: 13 },

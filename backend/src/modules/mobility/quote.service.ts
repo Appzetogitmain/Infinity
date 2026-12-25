@@ -1,11 +1,15 @@
-import { fareRuleSchema, type FareLines, type FareRule, type QuoteRide, type RideQuote } from '@contracts/mobility'
+import {
+  fareRuleSchema, type FareLines, type FareRule, type QuoteRide, type RideQuote, type RideService, type VehicleNear,
+} from '@contracts/mobility'
 import { db } from '@/config/database'
 import { isInside, type Point } from '@/core/location/geo'
 import { measureRoute, type Route } from '@/core/location/route'
 import type { TaxiVehicleType } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { outstationFare, rideFare, surgeFor, surgeSlotAt } from './fare'
+import { outstationFare, priceRangeFor, rideFare, surgeFor, surgeSlotAt } from './fare'
+import { nearestByVehicle, nearOf } from './nearby.service'
 import { findPromo } from './promos.service'
+import { getSettings } from './settings.service'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -41,6 +45,32 @@ function roundTripDays(trip: QuoteRide['outstation'], startsAt: Date) {
   return Math.ceil(away / DAY)
 }
 
+const covers = (zone: { polygon: unknown }, place: Point) => isInside(place, zone.polygon as Point[])
+
+/** What can be booked here, before the drop is known. Empty outside our cities. */
+export async function vehiclesAt({ service, ...place }: Point & { service: RideService }): Promise<VehicleNear[]> {
+  const kindOfService = service === 'parcel' ? 'parcel' : 'ride'
+  const zones = await db.taxiZone.findMany({ where: { isActive: true, isAirport: false, city: { isActive: true } } })
+  const zone = zones.find((candidate) => covers(candidate, place))
+  if (!zone) return []
+  const [vehicles, fares] = await Promise.all([
+    db.taxiVehicleType.findMany({
+      where: { isActive: true, services: { has: kindOfService } }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    }),
+    db.taxiFare.findMany({
+      where: { isActive: true, service: kindOfService, cityId: zone.cityId, OR: [{ zoneId: zone.id }, { zoneId: null }] },
+    }),
+  ])
+  const etaOf = await nearestByVehicle(kindOfService, vehicles, place)
+  return vehicles.flatMap((vehicle) => {
+    const own = fares.filter((fare) => fare.vehicleTypeId === vehicle.id)
+    const saved = own.find((fare) => fare.zoneId) ?? own[0]
+    if (!saved) return []
+    const rule = fareRuleSchema.parse(saved.rule)
+    return service === 'outstation' && !rule.outstation ? [] : [nearOf(vehicle, rule.description, etaOf(vehicle))]
+  })
+}
+
 /** The one place that prices a trip. The quote and the booking both use it. */
 export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise = 0, now = new Date()): Promise<PricedTrip> {
   const isOutstation = trip.service === 'outstation'
@@ -50,7 +80,6 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
 
   const areas = await db.taxiZone.findMany({ where: { isActive: true, city: { isActive: true } } })
   const zones = areas.filter((area) => !area.isAirport)
-  const covers = (zone: (typeof zones)[number], place: Point) => isInside(place, zone.polygon as Point[])
   const zone = zones.find((candidate) => covers(candidate, trip.pickup))
   if (!zone) throw ApiError.conflict('We are not available at this pickup yet.', 'NOT_AVAILABLE_HERE')
   const isInCity = (place: Point) => zones.some((other) => other.cityId === zone.cityId && covers(other, place))
@@ -102,10 +131,12 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
 }
 
 export async function quote(customerId: string, trip: QuoteRide): Promise<RideQuote> {
-  const [{ route, vehicles, zoneId }, promo] = await Promise.all([
+  const [{ route, vehicles, zoneId }, promo, settings] = await Promise.all([
     priceTrip(trip),
     trip.promoCode ? findPromo(customerId, trip.promoCode) : null,
+    getSettings(),
   ])
+  const etaOf = await nearestByVehicle(trip.service === 'parcel' ? 'parcel' : 'ride', vehicles.map(({ vehicle }) => vehicle), trip.pickup)
   const discountFor = (vehicleTypeId: string, farePaise: number) => promo?.discountFor({ zoneId, vehicleTypeId, farePaise }) ?? 0
   if (promo && !vehicles.some(({ vehicle, fare }) => discountFor(vehicle.id, fare.totalPaise) > 0)) {
     throw ApiError.validation({ promoCode: 'This code is not valid for this trip.' })
@@ -113,14 +144,14 @@ export async function quote(customerId: string, trip: QuoteRide): Promise<RideQu
   return {
     distanceMeters: route.meters,
     durationMinutes: route.minutes,
+    polyline: route.polyline,
     vehicles: vehicles.map(({ vehicle, rule, fare }) => ({
-      vehicleTypeId: vehicle.id,
-      name: vehicle.name,
-      seats: vehicle.seats,
-      imageUrl: vehicle.imageUrl,
+      ...nearOf(vehicle, rule.description, etaOf(vehicle)),
       fare,
       discountPaise: discountFor(vehicle.id, fare.totalPaise),
       paymentMethods: rule.paymentMethods,
+      // A code and an own price are not used together.
+      priceRange: promo ? null : priceRangeFor(fare.totalPaise, settings.ownPrice),
     })),
   }
 }

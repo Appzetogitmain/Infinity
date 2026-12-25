@@ -7,8 +7,8 @@ import {
   ActiveDriversPage, DriverServicesPage, JoinRequestsPage, NegativeBalancePage, PassengersPage, RatingsPage, TaxiDriversPage, WithdrawalsPage,
 } from './admin/People'
 import {
-  AirportsPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, ParcelFeesPage,
-  PromosPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
+  AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
+  PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
   VehicleTypesPage, ZonesPage,
 } from './admin/Pricing'
 import { RentalQuotesPage, RentalRequestsPage, SosPage, TicketsPage } from './admin/Support'
@@ -94,6 +94,7 @@ export const mobilityAdmin: ModuleAdmin = {
         { slug: 'pricing/goods-types', label: 'Parcel Goods Types', Content: GoodsTypesPage },
         { slug: 'pricing/outstation', label: 'Outstation Fares', Content: OutstationFaresPage },
         { slug: 'pricing/surge', label: 'Surge Pricing', Content: SurgePage },
+        { slug: 'pricing/own-price', label: 'Set Your Own Price', Content: OwnPricePage },
         { slug: 'pricing/airports', label: 'Airports & Stations', Content: AirportsPage },
         { slug: 'pricing/insurance', label: 'Ride Insurance', Content: InsurancePage },
       ],
@@ -113,6 +114,7 @@ export const mobilityAdmin: ModuleAdmin = {
       icon: Megaphone,
       pages: [
         { slug: 'marketing/promo-codes', label: 'Promo Codes', Content: PromosPage },
+        { slug: 'marketing/banners', label: 'App Banners', Content: BannersPage },
         { slug: 'marketing/referral', label: 'Referral Settings', Content: ReferralSettingsPage },
       ],
     },
@@ -140,6 +142,7 @@ export const mobilityAdmin: ModuleAdmin = {
       label: 'Content & Communication',
       icon: FileText,
       pages: [
+        { slug: 'content/quick-messages', label: 'Quick Messages', Content: QuickMessagesPage },
         { slug: 'content/push', label: 'Push Notifications', fields: 'Title;Message*;Send to', action: 'Send' },
         { slug: 'content/legal', label: 'Legal & Policy Pages', fields: 'Terms*;Privacy policy*', action: 'Save' },
       ],
@@ -149,6 +152,7 @@ export const mobilityAdmin: ModuleAdmin = {
       icon: Settings,
       pages: [
         { slug: 'settings/rides', label: 'Ride Rules', Content: RideRulesPage },
+        { slug: 'settings/services', label: 'Services in the App', Content: AppServicesPage },
         { slug: 'settings/cancel-reasons', label: 'Cancel Reasons', Content: CancelReasonsPage },
       ],
     },

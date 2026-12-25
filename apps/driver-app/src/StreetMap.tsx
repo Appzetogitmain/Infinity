@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, Easing, Image, Linking, Platform, Pressable, StyleSheet, Text, View as Box, useAnimatedValue } from 'react-native'
 import type { GestureResponderEvent, ViewStyle } from 'react-native'
-import { clampZoom, fitTo, moved, onScreen, tilesOf } from './map'
+import { clampZoom, fitTo, moved, onScreen, piecesOf, tilesOf } from './map'
 import type { Point, View } from './map'
 import { icons } from './modules/mobility/icons'
 import { Icon, color } from './ui'
@@ -33,6 +33,7 @@ function touchOf({ nativeEvent: { touches } }: GestureResponderEvent): Touch | u
 export function StreetMap({
   fit,
   markers = [],
+  road = [],
   isFixed = false,
   covered = 0,
   style,
@@ -40,6 +41,8 @@ export function StreetMap({
 }: {
   fit: Point[]
   markers?: Marker[]
+  /** Points of the way to drive. */
+  road?: Point[]
   /** For a map inside a page that scrolls. */
   isFixed?: boolean
   /** Height at the top that other things cover. The map keeps `fit` below it. */
@@ -94,6 +97,16 @@ export function StreetMap({
               />
             ))}
         </Box>
+        {size.width > 0 &&
+          piecesOf(road, view, size).map(({ angle, left, length, top }, i) => (
+            <Box
+              key={i}
+              style={[
+                styles.road,
+                { left: left - (length + ROAD) / 2, top: top - ROAD / 2, transform: [{ rotate: `${angle}rad` }], width: length + ROAD },
+              ]}
+            />
+          ))}
         {size.width > 0 && markers.map((marker) => <Pin key={marker.id} marker={marker} {...onScreen(marker, view, size)} />)}
       </Box>
       {own && (
@@ -151,6 +164,7 @@ function Radar() {
 }
 
 const ME = 58
+const ROAD = 5
 
 const styles = StyleSheet.create({
   map: { backgroundColor: '#ECEAE4', overflow: 'hidden' },
@@ -158,6 +172,7 @@ const styles = StyleSheet.create({
   // Quieter than the original colours, so the pins and the driver stand out.
   tiles: { filter: [{ saturate: 0.55 }, { brightness: 1.03 }], inset: 0, position: 'absolute' },
   tile: { position: 'absolute' },
+  road: { backgroundColor: color.night, borderRadius: ROAD / 2, height: ROAD, position: 'absolute' },
   pin: {
     borderColor: color.white,
     borderRadius: 11,

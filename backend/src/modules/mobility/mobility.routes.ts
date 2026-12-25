@@ -1,5 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
+import { locationSchema } from '@contracts/accounts'
 import * as c from '@contracts/mobility'
 import { recordAudit } from '@/core/audit/audit'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
@@ -7,13 +8,17 @@ import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
 import * as catalog from './catalog.service'
 import * as dispatch from './dispatch.service'
+import { messagesOf, sendMessage } from './chat.service'
+import { vehiclesNear } from './nearby.service'
 import { listPromos } from './promos.service'
-import { quote } from './quote.service'
+import { quote, vehiclesAt } from './quote.service'
 import { getReferral, useCode } from './referral.service'
 import * as rental from './rental.service'
 import * as reports from './reports.service'
 import * as rides from './rides.service'
 import { getSettings, saveSettings } from './settings.service'
+import { TRACK_PAGE_CSP, trackPage } from './share.page'
+import * as share from './share.service'
 import * as support from './support.service'
 
 /** Sends what the function returns. */
@@ -32,10 +37,10 @@ const reasonOf = (req: Request) => parse(c.cancelRideSchema, req.body ?? {}).rea
 const shared = (role: 'customer' | 'driver') =>
   Router()
     .get('/config', send(() => reports.config(role)))
-    .get('/rides/:id/messages', send((req, res) => support.messagesOf(idOf(req), accountOf(res))))
+    .get('/rides/:id/messages', send((req, res) => messagesOf(idOf(req), accountOf(res))))
     .post(
       '/rides/:id/messages',
-      send((req, res) => support.sendMessage(accountOf(res), idOf(req), parse(c.sendMessageSchema, req.body).text), 201)
+      send((req, res) => sendMessage(accountOf(res), idOf(req), parse(c.sendMessageSchema, req.body)), 201)
     )
     .get('/contacts', send((_req, res) => support.listContacts(accountOf(res).id)))
     .post('/contacts', send((req, res) => support.addContact(accountOf(res).id, parse(c.contactInputSchema, req.body)), 201))
@@ -60,7 +65,8 @@ const customer = (res: Response) => rides.customerScope(accountOf(res).id)
 const customerRoutes = Router()
   .use(requireAccount('customer'))
   .use(shared('customer'))
-  .get('/nearby', send((req) => reports.vehiclesNear(parse(c.nearbySchema, req.query))))
+  .get('/nearby', send((req) => vehiclesNear(parse(c.nearbySchema, req.query))))
+  .get('/vehicles', send((req) => vehiclesAt(parse(c.vehiclesAtSchema, req.query))))
   .get('/goods-types', send(() => catalog.listGoodsTypes(true)))
   .post('/quote', send((req, res) => quote(accountOf(res).id, parse(c.quoteRideSchema, req.body))))
   .post(
@@ -99,6 +105,17 @@ const customerRoutes = Router()
       return rides.get(customer(res), idOf(req))
     })
   )
+  .post(
+    '/rides/:id/bids/:driverId/reject',
+    send(async (req, res) => {
+      const { driverId } = parse(z.object({ driverId: z.uuid() }), req.params)
+      await dispatch.rejectBid(accountOf(res).id, idOf(req), driverId)
+      return rides.get(customer(res), idOf(req))
+    })
+  )
+  .get('/rides/:id/route', send((req, res) => share.routeOf(customer(res), idOf(req))))
+  .post('/rides/:id/share', send((req, res) => share.shareRide(customer(res), idOf(req))))
+  .delete('/rides/:id/share', send((req, res) => share.stopSharing(customer(res), idOf(req))))
   .get('/rental/choices', send(() => rental.rentalChoices()))
   .get('/rentals', send((_req, res) => rental.listRentals(accountOf(res).id)))
   .post(
@@ -110,6 +127,7 @@ const customerRoutes = Router()
   )
   .get('/rentals/:id', send((req, res) => rental.getRental(idOf(req), accountOf(res).id)))
   .post('/rentals/:id/cancel', send((req, res) => rental.cancelRental(accountOf(res).id, idOf(req), reasonOf(req))))
+  .post('/rentals/:id/location', send((req, res) => rental.sharePlace(accountOf(res).id, idOf(req), parse(locationSchema, req.body))))
   .post('/rentals/:id/end', send((req, res) => rental.endRental(accountOf(res).id, idOf(req))))
   .get('/rental/quotes', send((_req, res) => rental.listQuotes(accountOf(res).id)))
   .post('/rental/quotes', send((req, res) => rental.askQuote(accountOf(res).id, parse(c.askQuoteSchema, req.body)), 201))
@@ -121,6 +139,7 @@ const driver = (res: Response) => rides.driverScope(accountOf(res).id)
 const driverRoutes = Router()
   .use(requireAccount('driver'))
   .use(shared('driver'))
+  .get('/rides/:id/route', send((req, res) => share.routeOf(rides.driverScope(accountOf(res).id), idOf(req))))
   .get('/offers', send((_req, res) => dispatch.offersFor(accountOf(res).id)))
   .post(
     '/offers/:id/accept',
@@ -195,7 +214,7 @@ const adminRoutes = Router()
     send(async (req, res) => {
       // A private chat, so every look is recorded.
       await recordAudit(staff(res), 'mobility.chat.read', 'order', idOf(req))
-      return support.messagesOf(idOf(req), null)
+      return messagesOf(idOf(req), null)
     })
   )
   .get('/settings', send(() => getSettings()))
@@ -204,4 +223,17 @@ const adminRoutes = Router()
   .get('/rides/:id', send((req, res) => rides.get(admin(res), idOf(req))))
   .post('/rides/:id/cancel', send((req, res) => rides.cancel(admin(res), idOf(req), reasonOf(req))))
 
-export const mobilityRoutes = Router().use('/admin', adminRoutes).use('/driver', driverRoutes).use(customerRoutes)
+/* ---------- Anyone with a shared link ---------- */
+
+const tokenSchema = z.object({ token: z.string().regex(/^[\w-]{32}$/) })
+const publicRoutes = Router()
+  .get('/track/:token', (_req, res) => {
+    res.set({ 'Content-Security-Policy': TRACK_PAGE_CSP, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(trackPage)
+  })
+  .get('/shared/:token', send((req) => share.sharedRide(parse(tokenSchema, req.params).token)))
+
+export const mobilityRoutes = Router()
+  .use('/admin', adminRoutes)
+  .use('/driver', driverRoutes)
+  .use(publicRoutes)
+  .use(customerRoutes)

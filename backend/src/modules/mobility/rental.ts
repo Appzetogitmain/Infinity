@@ -22,6 +22,12 @@ const share = (paise: number, bps: number) => Math.round((paise * bps) / 10_000)
 export const returnTime = (pickupAt: Date, { hours }: RentalPackage) => new Date(pickupAt.getTime() + hours * HOUR)
 export const advanceFor = ({ pricePaise }: RentalPackage, advanceBps: number) => share(pricePaise, advanceBps)
 
+/** What a booking costs when the vehicle is kept longer than the package. Every started extra hour counts. */
+export function bookedPrice(chosen: RentalPackage, pickupAt: Date, returnAt: Date) {
+  const extraHours = Math.max(0, Math.ceil((returnAt.getTime() - returnTime(pickupAt, chosen).getTime()) / HOUR))
+  return chosen.pricePaise + extraHours * chosen.extraHourPaise
+}
+
 type Used = { handedOverAt: Date; returnedAt: Date; meterStart: number; meterEnd: number }
 /** The package, every started extra hour and every extra kilometre. The clock starts at the handover. */
 export function rentalBill(chosen: RentalPackage, { handedOverAt, returnedAt, meterStart, meterEnd }: Used): RentalBill {

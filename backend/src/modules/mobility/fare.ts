@@ -1,4 +1,4 @@
-import type { Charge, FareLines, FareRule } from '@contracts/mobility'
+import type { Charge, FareLines, FareRule, PriceRange, TaxiSettings } from '@contracts/mobility'
 
 /**
  * The money rules of a ride, without database or clock, so the quote, the booking and the final bill cannot differ.
@@ -41,6 +41,7 @@ export function rideFare(rates: Rates, distanceKm: number, minutes: number, extr
     goodsPaise,
     driverAllowancePaise,
     airportPaise,
+    offeredPaise: 0,
     totalPaise: rounded + surgePaise + goodsPaise + driverAllowancePaise + airportPaise,
   }
 }
@@ -55,6 +56,27 @@ export function outstationFare(rule: FareRule, distanceKm: number, roundTripDays
     driverAllowancePaise: days * rates.driverPerDayPaise,
     airportPaise,
   })
+}
+
+/* ---------- The passenger's own price ---------- */
+
+/** How far a passenger can move this fare, in whole rupees. Null when the price is fixed. */
+export function priceRangeFor(farePaise: number, { isEnabled, lowerBps, higherBps, stepPaise }: TaxiSettings['ownPrice']): PriceRange | null {
+  if (!isEnabled || farePaise <= 0) return null
+  const lowest = Math.max(RUPEE, Math.ceil((farePaise - share(farePaise, lowerBps)) / RUPEE) * RUPEE)
+  const highest = Math.floor((farePaise + share(farePaise, higherBps)) / RUPEE) * RUPEE
+  const range = { minPaise: Math.min(lowest, farePaise), maxPaise: Math.max(highest, farePaise), stepPaise }
+  return range.minPaise < range.maxPaise ? range : null
+}
+
+/** The fare at the price the passenger chose, or undefined when it is outside the range. Goods are not part of the choice. */
+export function atOwnPrice(fare: FareLines, chosenPaise: number, settings: TaxiSettings['ownPrice']): FareLines | undefined {
+  const normal = fare.totalPaise - fare.goodsPaise
+  if (chosenPaise === normal) return fare
+  const range = priceRangeFor(normal, settings)
+  if (!range || chosenPaise < range.minPaise || chosenPaise > range.maxPaise) return undefined
+  const offeredPaise = chosenPaise - normal
+  return { ...fare, offeredPaise, totalPaise: fare.totalPaise + offeredPaise }
 }
 
 /* ---------- Surge ---------- */

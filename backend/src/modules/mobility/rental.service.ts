@@ -13,12 +13,14 @@ import type {
   RentalVehicleDto,
 } from '@contracts/mobility'
 import { db } from '@/config/database'
+import { redis } from '@/config/redis'
+import type { Point } from '@/core/location/geo'
 import { recordAudit } from '@/core/audit/audit'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
 import type { Prisma, TaxiRental, TaxiRentalQuote, TaxiRentalStore, TaxiRentalVehicle } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { advanceFor, cancelRefund, rentalBill, rentalFlow as flow, returnTime } from './rental'
+import { advanceFor, bookedPrice, cancelRefund, rentalBill, rentalFlow as flow, returnTime } from './rental'
 
 const module = 'mobility'
 const MINUTE = 60_000
@@ -43,10 +45,27 @@ function dueOf(rental: TaxiRental, status: string) {
   return 0
 }
 
-async function toDtos(rows: Row[]): Promise<RentalDto[]> {
+/** Where the phone of a customer was. Only the last place is kept, and only for a short time. */
+const PLACE_SECONDS = 15 * 60
+const placeKey = (id: string) => `taxi:rental-place:${id}`
+export async function sharePlace(customerId: string, id: string, { latitude, longitude }: Point) {
+  const { order } = await find(id, customerId)
+  if (order.status !== 'handed_over' && order.status !== 'end_requested') {
+    throw ApiError.conflict('Your place is needed only while you have the vehicle.', 'NOT_HANDED_OVER')
+  }
+  await redis.set(placeKey(id), JSON.stringify({ latitude, longitude, at: new Date().toISOString() }), 'EX', PLACE_SECONDS)
+}
+async function placeOf({ orderId, order }: Row) {
+  if (order.status !== 'handed_over' && order.status !== 'end_requested') return null
+  const saved = await redis.get(placeKey(orderId)).catch(() => null)
+  return saved ? (JSON.parse(saved) as RentalDto['location']) : null
+}
+
+async function toDtos(rows: Row[], isStaff = false): Promise<RentalDto[]> {
   const people = await db.account.findMany({ where: { id: { in: rows.map((row) => row.order.customerId) } } })
   const personById = new Map(people.map((person) => [person.id, person]))
-  return rows.map((row) => {
+  const places = await Promise.all(rows.map((row) => (isStaff ? placeOf(row) : null)))
+  return rows.map((row, index) => {
     const status = row.order.status as RentalState
     const person = personById.get(row.order.customerId)
     const canCancel = status === 'pending' || status === 'confirmed'
@@ -68,6 +87,8 @@ async function toDtos(rows: Row[]): Promise<RentalDto[]> {
       meterStart: row.meterStart,
       meterEnd: row.meterEnd,
       bill: row.bill as RentalBill | null,
+      estimatePaise: Number(row.order.totalPaise),
+      location: places[index] ?? null,
       cancelReason: row.cancelReason,
       customer: { name: person?.name ?? '', phone: person?.phone ?? '' },
       createdAt: row.createdAt.toISOString(),
@@ -80,14 +101,15 @@ async function find(id: string, customerId?: string) {
   if (!row) throw ApiError.notFound('Rental')
   return row
 }
-export const getRental = async (id: string, customerId?: string) => (await toDtos([await find(id, customerId)]))[0]!
+export const getRental = async (id: string, customerId?: string) => (await toDtos([await find(id, customerId)], !customerId))[0]!
 
 export const listRentals = async (customerId?: string, status?: RentalState) =>
   toDtos(
     await db.taxiRental.findMany({
       where: { order: { ...(customerId ? { customerId } : {}), ...(status ? { status } : {}) } },
       include: parts, orderBy: { createdAt: 'desc' }, take: 200,
-    })
+    }),
+    !customerId
   )
 
 export async function rentalChoices() {
@@ -111,17 +133,23 @@ export async function bookRental(customerId: string, input: BookRental, idempote
   if (!vehicle || !store) throw ApiError.conflict('This vehicle is not available at this store.', 'VEHICLE_NOT_AVAILABLE')
   const chosen = (vehicle.packages as RentalPackage[]).find(({ id }) => id === input.packageId)
   if (!chosen) throw ApiError.validation({ packageId: 'Choose a package.' })
-  if (chosen.pricePaise !== input.expectedTotalPaise) {
-    throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
-  }
   const pickupAt = new Date(input.pickupAt)
   const ahead = pickupAt.getTime() - Date.now()
   if (ahead < 30 * MINUTE) throw ApiError.validation({ pickupAt: 'Choose a time at least 30 minutes from now.' })
   if (ahead > 90 * DAY) throw ApiError.validation({ pickupAt: 'You can book up to 90 days ahead.' })
-  const returnAt = returnTime(pickupAt, chosen)
+  const packageEnd = returnTime(pickupAt, chosen)
+  const wanted = input.returnAt ? new Date(input.returnAt) : packageEnd
+  // Coming back early costs the same, so the vehicle is kept free for the whole package.
+  const returnAt = wanted > packageEnd ? wanted : packageEnd
+  if (returnAt > packageEnd && !chosen.extraHourPaise) throw ApiError.validation({ returnAt: 'Choose a longer package for this return time.' })
+  if (returnAt.getTime() - pickupAt.getTime() > 30 * DAY) throw ApiError.validation({ returnAt: 'You can keep a vehicle for up to 30 days.' })
+  const totalPaise = bookedPrice(chosen, pickupAt, returnAt)
+  if (totalPaise !== input.expectedTotalPaise) {
+    throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
+  }
 
   const order = await createOrder({
-    module, flow, customerId, totalPaise: chosen.pricePaise, idempotencyKey,
+    module, flow, customerId, totalPaise, idempotencyKey,
     alsoSave: async (tx, { id }) => {
       // One booking of a vehicle at a time, so the last one is not given to two people.
       await tx.$queryRaw`SELECT id FROM taxi_rental_vehicles WHERE id = ${vehicle.id}::uuid FOR UPDATE`

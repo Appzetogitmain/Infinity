@@ -1,6 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
+import { ImageField } from '../../../admin/look'
 import { Section } from '../../../admin/ui'
 import { ActionError, button, control, DataTable, Field, smallButton, useAction } from '../../../admin/kit'
 import { LoadState } from '../../../shell/Page'
@@ -13,7 +14,7 @@ import { ZoneMap } from './ZoneMap'
  * Money and percent are typed in rupees and percent, and sent as whole paise and bps.
  */
 type Option = { value: string; label: string }
-type Cell = { name: string; label: string; kind: 'text' | 'money' | 'number' }
+type Cell = { name: string; label: string; isOptional?: boolean } & ({ kind: 'text' | 'money' | 'number' | 'image' } | { kind: 'select'; options: Option[] })
 export type FieldSpec = {
   name: string
   label: string
@@ -21,7 +22,7 @@ export type FieldSpec = {
   /** An empty value is sent as null. */
   isOptional?: boolean
 } & (
-  | { kind: 'text' | 'long' | 'lines' | 'money' | 'percent' | 'number' | 'check' | 'date' | 'time' | 'charge' | 'corners' }
+  | { kind: 'text' | 'long' | 'lines' | 'money' | 'percent' | 'number' | 'check' | 'date' | 'time' | 'charge' | 'corners' | 'image' }
   | { kind: 'select'; options: Option[] }
   | { kind: 'checks'; options: Option[]; isNumber?: boolean }
   | { kind: 'rows'; cells: Cell[] }
@@ -84,8 +85,11 @@ export function readForm(form: HTMLFormElement, fields: FieldSpec[], start: Valu
 }
 
 /** A small table inside a form, such as the weights of a goods type. */
+/** The server keeps no id for some rows, such as banners. The form needs one to tell them apart. */
+const withIds = (rows: Values[]) => rows.map((row) => ({ id: crypto.randomUUID(), ...row }))
+const emptyCell = (cell: Cell) => (cell.kind === 'select' ? (cell.options[0]?.value ?? '') : cell.kind === 'text' || cell.kind === 'image' ? '' : 0)
 function Rows({ name, cells, start }: { name: string; cells: Cell[]; start: Values[] }) {
-  const [rows, setRows] = useState(start)
+  const [rows, setRows] = useState<Values[]>(() => withIds(start))
   const change = (index: number, key: string, value: unknown) =>
     setRows((now) => now.map((row, at) => (at === index ? { ...row, [key]: value } : row)))
   return (
@@ -93,14 +97,22 @@ function Rows({ name, cells, start }: { name: string; cells: Cell[]; start: Valu
       <input type="hidden" name={name} value={JSON.stringify(rows)} />
       {rows.map((row, index) => (
         <div key={String(row.id)} className="flex flex-wrap items-end gap-2">
-          {cells.map((cell) => (
+          {cells.map((cell) => cell.kind === 'image' ? (
+            <ImageField key={cell.name} label={cell.label} folder="mobility" value={String(row[cell.name] ?? '')} onChange={(path) => change(index, cell.name, path)} />
+          ) : cell.kind === 'select' ? (
+            <Field key={cell.name} label={cell.label}>
+              <select className={`${control} w-36`} value={String(row[cell.name] ?? '')} onChange={(e) => change(index, cell.name, e.target.value)}>
+                {cell.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </Field>
+          ) : (
             <Field key={cell.name} label={cell.label}>
               <input
                 className={`${control} w-36`}
                 type={cell.kind === 'text' ? 'text' : 'number'}
                 step={cell.kind === 'money' ? 0.01 : 1}
                 min={0}
-                required={cell.kind === 'text'}
+                required={cell.kind === 'text' && !cell.isOptional}
                 defaultValue={cell.kind === 'money' ? shown(row[cell.name]) : String(row[cell.name] ?? '')}
                 onChange={({ target: { value } }) =>
                   change(index, cell.name, cell.kind === 'text' ? value : cell.kind === 'money' ? cents(value) : Number(value || 0))
@@ -116,7 +128,7 @@ function Rows({ name, cells, start }: { name: string; cells: Cell[]; start: Valu
       <button
         type="button"
         className={smallButton}
-        onClick={() => setRows([...rows, Object.fromEntries([['id', crypto.randomUUID()], ...cells.map((cell) => [cell.name, cell.kind === 'text' ? '' : 0])])])}
+        onClick={() => setRows([...rows, Object.fromEntries([['id', crypto.randomUUID()], ...cells.map((cell) => [cell.name, emptyCell(cell)])])])}
       >
         Add a row
       </button>
@@ -172,6 +184,17 @@ function Corners({ name, start }: { name: string; start: Point[] }) {
   )
 }
 
+/** A picture that is sent to the server when it is chosen. The form saves its path. */
+function Picture({ name, label, note, start }: { name: string; label: string; note?: string; start: string }) {
+  const [path, setPath] = useState(start)
+  return (
+    <div>
+      <input type="hidden" name={name} value={path} />
+      <ImageField label={label} folder="mobility" value={path} onChange={setPath} {...(note ? { note } : {})} />
+    </div>
+  )
+}
+
 function Input({ field, start }: { field: FieldSpec; start: Values }) {
   const { name, label } = field
   const value = get(start, name)
@@ -185,6 +208,8 @@ function Input({ field, start }: { field: FieldSpec; start: Values }) {
           <Rows name={name} cells={field.cells} start={(value as Values[] | undefined) ?? []} />
         </fieldset>
       )
+    case 'image':
+      return <Picture name={name} label={label} start={plain} {...(field.note ? { note: field.note } : {})} />
     case 'corners':
       return <Corners name={name} start={(value as Point[] | undefined) ?? []} />
     case 'check':

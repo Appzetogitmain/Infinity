@@ -1,51 +1,75 @@
 import { useState } from 'react'
-import { View, StyleSheet } from 'react-native'
-import { Button } from '../../ui'
-import { showDate, showDay, showTime, timesOf } from './model'
-import { Chip, Chips, Sheet, box, icons } from './parts'
+import { View } from 'react-native'
+import { showDay, showTime, timesOf } from './model'
+import { Chip, Chips, Choice, Sheet, Words, box } from './parts'
 
 const DAY = 86_400_000
 
-/** Chooses a day and a quarter hour. */
-export function WhenSheet({ title, earliest, days, value, onPick, onClose }: { title: string; earliest: Date; days: number; value: Date | undefined; onPick: (at: Date) => void; onClose: () => void }) {
-  const [at, setAt] = useState(value && value >= earliest ? value : earliest)
-  const choices = Array.from({ length: days + 1 }, (_, i) => new Date(earliest.getTime() + i * DAY))
-  const times = timesOf(at, earliest)
+/** The days next to each other, and below them the times of one day. */
+export function Slots({
+  earliest,
+  days,
+  value,
+  onPick,
+  isHalfHours = false,
+}: {
+  earliest: Date
+  days: number
+  value: Date | undefined
+  onPick: (at: Date) => void
+  isHalfHours?: boolean
+}) {
+  const [chosen, setChosen] = useState(value)
+  // The first day moves on when an earlier choice of the page changes.
+  const day = chosen && chosen >= earliest ? chosen : earliest
+  const choices = Array.from({ length: Math.max(1, days) }, (_, i) => new Date(earliest.getTime() + i * DAY))
+  const times = timesOf(day, earliest).filter((time) => !isHalfHours || time.getMinutes() % 30 === 0)
   return (
-    <Sheet
-      footer={
-        <Button
-          icon={icons.check}
-          label={showDate(at)}
-          onPress={() => {
-            onPick(at)
-            onClose()
-          }}
-        />
-      }
-      onClose={onClose}
-      title={title}
-    >
-      <View style={styles.wide}>
-        <Chips>
-          {choices.map((day) => (
-            <Chip key={day.getTime()} label={showDay(day)} on={showDay(day) === showDay(at)} onPress={() => setAt(sameTime(day, at, earliest))} />
-          ))}
-        </Chips>
-      </View>
-      <View style={[box.row, styles.times]}>
+    <>
+      <Chips>
+        {choices.map((one) => (
+          <Chip key={showDay(one)} label={showDay(one)} on={showDay(one) === showDay(day)} onPress={() => setChosen(one)} />
+        ))}
+      </Chips>
+      <View style={[box.row, box.wrap]}>
         {times.map((time) => (
-          <Chip key={time.getTime()} label={showTime(time)} on={time.getTime() === at.getTime()} onPress={() => setAt(time)} />
+          <Chip key={time.getTime()} label={showTime(time)} on={time.getTime() === value?.getTime()} onPress={() => onPick(time)} />
         ))}
       </View>
-    </Sheet>
+      {times.length === 0 && <Words>No times left on this day. Choose another day.</Words>}
+    </>
   )
 }
 
-/** Keeps the chosen hour on another day, when that is still possible. */
-function sameTime(day: Date, at: Date, earliest: Date) {
-  const next = new Date(day.getFullYear(), day.getMonth(), day.getDate(), at.getHours(), at.getMinutes())
-  return next < earliest ? earliest : next
+/** Chooses a day and a quarter hour. With `onNow` there is also "now". */
+export function WhenSheet({
+  title,
+  onPick,
+  onNow,
+  onClose,
+  ...slots
+}: {
+  title: string
+  earliest: Date
+  days: number
+  value: Date | undefined
+  onPick: (at: Date) => void
+  onNow?: () => void
+  onClose: () => void
+}) {
+  const close = (change: () => void) => () => {
+    change()
+    onClose()
+  }
+  return (
+    <Sheet onClose={onClose} title={title}>
+      {onNow && (
+        <>
+          <Choice on={!slots.value} onPress={close(onNow)} title="Pick me up now" />
+          <Words>Or book for later. We start finding your driver a few minutes before the time.</Words>
+        </>
+      )}
+      <Slots {...slots} onPick={(at) => close(() => onPick(at))()} />
+    </Sheet>
+  )
 }
-
-const styles = StyleSheet.create({ wide: { marginHorizontal: 16 }, times: { flexWrap: 'wrap' } })

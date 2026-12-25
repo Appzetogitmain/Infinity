@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert } from 'react-native'
 import { z } from 'zod'
 import { ApiRequestError } from '@shared/contracts/http'
 import { rideOfferSchema, rideSchema } from '@shared/contracts/mobility'
@@ -51,6 +52,9 @@ export function useRides(isOnline: boolean) {
     return fetchNow(id, isOnline).then(
       (now) => {
         if (turn !== latest.current) return
+        if (id && !now.ride) {
+          Alert.alert('This trip is not yours any more', 'Our team gave it to another driver. You get new rides as before.')
+        }
         setRide(now.ride)
         setOffers(now.offers)
         setError('')

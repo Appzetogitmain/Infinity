@@ -17,13 +17,15 @@ These parts use the backend and work in the browser preview. On an Android phone
 - Sign-up in 2 steps: driver and vehicle (Mini Cab, Bike, Auto). The answer comes from the admin panel, and a refused driver sees the reason and can apply again.
 - Online switch. The app sends the location every 25 seconds while online.
 - Ride offers with accept, ask for more and refuse, then the trip: way to the pickup in Google Maps, codes, cash, messages, giving a trip back and the emergency alert
+- An offer rings until it is answered and opens over any page. It names stops, a later pickup time, outstation and parcel details.
+- The trip page draws the road, shows the four parts of a trip and asks for the cash before it closes. Pages with lists can be pulled down to load again (`onRefresh` of `Page`).
 - Trips, earnings, balance, adding money and withdrawals
 - Safety, help and invites
 
 ## Next
 
 1. Keep the location and ride offers running when another app is in front (Android foreground service). Until then the app must stay open while the driver is online, also during the way in Google Maps.
-2. Push notifications and a ring for new rides. Now the app asks the server every 5 seconds and the phone vibrates.
+2. Push notifications and a ring for new rides. Now the app asks the server every 5 seconds and the phone vibrates, only while the app is open.
 3. Food deliveries in the same app
 
 ## Blocked
@@ -34,6 +36,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-25, Aman: added the missing parts of the existing driver app, in Ankit's new look. `StreetMap` takes a `road`, and `Sheet` scrolls when it is long. Tried in the browser preview with made-up answers.
 - 2026-12-24, Ankit: new look with real vehicle pictures, map home, map on trip pages and a light header everywhere. `src/map.ts` and `src/StreetMap.tsx` follow the customer app's map, so fix map bugs in both. A full ride with the real backend comes next.
 - 2026-12-24, Ankit: tried login and sign-up on an Android 14 phone with a backend on a PC and `infinity_dev`. Rides come next.
 - 2026-12-24, Aman: tried every screen in the browser preview against a local backend, and built the app for Android.

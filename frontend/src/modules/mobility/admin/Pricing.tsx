@@ -31,7 +31,7 @@ const place: FieldSpec[] = [
   { name: 'latitude', label: 'Latitude', kind: 'number' },
   { name: 'longitude', label: 'Longitude', kind: 'number' },
 ]
-const image: FieldSpec = { name: 'imageUrl', label: 'Picture link', kind: 'text', note: 'Starts with https://. Can be empty.' }
+const image: FieldSpec = { name: 'imageUrl', label: 'Picture', kind: 'image', note: 'JPG, PNG or WebP, up to 5 MB. Without one the app shows its own.' }
 
 export const CitiesPage = () => (
   <Entries
@@ -135,6 +135,7 @@ export const GoodsTypesPage = () => (
 )
 
 const fareFields: FieldSpec[] = [
+  { name: 'rule.description', label: 'Text under the vehicle', kind: 'text', note: 'Such as: Quick rides for one' },
   { name: 'rule.basePaise', label: 'Base fare (₹)', kind: 'money' },
   { name: 'rule.includedKm', label: 'Kilometres in the base', kind: 'number' },
   { name: 'rule.perKmPaise', label: 'Per km after that (₹)', kind: 'money' },
@@ -394,6 +395,35 @@ export const RideRulesPage = settingsPage('Finding a driver', 'The search starts
   { name: 'answerSeconds', label: 'Time to answer (seconds)', kind: 'number' },
   { name: 'maxSearchSeconds', label: 'Give up after (seconds)', kind: 'number' },
   { name: 'maxBoostBps', label: 'Most a customer can add (% of the fare)', kind: 'percent' },
+])
+export const OwnPricePage = settingsPage('Set your own price', 'Customers can move the fare up or down before they book. Drivers see the changed price.', [
+  { name: 'ownPrice.isEnabled', label: 'Customers can change the price', kind: 'check' },
+  { name: 'ownPrice.lowerBps', label: 'At most this much lower (%)', kind: 'percent' },
+  { name: 'ownPrice.higherBps', label: 'At most this much higher (%)', kind: 'percent' },
+  { name: 'ownPrice.stepPaise', label: 'Step (₹)', kind: 'money' },
+])
+export const AppServicesPage = settingsPage('Services in the app', 'What the ride page of the Customer app shows. Normal rides are always there.', [
+  { name: 'services.bike', label: 'Bike taxi', kind: 'check' },
+  { name: 'services.parcel', label: 'Parcel', kind: 'check' },
+  { name: 'services.outstation', label: 'Outstation', kind: 'check' },
+  { name: 'services.rental', label: 'Self-drive rental', kind: 'check' },
+])
+const opens = c.taxiShortcuts.map((value) => ({ value, label: value === 'bike' ? 'Bike taxi' : value === 'rental' ? 'Rental' : (serviceNames[value] ?? value) }))
+export const BannersPage = settingsPage('Banners', 'Slides on the ride page of the Customer app. A picture fills the whole slide, without the words. Without banners the app shows its own.', [
+  {
+    name: 'banners', label: 'Slides', kind: 'rows',
+    cells: [
+      { name: 'title', label: 'Title', kind: 'text', isOptional: true },
+      { name: 'highlight', label: 'Second line, in colour', kind: 'text', isOptional: true },
+      { name: 'text', label: 'Small text', kind: 'text', isOptional: true },
+      { name: 'opens', label: 'Opens', kind: 'select', options: opens },
+      { name: 'imageUrl', label: 'Picture', kind: 'image' },
+    ],
+  },
+])
+export const QuickMessagesPage = settingsPage('Quick messages', 'Ready answers in the chat of a ride. One on each line, up to 10.', [
+  { name: 'customerQuickMessages', label: 'For customers', kind: 'lines' },
+  { name: 'driverQuickMessages', label: 'For drivers', kind: 'lines' },
 ])
 export const CancelReasonsPage = settingsPage('Reasons to cancel', 'One on each line. The fee for cancelling is part of the fare.', [
   { name: 'customerCancelReasons', label: 'For customers', kind: 'lines' },

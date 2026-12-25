@@ -3,7 +3,7 @@ import { driverSchema } from '@shared/contracts/accounts'
 import { ApiRequestError } from '@shared/contracts/http'
 import { api } from './api'
 import type { Driver } from './auth'
-import { locate } from './location'
+import { LocationError, locate } from './location'
 import { vehicleOf } from './modules/mobility/vehicles'
 import { messageOf } from './useLoad'
 
@@ -24,7 +24,13 @@ export function useDuty(
   const [since, setSince] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [isLocationOff, setIsLocationOff] = useState(false)
   const [place, setPlace] = useState<{ latitude: number; longitude: number }>()
+
+  const fail = useCallback((e: unknown) => {
+    setError(messageOf(e))
+    setIsLocationOff(e instanceof LocationError)
+  }, [])
 
   /** Sends where the driver is now. Throws with the reason. */
   const share = useCallback(async () => {
@@ -32,11 +38,13 @@ export function useDuty(
     setPlace(location)
     onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: true, location }, method: 'PUT' }))
     setError('')
+    setIsLocationOff(false)
   }, [onDriver])
 
   const change = async (online: boolean) => {
     setBusy(true)
     setError('')
+    setIsLocationOff(false)
     try {
       if (online) {
         await share()
@@ -45,7 +53,7 @@ export function useDuty(
         onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: false }, method: 'PUT' }))
       }
     } catch (e) {
-      setError(messageOf(e))
+      fail(e)
     }
     setBusy(false)
   }
@@ -56,7 +64,7 @@ export function useDuty(
     const send = () =>
       share().catch((e: unknown) => {
         if (e instanceof ApiRequestError && e.status === 403) return onRefused()
-        if (isCurrent) setError(messageOf(e))
+        if (isCurrent) fail(e)
       })
     void send()
     const timer = setInterval(() => void send(), SHARE_EVERY)
@@ -64,8 +72,8 @@ export function useDuty(
       isCurrent = false
       clearInterval(timer)
     }
-  }, [isOnline, onRefused, share])
+  }, [fail, isOnline, onRefused, share])
 
-  return { busy, change, error, isOnline, place, share, since, vehicle: vehicleOf(driver.vehicleType).id }
+  return { busy, change, error, isLocationOff, isOnline, place, share, since, vehicle: vehicleOf(driver.vehicleType).id }
 }
 export type Duty = ReturnType<typeof useDuty>

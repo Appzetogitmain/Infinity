@@ -7,7 +7,7 @@ import { contactSchema, referralSchema, ticketSchema } from '@shared/contracts/m
 import { walletSchema } from '@shared/contracts/payments'
 import { api } from '../../api'
 import { showPhone, toPhone } from '../../auth'
-import { Button, Label } from '../../ui'
+import { Button, Label, color, themed } from '../../ui'
 import { rupees, showDate, toPaise } from './model'
 import { Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Row, Words, box, icons, text } from './parts'
 import { addMoney } from './pay'
@@ -27,7 +27,7 @@ function Scroll({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/* ---------- Balance ---------- */
+/* ---------- Wallet ---------- */
 
 const entryNames: Record<string, string> = {
   adjustment: 'Changed by our team',
@@ -50,7 +50,7 @@ export function Wallet() {
       await reload()
     })
   return (
-    <Scroll title="My balance">
+    <Scroll title="My wallet">
       {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
       {data && (
         <>
@@ -136,24 +136,46 @@ const ticketsSchema = z.array(ticketSchema)
 const fetchTickets = () => api('/mobility/tickets', ticketsSchema)
 const ticketWords = { closed: 'Closed', in_progress: 'We answered', open: 'Waiting for our team' }
 
-export function Help() {
-  const { config, open } = useTaxi()
-  const { data, error, reload } = useLoad(fetchTickets)
+/** What was asked before, and the way to a new question. */
+export function Help({ isInFront }: { isInFront: boolean }) {
+  const { open } = useTaxi()
+  const { data, error, reload } = useLoad(fetchTickets, isInFront ? 30_000 : 0)
+  return (
+    <Scroll title="Rides & rental help">
+      <Button icon={icons.plus} label="Raise a ticket" onPress={() => open({ name: 'askHelp' })} />
+      {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
+      {data?.length === 0 && <Notice body="Tell us about a ride, a payment or a lost item. We answer here." icon={icons.help} title="No tickets yet" />}
+      {data?.map((ticket) => (
+        <Row
+          body={`${ticketWords[ticket.status]}\n${showDate(ticket.createdAt)}`}
+          icon={icons.chat}
+          key={ticket.id}
+          on={ticket.status === 'in_progress'}
+          onPress={() => open({ id: ticket.id, name: 'ticket' })}
+          title={ticket.category}
+        />
+      ))}
+    </Scroll>
+  )
+}
+
+/** A new question, about one ride or about anything. */
+export function AskHelp({ rideId }: { rideId?: string | undefined }) {
+  const { back, config, open } = useTaxi()
   const { busy, error: refused, run } = useAction()
   const [category, setCategory] = useState('')
   const [words, setWords] = useState('')
   const send = () =>
     run(async () => {
-      const ticket = await api('/mobility/tickets', ticketSchema, { body: { category, text: words }, method: 'POST' })
-      setWords('')
-      setCategory('')
-      await reload()
+      const ticket = await api('/mobility/tickets', ticketSchema, { body: { category, rideId: rideId ?? null, text: words }, method: 'POST' })
+      back()
       open({ id: ticket.id, name: 'ticket' })
     })
   return (
-    <Scroll title="Help">
+    <Scroll title="Raise a ticket">
       <View style={box.card}>
         <Label style={text.strong}>What is it about?</Label>
+        {rideId && <Words>Our team sees which ride you mean.</Words>}
         <View style={[box.row, box.wrap]}>
           {config?.ticketCategories.map((one) => (
             <Chip key={one} label={one} on={one === category} onPress={() => setCategory(one)} />
@@ -163,10 +185,6 @@ export function Help() {
         {refused !== '' && <Words style={text.error}>{refused}</Words>}
         <Button busy={busy} disabled={!category || words.trim().length < 5} icon={icons.send} label="Send to our team" onPress={() => void send()} />
       </View>
-      {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
-      {data?.map((ticket) => (
-        <Row body={`${ticketWords[ticket.status]}\n${showDate(ticket.createdAt)}`} icon={icons.chat} key={ticket.id} onPress={() => open({ id: ticket.id, name: 'ticket' })} title={ticket.category} />
-      ))}
     </Scroll>
   )
 }
@@ -190,13 +208,14 @@ export function Ticket({ id }: { id: string }) {
         {ticket === undefined && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
         {ticket === null && <Notice icon={icons.help} title="This request is gone" />}
         {ticket?.messages.map((message) => (
-          <View key={message.id} style={box.card}>
-            <Label style={text.small}>
+          <View key={message.id} style={[styles.message, !message.isStaff && styles.mine]}>
+            <Words style={message.isStaff ? styles.words : styles.mineWords}>{message.text}</Words>
+            <Label style={[text.small, !message.isStaff && styles.mineTime]}>
               {message.isStaff ? 'Our team' : 'You'}, {showDate(message.createdAt)}
             </Label>
-            <Words style={text.strong}>{message.text}</Words>
           </View>
         ))}
+        {ticket?.status === 'closed' && <Words style={styles.closed}>This ticket is closed. Raise a new one if you still need help.</Words>}
       </ScrollView>
       {ticket && ticket.status !== 'closed' && (
         <Footer error={refused}>
@@ -256,3 +275,21 @@ export function Invite() {
     </Scroll>
   )
 }
+
+const styles = themed(() => ({
+  message: {
+    alignSelf: 'flex-start',
+    backgroundColor: color.white,
+    borderColor: color.line,
+    borderRadius: 18,
+    borderWidth: 1,
+    maxWidth: '88%',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  mine: { alignSelf: 'flex-end', backgroundColor: color.brand, borderColor: color.brand },
+  words: { color: color.text, fontSize: 14.5 },
+  mineWords: { color: color.white, fontSize: 14.5 },
+  mineTime: { color: '#FFFFFFCC' },
+  closed: { textAlign: 'center' },
+}))

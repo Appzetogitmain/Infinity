@@ -33,6 +33,7 @@
 
 ## Log
 
+- 2026-12-25, Aman: `core/location/route.ts` also gives the points of the road, and `core/dispatch/nearby.ts` can list the vehicles near a place. Needs the head's review.
 - 2026-12-24, Ankit: one fixed test phone for each app, in `core/auth/sms.ts`. Test phones now have no limit on codes and store nothing. `TEST_PHONES` in `deploy/.env` turns numbers on for the live server, because the keys of the developer panel are off there. Not deployed. Rule: nobody creates another database, see [Database rules](../DATABASE.md).
 - 2026-12-24, shubhamjamliya: new contracts for the Food and Grocery admin pages in `shared/contracts/food` and `shared/contracts/grocery`, and seven migrations that only add, applied to `infinity_dev`, which the live site uses too (`20261226100000` to `20261226108000`, listed in the Food and Grocery logs). They were applied before the new rule to ask Ankit first was known on this branch. Pull before you run `prisma migrate`, or Prisma will not know them. Needs the head's review.
 - 2026-12-24, Aman: the backend now follows OTP & Login → Test phones of the developer panel. Until now only the page existed. It works on the live server after a deploy and needs no new app. Default OTP and the limits on the same page still do nothing. Switch Test phones off before real customers use the apps. Needs the head's review.

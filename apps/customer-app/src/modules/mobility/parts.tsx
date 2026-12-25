@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -10,8 +10,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
-  Text,
   TextInput,
   View,
   useAnimatedValue,
@@ -19,7 +17,8 @@ import {
 } from 'react-native'
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Icon, Label, color } from '../../ui'
+import { Icon, Label, Text, color, themed, tone } from '../../ui'
+import type { Place } from '@shared/contracts/mobility'
 import { rupees } from './model'
 
 export const icons = {
@@ -57,6 +56,21 @@ export const icons = {
   trash: require('./images/trash-2.png'),
   wallet: require('./images/wallet.png'),
   work: require('./images/briefcase.png'),
+  arrow: require('../../images/arrow.png'),
+  bill: require('./images/receipt-text.png'),
+  card: require('./images/credit-card.png'),
+  edit: require('../../images/edit.png'),
+  idea: require('./images/lightbulb.png'),
+  info: require('./images/info.png'),
+  less: require('./images/trending-down.png'),
+  lock: require('./images/lock.png'),
+  more: require('./images/trending-up.png'),
+  navigate: require('./images/navigation.png'),
+  person: require('./images/user.png'),
+  reset: require('./images/rotate-ccw.png'),
+  seen: require('./images/check-check.png'),
+  share: require('./images/share-2.png'),
+  starred: require('./images/star-filled.png'),
 } as const satisfies Record<string, number>
 
 /** Text of any length. `Label` is for one line that shrinks to fit. */
@@ -66,15 +80,20 @@ export const Words = ({ style, children }: { style?: StyleProp<TextStyle>; child
   </Text>
 )
 
-/** What the back button of the phone does while this shows. The newest one wins. */
+/** What the back button of the phone does while this shows. What opened last wins. */
 export function useBack(onBack: () => void) {
+  const latest = useRef(onBack)
   useEffect(() => {
+    latest.current = onBack
+  }, [onBack])
+  useEffect(() => {
+    // Listens once: listening again on every change would take over from a page that opened later.
     const button = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack()
+      latest.current()
       return true
     })
     return () => button.remove()
-  }, [onBack])
+  }, [])
 }
 
 /** A page that slides in over the one before it. */
@@ -163,6 +182,8 @@ export function TextLink({ label, onPress, tint = color.purple }: { label: strin
   )
 }
 
+const PALE = '#8A99A3'
+
 export function Field({ label, error, style, ...props }: TextInputProps & { label: string; error?: string }) {
   return (
     <View style={style}>
@@ -171,7 +192,7 @@ export function Field({ label, error, style, ...props }: TextInputProps & { labe
         accessibilityLabel={label}
         cursorColor={color.purple}
         maxFontSizeMultiplier={1.2}
-        placeholderTextColor="#A9A4C9"
+        placeholderTextColor={PALE}
         style={[styles.field, error ? styles.fieldWrong : undefined]}
         {...props}
       />
@@ -201,6 +222,106 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  )
+}
+
+/** A round button that lies on the map. */
+export const Floating = ({ style, ...props }: Parameters<typeof IconButton>[0]) => (
+  <IconButton {...props} style={{ backgroundColor: color.white, borderRadius: 22, boxShadow: '0px 2px 8px #00001A33', height: 44, width: 44, ...style }} />
+)
+
+/** The grey shape of something that is still loading. */
+export function Skeleton({ width, height, style }: { width: number | `${number}%`; height: number; style?: ViewStyle }) {
+  const glow = useAnimatedValue(1)
+  useEffect(() => {
+    const pulse = (toValue: number) => Animated.timing(glow, { duration: 650, toValue, useNativeDriver: true })
+    const loop = Animated.loop(Animated.sequence([pulse(0.45), pulse(1)]))
+    loop.start()
+    return () => loop.stop()
+  }, [glow])
+  return <Animated.View style={[{ backgroundColor: color.line, borderRadius: Math.min(12, height / 2), height, opacity: glow, width }, style]} />
+}
+
+/** One choice of several, with a ring at its end. */
+export function Choice({
+  icon,
+  title,
+  body,
+  on,
+  disabled = false,
+  role = 'radio',
+  onPress,
+}: {
+  icon?: number
+  title: string
+  body?: string
+  on: boolean
+  disabled?: boolean
+  role?: 'radio' | 'checkbox'
+  onPress: () => void
+}) {
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityState={{ checked: on, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.choice, on && styles.choiceOn, (pressed || disabled) && styles.pressed]}
+    >
+      {icon !== undefined && <Icon size={20} source={icon} tint={color.text} />}
+      <View style={box.fill}>
+        <Words style={styles.choiceText}>{title}</Words>
+        {body ? <Words style={text.small}>{body}</Words> : null}
+      </View>
+      <View style={[styles.ring, on && styles.ringOn]}>{on && <View style={styles.ringDot} />}</View>
+    </Pressable>
+  )
+}
+
+/** Green to red, with every stop on the way. */
+export function Way({ pickup, stops = [], drop, names }: { pickup: Place; stops?: Place[]; drop: Place; names?: [pickup: string, drop: string] }) {
+  const place = (address: string, name?: string) => (
+    <View key={`${name}${address}`}>
+      {name !== undefined && <Words style={styles.wayName}>{name}</Words>}
+      <Words style={styles.wayPlace}>{address}</Words>
+    </View>
+  )
+  return (
+    <View style={styles.way}>
+      <View style={styles.wayLine}>
+        <View style={[styles.wayDot, { backgroundColor: color.success }]} />
+        <View style={styles.wayRoad} />
+        <View style={[styles.wayDot, { backgroundColor: color.red }]} />
+      </View>
+      <View style={styles.wayPlaces}>
+        {place(pickup.address, names?.[0])}
+        {stops.map((stop, i) => place(names ? stop.address : `Stop ${i + 1}: ${stop.address}`, names && `Stop ${i + 1}`))}
+        {place(drop.address, names?.[1])}
+      </View>
+    </View>
+  )
+}
+
+/** The first letter of someone, in a circle. */
+export const Avatar = ({ name, size = 52 }: { name: string; size?: number }) => (
+  <View style={[styles.avatar, { borderRadius: size / 2, height: size, width: size }]}>
+    <Label style={styles.avatarText}>{(name.trim()[0] ?? '?').toUpperCase()}</Label>
+  </View>
+)
+
+export const Plate = ({ children }: { children: string }) => (
+  <View style={styles.plate}>
+    <Label style={styles.plateText}>{children}</Label>
+  </View>
+)
+
+/** A quiet button with an icon, for things beside the main one. */
+export function Side({ icon, label, tint = color.text, disabled = false, onPress }: { icon: number; label: string; tint?: string; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.side, (pressed || disabled) && styles.pressed]}>
+      <Icon size={18} source={icon} tint={tint} />
+      <Label style={[styles.sideText, { color: tint }]}>{label}</Label>
+    </Pressable>
   )
 }
 
@@ -278,10 +399,10 @@ export function Row({
 }
 
 /** The lines of a bill that are not 0, and what they add up to. */
-export function Bill({ lines, totalPaise, total = 'Total' }: { lines: [string, number][]; totalPaise: number; total?: string }) {
+export function Bill({ name: title = 'Bill', lines, totalPaise, total = 'Total' }: { name?: string; lines: [string, number][]; totalPaise: number; total?: string }) {
   return (
     <View style={box.card}>
-      <Label style={text.strong}>Bill</Label>
+      <Label style={text.strong}>{title}</Label>
       {lines
         .filter(([, paise]) => paise !== 0)
         .map(([name, paise]) => (
@@ -313,15 +434,15 @@ export function Footer({ error = '', children }: { error?: string; children: Rea
   )
 }
 
-export const text = StyleSheet.create({
+export const text = themed(() => ({
   body: { color: color.textMuted, fontSize: 13.5, lineHeight: 19 },
   strong: { color: color.text, fontSize: 15, fontWeight: '700', lineHeight: 21 },
   title: { color: color.text, fontSize: 18, fontWeight: '800', lineHeight: 25 },
   small: { color: color.textMuted, fontSize: 12, lineHeight: 17 },
   error: { color: color.error, fontSize: 13, lineHeight: 18 },
-})
+}))
 
-export const box = StyleSheet.create({
+export const box = themed(() => ({
   card: {
     backgroundColor: color.white,
     borderColor: color.line,
@@ -336,10 +457,51 @@ export const box = StyleSheet.create({
   content: { gap: 14, padding: 16 },
   gap: { gap: 10 },
   wrap: { flexWrap: 'wrap' },
-})
+}))
 
-const styles = StyleSheet.create({
-  pressed: { opacity: 0.7 },
+const styles = themed(() => ({
+  pressed: { opacity: 0.6 },
+  choice: {
+    alignItems: 'center',
+    borderColor: color.line,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 54,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  choiceOn: { backgroundColor: color.field, borderColor: color.brand },
+  choiceText: { color: color.text, fontSize: 14.5, fontWeight: '600' },
+  ring: { alignItems: 'center', borderColor: '#9AA8B1', borderRadius: 11, borderWidth: 2, height: 22, justifyContent: 'center', width: 22 },
+  ringOn: { borderColor: color.brand },
+  ringDot: { backgroundColor: color.brand, borderRadius: 5, height: 10, width: 10 },
+  way: { flexDirection: 'row', gap: 12 },
+  wayLine: { alignItems: 'center', paddingVertical: 5 },
+  wayDot: { borderRadius: 5, height: 10, width: 10 },
+  wayRoad: { backgroundColor: color.line, flex: 1, marginVertical: 3, width: 2 },
+  wayPlaces: { flex: 1, gap: 14 },
+  wayName: { color: color.textMuted, fontSize: 11.5, fontWeight: '700' },
+  wayPlace: { color: color.text, fontSize: 14, fontWeight: '500', lineHeight: 19 },
+  avatar: { alignItems: 'center', backgroundColor: color.brand, justifyContent: 'center' },
+  avatarText: { color: color.white, fontSize: 20, fontWeight: '700' },
+  plate: { alignSelf: 'flex-start', borderColor: color.text, borderRadius: 7, borderWidth: 1.5, paddingHorizontal: 8, paddingVertical: 2 },
+  plateText: { color: color.text, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.8 },
+  side: {
+    alignItems: 'center',
+    backgroundColor: color.white,
+    borderColor: color.line,
+    borderRadius: 24,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 12,
+  },
+  sideText: { fontSize: 14, fontWeight: '700' },
   page: { backgroundColor: color.page, inset: 0, position: 'absolute' },
 
   header: {
@@ -379,7 +541,7 @@ const styles = StyleSheet.create({
   chipTextOn: { color: color.white },
 
   rowOn: { backgroundColor: color.field, borderColor: color.purple },
-  good: { color: '#0B7A4B', fontWeight: '600' },
+  good: { color: color.success, fontWeight: '600' },
   amount: { color: color.navy, fontWeight: '600' },
   total: { borderTopColor: color.line, borderTopWidth: 1, paddingTop: 10 },
   footer: {
@@ -402,6 +564,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     minHeight: 48,
     paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   fieldWrong: { borderColor: color.error },
   fieldError: { color: color.error, fontSize: 12.5, marginTop: 4 },
@@ -424,7 +587,7 @@ const styles = StyleSheet.create({
   notice: { alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 48 },
   noticeIcon: {
     alignItems: 'center',
-    backgroundColor: '#ECE7FC',
+    backgroundColor: tone('#E1F6EF'),
     borderRadius: 32,
     height: 64,
     justifyContent: 'center',
@@ -442,4 +605,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   noticeButtonText: { color: color.white, fontSize: 14.5, fontWeight: '700' },
-})
+}))

@@ -1,10 +1,10 @@
-import type { RideOfferDto, RideService, TaxiSettings } from '@contracts/mobility'
+import type { Place, RideDto, RideOfferDto, RideService, TaxiSettings } from '@contracts/mobility'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { nearbyDrivers } from '@/core/dispatch/nearby'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
-import { Prisma, type TaxiVehicleType } from '@/generated/prisma/client'
+import { Prisma, type TaxiRide, type TaxiVehicleType } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { mobilityFlow as flow } from './mobility.flow'
 import { dropOf, pickupOf, priceOf } from './rides.view'
@@ -128,6 +128,14 @@ function bidChoices({ bidStepPaise, bidMaxPaise }: TaxiVehicleType) {
   return Array.from({ length: steps }, (_, index) => (index + 1) * bidStepPaise)
 }
 
+const isForLater = ({ scheduledFor, createdAt }: TaxiRide) => scheduledFor.getTime() - createdAt.getTime() > RELEASE_AHEAD
+/** What is sent, without the names and numbers. */
+function parcelOf(saved: unknown): RideOfferDto['parcel'] {
+  if (!saved) return null
+  const { goods, weight, payer } = saved as NonNullable<RideDto['parcel']>
+  return { goods, weight, payer }
+}
+
 /** Rides this driver can answer now. The customer's name and number are not shown yet. */
 export async function offersFor(driverId: string): Promise<RideOfferDto[]> {
   await readyDriver(driverId)
@@ -147,6 +155,11 @@ export async function offersFor(driverId: string): Promise<RideOfferDto[]> {
       drop: dropOf(ride),
       metersToPickup: distanceMeters,
       distanceMeters: ride.distanceMeters,
+      durationMinutes: ride.durationMinutes,
+      stops: ride.stops as Place[],
+      scheduledFor: isForLater(ride) ? ride.scheduledFor.toISOString() : null,
+      outstation: ride.outstation as RideOfferDto['outstation'],
+      parcel: parcelOf(ride.parcel),
       totalPaise,
       driverPaise,
       paymentMethod: ride.paymentMethod as RideOfferDto['paymentMethod'],
@@ -174,6 +187,14 @@ export async function bid(driverId: string, orderId: string, extraPaise: number)
 export const accept = (driverId: string, orderId: string) => assign(driverId, orderId, driverId, 'offered')
 /** The customer takes the price a driver asked for. */
 export const acceptBid = (customerId: string, orderId: string, driverId: string) => assign(driverId, orderId, customerId, 'bid')
+
+/** The customer does not want this price. The driver is not asked again for this ride, and others are. */
+export async function rejectBid(customerId: string, orderId: string, driverId: string) {
+  const { count } = await db.taxiOffer.updateMany({
+    where: { orderId, driverId, status: 'bid', ride: { order: { customerId } } }, data: { status: 'rejected' },
+  })
+  if (count) await askDrivers(orderId)
+}
 
 async function assign(driverId: string, orderId: string, actorId: string, from: 'offered' | 'bid') {
   const ride = await db.taxiRide.findFirst({

@@ -1,4 +1,4 @@
-import type { DriverStep, Place, RideDto } from '@shared/contracts/mobility'
+import type { DriverStep, Place, RideDto, RideOfferDto } from '@shared/contracts/mobility'
 
 /** What a driver reads and does during a trip. No screens here. */
 export const serviceNames: Record<RideDto['service'], string> = {
@@ -29,7 +29,7 @@ export function describe(ride: RideDto): { title: string; body: string } {
     case 'completed':
       if (isUnpaid(ride)) return { title: 'Waiting for the payment', body: 'The customer pays online now.' }
       return ride.paymentMethod === 'cash'
-        ? { title: 'Collect the cash', body: isParcel ? 'The parcel is delivered.' : 'The trip is finished.' }
+        ? { title: isParcel ? 'Parcel delivered' : 'Trip finished', body: 'You have the cash.' }
         : { title: 'Paid online', body: 'Your share is in your balance.' }
     case 'cancelled':
       return { title: 'Trip cancelled', body: ride.cancelReason || 'You do not have to do anything.' }
@@ -55,12 +55,44 @@ export function nextStep(ride: RideDto): { to: DriverStep['to']; label: string; 
   }
 }
 
+/** The parts of a trip, and how many of them are done. */
+export const tripParts = ['To pickup', 'At pickup', 'On the way', 'At the drop']
+export const partsDone = ({ status }: Pick<RideDto, 'status'>) =>
+  ({ accepted: 1, arriving: 2, started: 3, arrived: 4, completed: 4 })[status as string] ?? 0
+
+type Spot = Pick<Place, 'latitude' | 'longitude'>
+const spot = ({ latitude, longitude }: Spot) => `${latitude},${longitude}`
 /** Opens the way in Google Maps, or in the browser when it is not installed. */
-export const wayTo = ({ latitude, longitude }: Place) =>
-  `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}&travelmode=driving`
+export const wayTo = (target: Spot, stops: Spot[] = []) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${spot(target)}&travelmode=driving${
+    stops.length ? `&waypoints=${encodeURIComponent(stops.map(spot).join('|'))}` : ''
+  }`
 export const targetOf = (ride: RideDto) =>
   ride.status === 'accepted' || ride.status === 'arriving' ? ride.pickup : ride.drop
 
 /** Whole seconds until an offer ends. */
 export const secondsLeft = (expiresAt: string, now: number) =>
   Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000))
+
+/** A driver with time to spare can still think about a ride that starts later. */
+export const isLater = ({ scheduledFor, createdAt }: { scheduledFor: string; createdAt: string }) =>
+  new Date(scheduledFor).getTime() - new Date(createdAt).getTime() > 10 * 60_000
+
+/** What makes a ride different from a normal one, for the driver to know before accepting. */
+export function specialsOf({ outstation, parcel, stops }: Pick<RideOfferDto, 'outstation' | 'parcel' | 'stops'>) {
+  const list: string[] = []
+  if (stops.length) list.push(stops.length === 1 ? '1 stop on the way' : `${stops.length} stops on the way`)
+  if (outstation) {
+    list.push(outstation.returnAt ? `Round trip, ${outstation.days} ${outstation.days === 1 ? 'day' : 'days'}` : 'One way, you come back alone')
+    list.push(outstation.passengers === 1 ? '1 person' : `${outstation.passengers} people`)
+  }
+  if (parcel) {
+    list.push([parcel.goods, parcel.weight].filter(Boolean).join(', '))
+    if (parcel.payer === 'receiver') list.push('The receiver pays')
+  }
+  return list
+}
+
+/** Random and in the shape the server wants. It only has to differ from the other messages. */
+export const newId = () =>
+  'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16))

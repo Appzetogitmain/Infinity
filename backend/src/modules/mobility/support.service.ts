@@ -1,11 +1,11 @@
 import type { z } from 'zod'
-import type { MessageDto, openTicketSchema, raiseSosSchema, SosDto, TicketDto } from '@contracts/mobility'
+import type { openTicketSchema, raiseSosSchema, SosDto, TicketDto } from '@contracts/mobility'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { Prisma, TaxiSos } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { isPartOf } from './chat.service'
 
-type Person = { id: string; role: string }
 const MAX_CONTACTS = 5
 const MAX_OPEN_TICKETS = 5
 const unknown = { name: '', phone: '', role: '' }
@@ -15,37 +15,9 @@ async function peopleById(ids: string[]) {
   return new Map(rows.map(({ id, ...person }) => [id, person]))
 }
 
-/** A ride of this person, as the customer or as the driver. */
-const isPartOf = (accountId: string): Prisma.TaxiRideWhereInput => ({
-  OR: [{ order: { customerId: accountId } }, { driverId: accountId }],
-})
 async function checkRide(accountId: string, rideId: string | null) {
   if (!rideId) return
   if (!(await db.taxiRide.findFirst({ where: { orderId: rideId, ...isPartOf(accountId) } }))) throw ApiError.notFound('Ride')
-}
-
-/* ---------- Chat of a ride ---------- */
-
-export async function messagesOf(rideId: string, viewer: Person | null): Promise<MessageDto[]> {
-  if (viewer) await checkRide(viewer.id, rideId)
-  const rows = await db.taxiMessage.findMany({ where: { orderId: rideId }, orderBy: { createdAt: 'desc' }, take: 200 })
-  const people = await peopleById(rows.map((row) => row.senderId))
-  return rows.reverse().map(({ id, senderId, text, createdAt }) => ({
-    id, text, isMine: senderId === viewer?.id, sender: people.get(senderId)?.name ?? '', createdAt: createdAt.toISOString(),
-  }))
-}
-
-/** Open from the moment a driver accepts until the ride ends. */
-export async function sendMessage(sender: Person, rideId: string, text: string) {
-  const ride = await db.taxiRide.findFirst({
-    where: {
-      orderId: rideId, ...isPartOf(sender.id), liveDriverId: { not: null },
-      order: { status: { in: ['accepted', 'arriving', 'started', 'arrived'] } },
-    },
-  })
-  if (!ride) throw ApiError.conflict('This chat is closed.', 'CHAT_CLOSED')
-  await db.taxiMessage.create({ data: { orderId: rideId, senderId: sender.id, text } })
-  return messagesOf(rideId, sender)
 }
 
 /* ---------- Emergency ---------- */

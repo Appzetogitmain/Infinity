@@ -132,25 +132,6 @@ export async function listReviews(): Promise<ReviewDto[]> {
   }))
 }
 
-/** Free vehicles near a place for the map. No names or ids, and rounded to about 100 metres. */
-export async function vehiclesNear({ latitude, longitude }: { latitude: number; longitude: number }) {
-  const { maxRadiusKm } = await getSettings()
-  const near = maxRadiusKm / 111
-  const drivers = await db.driver.findMany({
-    where: {
-      status: 'approved', isOnline: true, services: { isEmpty: false }, locatedAt: { gte: new Date(Date.now() - 90_000) },
-      latitude: { gte: latitude - near, lte: latitude + near }, longitude: { gte: longitude - near, lte: longitude + near },
-    },
-    take: 50,
-  })
-  const busy = await db.taxiRide.findMany({ where: { liveDriverId: { in: drivers.map((driver) => driver.accountId) } }, select: { liveDriverId: true } })
-  const isBusy = new Set(busy.map((ride) => ride.liveDriverId))
-  const round = (degrees: number) => Math.round(degrees * 1000) / 1000
-  return drivers
-    .filter((driver) => !isBusy.has(driver.accountId))
-    .map((driver) => ({ vehicle: driver.vehicleType, latitude: round(driver.latitude!), longitude: round(driver.longitude!) }))
-}
-
 /** What an app needs before the first ride: reasons, numbers and offers. */
 export async function config(role: 'customer' | 'driver'): Promise<TaxiConfig> {
   const now = new Date()
@@ -170,5 +151,8 @@ export async function config(role: 'customer' | 'driver'): Promise<TaxiConfig> {
     emergencyNumber: settings.emergencyNumber,
     insurancePlans: plans.map(({ id, name, description, pricePaise }) => ({ id, name, description, pricePaise })),
     promos: promos.map(({ code, description }) => ({ code, description })),
+    quickMessages: role === 'customer' ? settings.customerQuickMessages : settings.driverQuickMessages,
+    services: settings.services,
+    banners: role === 'customer' ? settings.banners : [],
   }
 }

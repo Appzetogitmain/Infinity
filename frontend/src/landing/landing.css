@@ -1054,7 +1054,7 @@ html:has(.lp) {
     transform: none;
   }
   .lp-story .lp-lane .lp-vehicle {
-    width: clamp(128px, 25vw, 230px);
+    width: clamp(92px, 25vw, 230px);
   }
 }
 @media (max-height: 700px) {
@@ -1115,14 +1115,18 @@ html:has(.lp) {
   .lp-hero-foot p {
     font-size: 18px;
   }
+  /* Two equal halves, with words that fit on the narrowest phones too. */
   .lp-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 10px;
   }
   .lp-actions > * {
-    flex: auto;
-    padding: 0 14px;
+    min-width: 0;
+    gap: 5px;
+    padding: 0 4px;
     height: 54px;
-    font-size: 18px;
+    font-size: clamp(14.5px, 4.4vw, 18px);
   }
   .lp-road header {
     top: calc(var(--bar) + 14px);
@@ -1200,6 +1204,9 @@ html:has(.lp) {
   .lp-hero-foot p {
     max-width: 21em;
     font-size: 15px;
+  }
+  .lp-actions {
+    display: flex;
   }
   .lp-actions > * {
     flex: none;

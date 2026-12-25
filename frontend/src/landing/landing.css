@@ -66,8 +66,7 @@
   --paper: var(--infinity-surface);
   --violet: var(--infinity-primary);
   --ready: var(--infinity-success);
-  /* Words that still wait for the reader, and large words of less weight. */
-  --pale: color-mix(in srgb, var(--ink) 13%, var(--paper));
+  /* Large words of less weight. */
   --later: color-mix(in srgb, var(--ink) 54%, var(--paper));
   --flow: linear-gradient(100deg, #2f03bd, #4612ea 38%, #0c5dfd 74%, #0299fd);
 
@@ -96,7 +95,7 @@ html:has(.lp) {
   letter-spacing: -0.03em;
   text-wrap: balance;
 }
-.lp h2 + p:not(.lp-long) {
+.lp h2 + p {
   max-width: 34em;
   margin-top: 20px;
   color: var(--soft);
@@ -163,11 +162,6 @@ html:has(.lp) {
 .lp-anchor {
   position: absolute;
   left: 0;
-}
-.lp-picture {
-  display: inline-block;
-  aspect-ratio: 1;
-  background-size: 400% 300%;
 }
 
 /* ---------- Top bar ---------- */
@@ -453,52 +447,16 @@ html:has(.lp) {
   background: var(--violet);
 }
 
-/* ---------- The sentence with all categories ---------- */
+/* ---------- The services in numbers ---------- */
 
-.lp-sentence {
-  position: relative;
-  padding-block: 22svh 20svh;
-}
-.lp-long {
-  font-size: clamp(29px, 4.7vw, 78px);
-  font-weight: 640;
-  font-stretch: 92%;
-  line-height: 1.12;
-  letter-spacing: -0.028em;
-}
-.lp-long > span {
-  color: var(--pale);
-  transition: color 0.45s;
-}
-.lp-long > .is-in {
-  color: var(--ink);
-}
-.lp-long > .is-later.is-in {
-  color: var(--later);
-}
-.lp-long > .is-now {
-  background: var(--flow);
-  background-clip: text;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-.lp-long > .is-now.is-in {
-  color: transparent;
-}
-.lp-long .lp-picture {
-  width: 1.16em;
-  margin: -0.3em 0.08em -0.22em 0;
-  transform: scale(0) rotate(-24deg);
-  transition: transform 0.6s var(--spring);
-}
-.lp-long .is-in .lp-picture {
-  transform: none;
-}
 .lp-counts {
+  position: relative;
+  padding-block: 12svh;
+}
+.lp-counts dl {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 24px;
-  margin-top: 13svh;
 }
 .lp-counts div {
   display: flex;
@@ -881,9 +839,6 @@ html:has(.lp) {
   width: clamp(150px, 18vw, 320px);
   aspect-ratio: 1;
 }
-.lp-slot .lp-picture {
-  width: 100%;
-}
 .lp-pair div {
   max-width: 24em;
   padding-top: 2.4vw;
@@ -1208,11 +1163,8 @@ html:has(.lp) {
   }
 
   /* The same quiet space between all sections. */
-  .lp-sentence {
-    padding-block: 72px 0;
-  }
   .lp-counts {
-    margin-top: 56px;
+    padding-block: 28px 0;
   }
   .lp-pairs {
     padding-bottom: 0;

@@ -9,7 +9,6 @@ import vendorIcon from './images/icon-vendor.webp'
 import { whileSeen } from './motion'
 import { OrderStory } from './OrderStory'
 import { NAME, NAME_BOX } from './ribbon/logo'
-import { Sentence } from './Sentence'
 import { Stage } from './Stage'
 import symbol from './symbol.webp'
 import './landing.css'
@@ -63,6 +62,29 @@ function TopBar() {
         </button>
       </header>
     </>
+  )
+}
+
+/** How many services there are now, next and in all. */
+function Counts() {
+  return (
+    <section className="lp-wrap lp-counts">
+      <h2 className="lp-sr">The services of Infinity in numbers</h2>
+      <dl>
+        <div className="is-now">
+          <dt>services today</dt>
+          <dd>3</dd>
+        </div>
+        <div>
+          <dt>in the first phase</dt>
+          <dd>12</dd>
+        </div>
+        <div className="is-later">
+          <dt>planned in all</dt>
+          <dd>49</dd>
+        </div>
+      </dl>
+    </section>
   )
 }
 
@@ -138,7 +160,7 @@ export function LandingPage() {
       <TopBar />
       <main>
         <Stage />
-        <Sentence />
+        <Counts />
         <OrderStory />
         <Connections />
         <AllIndia />

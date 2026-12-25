@@ -86,6 +86,14 @@ export function tilesOf({ center, zoom }: View, { width, height }: Size) {
   return tiles
 }
 
+/** The edges of what is on the screen. */
+export function boundsOf({ center, zoom }: View, { width, height }: Size) {
+  const at = toWorld(center, zoom)
+  const topLeft = fromWorld({ x: at.x - width / 2, y: at.y - height / 2 }, zoom)
+  const bottomRight = fromWorld({ x: at.x + width / 2, y: at.y + height / 2 }, zoom)
+  return { east: bottomRight.longitude, north: topLeft.latitude, south: bottomRight.latitude, west: topLeft.longitude, zoom }
+}
+
 export function onScreen(point: Point, { center, zoom }: View, { width, height }: Size) {
   const [at, middle] = [toWorld(point, zoom), toWorld(center, zoom)]
   return { left: at.x - middle.x + width / 2, top: at.y - middle.y + height / 2 }

@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, Easing, Image, Linking, Platform, Pressable, StyleSheet, Text, View as Box, useAnimatedValue } from 'react-native'
 import type { GestureResponderEvent, ViewStyle } from 'react-native'
-import { clampZoom, fitTo, moved, onScreen, piecesOf, tilesOf } from './map'
+import { boundsOf, clampZoom, fitTo, moved, onScreen, piecesOf, tilesOf } from './map'
 import type { Point, View } from './map'
 import { icons } from './modules/mobility/icons'
+import { tileUrl } from './tiles'
 import { Icon, color } from './ui'
+import { tileFailed, tileLoaded, useGoogleMap, useMapData } from './useTiles'
 
-// Free pictures of the map for building and testing. A busy app needs a paid provider: change only
-// this line. See docs/decisions/0005. The Customer app has the same map in modules/mobility.
-const tileUrl = (key: string) => `https://tile.openstreetmap.org/${key}.png`
+// The pictures are Google's when our server hands out a key (src/useTiles.ts), and otherwise the free
+// ones of OpenStreetMap, so the map is never blank. The Customer app has its own copy of this map.
 // The map service asks every app to say its name. A browser does that by itself.
 const headers = Platform.OS === 'web' ? undefined : { 'User-Agent': 'InfinityDriverApp/0.1' }
 
@@ -55,6 +56,8 @@ export function StreetMap({
   const start = useRef<{ touch: Touch; view: View }>(undefined)
   const free = fitTo(fit, { height: Math.max(80, size.height - covered), width: size.width })
   const view = own ?? moved(free, 0, covered / 2, free.zoom)
+  const google = useGoogleMap()
+  const mapData = useMapData(google, size.width > 0 ? boundsOf(view, size) : undefined)
 
   const begin = (event: GestureResponderEvent) => {
     const touch = touchOf(event)
@@ -85,13 +88,16 @@ export function StreetMap({
         onStartShouldSetResponder={() => !isFixed}
         style={styles.fill}
       >
-        <Box style={styles.tiles}>
+        {/* Google's pictures are shown as they are. */}
+        <Box style={[styles.tiles, !google && styles.quiet]}>
           {size.width > 0 &&
             tilesOf(view, size).map((tile) => (
               <Image
                 fadeDuration={0}
-                key={tile.key}
-                source={{ headers, uri: tileUrl(tile.key) }}
+                key={google ? `g ${tile.key}` : tile.key}
+                onError={google ? tileFailed : undefined}
+                onLoad={google ? tileLoaded : undefined}
+                source={{ headers: google ? undefined : headers, uri: tileUrl(google, tile.key) }}
                 // Half a pixel more, so no lines show between the pictures.
                 style={[styles.tile, { height: tile.size + 0.5, left: tile.left, top: tile.top, width: tile.size + 0.5 }]}
               />
@@ -114,9 +120,13 @@ export function StreetMap({
           <Icon size={21} source={icons.navigate} tint={color.text} />
         </Pressable>
       )}
-      <Text onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')} style={styles.credit}>
-        © OpenStreetMap
-      </Text>
+      {google ? (
+        <Text style={styles.credit}>Google Maps · {mapData}</Text>
+      ) : (
+        <Text onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')} style={styles.credit}>
+          © OpenStreetMap
+        </Text>
+      )}
       {children}
     </Box>
   )
@@ -169,8 +179,9 @@ const ROAD = 5
 const styles = StyleSheet.create({
   map: { backgroundColor: '#ECEAE4', overflow: 'hidden' },
   fill: { flex: 1, overflow: 'hidden' },
+  tiles: { inset: 0, position: 'absolute' },
   // Quieter than the original colours, so the pins and the driver stand out.
-  tiles: { filter: [{ saturate: 0.55 }, { brightness: 1.03 }], inset: 0, position: 'absolute' },
+  quiet: { filter: [{ saturate: 0.55 }, { brightness: 1.03 }] },
   tile: { position: 'absolute' },
   road: { backgroundColor: color.night, borderRadius: ROAD / 2, height: ROAD, position: 'absolute' },
   pin: {

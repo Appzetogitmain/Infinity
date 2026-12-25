@@ -11,7 +11,10 @@ export function messageOf(error: unknown) {
 export function useAction() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const running = useRef(false) // `busy` shows only after the next render, too late for a second tap
   const run = useCallback(async (action: () => Promise<unknown>) => {
+    if (running.current) return false
+    running.current = true
     setBusy(true)
     setError('')
     try {
@@ -21,6 +24,7 @@ export function useAction() {
       setError(messageOf(e))
       return false
     } finally {
+      running.current = false
       setBusy(false)
     }
   }, [])

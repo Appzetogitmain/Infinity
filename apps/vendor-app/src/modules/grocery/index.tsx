@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BackHandler, Pressable, StyleSheet, Text as NativeText, Vibration, View } from 'react-native'
+import { BackHandler, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { ProductDto } from '@shared/contracts/grocery'
 import { ownedStoreSchema } from '@shared/contracts/grocery/partner'
 import type { OwnedStoreDto } from '@shared/contracts/grocery/partner'
 import { BellRing, Boxes, House, Menu, ShoppingBag, Store } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { api } from '../../api'
-import { colors, fs } from '../../theme'
-import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text } from '../../ui'
+import { colors, fs, shadow } from '../../theme'
+import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text, Toasts } from '../../ui'
+import { useRing } from '../../useRing'
 import { EarningsPage } from './Earnings'
 import { BulkUploadScreen, StorefrontScreen, StoresScreen } from './extra'
 import { Home } from './Home'
@@ -40,10 +42,18 @@ type Sheet =
   | { name: MorePage }
 /** Long, short, long, and again: a new order must not be missed in a noisy shop. */
 const RING = [0, 800, 500, 800, 500]
-const RING_FOR = 60_000
 
 /** Grocery & Daily Needs (M03) for the seller: the owner of a store. */
-export function GroceryPartner({ user, onLogout }: { user: { phone: string; name: string }; onLogout: () => void }) {
+export function GroceryPartner(props: { user: { phone: string; name: string }; onLogout: () => void }) {
+  return (
+    <Toasts>
+      <Seller {...props} />
+    </Toasts>
+  )
+}
+
+/** Finds the seller's store and shows what fits where it stands: the form, the wait for approval, or the shop. */
+function Seller({ user, onLogout }: { user: { phone: string; name: string }; onLogout: () => void }) {
   const { data: stores, error, reload } = useLive(fetchMine, 60_000)
   const [storeId, setStoreId] = useState<string>()
   const [sheet, setSheet] = useState<Sheet>()
@@ -139,38 +149,30 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
   const [alertError, setAlertError] = useState('')
   const withPast = tab === 'orders' && stage === 'past'
   // Loaded here, whichever page is open, so that a new order always rings.
-  const { orders, patches, error, isLoading, isLoadingPast, move } = useOrders(store.id, withPast)
+  const { orders, patches, error, isLoading, isLoadingPast, move, resend } = useOrders(store.id, withPast)
+  const { top } = useSafeAreaInsets()
   const waiting = orders.filter(({ status }) => status === 'created')
   const ringing = waiting.filter(({ id }) => !quiet.includes(id))
-  const ringKey = ringing.map(({ id }) => id).join()
-
-  // Vibrates until the order is answered, opened or the alert is stopped, and for a minute at most.
-  useEffect(() => {
-    if (!ringKey) return
-    Vibration.vibrate(RING, true)
-    const limit = setTimeout(() => Vibration.cancel(), RING_FOR)
-    return () => {
-      clearTimeout(limit)
-      Vibration.cancel()
-    }
-  }, [ringKey])
+  // Rings and vibrates until the order is answered, opened or the alert is stopped.
+  useRing(ringing.length > 0, RING)
 
   const open = (id: string, refuse = false) => {
     setQuiet((now) => [...now, id])
     onSheet({ id, name: 'order', refuse })
   }
-  if (sheet?.name === 'order') {
-    return <OrderPage id={sheet.id} key={sheet.id} onBack={onClose} onMove={move} patch={patches[sheet.id]} refuse={sheet.refuse} storeId={store.id} />
-  }
-  if (sheet?.name === 'product') return <ProductForm onBack={onClose} product={sheet.product} storeId={store.id} />
-  if (sheet?.name === 'store') return <StoreForm onBack={onClose} onDone={onSaved} ownerName={user.name} phone={user.phone} store={sheet.store} />
-  if (sheet?.name === 'reviews') return <ReviewsPage onBack={onClose} onStoreChanged={reload} store={store} />
-  if (sheet?.name === 'insights') return <InsightsPage onBack={onClose} store={store} />
-  if (sheet?.name === 'earnings') return <EarningsPage onBack={onClose} store={store} />
-  if (sheet?.name === 'support') return <SupportPages onBack={onClose} store={store} />
-  if (sheet?.name === 'storefront') return <StorefrontScreen onBack={onClose} store={store} />
-  if (sheet?.name === 'bulk') return <BulkUploadScreen onBack={onClose} store={store} />
-  if (sheet?.name === 'stores') {
+  /** The page that is open over the tabs. */
+  const over = (open: Sheet) => {
+    if (open.name === 'order') {
+      return <OrderPage id={open.id} key={open.id} onBack={onClose} onMove={move} onResend={resend} patch={patches[open.id]} refuse={open.refuse} storeId={store.id} />
+    }
+    if (open.name === 'product') return <ProductForm onBack={onClose} product={open.product} storeId={store.id} />
+    if (open.name === 'store') return <StoreForm onBack={onClose} onDone={onSaved} ownerName={user.name} phone={user.phone} store={open.store} />
+    if (open.name === 'reviews') return <ReviewsPage onBack={onClose} onStoreChanged={reload} store={store} />
+    if (open.name === 'insights') return <InsightsPage onBack={onClose} store={store} />
+    if (open.name === 'earnings') return <EarningsPage onBack={onClose} store={store} />
+    if (open.name === 'support') return <SupportPages onBack={onClose} store={store} />
+    if (open.name === 'storefront') return <StorefrontScreen onBack={onClose} store={store} />
+    if (open.name === 'bulk') return <BulkUploadScreen onBack={onClose} store={store} />
     const choose = (id: string) => {
       onChoose(id)
       onClose()
@@ -206,6 +208,15 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
     </View>
   )
 
+  // The alert is over every page, so the ringing can be stopped from wherever the seller is.
+  if (sheet) {
+    return (
+      <View style={styles.fill}>
+        {over(sheet)}
+        {alert && <View style={[styles.floating, { top: top + 8 }]}>{alert}</View>}
+      </View>
+    )
+  }
   return (
     <Page
       bar={<Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />}
@@ -250,7 +261,7 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
           store={store}
         />
       ) : tab === 'orders' ? (
-        <Orders error={error} isLoading={stage === 'past' ? isLoadingPast : isLoading} onMove={move} onOpen={open} orders={orders} stage={stage} />
+        <Orders error={error} isLoading={stage === 'past' ? isLoadingPast : isLoading} onMove={move} onOpen={open} onResend={resend} orders={orders} stage={stage} />
       ) : tab === 'products' ? (
         <Products onOpen={(product) => onSheet({ name: 'product', product })} onStock={setStock} stock={stock} storeId={store.id} />
       ) : tab === 'more' ? (
@@ -274,6 +285,7 @@ const styles = StyleSheet.create({
   dot: { borderRadius: 3, height: 6, width: 6 },
   sub: { color: 'rgba(255,255,255,0.82)', fontSize: fs.label, fontWeight: '600' },
   alert: { backgroundColor: colors.white, borderColor: '#F3B1B1', borderRadius: 18, borderWidth: 1, gap: 10, padding: 12 },
+  floating: { left: 12, position: 'absolute', right: 12, zIndex: 30, ...shadow },
   alertTop: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   alertTitle: { color: colors.danger, fontSize: fs.card, fontWeight: '700' },
   alertSub: { color: colors.textSecondary, fontSize: fs.label, fontWeight: '600' },

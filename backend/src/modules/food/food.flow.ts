@@ -35,6 +35,15 @@ export const foodFlow = {
   },
 } as const satisfies { initial: FoodState; transitions: Record<FoodState, readonly FoodState[]> }
 
+/**
+ * Only for a driver who reached the restaurant and gives the order back: it returns to what it was before, so
+ * the next driver is offered it. Nobody can choose this move.
+ */
+export const releaseFlow = {
+  initial: 'created',
+  transitions: { reached_pickup: ['confirmed', 'preparing', 'ready_for_pickup'] },
+} as const
+
 /** The changes each person may make. An admin cannot mark a delivery: that needs the customer's code. */
 const kitchen: FoodState[] = ['confirmed', 'preparing', 'ready_for_pickup']
 const mayChoose: Record<Actor, readonly FoodState[]> = {

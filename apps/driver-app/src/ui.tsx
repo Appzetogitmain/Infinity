@@ -303,6 +303,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   buttonActive: {
+    backgroundColor: color.yellow, // where the gradient is not drawn, as in the browser preview
     experimental_backgroundImage: 'linear-gradient(100deg, #FFB300 0%, #FFC21A 50%, #FFD23F 100%)',
     inset: 0,
     position: 'absolute',
@@ -322,7 +323,7 @@ const styles = StyleSheet.create({
     width: 46,
   },
   buttonContent: { alignItems: 'center', flexDirection: 'row', gap: 7 },
-  buttonLabel: { color: color.text, fontSize: 16.5, fontWeight: '700' },
+  buttonLabel: { color: color.text, fontSize: 16.5, fontWeight: '600' },
 
   fieldGroup: { gap: 7 },
   fieldLabel: { color: color.textMuted, fontSize: 13, fontWeight: '600' },
@@ -353,8 +354,8 @@ const styles = StyleSheet.create({
     inset: -1,
     position: 'absolute',
   },
-  prefix: { color: color.text, fontSize: 17, fontWeight: '700' },
-  input: { color: color.text, flex: 1, fontSize: 16.5, fontWeight: '600', height: 54, padding: 0 },
+  prefix: { color: color.text, fontSize: 17, fontWeight: '600' },
+  input: { color: color.text, flex: 1, fontSize: 16.5, fontWeight: '500', height: 54, padding: 0 },
   tick: {
     alignItems: 'center',
     backgroundColor: color.success,
@@ -381,7 +382,7 @@ const styles = StyleSheet.create({
   mark: { backgroundColor: color.yellow, borderRadius: 2.5, height: 5, width: 7 },
   markLong: { width: 36 },
   markMiddle: { width: 16 },
-  title: { color: color.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  title: { color: color.text, fontSize: 23, fontWeight: '700' },
   subtitle: { color: color.textMuted, fontSize: 14.5, marginTop: 1 },
 
   card: {
@@ -391,7 +392,7 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 16,
   },
-  cardTitle: { color: color.text, fontSize: 17, fontWeight: '800' },
+  cardTitle: { color: color.text, fontSize: 16, fontWeight: '700' },
 
   row: { alignItems: 'center', flexDirection: 'row', gap: 13 },
   rowIcon: {
@@ -403,7 +404,7 @@ const styles = StyleSheet.create({
     width: 44,
   },
   rowLabel: { color: color.textMuted, fontSize: 12.5 },
-  rowValue: { color: color.text, fontSize: 16, fontWeight: '700' },
+  rowValue: { color: color.text, fontSize: 16, fontWeight: '600' },
 
   plate: {
     alignItems: 'center',
@@ -417,12 +418,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   plateBand: { backgroundColor: '#1746A2', height: 32, justifyContent: 'flex-end', padding: 3 },
-  plateCountry: { color: color.white, fontSize: 7.5, fontWeight: '800' },
+  plateCountry: { color: color.white, fontSize: 7.5, fontWeight: '700' },
   plateNumber: {
     color: color.text,
     flexShrink: 1,
     fontSize: 17,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: 1,
     paddingHorizontal: 9,
   },

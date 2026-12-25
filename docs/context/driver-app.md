@@ -8,7 +8,10 @@ The app is shown to drivers as **Infinity Captain**. Its folder, package id (`co
 
 - Own "night drive" design: charcoal and taxi yellow colours in `src/ui.tsx`, an animated splash with sound, and a moving night city on login. Artwork sources are in `design/driver`.
 - Cab, auto and bike pictures supplied by Ankit, with turning wheels on login and home (`src/Vehicles.tsx`). `design/driver/vehicles.py` cuts them out of the original.
-- Home shows a map with the driver, and the pickup of an offer. Trip pages have the map on top (`map` of `Page` in `src/parts.tsx`). All other pages have the light `Header` in `src/ui.tsx`; do not add coloured header blocks.
+- Plain app text: the phone's own font (the browser preview sets a similar stack in `web/index.html`), titles 700, buttons and emphasis 600, the rest 400 or 500. No 800 or 900.
+- Maps draw Google's pictures (Map Tiles API) when the server gives a key (`GET /places/map-key`), with one session kept on the phone, and OpenStreetMap when there is no key or Google refuses (`src/tiles.ts`, `src/useTiles.ts`). "Show the way" opens Google Maps.
+- Every tab has one top bar (`src/TopBar.tsx`): profile, the on and off duty switch, safety, and under them the big Rides | Delivery switch.
+- Home is a full map with a slim card above it: state, vehicle number, today's money, jobs today, last 7 days, and the vehicle driving while online. Requests come up from the bottom only when there are some. Trip pages have the map on top (`map` of `Page` in `src/parts.tsx`). All other pages have the light `Header` in `src/ui.tsx`; do not add coloured header blocks.
 - Field checks for licence, vehicle number and dates, prices and trip steps, with tests (`npm test`)
 
 ## In progress
@@ -17,8 +20,11 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 - Login by phone code. The driver is remembered on the phone.
 - Sign-up in 2 steps: driver and vehicle (Mini Cab, Bike, Auto). The answer comes from the admin panel, and a refused driver sees the reason and can apply again.
-- Online switch. The app sends the location every 25 seconds while online.
-- Ride offers with accept, ask for more and refuse, then the trip: way to the pickup in Google Maps, codes, cash, messages, giving a trip back and the emergency alert
+- Online switch in the top bar, tapped or dragged. The app sends the location every 25 seconds while online. It cannot be switched off during a trip or delivery.
+- Rides | Delivery (`src/mode.ts`), tapped or swiped, remembered on the phone. Rides: passenger and outstation trips. Delivery: Food, Grocery and parcels. The bottom bar, Home, the list (Trips or Orders), Earnings and Profile show only that half, and only its requests ring. A running trip or delivery chooses its half and holds it. Delivery draws a bike whatever the vehicle. A driver with no ride service is told so in Rides only.
+- Food and Grocery delivery (`src/delivery`): requests with accept and skip, one delivery at a time and none during a ride, the steps to the store and the customer with the items to check, cash and the 4-digit code, the way in Google Maps, calls, giving an order back, help requests, history, delivery pay and cash to hand in. A running delivery comes back after a restart.
+- A new request plays the order sound of the developer panel in a loop (`src/orderSound.ts`; Android module `OrderSound`), with vibration, while the app is open. iPhone only vibrates.
+- Ride and parcel offers with accept, ask for more and refuse, then the trip: way to the pickup in Google Maps, codes, cash, messages, giving a trip back and the emergency alert
 - An offer rings until it is answered and opens over any page. It names stops, a later pickup time, outstation and parcel details.
 - The trip page draws the road, shows the four parts of a trip and asks for the cash before it closes. Pages with lists can be pulled down to load again (`onRefresh` of `Page`).
 - Trips, earnings, balance, adding money and withdrawals
@@ -27,8 +33,9 @@ These parts use the backend and work in the browser preview. On an Android phone
 ## Next
 
 1. Keep the location and ride offers running when another app is in front (Android foreground service). Until then the app must stay open while the driver is online, also during the way in Google Maps.
-2. Push notifications and a ring for new rides. Now the app asks the server every 5 seconds and the phone vibrates, only while the app is open.
-3. Food deliveries in the same app
+2. Push notifications, so a request also rings while the app is closed. Now the app asks the server every few seconds and rings only while it is open.
+3. Try a whole delivery on an Android phone with the real backend. Food and Grocery delivery, the Rides | Delivery switch and the new top bar were tried only in the browser preview with made-up answers, and the Android sound module was not run on a phone.
+4. The server has no rider balance for Food and Grocery yet: the app adds up the last 100 delivered orders of each and cannot take off cash already handed in.
 
 ## Blocked
 
@@ -38,6 +45,11 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: Delivery draws its own bike, with a parcel box and "DELIVERY" on the tank (`parcel.webp`, made by `design/driver/parcel.mjs`), on the Home card, the map and the profile. Rides keep the captain's own vehicle. Checked in the browser preview, not on a phone.
+- 2026-12-25, shubhamjamliya: one business that does not answer no longer breaks Delivery. Food and Grocery are asked separately (`fromEach` in `src/delivery/api.ts`) and the screen names the one that failed. The cause seen was Grocery without its migration, now applied; Delivery was then checked in the browser preview against the real backend.
+- 2026-12-25, shubhamjamliya: the map draws Google's pictures when a key is saved, else OpenStreetMap as before. Tried in the browser preview with made-up answers from Google, not with a real key or on a phone. The Customer app's map is unchanged.
+- 2026-12-25, shubhamjamliya: a top bar with the duty switch and Rides | Delivery, a full map Home with a slim info card, and plain fonts and weights in the whole app. The slide switch and the bottom panel of Home are gone. Tried in the browser preview with made-up answers.
+- 2026-12-25, shubhamjamliya: added Food and Grocery delivery (`src/delivery`) and the order sound. Not tried on a phone or with the real backend.
 - 2026-12-25, shubhamjamliya: the browser preview reaches a server again. It called the live address directly, which a browser refuses; now it goes through the preview's proxy, to the backend on this PC or `API_TARGET` (`web/vite.config.mjs`). Phone builds are unchanged.
 - 2026-12-25, shubhamjamliya: the app is now called Infinity Captain: the name on the phone, the splash (word redrawn in `splash.webp` and `splash-still.png`, logo `design/logo/infinity-captain-logo.png`) and the messages. Python was not on this PC, so `splash.py` was updated but not run. Not built on a phone.
 - 2026-12-25, shubhamjamliya: sending or checking a code stays one request however fast it is tapped. After a failed send the button waits (30 seconds, 5 when nothing answered), sending gives up after 20 seconds, and "a code was just asked for" opens the code step. Tried in the browser preview with made-up answers.

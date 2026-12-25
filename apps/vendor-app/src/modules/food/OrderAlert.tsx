@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text as NativeText, Vibration, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { FoodOrderDto } from '@shared/contracts/food'
 import { BellRing, ChefHat, Eye, X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors, fs, headerColors, shadow } from '../../theme'
 import { Gradient, useNow } from '../../ui'
+import { useRing } from '../../useRing'
 import { firstName, itemCount, itemSummary, rupees, waited } from './model'
 
 /** Buzz, pause, buzz, a longer pause. Repeats until the order is answered, opened or closed. */
@@ -12,27 +12,30 @@ const PATTERN = [0, 700, 400, 700, 1600]
 
 /**
  * A new order, over the top of whatever page is open: its number, dishes and amount, with Accept and View.
- * The phone vibrates until the owner answers, opens or closes it. With several new orders the oldest is shown first.
+ * The phone rings and vibrates until the owner answers, opens or closes it, unless that is switched off under More.
+ * With several new orders the oldest is shown first.
  * The API gives no time limit for answering, so this shows how long the order has waited and not a countdown.
  */
-export function OrderAlert({ queue, vibrate, isBusy, onAccept, onView, onClose }: {
+export function OrderAlert({ queue, ring, isBusy, onAccept, onView, onClose }: {
   /** New orders nobody has answered or closed, the one that has waited longest first. */
   queue: FoodOrderDto[]
-  vibrate: boolean
+  /** Sound and vibration. */
+  ring: boolean
   isBusy: boolean
   onAccept: (order: FoodOrderDto) => void
   onView: (order: FoodOrderDto) => void
   onClose: (order: FoodOrderDto) => void
 }) {
   const order = queue[0]
+  // This stays mounted while the restaurant is open, so the phone is quiet again as soon as no order waits.
+  useRing(ring && order !== undefined, PATTERN)
   if (!order) return null
-  return <Card isBusy={isBusy} more={queue.length - 1} onAccept={onAccept} onClose={onClose} onView={onView} order={order} vibrate={vibrate} />
+  return <Card isBusy={isBusy} more={queue.length - 1} onAccept={onAccept} onClose={onClose} onView={onView} order={order} />
 }
 
-function Card({ order, more, vibrate, isBusy, onAccept, onView, onClose }: {
+function Card({ order, more, isBusy, onAccept, onView, onClose }: {
   order: FoodOrderDto
   more: number
-  vibrate: boolean
   isBusy: boolean
   onAccept: (order: FoodOrderDto) => void
   onView: (order: FoodOrderDto) => void
@@ -41,13 +44,6 @@ function Card({ order, more, vibrate, isBusy, onAccept, onView, onClose }: {
   const { top } = useSafeAreaInsets()
   const now = useNow(1000)
   const count = itemCount(order)
-
-  // This card is on screen only while an order waits, so leaving the screen also stops the phone.
-  useEffect(() => {
-    if (!vibrate) return
-    Vibration.vibrate(PATTERN, true)
-    return () => Vibration.cancel()
-  }, [vibrate])
 
   return (
     <View accessibilityLiveRegion="assertive" accessibilityRole="alert" style={[styles.card, { paddingTop: top + 10 }]}>

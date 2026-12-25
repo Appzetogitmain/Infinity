@@ -10,6 +10,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - Customer app: ordering with cash on delivery and order tracking
 - Every admin page except "Application Support Deposit" is connected to the API, in the same design as our other app. Some save things that no app uses yet, see [the spec](../../modules/M02-food.md#what-is-built). Reading was checked; saving was not tried in a browser.
 - Vendor app: restaurant registration, orders, menu and settings. Accepting a live order is not yet tested there.
+- Server for delivery partners: a restaurant can ask them again (`resend`), a driver can give an order back before pickup (`release`) and holds one food order at a time. Unit tests only.
 
 ## In progress
 
@@ -26,10 +27,11 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 ## Blocked
 
 - 3 [open questions](../../modules/OPEN_QUESTIONS.md) still need a decision. The first version uses temporary answers.
-- Drivers have no app for Food yet, so an order cannot be delivered from the apps
+- Delivery from the apps has not been tried against a server yet
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: new `POST /food/partner/restaurants/:restaurantId/orders/:id/resend` and `POST /food/driver/orders/:id/release`; orders carry `askedAt`. A driver with an unfinished food order gets no offers and `HAS_ORDER` on accept. One who gave an order back is not offered it again. A driver can still hold one food and one grocery order at once. No database change; `npm run test:integration` was not run.
 - 2026-12-24, shubhamjamliya: all Food admin pages have the design of our other app, and the dashboard has its coloured boxes. New API files, all under `/food/admin`: `people`, `marketing`, `notifications`, `order-desk`, `menu-admin`, `restaurants` and `finance` (`*.routes.ts`). Five migrations that only add are applied to the development database: `20261226100000_food_bulk_orders`, `..101000_food_combos`, `..102000_food_document_details` and `..105000_food_marketing`, with `20261225120000_food_category_approval` before them. The Store 99 switch and price ceiling now apply to customers. Saved but without effect yet: cashback, refer and earn, combos, push, SMS and mail. Each page was opened in a browser with a stand-in login and read-only answers from the development database. No save, approve or delete button was tried, no real admin login was used, and the integration tests were not run.
 - 2026-12-24, shubhamjamliya: menu categories now have an approval. One that a restaurant makes waits for an admin on the new Categories page, who can approve, reject or share it with every restaurant; a new name or photo of an approved one waits too. A category also has a diet (veg, non-veg, both), a delivery zone and a parent (`categories.*`, migration `20261225120000_food_category_approval`, applied to the development database). It was tested against the development database; the page was seen with sample answers, not with an admin login.
 - 2026-12-24, shubhamjamliya: payout requests: an owner asks in the Vendor app, an admin approves, rejects or marks paid on "Withdrawal Requests", and the payout goes into the same ledger as before (`withdrawals.*`, migration `20261225110000_food_withdrawals`, applied to the development database). Also a monthly sales and tax summary for the owner. Coupons made by a restaurant are written (`partner-offers.*`) but not switched on: the platform would pay for them.

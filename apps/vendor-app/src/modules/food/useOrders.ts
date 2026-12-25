@@ -24,6 +24,8 @@ export type LiveOrders = {
   reload: () => Promise<void>
   /** Changes the status. The screen changes at once and goes back, with a message, when the server refuses. */
   move: (order: FoodOrderDto, to: FoodState, reason?: string) => Promise<boolean>
+  /** Asks the delivery partners again. Throws with the server's reason when it refuses. */
+  resend: (order: FoodOrderDto) => Promise<void>
 }
 
 /**
@@ -105,7 +107,20 @@ export function useOrders(shopId: string, onRefused: (message: string) => void):
     [base, onRefused, read]
   )
 
-  return { busy, error: state.error, move, orders: state.orders, reload }
+  const resend = useCallback(
+    async (order: FoodOrderDto) => {
+      try {
+        const next = await api(`${base}/${order.id}/resend`, foodOrderSchema, { method: 'POST' })
+        setState((now) => ({ ...now, orders: now.orders?.map((old) => (old.id === next.id ? next : old)) }))
+      } finally {
+        // Also after a refusal: a delivery partner may have taken the order in the meantime.
+        void read(true)
+      }
+    },
+    [base, read]
+  )
+
+  return { busy, error: state.error, move, orders: state.orders, reload, resend }
 }
 
 export const HISTORY_DAYS = 30

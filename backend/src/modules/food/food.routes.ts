@@ -166,6 +166,7 @@ const partnerRoutes = Router()
     '/restaurants/:restaurantId/orders/:id/status',
     send((req, res) => orders.changeStatus(kitchen(req, res), param(req, 'id'), parse(c.changeFoodStatusSchema, req.body)))
   )
+  .post('/restaurants/:restaurantId/orders/:id/resend', send((req, res) => orders.resend(kitchen(req, res), param(req, 'id'))))
 
 /* ---------- Driver ---------- */
 
@@ -181,6 +182,10 @@ const driverRoutes = Router()
   .post(
     '/orders/:id/status',
     send((req, res) => orders.changeStatus(driver(res), param(req, 'id'), parse(c.changeFoodStatusSchema, req.body)))
+  )
+  .post(
+    '/orders/:id/release',
+    send((req, res) => orders.release(accountOf(res).id, param(req, 'id'), parse(c.cancelOrderSchema, req.body ?? {}).reason))
   )
 
 /* ---------- Admin ---------- */

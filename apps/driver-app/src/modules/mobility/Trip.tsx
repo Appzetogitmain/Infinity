@@ -6,14 +6,14 @@ import type { DriverStep, RideDto } from '@shared/contracts/mobility'
 import { StreetMap } from '../../StreetMap'
 import type { Marker } from '../../StreetMap'
 import { vehiclePhoto } from '../../Vehicles'
+import { drawnVehicle, modeOfService } from '../../mode'
 import { api } from '../../api'
 import { distance, rupees, showDate } from '../../format'
 import { locate } from '../../location'
 import { decodePolyline } from '../../map'
-import { Chip, Chips, Page, Problem, Sheet, SmallButton, State, Words, styles as shared } from '../../parts'
+import { Chip, Chips, Page, Problem, Progress, Sheet, SmallButton, State, Stop, Words, styles as shared } from '../../parts'
 import { Button, Card, Field, Label, color } from '../../ui'
 import { useAction, useLoad } from '../../useLoad'
-import { Stop } from './Offers'
 import { icons } from './icons'
 import { describe, isLater, isOver, isUnpaid, nextStep, partsDone, serviceNames, targetOf, tripParts, wayTo } from './model'
 import { useTaxi } from './store'
@@ -40,25 +40,10 @@ export function CurrentTrip({
   return (
     <Page map={<TripMap ride={ride} />} onRefresh={onRefresh} subtitle={body} title={title}>
       <Problem text={problem} />
-      {nextStep(ride) && <Progress ride={ride} />}
+      {nextStep(ride) && <Progress done={partsDone(ride)} parts={tripParts} />}
       <Trip onRide={onRide} ride={ride} />
       {isOver(ride) && <Button label="Done" onPress={() => onRide(null)} />}
     </Page>
-  )
-}
-
-/** Which part of the trip runs now. */
-function Progress({ ride }: { ride: RideDto }) {
-  const done = partsDone(ride)
-  return (
-    <View accessibilityLabel={`Part ${done} of ${tripParts.length}: ${tripParts[done - 1]}`} accessible style={styles.progress}>
-      {tripParts.map((part, i) => (
-        <View key={part} style={shared.fill}>
-          <View style={[styles.part, i < done && styles.partDone]} />
-          <Label style={[styles.partText, i === done - 1 && styles.partNow]}>{part}</Label>
-        </View>
-      ))}
-    </View>
   )
 }
 
@@ -104,7 +89,8 @@ function TripMap({ ride }: { ride: RideDto }) {
   ]
   // On the way, only the next place matters.
   const me = nextStep(ride) ? duty.place : undefined
-  if (me) markers.unshift({ ...me, id: 'me', kind: 'me', photo: vehiclePhoto[duty.vehicle] })
+  const drawn = drawnVehicle(modeOfService(ride.service), duty.vehicle)
+  if (me) markers.unshift({ ...me, id: 'me', kind: 'me', photo: vehiclePhoto[drawn] })
   return <StreetMap covered={insets.top} fit={me ? [me, targetOf(ride)] : markers} isFixed markers={markers} road={road} style={styles.map} />
 }
 
@@ -190,7 +176,7 @@ function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) 
               value={code}
             />
           )}
-          <Problem text={error || duty.error} />
+          <Problem text={error} />
           <Button busy={busy} label={step.label} onPress={go} />
         </Card>
       )}
@@ -321,11 +307,6 @@ export function SosButton({ rideId }: { rideId: string | null }) {
 
 const styles = StyleSheet.create({
   map: { flex: 1 },
-  progress: { flexDirection: 'row', gap: 7 },
-  part: { backgroundColor: color.line, borderRadius: 3, height: 6 },
-  partDone: { backgroundColor: color.yellow },
-  partText: { color: color.textMuted, fontSize: 12, marginTop: 6 },
-  partNow: { color: color.text, fontWeight: '800' },
   pay: { alignItems: 'flex-end', backgroundColor: color.tint, borderRadius: 14, flexShrink: 1, padding: 11 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 })

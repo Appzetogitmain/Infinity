@@ -22,7 +22,7 @@ const place = (address: string) => address.split(',')[0]!.trim()
 const outcome = (ride: RideDto) =>
   ride.status === 'cancelled' ? `Cancelled, ${showDate(ride.scheduledFor)}` : isUnpaid(ride) ? 'Not paid yet' : showDate(ride.scheduledFor)
 
-/** Every trip of the driver, the newest first. */
+/** Every ride of the driver, the newest first. Parcels are listed with the deliveries. */
 export function Trips() {
   const { open } = useTaxi()
   const [kind, setKind] = useState<Kind>('All')
@@ -31,7 +31,8 @@ export function Trips() {
   const [older, setOlder] = useState<RideDto[]>([])
   const [isAll, setIsAll] = useState(false)
   const { busy, error: refused, run } = useAction()
-  const trips = isLoading ? [] : [...(data ?? []), ...older]
+  const loaded = isLoading ? [] : [...(data ?? []), ...older]
+  const trips = loaded.filter((ride) => ride.service !== 'parcel')
   const refresh = () => {
     setOlder([])
     setIsAll(false)
@@ -44,23 +45,24 @@ export function Trips() {
   }
   const more = () =>
     run(async () => {
-      const next = await fetchTrips(kind, trips.at(-1)?.createdAt)
+      const next = await fetchTrips(kind, loaded.at(-1)?.createdAt)
       setOlder((now) => [...now, ...next])
       setIsAll(next.length < PAGE)
     })
-  if (kind === 'All' && !isLoading && data?.length === 0) return <EmptyTab tab="trips" />
+  const isNone = !isLoading && data !== undefined && trips.length === 0
+  if (kind === 'All' && isNone && loaded.length < PAGE) return <EmptyTab tab="trips" />
   return (
-    <Page onRefresh={refresh} subtitle="Every ride and parcel" title="Trips">
+    <Page onRefresh={refresh} subtitle="Every ride" title="Trips">
       <Chips>
         {(Object.keys(kinds) as Kind[]).map((one) => (
           <Chip chosen={one === kind} key={one} label={one} onPress={() => choose(one)} />
         ))}
       </Chips>
-      {!isLoading && data?.length === 0 && <Words>No {kind.toLowerCase()} trips.</Words>}
+      {isNone && <Words>No {kind === 'All' ? '' : `${kind.toLowerCase()} `}rides here.</Words>}
       {(isLoading || !data) && <State error={error} onRetry={() => void reload()} />}
       {trips.map((ride) => (
         <Entry
-          icon={ride.service === 'parcel' ? icons.package : ride.service === 'outstation' ? icons.bag : icons.taxi}
+          icon={ride.service === 'outstation' ? icons.bag : icons.taxi}
           key={ride.id}
           onPress={() => open({ id: ride.id, name: 'trip' })}
           right={ride.status === 'cancelled' ? '' : rupees(ride.driverPaise ?? 0)}
@@ -69,7 +71,7 @@ export function Trips() {
         />
       ))}
       <Problem text={refused} />
-      {trips.length >= PAGE && !isAll && <SmallButton disabled={busy} label="Show older trips" onPress={() => void more()} />}
+      {loaded.length >= PAGE && !isAll && <SmallButton disabled={busy} label="Show older trips" onPress={() => void more()} />}
     </Page>
   )
 }

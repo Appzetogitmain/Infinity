@@ -305,6 +305,8 @@ export type CountedOrder = {
   totalPaise: number
   commissionPaise: number
   paymentMethod: string
+  /** The delivery partner who took it. Empty when the store delivered it. */
+  driverId?: string | null
   lines: { productId: string; name: string; quantity: number; pricePaise: number }[]
 }
 
@@ -328,8 +330,8 @@ function addOrder(sums: ReturnType<typeof noSums>, order: CountedOrder) {
   sums.salesPaise += order.itemsPaise
   sums.commissionPaise += order.commissionPaise
   sums.sharePaise += order.itemsPaise - order.commissionPaise
-  // The store delivers its own orders, so the cash of a delivered order is in its hands.
-  if (order.paymentMethod === 'cash') sums.cashPaise += order.totalPaise
+  // The cash is in the store's hands only when the store delivered the order itself.
+  if (order.paymentMethod === 'cash' && !order.driverId) sums.cashPaise += order.totalPaise
 }
 
 /**
@@ -396,6 +398,7 @@ export async function insights(storeId: string, range: StoreInsightsQuery): Prom
         bill: true,
         commissionPaise: true,
         paymentMethod: true,
+        driverId: true,
         order: { select: { status: true } },
         items: { select: { productId: true, name: true, quantity: true, pricePaise: true } },
       },

@@ -2,6 +2,8 @@
 import { useEffect } from 'react'
 import { Animated, Pressable, StyleSheet, View, useAnimatedValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { Mode } from './mode'
+import { icons } from './modules/mobility/icons'
 import { Icon, Label, color } from './ui'
 
 const tabs = [
@@ -12,13 +14,17 @@ const tabs = [
 ] as const
 export type Tab = (typeof tabs)[number]['id']
 
-export function TabBar({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) {
+/** In Delivery the second tab lists orders instead of trips. */
+const orders = { icon: icons.package, label: 'Orders' }
+
+export function TabBar({ tab, mode, onChange }: { tab: Tab; mode: Mode; onChange: (tab: Tab) => void }) {
   const { bottom } = useSafeAreaInsets()
   return (
     <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: bottom + 4 }]}>
-      {tabs.map(({ id, icon, label }) => (
-        <Item active={id === tab} icon={icon} key={id} label={label} onPress={() => onChange(id)} />
-      ))}
+      {tabs.map((item) => {
+        const { icon, label } = item.id === 'trips' && mode === 'delivery' ? orders : item
+        return <Item active={item.id === tab} icon={icon} key={item.id} label={label} onPress={() => onChange(item.id)} />
+      })}
     </View>
   )
 }
@@ -71,6 +77,6 @@ const styles = StyleSheet.create({
   tab: { alignItems: 'center', flex: 1, gap: 2, minHeight: 52 },
   iconSpace: { alignItems: 'center', height: 32, justifyContent: 'center', width: 60 },
   pill: { backgroundColor: color.tint, borderRadius: 16, inset: 0, position: 'absolute' },
-  label: { fontSize: 11.5, fontWeight: '600' },
-  labelActive: { fontWeight: '800' },
+  label: { fontSize: 11.5, fontWeight: '500' },
+  labelActive: { fontWeight: '600' },
 })

@@ -13,13 +13,25 @@ import {
   type SoldLine,
 } from '@contracts/food'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
+import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { share } from './bill'
 import { bulkTerms, refusedOrders } from './bulk.service'
-import { cancelledStates, cancelProblem, finalStates, foodFlow as flow, isCancelled, mayMove, nextStates, waitingForDriver } from './food.flow'
+import {
+  cancelledStates,
+  cancelProblem,
+  finalStates,
+  foodFlow as flow,
+  isCancelled,
+  mayMove,
+  nextStates,
+  releaseFlow,
+  waitingForDriver,
+} from './food.flow'
 import type { Actor } from './food.flow'
 import { distanceKm, judgeCoupon } from './pricing'
 import { couponHistory, priceCart } from './quote.service'
@@ -32,6 +44,8 @@ const OTP_LOCK = 10 * 60_000
 const OFFER_KM = 10
 /** An older position no longer says where the driver is. */
 const FRESH_LOCATION = 10 * 60_000
+
+const calls = riderCalls()
 
 const parts = {
   order: { include: { events: { orderBy: { createdAt: 'asc' } } } },
@@ -87,6 +101,7 @@ function toDto(row: Row, viewer: Actor, driver: Driver | null): FoodOrderDto {
       reason: event.reason,
       at: event.createdAt.toISOString(),
     })),
+    askedAt: calls.askedAt(row.orderId, row.acceptedAt)?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -299,6 +314,14 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
     // Checked again here, on the status the change really starts from.
     alsoSave: async (tx, order) => {
       const from = order.status as FoodState
+      if (scope.viewer === 'driver') {
+        // Locks the row, so the order cannot be given back while it is being moved.
+        const { count } = await tx.foodOrder.updateMany({
+          where: { orderId: id, driverId: scope.actorId },
+          data: { driverId: scope.actorId },
+        })
+        if (!count) throw ApiError.conflict('This order is no longer yours.', 'NOT_ALLOWED')
+      }
       if (scope.viewer === 'customer') {
         const problem = cancelProblem(cancelPolicySchema.parse(row.cancelPolicy), from, row.acceptedAt)
         if (problem) throw ApiError.conflict(problem, 'CANNOT_CANCEL')
@@ -323,12 +346,26 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
 
 /* ---------- Drivers ---------- */
 
-/** Accepted orders near the driver that nobody has taken, nearest first. */
+/** What this driver holds and has not finished. One at a time. */
+const unfinished = (accountId: string): Prisma.FoodOrderWhereInput => ({
+  driverId: accountId,
+  order: { status: { notIn: finalStates } },
+})
+
+/** Someone who does not hold the order does not need the customer's number, and can change nothing. */
+const notHeld = (order: FoodOrderDto): FoodOrderDto => ({
+  ...order,
+  customer: { ...order.customer, phone: null },
+  next: [],
+})
+
+/** Accepted orders near the driver that nobody has taken, nearest first. None while the driver holds one. */
 export async function offers(accountId: string) {
   const { latitude, longitude, locatedAt, vehicleType } = await readyDriver(accountId)
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
+  if (await db.foodOrder.count({ where: unfinished(accountId) })) return []
   const rows = await db.foodOrder.findMany({
     where: { driverId: null, order: { status: { in: waitingForDriver } } },
     include: parts,
@@ -338,17 +375,12 @@ export async function offers(accountId: string) {
   // A bulk order can be limited to bigger vehicles.
   const refused = await refusedOrders(vehicleType, rows.map((row) => row.orderId))
   const near = rows
-    .filter((row) => !refused.has(row.orderId))
+    .filter((row) => !refused.has(row.orderId) && !calls.hasGivenBack(row.orderId, accountId))
     .map((row) => ({ row, km: distanceKm(row.restaurant, { latitude, longitude }) }))
     .filter(({ km }) => km <= OFFER_KM)
     .sort((a, b) => a.km - b.km)
     .slice(0, 20)
-  // Someone who has not taken the order does not need the customer's number.
-  return (await toDtos(near.map(({ row }) => row), 'driver')).map((order) => ({
-    ...order,
-    customer: { ...order.customer, phone: null },
-    next: [],
-  }))
+  return (await toDtos(near.map(({ row }) => row), 'driver')).map(notHeld)
 }
 
 /** Only one driver gets the order, even when several tap at the same moment. */
@@ -357,12 +389,65 @@ export async function accept(accountId: string, id: string) {
   if ((await refusedOrders(vehicleType, [id])).has(id)) {
     throw ApiError.conflict('This bulk order needs a different vehicle.', 'VEHICLE_NOT_ALLOWED')
   }
-  const { count } = await db.foodOrder.updateMany({
-    where: { orderId: id, driverId: null, order: { status: { in: waitingForDriver } } },
-    data: { driverId: accountId },
+  await db.$transaction(async (tx) => {
+    // Two accepts by one driver wait for each other, so they cannot end up holding two orders.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`food_driver|${accountId}`}))`
+    if (await tx.foodOrder.count({ where: { ...unfinished(accountId), orderId: { not: id } } })) {
+      throw ApiError.conflict('Finish the order you have before you take another.', 'HAS_ORDER')
+    }
+    const { count } = await tx.foodOrder.updateMany({
+      where: { orderId: id, driverId: null, order: { status: { in: waitingForDriver } } },
+      data: { driverId: accountId },
+    })
+    if (!count) throw ApiError.conflict('This order is no longer available.', 'ORDER_TAKEN')
   })
-  if (!count) throw ApiError.conflict('This order is no longer available.', 'ORDER_TAKEN')
   return get(driverScope(accountId), id)
+}
+
+/** The driver gives the order back before taking the food. It waits for another driver again. */
+export async function release(accountId: string, id: string, reason: string) {
+  const row = await find(driverScope(accountId), id)
+  const cannot = () => ApiError.conflict('You can give an order back only before you pick it up.', 'CANNOT_RELEASE')
+  const letGo = async (tx: Prisma.TransactionClient) => {
+    const { count } = await tx.foodOrder.updateMany({
+      where: { orderId: id, driverId: accountId },
+      data: { driverId: null },
+    })
+    if (!count) throw cannot()
+  }
+
+  if (row.order.status === 'reached_pickup') {
+    const before = row.order.events.filter((event) => event.toStatus === 'reached_pickup').at(-1)?.fromStatus
+    await changeOrderStatus({
+      module,
+      flow: releaseFlow,
+      id,
+      to: before ?? 'ready_for_pickup',
+      actorId: accountId,
+      reason,
+      alsoSave: letGo,
+    })
+  } else {
+    await db.$transaction(async (tx) => {
+      // First, so that a move by the same driver waits. Then the status is read.
+      await letGo(tx)
+      const { status } = await tx.order.findUniqueOrThrow({ where: { id }, select: { status: true } })
+      if (!waitingForDriver.includes(status as FoodState)) throw cannot()
+    })
+  }
+  calls.giveBack(id, accountId)
+  logger.info({ orderId: id, accountId, reason }, 'A delivery partner gave an order back')
+  return notHeld((await toDtos([await find({ viewer: 'driver', where: {} }, id)], 'driver'))[0]!)
+}
+
+/** The restaurant asks the drivers again, while nobody has taken the order. */
+export async function resend(scope: Scope, id: string) {
+  const row = await find(scope, id)
+  if (row.driverId || !waitingForDriver.includes(row.order.status as FoodState)) {
+    throw ApiError.conflict('This order is not waiting for a delivery partner.', 'NOT_WAITING')
+  }
+  calls.resend(id, row.acceptedAt)
+  return get(scope, id)
 }
 
 /* ---------- System and admin ---------- */

@@ -4,7 +4,7 @@ import { recordAudit } from '@/core/audit/audit'
 
 const key = 'delivery'
 
-/** The limits of delivery partners. Nothing reads them until a grocery order can have a driver. */
+/** The pay and the limits of delivery partners. A new order copies the pay; nothing reads the limits yet. */
 export async function getLimits(): Promise<DeliveryLimits> {
   const row = await db.grocerySetting.findUnique({ where: { key } })
   return deliveryLimitsSchema.parse(row?.value ?? {})

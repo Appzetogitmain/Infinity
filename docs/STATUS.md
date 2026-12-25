@@ -23,6 +23,7 @@ Last updated: 2026-12-23. Update this page in the same change as the code it des
 
 | Part | State |
 |---|---|
+| Landing page at `/` | Works. No sign-up, contact form or app store links yet |
 | Admin panel: login, dashboard, categories | Works |
 | Admin panel: Food pages | Most pages work with the API. [M02](modules/M02-food.md) lists the ones that are still screens only. |
 | Admin panel: Grocery pages | Screens only |

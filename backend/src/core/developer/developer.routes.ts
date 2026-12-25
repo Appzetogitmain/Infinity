@@ -1,12 +1,16 @@
 import { Router } from 'express'
 import { updateEnvSettingsSchema, updateModuleFlagsSchema } from '@contracts/admin'
+import { activeOrderSoundSchema, newOrderSoundSchema } from '@contracts/sounds'
 import packageJson from '../../../package.json'
 import { db } from '../../config/database'
 import { env, serverSettings } from '../../config/env'
+import { uploadSingle } from '../../middleware/upload'
+import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { recordAudit } from '../audit/audit'
 import { authRoutes, requireStaff, staffOf } from '../auth/auth.routes'
 import { checkServices } from '../health/services'
+import { addSound, chooseSound, listSounds, removeSound, SOUND_MAX_MB } from '../media/sounds'
 import { getAppSettings, saveAppSettings } from '../settings/app-settings'
 import { getModuleFlags, setModuleFlags } from '../settings/module-flags'
 
@@ -50,6 +54,22 @@ export const developerRoutes = Router()
     await recordAudit(staffOf(res).id, 'env-settings.update', 'app_settings', undefined, names)
     res.set('Cache-Control', 'no-store')
     res.json({ success: true, data: await getAppSettings() })
+  })
+  .get('/order-sounds', developer, async (_req, res) => {
+    res.json({ success: true, data: await listSounds() })
+  })
+  .post('/order-sounds', developer, uploadSingle('file', 'audio', SOUND_MAX_MB), async (req, res) => {
+    if (!req.file) throw ApiError.validation({ file: 'Choose a sound.' })
+    const { name } = parse(newOrderSoundSchema, req.body)
+    res.status(201).json({ success: true, data: await addSound(req.file, name, staffOf(res).id) })
+  })
+  .put('/order-sounds/active', developer, async (req, res) => {
+    const { id } = parse(activeOrderSoundSchema, req.body)
+    res.json({ success: true, data: await chooseSound(id, staffOf(res).id) })
+  })
+  .delete('/order-sounds/:id', developer, async (req, res) => {
+    const { id } = parse(activeOrderSoundSchema, req.params)
+    res.json({ success: true, data: await removeSound(id, staffOf(res).id) })
   })
   .get('/server-env', developer, (_req, res) => {
     res.json({ success: true, data: serverSettings() })

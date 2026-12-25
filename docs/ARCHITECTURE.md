@@ -34,7 +34,7 @@ Drivers also need an admin's approval before they can take jobs: `readyDriver(ac
 
 ## Web panels
 
-`frontend/` is one project with three panels: `/admin`, `/vendor` and `/developer`. The admin pages of a module are listed in `frontend/src/modules/<module>/admin.ts`, with its sidebar headings, columns and fields. A page is a screen only until it has a `Content` component that reads the module's API with `adminSession.moduleRequest`.
+`frontend/` is one project with three panels: `/admin`, `/vendor` and `/developer`, and the public landing page at `/` (`frontend/src/landing`). The admin pages of a module are listed in `frontend/src/modules/<module>/admin.ts`, with its sidebar headings, columns and fields. A page is a screen only until it has a `Content` component that reads the module's API with `adminSession.moduleRequest`.
 
 ## Keys and settings
 

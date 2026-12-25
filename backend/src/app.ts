@@ -11,6 +11,7 @@ import { developerRoutes } from './core/developer/developer.routes'
 import { healthRoutes } from './core/health/health.routes'
 import { placeRoutes } from './core/location/places'
 import { fileRoutes } from './core/media/files'
+import { soundRoutes } from './core/media/sounds'
 import { driverRoutes } from './core/partners-kyc/drivers'
 import { paymentRoutes, paymentWebhook } from './core/payments/payments'
 import { walletRoutes } from './core/payments/withdrawals'
@@ -48,6 +49,7 @@ api.use('/driver', driverRoutes)
 api.use('/support', supportRoutes)
 api.use('/payments', paymentRoutes)
 api.use('/places', placeRoutes)
+api.use('/sounds', soundRoutes)
 api.use('/wallet', walletRoutes)
 for (const module of modules) {
   api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)

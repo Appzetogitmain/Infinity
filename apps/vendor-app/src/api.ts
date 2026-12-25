@@ -10,6 +10,9 @@ const send = createApiClient(API_BASE)
 /** The address of a photo. Photos kept on our server are stored as a path, without the address of the API. */
 export const photoUrl = (image: string) => fileUrl(API_BASE, image)
 
+/** The same for any other file kept on our server, such as the order sound. */
+export const serverFileUrl = (path: string) => fileUrl(API_BASE, path)
+
 const session = { token: '', onExpired: () => {} }
 
 /** The token sent with every request. Empty when nobody is logged in. */

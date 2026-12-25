@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MIN_WITHDRAWAL_PAISE, payToSchema, walletSchema, withdrawSchema } from '@shared/contracts/payments'
 import type { WalletDto } from '@shared/contracts/payments'
 import { api } from './api'
+import { toHandIn } from './delivery/model'
+import type { DeliveryMoney } from './delivery/useDeliveryMoney'
 import { rupees, showDate, toPaise } from './format'
+import type { Mode } from './mode'
 import { icons } from './modules/mobility/icons'
 import { Chip, Chips, Page, Problem, SmallButton, State, Words, styles as shared } from './parts'
 import { addMoney } from './pay'
@@ -27,21 +30,44 @@ const kinds: Record<string, string> = {
 const states = { paid: 'Sent', pending: 'We are working on it', rejected: 'Refused' }
 
 /** What the driver earned, the balance, and getting it paid out. */
-export function EarningsScreen({ earnings, phone }: { earnings: Earnings | undefined; phone: string }) {
+export function EarningsScreen({
+  mode,
+  earnings,
+  parcels,
+  deliveries,
+  phone,
+}: {
+  mode: Mode
+  /** Of the chosen half: rides, or parcels and food and grocery together. */
+  earnings: Earnings | undefined
+  parcels: Earnings | undefined
+  deliveries: DeliveryMoney
+  phone: string
+}) {
   const { data: wallet, error, reload } = useLoad(fetchWallet)
+  const { reload: reloadDeliveries } = deliveries
+  useEffect(() => void reloadDeliveries(), [reloadDeliveries])
   const [form, setForm] = useState<'withdraw' | 'add'>()
   const done = async () => {
     setForm(undefined)
     await reload()
   }
   return (
-    <Page subtitle="What you earn and receive" title="Earnings">
+    <Page onRefresh={() => Promise.all([reload(), reloadDeliveries()])} subtitle="What you earn and receive" title="Earnings">
       <Card>
         <View style={shared.line}>
           <Sum label="Today" {...(earnings?.today ?? none)} />
           <Sum label="Last 7 days" {...(earnings?.week ?? none)} />
         </View>
+        {mode === 'delivery' && (
+          <>
+            <Split label="Food and grocery" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
+            <Split label="Parcels" today={parcels?.today ?? none} week={parcels?.week ?? none} />
+          </>
+        )}
       </Card>
+      {mode === 'delivery' && <Problem text={deliveries.error} />}
+      {mode === 'delivery' && deliveries.data && deliveries.data.cash.week.paise > 0 && <Cash {...deliveries.data} />}
       {!wallet && <State error={error} onRetry={() => void reload()} />}
       {wallet && (
         <>
@@ -50,6 +76,9 @@ export function EarningsScreen({ earnings, phone }: { earnings: Earnings | undef
               <Label style={shared.muted}>{wallet.balancePaise < 0 ? 'You owe us from cash trips' : 'Your balance'}</Label>
               <Label style={[shared.big, wallet.balancePaise < 0 && styles.owed]}>{rupees(Math.abs(wallet.balancePaise))}</Label>
             </View>
+            <Words style={shared.muted}>
+              {mode === 'rides' ? 'Settles the cash and online payments of your trips.' : 'For parcels and rides. Food and grocery pay and cash are not part of it.'}
+            </Words>
             {form === undefined && (
               <View style={styles.buttons}>
                 {wallet.balancePaise >= MIN_WITHDRAWAL_PAISE && (
@@ -91,9 +120,45 @@ function Sum({ label, paise, count }: { label: string; paise: number; count: num
       <Label style={shared.muted}>{label}</Label>
       <Label style={styles.sum}>{rupees(paise)}</Label>
       <Label style={shared.muted}>
-        {count} {count === 1 ? 'trip' : 'trips'}
+        {count} {count === 1 ? 'job' : 'jobs'}
       </Label>
     </View>
+  )
+}
+
+function Split({ label, today, week }: { label: string; today: { paise: number }; week: { paise: number } }) {
+  return (
+    <View accessible style={shared.line}>
+      <Label style={[styles.title, shared.fill]}>{label}</Label>
+      <Label style={shared.muted}>Today {rupees(today.paise)}</Label>
+      <Label style={shared.muted}>7 days {rupees(week.paise)}</Label>
+    </View>
+  )
+}
+
+/** The cash of deliveries stays with the driver until it is handed in. Their pay comes out of it. */
+function Cash({ cash, pay }: NonNullable<DeliveryMoney['data']>) {
+  return (
+    <Card title="Delivery cash">
+      {(['today', 'week'] as const).map((time) => {
+        const due = toHandIn(cash[time].paise, pay[time].paise)
+        return (
+          <View accessible key={time} style={shared.line}>
+            <View style={shared.fill}>
+              <Label style={styles.title}>{time === 'today' ? 'Today' : 'Last 7 days'}</Label>
+              <Label style={shared.muted}>
+                Cash {rupees(cash[time].paise)}, your pay {rupees(pay[time].paise)}
+              </Label>
+            </View>
+            <View style={styles.due}>
+              <Label style={shared.muted}>{due < 0 ? 'We owe you' : 'To hand in'}</Label>
+              <Label style={shared.strong}>{rupees(Math.abs(due))}</Label>
+            </View>
+          </View>
+        )
+      })}
+      <Words style={shared.muted}>Money you already handed in is not taken off here.</Words>
+    </Card>
   )
 }
 
@@ -182,8 +247,9 @@ function AddForm({ owedPaise, phone, onClose, onDone }: { owedPaise: number; pho
 }
 
 const styles = StyleSheet.create({
-  sum: { color: color.text, fontSize: 23, fontWeight: '800' },
-  title: { color: color.text, fontSize: 15, fontWeight: '700' },
+  sum: { color: color.text, fontSize: 22, fontWeight: '700' },
+  title: { color: color.text, fontSize: 15, fontWeight: '600' },
   owed: { color: color.error },
+  due: { alignItems: 'flex-end' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 })

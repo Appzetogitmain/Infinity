@@ -1,6 +1,8 @@
 /* The calls the Aodo pages make, answered by Infinity's backend. */
 import { z } from "zod"
-import { developerAccountsSchema, developerOverviewSchema, envSettingsSchema, moduleFlagsSchema, serverSettingsSchema } from "@shared/contracts/admin"
+import { developerAccountsSchema, developerOverviewSchema, envSettingsSchema, moduleFlagsSchema, serverSettingsSchema, sessionSchema } from "@shared/contracts/admin"
+import { ApiRequestError, errorSchema } from "@shared/contracts/http"
+import { orderSoundListSchema } from "@shared/contracts/sounds"
 import { developerSession } from "../shell/session"
 
 const flagsOf = (modules) => Object.fromEntries(modules.map((m) => [m.id, m.enabled]))
@@ -17,6 +19,31 @@ const APPS = ["customer", "vendor", "driver"].map((id) => ({
   fields: { storePassword: "", keyAlias: "", keyPassword: "", mapsApiKey: "", sha1: "", sha256: "", googleServicesJson: "", notes: "" },
   custom: [], unreadable: [], historyCount: 0, updatedAt: null,
 }))
+
+const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:5000/api/v1"
+const soundsSaved = z.object({ success: z.literal(true), data: orderSoundListSchema })
+
+/* The API client only sends JSON, so a new sound's file is sent from here, with the developer's sign-in. */
+const uploadOrderSound = async (name, file) => {
+  const session = sessionSchema.safeParse(JSON.parse(localStorage.getItem("infinity.developer.session") ?? "null"))
+  const form = new FormData()
+  form.append("name", name)
+  form.append("file", file)
+  const response = await fetch(`${API_BASE}/developer/order-sounds`, {
+    method: "POST",
+    headers: session.success ? { Authorization: `Bearer ${session.data.token}` } : {},
+    body: form,
+  })
+  const json = await response.json().catch(() => undefined)
+  const failure = errorSchema.safeParse(json)
+  if (failure.success) {
+    if (response.status === 401) await developerSession.logout()
+    throw new ApiRequestError(response.status, failure.data.message, failure.data.code, failure.data.fieldErrors)
+  }
+  const saved = soundsSaved.safeParse(json)
+  if (!saved.success) throw new ApiRequestError(response.status, "The sound could not be saved.", "BAD_RESPONSE")
+  return saved.data.data
+}
 
 export const developerAPI = {
   logout: () => developerSession.logout(),
@@ -38,6 +65,10 @@ export const developerAPI = {
     return { flags: flagsOf(modules), modules }
   },
   accounts: async () => ({ accounts: await developerSession.request("/accounts", developerAccountsSchema) }),
+  orderSounds: () => developerSession.request("/order-sounds", orderSoundListSchema),
+  uploadOrderSound,
+  setActiveOrderSound: (id) => developerSession.request("/order-sounds/active", orderSoundListSchema, { method: "PUT", body: { id } }),
+  deleteOrderSound: (id) => developerSession.request(`/order-sounds/${encodeURIComponent(id)}`, orderSoundListSchema, { method: "DELETE" }),
   appKeys: async () => ({ canSave: false, apps: APPS }),
   saveAppKeys: notBuilt,
   appKeyHistory: notBuilt,

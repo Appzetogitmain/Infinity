@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     width: 132,
   },
   art: { height: 150, width: 236 },
-  title: { color: color.white, fontSize: 27, fontWeight: '800' },
+  title: { color: color.white, fontSize: 23, fontWeight: '700' },
   subtitle: { color: '#E6DFC9', fontSize: 15, marginTop: 3 },
 
   stage: { flexDirection: 'row', gap: 14 },
@@ -158,12 +158,12 @@ const styles = StyleSheet.create({
   },
   dotDone: { backgroundColor: color.success },
   dotNow: { backgroundColor: color.yellow, boxShadow: `0px 0px 0px 5px ${color.yellow}40` },
-  number: { color: color.textMuted, fontSize: 13, fontWeight: '800' },
+  number: { color: color.textMuted, fontSize: 13, fontWeight: '600' },
   numberNow: { color: color.text },
   line: { backgroundColor: color.line, borderRadius: 1, flex: 1, marginTop: 6, width: 2 },
   lineDone: { backgroundColor: color.success },
   stageText: { flex: 1, gap: 2, minHeight: 50 },
-  stageTitle: { color: color.text, fontSize: 16, fontWeight: '800' },
+  stageTitle: { color: color.text, fontSize: 16, fontWeight: '600' },
   later: { color: color.textMuted },
   text: { color: color.textMuted, fontSize: 13.5, lineHeight: 19 },
 
@@ -176,5 +176,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   pressed: { opacity: 0.6 },
-  logoutText: { color: color.white, fontSize: 15, fontWeight: '700' },
+  logoutText: { color: color.white, fontSize: 15, fontWeight: '600' },
 })

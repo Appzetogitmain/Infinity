@@ -49,6 +49,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>() // undefined while it loads
   const [showSplash, setShowSplash] = useState(true)
   const hideSplash = useCallback(() => setShowSplash(false), [])
+  const [preloaded, setPreloaded] = useState<Driver | null>() // fetched while the splash plays
 
   const logout = useCallback(async () => {
     try {
@@ -56,6 +57,7 @@ export default function App() {
     } catch {
       return Alert.alert('Could not log out', 'Please try again.')
     }
+    setPreloaded(undefined) // the next login may be someone else
     setSession(null)
   }, [])
 
@@ -63,7 +65,11 @@ export default function App() {
     onSessionExpired(() => void logout())
     loadSession()
       .catch(() => null)
-      .then(setSession)
+      .then((saved) => {
+        setSession(saved)
+        // So no loader follows the splash. If this fails, the first screen asks again and says why.
+        if (saved) loadDriver().then(setPreloaded, () => undefined)
+      })
   }, [logout])
 
   const login = (next: Session) => {
@@ -75,7 +81,7 @@ export default function App() {
   const screen = () => {
     if (session === undefined) return null
     if (session === null) return <LoginScreen onLogin={login} />
-    return <Member onLogout={() => void logout()} session={session} />
+    return <Member initial={preloaded} onLogout={() => void logout()} session={session} />
   }
 
   return (
@@ -89,8 +95,8 @@ export default function App() {
 }
 
 /** Someone who is logged in: applies, waits for our team, or drives. */
-function Member({ session, onLogout }: { session: Session; onLogout: () => void }) {
-  const [driver, setDriver] = useState<Driver | null>() // null before they have applied
+function Member({ initial, session, onLogout }: { initial: Driver | null | undefined; session: Session; onLogout: () => void }) {
+  const [driver, setDriver] = useState(initial) // null before they have applied
   const [error, setError] = useState('')
   const [isChanging, setIsChanging] = useState(false)
   const isWaiting = driver?.status === 'pending'

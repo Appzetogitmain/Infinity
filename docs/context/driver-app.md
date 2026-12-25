@@ -45,6 +45,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: no loader follows the splash. The profile of a logged in driver loads while the splash plays (`App.tsx`); it still shows if the server is slower than the splash. Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: the Delivery home follows a design the developer gave: new top bar, switches, tab bar, rider marker and order sheet. A notification bell replaced the safety button. New pictures come from `design/driver/home.mjs`. Checked in the browser preview with a made-up request, not on a phone.
 - 2026-12-25, shubhamjamliya: Delivery draws its own bike, with a parcel box and "DELIVERY" on the tank (`parcel.webp`, made by `design/driver/parcel.mjs`), on the Home card, the map and the profile. Rides keep the captain's own vehicle. Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: one business that does not answer no longer breaks Delivery. Food and Grocery are asked separately (`fromEach` in `src/delivery/api.ts`) and the screen names the one that failed. The cause seen was Grocery without its migration, now applied; Delivery was then checked in the browser preview against the real backend.

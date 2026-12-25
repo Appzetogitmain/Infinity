@@ -1,7 +1,7 @@
 /** Four pairs of services, joined by one band that grows from picture to picture while the reader scrolls. */
 import { useEffect, useRef } from 'react'
 import { connections } from './content'
-import { follow, whileSeen, type Frame } from './motion'
+import { follow, screenful, whileSeen, type Frame } from './motion'
 import { Ribbon, type Sprite } from './ribbon/Ribbon'
 import { clamp, newLine, shapePath } from './ribbon/shapes'
 
@@ -132,7 +132,7 @@ export function Connections() {
       const screen = surface.clientHeight
       ribbon.resize(surface.clientWidth, screen)
       // The end of the band stays a little below the middle of the screen.
-      const length = lengthAt((at + 0.7) * window.innerHeight)
+      const length = lengthAt((at + 0.7) * screenful())
       shapePath(line, way, length / UNIT, { up: top, screen, band: clamp(width * 0.036, 21, 62) })
 
       const sprites: Sprite[] = []

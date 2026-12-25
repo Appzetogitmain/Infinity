@@ -1,7 +1,7 @@
 /** One food order on three phones. While the reader scrolls, a delivery partner drives along the road below them. */
 import { useEffect, useRef, useState } from 'react'
 import { steps } from './content'
-import { isUpright, scrollInto, whileSeen } from './motion'
+import { isUpright, scrollInto, swipeThrough, whileSeen } from './motion'
 import { CaptainScreen, CustomerScreen, Phone, VendorScreen } from './phones'
 import { Ribbon } from './ribbon/Ribbon'
 import { clamp, ease, newLine, shapeRoad } from './ribbon/shapes'
@@ -87,7 +87,17 @@ export function OrderStory() {
       if (next !== shown) setStep((shown = next))
     }
 
-    return whileSeen(root, ({ at, seconds }) => draw(at, seconds))
+    const stop = whileSeen(root, ({ at, seconds }) => draw(at, seconds))
+    const release = swipeThrough(root, {
+      count: steps.length,
+      first: 0,
+      each: PER_STEP,
+      wide: () => width * (isNarrow ? 0.6 : 0.17),
+    })
+    return () => {
+      stop()
+      release()
+    }
   }, [])
 
   const isOn = (phone: number) => focus[step]!.includes(phone)
@@ -98,7 +108,7 @@ export function OrderStory() {
       ref={section}
       style={{ height: `${(1 + PER_STEP * (steps.length - 0.6)) * 100}svh` }}
     >
-      <div className="lp-pin">
+      <div className="lp-pin lp-swipe">
         <h2>One order, three phones</h2>
         <ol className="lp-says" ref={says}>
           {steps.map(({ title, text }, i) => (

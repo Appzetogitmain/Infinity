@@ -1,7 +1,7 @@
 /** All 49 categories in one long sentence. Its words fill with ink as the reader comes down to them. */
 import { Fragment, useEffect, useRef } from 'react'
 import { first, later, services } from './content'
-import { whileSeen } from './motion'
+import { screenful, whileSeen } from './motion'
 import { Picture } from './Picture'
 
 const words = (text: string, look = '') =>
@@ -30,7 +30,7 @@ export function Sentence() {
         const lineHeight = parts[0]!.offsetHeight
         places = parts.map((part) => part.offsetTop + (part.offsetLeft / width) * lineHeight)
       }
-      const reader = (at + 0.7) * window.innerHeight
+      const reader = (at + 0.7) * screenful()
       while (inked < parts.length && places[inked]! < reader) parts[inked++]!.classList.add('is-in')
       while (inked > 0 && places[inked - 1]! >= reader) parts[--inked]!.classList.remove('is-in')
     })

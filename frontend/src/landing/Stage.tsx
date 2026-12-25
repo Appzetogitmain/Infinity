@@ -5,7 +5,7 @@
 import { ArrowDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { services } from './content'
-import { follow, isLow, scrollInto, whileSeen, type Frame } from './motion'
+import { follow, isLow, scrollInto, swipeThrough, screenful, whileSeen, type Frame } from './motion'
 import { Ribbon, type Sprite } from './ribbon/Ribbon'
 import {
   MIDDLE,
@@ -150,7 +150,7 @@ export function Stage() {
     let coil: Coil | undefined
     let ring = 0
     // The band draws itself once, and the pictures come up behind its ends as soon as they are loaded.
-    let grown = window.scrollY > window.innerHeight * 0.4 ? 1 : 0
+    let grown = window.scrollY > screenful() * 0.4 ? 1 : 0
     let come = grown
     let seconds = 0
     const pointer = { x: 0, y: 0, atX: 0, atY: 0, pageX: -999, pageY: -999 }
@@ -266,8 +266,15 @@ export function Stage() {
     window.addEventListener('pointermove', move, { passive: true })
     surface.addEventListener('click', click)
     const stop = whileSeen(root, draw)
+    const release = swipeThrough(root, {
+      count: services.length,
+      first: OPENING,
+      each: PER_SERVICE,
+      wide: () => l?.gap ?? 150,
+    })
     return () => {
       stop()
+      release()
       window.removeEventListener('pointermove', move)
       surface.removeEventListener('click', click)
     }
@@ -279,7 +286,7 @@ export function Stage() {
       ref={section}
       style={{ height: `${(SCREENS * 100).toFixed(1)}svh` }}
     >
-      <div className="lp-pin">
+      <div className="lp-pin lp-swipe">
         <canvas aria-hidden="true" className="lp-canvas" ref={canvas} />
 
         <div className="lp-hero">

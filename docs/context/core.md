@@ -12,6 +12,8 @@
 - Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Place search and addresses work with a real Google key. Road distance is still estimated, see Blocked.
 - Categories: list, add and edit. The database table is now called `modules`.
 - Module on/off switches
+- Order sounds (`core/media/sounds.ts`): `GET /sounds/order` without login, and add, choose and delete under `/developer/order-sounds` (MP3, WAV, OGG or M4A, at most 1 MB). Saving needs `ENCRYPTION_KEY`; without it the built-in sound rings. Unit tests only.
+- Asking delivery partners again (`core/dispatch/calls.ts`), kept in the API's memory: a restart forgets it, and it works with one API process only
 - Audit log for staff actions
 - Developer keys, stored encrypted in the database. Needs `ENCRYPTION_KEY`.
 
@@ -21,7 +23,6 @@
 
 ## Next
 
-- Apply the migration `20261224160000_mobility_and_payments` to the development database, after the team agrees. It is not applied yet.
 - Raise the API limit of 120 requests a minute for each IP address, or count by account. Many phones can share one address on a mobile network.
 - Notifications, booking and the other empty core folders
 
@@ -31,10 +32,11 @@
 - Only staff can upload photos (`core/media/files.ts`). Drivers and customers cannot yet.
 - Online payment needs Razorpay keys and the webhook secret in the developer panel
 - Google refuses road distance until the Routes API is switched on for the key in Google Cloud
-- The live server needs `GOOGLE_MAPS_SERVER_API_KEY` in `deploy/.env` and in the `environment` of the api in the compose files. A key in the developer panel does not work there while `ENCRYPTION_KEY` is taken away.
 
 ## Log
 
+- 2026-12-25, Ankit: Default OTP is switched off in `infinity_dev`, which the live site uses. Leave it off, and use Test phones in the developer panel for tests.
+- 2026-12-25, shubhamjamliya: new order sounds API and rider support for Food and Grocery. Run `npx prisma generate` after pulling. The migration `20261226109000_grocery_riders` (adds `driver_id` and `rider_pay_paise` to `grocery_orders`) was applied to `infinity_dev` the same day. `uploadSingle` also takes `audio`. Live servers need the storage volume for the sound files, as for photos. Needs the head's review.
 - 2026-12-25, shubhamjamliya: the backend now follows OTP & Login → Default OTP (`core/auth/sms.ts`, `otp.ts`), so login works without SMS India Hub until its keys are given. The switch is on in `infinity_dev`. While it is on, anyone can open any customer, partner or driver account with `123456`, so switch it off before real users. Staff logins are not affected. The live server needs a deploy with `DEV_ENCRYPTION_KEY` set. Needs the head's review.
 - 2026-12-25, Aman: `core/location/route.ts` also gives the points of the road, and `core/dispatch/nearby.ts` can list the vehicles near a place. Needs the head's review.
 - 2026-12-24, Ankit: one fixed test phone for each app, in `core/auth/sms.ts`. Test phones now have no limit on codes and store nothing. `TEST_PHONES` in `deploy/.env` turns numbers on for the live server, because the keys of the developer panel are off there. Not deployed. Rule: nobody creates another database, see [Database rules](../DATABASE.md).

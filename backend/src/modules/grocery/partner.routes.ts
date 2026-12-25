@@ -69,3 +69,4 @@ export const partnerRoutes = Router()
     '/stores/:storeId/orders/:id/status',
     send((req, res) => orders.changeStatus(counter(req, res), param(req, 'id'), parse(c.storeStatusSchema, req.body)))
   )
+  .post('/stores/:storeId/orders/:id/resend', send((req, res) => orders.resend(counter(req, res), param(req, 'id'))))

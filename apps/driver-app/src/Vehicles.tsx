@@ -3,18 +3,23 @@ import { memo, useEffect, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, View, useAnimatedValue, useWindowDimensions } from 'react-native'
 import type { VehicleType } from './modules/mobility/vehicles'
 
-/** The complete pictures. They come from design/driver/vehicles.png. */
+/** What can be drawn: the registered vehicles, and the delivery bike with its parcel box. */
+type Drawn = VehicleType | 'parcel'
+
+/** The complete pictures, from design/driver/vehicles.png. parcel.mjs there makes the delivery bike. */
 export const vehiclePhoto = {
   cab: require('./images/cab.webp') as number,
   bike: require('./images/bike.webp') as number,
   auto: require('./images/auto.webp') as number,
+  parcel: require('./images/parcel.webp') as number,
 }
 
 /** The same vehicles in parts. `wheels` is the middle and radius as printed by design/driver/vehicles.py,
  * `lamp` the headlight and `share` the width on the login page. */
-const parts: Record<VehicleType, { body: number; wheel: number; aspectRatio: number; lamp: [number, number]; share: number; wheels: [number, number, number][] }> = {
+const parts: Record<Drawn, { body: number; wheel: number; aspectRatio: number; lamp: [number, number]; share: number; wheels: [number, number, number][] }> = {
   cab: { aspectRatio: 960 / 405, body: require('./images/cab-body.webp') as number, lamp: [0.95, 0.5], share: 0.66, wheel: require('./images/cab-wheel.webp') as number, wheels: [[0.2098, 0.8035, 0.0572], [0.8244, 0.8043, 0.0572]] },
   bike: { aspectRatio: 840 / 573, body: require('./images/bike-body.webp') as number, lamp: [0.8, 0.28], share: 0.52, wheel: require('./images/bike-wheel.webp') as number, wheels: [[0.1968, 0.7704, 0.0999], [0.8477, 0.776, 0.0999]] },
+  parcel: { aspectRatio: 840 / 573, body: require('./images/parcel-body.webp') as number, lamp: [0.8, 0.28], share: 0.52, wheel: require('./images/bike-wheel.webp') as number, wheels: [[0.1968, 0.7704, 0.0999], [0.8477, 0.776, 0.0999]] },
   auto: { aspectRatio: 840 / 560, body: require('./images/auto-body.webp') as number, lamp: [0.96, 0.62], share: 0.52, wheel: require('./images/auto-wheel.webp') as number, wheels: [[0.1663, 0.8598, 0.0539], [0.9045, 0.8543, 0.0539]] },
 }
 const order: VehicleType[] = ['cab', 'auto', 'bike']
@@ -42,7 +47,7 @@ function useStill() {
 }
 
 /** A vehicle that drives: its wheels turn and its body moves a little on the springs. */
-export const DrivingVehicle = memo(function DrivingVehicle({ type, width }: { type: VehicleType; width: number }) {
+export const DrivingVehicle = memo(function DrivingVehicle({ type, width }: { type: Drawn; width: number }) {
   const { aspectRatio, body, wheel, wheels } = parts[type]
   const spin = useLoop(620)
   const spring = useLoop(900)

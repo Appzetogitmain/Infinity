@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Linking, Pressable, Share, StyleSheet, Text as NativeText, View } from 'react-native'
+import { Alert, Pressable, Share, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { FoodOrderDto, OwnedRestaurantDto } from '@shared/contracts/food'
-import { Bike, Check, ChefHat, CircleAlert, Clock, Phone, Power, Printer, Receipt, ShoppingBag, StickyNote, User, UtensilsCrossed } from 'lucide-react-native'
+import { Bike, Check, ChefHat, CircleAlert, Clock, Power, Printer, Receipt, ShoppingBag, StickyNote, User, UtensilsCrossed } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
+import { Resend, RiderRow } from '../../Rider'
+import { needsRider } from '../../riderModel'
 import { colors, fs } from '../../theme'
 import { Box, Button, Empty, Failed, Fill, Link, Loading, Page, Row, SearchBox, Strong, Tag, Text, VegMark } from '../../ui'
 import {
@@ -240,26 +242,9 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
 
       {(driver || stage === 'ready' || stage === 'out' || stage === 'preparing') && (
         <Block icon={Bike} title="Delivery partner">
-          {driver && (
-            <Row>
-              <View style={[styles.avatar, { backgroundColor: colors.infoSoft }]}>
-                <Bike color={colors.info} size={18} />
-              </View>
-              <Fill>
-                <Strong>{driver.name}</Strong>
-                {driver.vehicleNumber !== '' && <NativeText style={styles.sub}>{driver.vehicleNumber}</NativeText>}
-              </Fill>
-              <Pressable
-                accessibilityLabel={`Call ${driver.name}`}
-                accessibilityRole="button"
-                onPress={() => void Linking.openURL(`tel:${driver.phone}`).catch(() => Alert.alert('Call this number', driver.phone))}
-                style={styles.call}
-              >
-                <Phone color={colors.white} size={15} />
-              </Pressable>
-            </Row>
-          )}
+          {driver && <RiderRow driver={driver} />}
           <NativeText style={styles.sub}>{pickupLine(order)}</NativeText>
+          {needsRider(order) && <Resend askedAt={order.askedAt} onResend={() => live.resend(order)} />}
         </Block>
       )}
 
@@ -359,7 +344,6 @@ const styles = StyleSheet.create({
   stepLabelNow: { color: colors.deep, fontWeight: '700' },
   avatar: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
   avatarText: { color: colors.primary, fontSize: fs.section, fontWeight: '700' },
-  call: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 19, height: 38, justifyContent: 'center', width: 38 },
   item: { flexDirection: 'row', gap: 10, paddingTop: 2 },
   itemLine: { borderTopColor: colors.surfaceLight, borderTopWidth: 1, paddingTop: 10 },
   itemMark: { paddingTop: 3 },

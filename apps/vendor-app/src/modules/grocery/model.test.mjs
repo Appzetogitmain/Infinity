@@ -37,6 +37,10 @@ test('a change shown early offers what the server will offer', () => {
   assert.deepEqual(m.nextAfter('confirmed'), ['preparing', 'ready_for_pickup', 'cancelled_by_restaurant'])
   assert.deepEqual(m.nextAfter('ready_for_pickup'), ['picked_up', 'cancelled_by_restaurant'])
   assert.deepEqual(m.nextAfter('picked_up'), ['delivered'])
+  // A delivery partner has it: the store only packs, hands it over or cancels.
+  assert.deepEqual(m.nextAfter('ready_for_pickup', true), ['cancelled_by_restaurant'])
+  assert.deepEqual(m.nextAfter('picked_up', true), [])
+  assert.equal(m.riderLine('reached_pickup'), 'The delivery partner is here. Hand over the order.')
   assert.deepEqual(m.nextAfter('cancelled_by_restaurant'), [])
 })
 

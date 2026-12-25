@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   vehicleMissing: { borderColor: color.error },
   vehicleChosen: { backgroundColor: '#FFF7DF', borderColor: color.yellow },
   vehicleArt: { height: 78, width: '94%' },
-  vehicleLabel: { color: color.text, fontSize: 14.5, fontWeight: '700' },
+  vehicleLabel: { color: color.text, fontSize: 14.5, fontWeight: '600' },
   vehicleTick: {
     alignItems: 'center',
     backgroundColor: color.yellow,

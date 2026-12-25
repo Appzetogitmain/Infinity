@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Dimensions, StatusBar, StyleSheet, View } from 'react-native'
+import { Animated, Alert, Dimensions, StatusBar, StyleSheet, View } from 'react-native'
 import type { GestureResponderEvent, ViewInstance } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { HistoryScreen } from './src/HistoryScreen'
@@ -14,6 +14,7 @@ import { Under } from './src/RevealScreen'
 import type { ModuleId } from './src/ServiceCard'
 import { ServicesScreen } from './src/ServicesScreen'
 import { Splash } from './src/Splash'
+import type { LogoPlace } from './src/Splash'
 import { TabBar } from './src/TabBar'
 import { WalletScreen } from './src/WalletScreen'
 import { onSessionExpired } from './src/api'
@@ -33,6 +34,9 @@ const built: readonly ModuleId[] = ['mobility', 'food', 'grocery']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
+  // The logo of the splash glides to its place on the login page. `handoff` goes from 0 to 1.
+  const [handoff] = useState(() => new Animated.Value(0))
+  const [logoPlace, setLogoPlace] = useState<LogoPlace>()
   const hideSplash = useCallback(() => setShowSplash(false), [])
   const [user, setUser] = useState<User | null>()
   const [login, setLogin] = useState(false)
@@ -203,10 +207,17 @@ export default function App() {
           start={!login && !showSplash}
         />
       )}
-      {/* Waits for the splash, which would hide its opening animation. */}
-      {login && !showSplash && <LoginScreen onGone={() => setLogin(false)} onLogin={save} />}
+      {login && (
+        <LoginScreen
+          arriving={showSplash}
+          handoff={handoff}
+          onGone={() => setLogin(false)}
+          onLogin={save}
+          onLogoPlace={setLogoPlace}
+        />
+      )}
       <OfflineScreen />
-      {showSplash && <Splash onDone={hideSplash} />}
+      {showSplash && <Splash handoff={handoff} onDone={hideSplash} target={logoPlace} />}
     </SafeAreaProvider>
   )
 }

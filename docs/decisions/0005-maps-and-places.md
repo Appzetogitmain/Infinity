@@ -19,5 +19,5 @@ Date: 2026-12-24. Status: proposed, needs the head's approval.
 
 **Open**
 
-- Places API (New) and Geocoding API were tested with a real key on 2026-12-24. The Routes API is not switched on for it yet, so road distance is estimated.
+- With the real key (2026-12-25), place search and addresses work on the live site. Google refuses the road distance (`PERMISSION_DENIED`) until **Routes API** is allowed for the key in Google Cloud, so distances are estimated and the map shows no road.
 - Which map provider to pay for.

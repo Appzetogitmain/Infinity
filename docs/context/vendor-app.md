@@ -9,12 +9,16 @@
 - Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
-  - Home and Orders: orders are read every 5 seconds while the app is open. A new order shows over every page with Accept and View, and the phone vibrates until it is answered.
+  - The top bar of Home has a wallet with what is still to be paid to the restaurant (it replaced the rating, which stays further down). It opens Withdraw.
+  - Home and Orders: orders are read every 5 seconds while the app is open. A new order shows over every page with Accept and View, and the phone rings and vibrates until it is answered (switched off under More).
   - Menu: dishes by category with photo, price, price before discount, sizes, add-ons and veg mark, search and filters, a stock switch that works at once, approval badges, and forms for dishes, categories and add-ons.
   - Insights: orders and sales by day, best-selling dishes, busiest hours and rates, counted on the phone from the orders of the last 30 days (500 at most).
   - More: restaurant info (accepting orders, breaks, opening hours for each day, closed days, cooking time, delivery distance), reviews, the coupons customers can use, earnings, documents, help and support, payout requests, monthly invoices and tax summary, outlets (add and switch), storefront, rules and policies, log out.
 - Seller (`src/modules/grocery`): the Grocery module. Its state is in [modules/M03-grocery.md](modules/M03-grocery.md).
 - The look of the team's existing partner app: teal bars and a floating tab bar. Its colours and parts are in `src/theme.ts` and `src/ui.tsx`, not `shared/`.
+- New order sound, for restaurant and grocery: `src/useRing.ts` plays the sound chosen in the developer panel (`GET /sounds/order`, asked every minute) in a loop with vibration, until the order is answered, opened or the alert is closed. Without an answer it plays the sound in the app. Android: the `OrderSound` module (`OrderSoundPackage.kt`), which follows the ringer mode and keeps the downloaded sound; the browser preview does it in `web/react-native.js`. The grocery alert now shows over every page and no longer stops after a minute.
+- Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
+- Splash (`src/Splash.tsx`): the infinity road lights up with 💸 flying round it once and into the wallet of the top bar (`src/FlyingMoney.tsx`, `src/walletSpot.ts`), then "infinity VENDOR" and "Run your business, Get new orders, Earn more", with a sound on Android (`SplashSound` module). The first page loads behind it, so no spinner follows. Artwork and sound: `design/vendor/splash.mjs`.
 - A browser preview for trying it on a PC: `npm run web`, port 5175
 - `npm test` runs every `src/**/*.test.mjs`: the model tests of Food and Grocery.
 
@@ -30,9 +34,10 @@
 
 ## Blocked
 
-- **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is on in the developer panel and the server now follows it (see [core.md](core.md)), so after a deploy with `DEV_ENCRYPTION_KEY` set (see [deployment.md](deployment.md)) every phone logs in with `123456`. The Customer and Driver apps use the same login.
+- **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is off by Ankit's decision (see [deployment.md](deployment.md)), so until the keys are saved only the number under Test phones in the developer panel can log in. The Customer and Driver apps use the same login.
 - The photos in `src/assets` came from the team's existing partner app. Their source and licence are not recorded.
-- No notifications and no alert sound: the app must be open to see a new order, and it only vibrates.
+- No notifications: the app must be open to see a new order and ring for it. iPhone has no order sound yet, only vibration.
+- The order sound and Resend were tried in the browser preview with stand-in answers, and the Android code compiles. Not heard on a phone, and not tried with the real server. Both need the backend with `/sounds/order` and the resend routes deployed.
 - No photo upload. The photo of a dish, a category or the restaurant's cover is added as a link.
 - These lines of the restaurant's More list say "Coming soon" because the API has nothing for them: combos, menu upload from a sheet, replies to reviews, complaints and refunds, refer and earn. "Your own offers and coupons" says it until the question under Next is answered.
 - Login and every page were opened in the browser preview against the development API, for a restaurant and for a store. No order was taken through the app, and it was not tried on a phone.
@@ -40,6 +45,10 @@
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: added an animated splash with sound, removed the loader that followed it, and put a wallet in place of the rating on the restaurant's Home. New native module and library (`animated-webp`): rebuild the app. Seen in the browser preview, not on a phone.
+- 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR". `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store
+- 2026-12-25, Ankit: the photo at the top of the login screens (`Hero` in `src/auth/ui.tsx`) and the green of the page headers (`Gradient` in `src/ui.tsx`) now fill the whole banner. On a phone it stopped before the right edge; the browser preview does not show this.
+- 2026-12-25, shubhamjamliya: new orders ring with the sound set in the developer panel (new native module `OrderSound`: rebuild the app), and accepted orders without a delivery partner can be sent to them again.
 - 2026-12-25, shubhamjamliya: sending a code now holds the button after a failure (30 seconds, 5 when nothing answered), goes to the code step when the server says one was just asked for, and gives up after 20 seconds. One tap stays one request.
 - 2026-12-25, shubhamjamliya: buttons for all 11 businesses on the first screen, and a registration form for the nine without a module (`src/apply`). `PartnerType` now has the module id of each of them; `service` is gone. Tried in the browser preview with stand-in answers, not with the real server or on a phone.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.

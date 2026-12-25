@@ -14,8 +14,9 @@ export const statusesBefore: Record<Exclude<WithdrawalStatus, 'requested'>, With
 export const openStatuses: WithdrawalStatus[] = ['requested', 'approved']
 
 /**
- * What the platform owes a store. The store delivers its own orders and takes the cash at the door, so that cash
- * is money it already has. With cash orders only, nothing is due. It counts for orders the platform was paid for.
+ * What the platform owes a store. When the store delivers an order itself it takes the cash at the door, so that
+ * cash is money it already has. The cash of an order a delivery partner took is not the store's, and neither is
+ * an online payment: its share of those is due.
  */
 export function storeBalance(earnedPaise: number, cashPaise: number, paidPaise: number): StoreBalance {
   return { earnedPaise, cashPaise, paidPaise, duePaise: Math.max(earnedPaise - cashPaise - paidPaise, 0) }

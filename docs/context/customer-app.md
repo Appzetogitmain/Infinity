@@ -29,7 +29,6 @@
 
 ## Blocked
 
-- Google places do not work on the live server until it has `GOOGLE_MAPS_SERVER_API_KEY` (see [core](core.md)). Until then the app uses the places of the phone.
 - Photo, email, birth date, gender, addresses, theme and language are only on the phone, and logging out deletes them, until the backend stores them
 - Wallet, bookings and notifications show no real data until their backend exists
 - Login on the live server needs SMS keys. Test phones from the developer panel can log in without them after the next deployment ([core](core.md))
@@ -39,6 +38,8 @@
 
 - 2026-12-25, ajaypanchal761: the app looks for the exact street at the start (`LocateScreen`), not only the city. `useAddressBook(user.place)` gives Food and Grocery that place as their address, with `here` as the first row of "Your addresses"; a saved address within 60 m goes before it, and an address picked in a module counts until the place on the home page changes. A module that delivers should pass `user.place` too. `LocationModule.kt` now asks for the exact place: rebuild the app.
 - 2026-12-25, ajaypanchal761: `makeLook`: `TabBar` takes `isFull` (fills the bottom of the screen, no pill behind the open one), and a `Banner` whose words are in its picture has a `label` instead of a `title`; `Banners` takes `round`, the radius of its corners. `useLoad`, also used by Grocery: when something else is asked for and that fails, the old list no longer stays as if it were the answer; the page shows the error.
+- 2026-12-25, Ankit: the app icon now shows the whole logo with its words, like the other two apps. `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-logo.png`.
+- 2026-12-25, Ankit: new top of the login page. The logo of the splash glides to its place there while the white melts away, so `LoginScreen` is now mounted under the splash (`handoff` in `App.tsx`). Without the splash, for example after logging out, the infinity sign forms from a flowing ribbon (`design/login`). The About page still shows the old "I" logo.
 - 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, ajaypanchal761: the location pages and the address form of Food and Grocery use Google through our server. For an address or a search use `lineAt` and `PlaceResults` of `src/PlaceSearch.tsx`. The list of nearby places and the map pictures stay on the free OpenStreetMap data, so no key is in the app.
@@ -57,3 +58,6 @@
 - 2026-12-24, shubhamjamliya: the press feedback (`Press`) and loading blocks (`Skeleton`) moved from the Food module to `src/kit/parts.tsx`, so every module can use them.
 - 2026-12-24, shubhamjamliya: the address book, icons, page stack and common parts moved from the Food module to `src/kit`, so other modules can use them. Food keeps its own look in `src/modules/food/parts.tsx`.
 - 2026-12-24, shubhamjamliya: added a browser preview (`npm run web`, port 5174). It is for trying screens on a PC, not for release. New dev packages: run `npm install`.
+- 2026-12-24, shubhamjamliya: login now uses the backend and Food ordering works. New native packages: run `npm install` and rebuild.
+- 2026-12-24, Ankit: test APKs come from `test/customer-login-dev`, which accepts a fixed test code. Never merge that branch.
+- 2026-12-23, Ankit: created this file from the state of the code.

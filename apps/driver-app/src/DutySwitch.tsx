@@ -1,126 +1,122 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect, useMemo, useState } from 'react'
-import { Animated, PanResponder, StyleSheet, View, useAnimatedValue } from 'react-native'
-import { Icon, color } from './ui'
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Animated, Linking, Pressable, StyleSheet, View, useAnimatedValue } from 'react-native'
+import { icons } from './modules/mobility/icons'
+import { Problem, SmallButton } from './parts'
+import { Label, color } from './ui'
+import type { Duty } from './useDuty'
 
-const TRACK = 64
-const THUMB = 52
-const PAD = (TRACK - THUMB) / 2
-/** Share of the way that counts as a decision. A shorter slide springs back. */
-const COMMIT = 0.7
+const TRACK = 46
+const THUMB = 20
+const PAD = 3
+/** A sideways move this long is a drag of the switch. */
+const DRAG = 10
 
-/** Slide to go online or offline. A slide is hard to do by accident, unlike a tap. */
-export function DutySwitch({
-  online,
-  busy,
-  onChange,
-}: {
-  online: boolean
-  /** The answer of the server is on its way. */
-  busy: boolean
-  onChange: (online: boolean) => void
-}) {
-  const [width, setWidth] = useState(0)
-  const x = useAnimatedValue(0)
-  const travel = Math.max(1, width - THUMB - PAD * 2)
-  const rest = online ? travel : 0
+/** On or off duty: a pill with the state written beside the switch. Tap it, or drag the thumb. */
+export function DutySwitch({ duty, onChange }: { duty: Duty; onChange: (online: boolean) => void }) {
+  const { busy, isOnline: online } = duty
+  const x = useAnimatedValue(online ? TRACK - THUMB - PAD * 2 : 0)
+  const start = useRef(0)
+  // A browser also clicks after a drag that ends on the switch. Such a click is not a tap.
+  const dragged = useRef(false)
 
-  // The thumb waits at the new end. When the change failed, it comes back.
   useEffect(() => {
-    if (busy) return
-    Animated.spring(x, { bounciness: 5, toValue: rest, useNativeDriver: true }).start()
-  }, [busy, rest, x])
-
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, { dx }) => !busy && Math.abs(dx) > 4,
-        onPanResponderMove: (_, { dx }) => x.setValue(Math.max(0, Math.min(travel, rest + dx))),
-        onPanResponderRelease: (_, { dx }) => {
-          if ((online ? -dx : dx) >= travel * COMMIT) {
-            Animated.spring(x, { toValue: online ? 0 : travel, useNativeDriver: true }).start()
-            return onChange(!online)
-          }
-          Animated.spring(x, { toValue: rest, useNativeDriver: true }).start()
-        },
-        onPanResponderTerminate: () =>
-          Animated.spring(x, { toValue: rest, useNativeDriver: true }).start(),
-        onPanResponderTerminationRequest: () => false,
-        onStartShouldSetPanResponder: () => !busy,
-      }),
-    [busy, onChange, online, rest, travel, x]
-  )
-
-  const on = x.interpolate({ extrapolate: 'clamp', inputRange: [0, travel], outputRange: [0, 1] })
-  const off = x.interpolate({ extrapolate: 'clamp', inputRange: [0, travel], outputRange: [1, 0] })
+    Animated.spring(x, { bounciness: 4, toValue: online ? TRACK - THUMB - PAD * 2 : 0, useNativeDriver: true }).start()
+  }, [online, x])
 
   return (
     <View
-      accessibilityActions={[{ label: online ? 'Go offline' : 'Go online', name: 'activate' }]}
-      accessibilityLabel="Online"
-      accessibilityRole="switch"
-      accessibilityState={{ busy, checked: online }}
-      accessible
-      onAccessibilityAction={() => !busy && onChange(!online)}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={styles.track}
-      {...pan.panHandlers}
+      onMoveShouldSetResponderCapture={(e) => Math.abs(e.nativeEvent.pageX - start.current) > DRAG}
+      onResponderRelease={(e) => {
+        dragged.current = true
+        setTimeout(() => (dragged.current = false)) // after that click
+        const next = e.nativeEvent.pageX > start.current
+        if (!busy && next !== online) onChange(next)
+      }}
+      onResponderTerminationRequest={() => false}
+      onStartShouldSetResponderCapture={(e) => {
+        start.current = e.nativeEvent.pageX
+        return false
+      }}
     >
-      <Animated.View style={[styles.on, { opacity: on }]} />
-      <Animated.Text style={[styles.label, styles.labelOff, { opacity: off }]}>
-        {busy ? 'One moment...' : 'Slide to go online'}
-      </Animated.Text>
-      <Animated.Text style={[styles.label, styles.labelOn, { opacity: on }]}>
-        {busy ? 'One moment...' : 'Slide to go offline'}
-      </Animated.Text>
-      <Animated.View style={[styles.thumb, { transform: [{ translateX: x }] }]}>
-        <Animated.View
-          style={{
-            transform: [
-              { rotate: on.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) },
-            ],
-          }}
-        >
-          <Icon
-            size={24}
-            source={require('./images/arrow.png')}
-            tint={online ? color.success : color.text}
-          />
-        </Animated.View>
-      </Animated.View>
+      <Pressable
+        accessibilityLabel="Online"
+        accessibilityRole="switch"
+        accessibilityState={{ busy, checked: online }}
+        aria-checked={online}
+        disabled={busy}
+        hitSlop={8}
+        onPress={() => !dragged.current && onChange(!online)}
+        style={[styles.control, online && styles.controlOn]}
+      >
+        <View style={[styles.dot, online && styles.dotOn]} />
+        <Label style={styles.state}>{online ? 'Online' : 'Offline'}</Label>
+        <View style={[styles.track, online && styles.trackOn]}>
+          <Animated.View style={[styles.thumb, { transform: [{ translateX: x }] }]}>
+            {busy && <ActivityIndicator color={color.amber} size="small" />}
+          </Animated.View>
+        </View>
+      </Pressable>
     </View>
   )
 }
 
+/** Why going online or sending the position failed, and what helps. */
+export function DutyProblem({ duty, onChange }: { duty: Duty; onChange: (online: boolean) => void }) {
+  return (
+    <>
+      <Problem text={duty.error} />
+      {duty.isLocationOff && (
+        <View style={styles.help}>
+          <SmallButton icon={icons.navigate} label="Phone settings" onPress={() => void Linking.openSettings()} />
+          <SmallButton disabled={duty.busy} label="Try again" onPress={() => onChange(true)} />
+        </View>
+      )}
+    </>
+  )
+}
+
+/** Time since the driver went online: 0:05:09. */
+export function OnlineTime({ since }: { since: number }) {
+  const [now, setNow] = useState(since)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.floor((now - since) / 1000))
+  const two = (value: number) => String(value).padStart(2, '0')
+  return (
+    <Label style={styles.time}>
+      {Math.floor(seconds / 3600)}:{two(Math.floor(seconds / 60) % 60)}:{two(seconds % 60)}
+    </Label>
+  )
+}
+
 const styles = StyleSheet.create({
-  track: {
-    backgroundColor: color.yellow,
-    borderRadius: TRACK / 2,
-    height: TRACK,
-    justifyContent: 'center',
-    overflow: 'hidden',
+  control: {
+    alignItems: 'center',
+    backgroundColor: color.page,
+    borderRadius: 22,
+    flexDirection: 'row',
+    gap: 7,
+    height: 42,
+    paddingLeft: 11,
+    paddingRight: 7,
   },
-  on: { backgroundColor: color.success, inset: 0, position: 'absolute' },
-  label: {
-    color: color.white,
-    fontSize: 16.5,
-    fontWeight: '700',
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    textAlign: 'center',
-  },
-  labelOff: { color: color.text, paddingLeft: THUMB + 8 },
-  labelOn: { paddingRight: THUMB + 8 },
+  controlOn: { backgroundColor: `${color.success}1F` },
+  dot: { backgroundColor: '#9C9787', borderRadius: 5, height: 9, width: 9 },
+  dotOn: { backgroundColor: color.success },
+  state: { color: color.text, fontSize: 14, fontWeight: '600', minWidth: 44 },
+  time: { color: color.textMuted, fontSize: 11, fontVariant: ['tabular-nums'], fontWeight: '400' },
+  track: { backgroundColor: '#BDB7A6', borderRadius: 16, height: THUMB + PAD * 2, justifyContent: 'center', padding: PAD, width: TRACK },
+  trackOn: { backgroundColor: color.success },
   thumb: {
     alignItems: 'center',
     backgroundColor: color.white,
     borderRadius: THUMB / 2,
-    boxShadow: '0px 3px 8px #14130F40',
+    boxShadow: '0px 1px 4px #14130F4D',
     height: THUMB,
     justifyContent: 'center',
-    left: PAD,
-    position: 'absolute',
     width: THUMB,
   },
+  help: { flexDirection: 'row', gap: 10 },
 })

@@ -1,0 +1,258 @@
+import type { FoodOrderDto } from '@shared/contracts/food'
+import type { GroceryOrderDto } from '@shared/contracts/grocery'
+
+/** A delivery of Food or Grocery, and what the driver reads and does with it. No screens here. */
+export type Business = 'food' | 'grocery'
+export const businesses: Business[] = ['food', 'grocery']
+export const names: Record<Business, { label: string; store: string }> = {
+  food: { label: 'Food', store: 'restaurant' },
+  grocery: { label: 'Grocery', store: 'store' },
+}
+
+export type Spot = { latitude: number; longitude: number }
+/** Said when a business does not answer while the others do. */
+export const unavailable = (failed: Business[]) =>
+  failed.length
+    ? `${failed.map((business) => names[business].label).join(' and ')} deliveries are not available right now.`
+    : ''
+
+export type Item = { name: string; detail: string; quantity: number }
+
+export type Delivery = {
+  business: Business
+  id: string
+  /** Unique over both businesses. */
+  key: string
+  number: string
+  status: string
+  store: { name: string; address: string; phone: string; location: Spot | null }
+  customer: { name: string; phone: string | null }
+  drop: Spot
+  dropAddress: string
+  /** From the store to the customer. */
+  distanceKm: number
+  items: Item[]
+  totalPaise: number
+  tipPaise: number
+  /** What the driver earns, the tip included. */
+  payPaise: number
+  paymentMethod: string
+  paymentStatus: string
+  note: string
+  /** When drivers were last asked to take it. */
+  askedAt: string
+  createdAt: string
+  events: { status: string; reason: string | null; at: string }[]
+}
+
+type AnyOrder = FoodOrderDto | GroceryOrderDto
+
+const common = (business: Business, order: AnyOrder) => ({
+  askedAt: order.askedAt ?? order.createdAt,
+  business,
+  createdAt: order.createdAt,
+  // Before the order is ours the number is left out: null from Food, empty from Grocery.
+  customer: { name: order.customer.name, phone: order.customer.phone || null },
+  distanceKm: order.distanceKm,
+  drop: order.address.location,
+  dropAddress: [
+    order.address.line,
+    order.address.landmark,
+    order.address.city,
+    order.address.pincode,
+  ]
+    .filter(Boolean)
+    .join(', '),
+  events: order.events,
+  id: order.id,
+  key: `${business}:${order.id}`,
+  note: order.note,
+  number: order.number,
+  payPaise: order.riderPayPaise ?? 0,
+  paymentMethod: order.paymentMethod,
+  paymentStatus: order.paymentStatus,
+  status: order.status,
+  totalPaise: order.bill.totalPaise,
+})
+
+export const fromFood = (order: FoodOrderDto): Delivery => ({
+  ...common('food', order),
+  items: order.lines.map(({ name, variantName, addons, quantity }) => ({
+    detail: [
+      variantName,
+      ...addons.map((a) => (a.quantity > 1 ? `${a.name} x${a.quantity}` : a.name)),
+    ]
+      .filter(Boolean)
+      .join(', '),
+    name,
+    quantity,
+  })),
+  store: order.restaurant,
+  tipPaise: order.bill.tipPaise,
+})
+
+export const fromGrocery = (order: GroceryOrderDto): Delivery => ({
+  ...common('grocery', order),
+  items: order.lines.map(({ name, packLabel, quantity }) => ({
+    detail: packLabel,
+    name,
+    quantity,
+  })),
+  store: {
+    address: order.store.address,
+    location: order.storeLocation,
+    name: order.store.name,
+    phone: order.store.phone,
+  },
+  tipPaise: 0,
+})
+
+export const itemCount = ({ items }: Pick<Delivery, 'items'>) =>
+  items.reduce((sum, item) => sum + item.quantity, 0)
+
+export const isCancelled = ({ status }: Pick<Delivery, 'status'>) => status.startsWith('cancelled')
+export const isOver = (delivery: Pick<Delivery, 'status'>) =>
+  delivery.status === 'delivered' || isCancelled(delivery)
+
+const beforeStore = ['confirmed', 'preparing', 'ready_for_pickup']
+/** The order can be given back until it is picked up. */
+export const canRelease = ({ status }: Pick<Delivery, 'status'>) =>
+  beforeStore.includes(status) || status === 'reached_pickup'
+/** Until the order is picked up, the way leads to the store. */
+export const goesToStore = canRelease
+
+export type RiderStatus = 'reached_pickup' | 'picked_up' | 'reached_drop' | 'delivered'
+
+/** The one thing to do next, or null when the delivery is over. */
+export function nextStep({
+  business,
+  status,
+}: Pick<Delivery, 'business' | 'status'>): {
+  to: RiderStatus
+  label: string
+  needsCode: boolean
+} | null {
+  if (beforeStore.includes(status))
+    return {
+      label: `I have reached the ${names[business].store}`,
+      needsCode: false,
+      to: 'reached_pickup',
+    }
+  if (status === 'reached_pickup')
+    return { label: 'I picked up the order', needsCode: false, to: 'picked_up' }
+  if (status === 'picked_up')
+    return { label: 'I have reached the customer', needsCode: false, to: 'reached_drop' }
+  if (status === 'reached_drop') return { label: 'Delivered', needsCode: true, to: 'delivered' }
+  return null
+}
+
+/** The parts of a delivery, and how many of them are done. */
+export const deliveryParts = ['To store', 'At store', 'On the way', 'At the door']
+export const partsDone = ({ status }: Pick<Delivery, 'status'>) =>
+  beforeStore.includes(status)
+    ? 1
+    : ({ delivered: 4, picked_up: 3, reached_drop: 4, reached_pickup: 2 }[status] ?? 0)
+
+/** Why it was cancelled, when someone said. */
+export const cancelReason = ({ events }: Pick<Delivery, 'events'>) =>
+  [...events].reverse().find((event) => event.status.startsWith('cancelled'))?.reason ?? ''
+
+/** What the driver reads at the top of the delivery. */
+export function describe(delivery: Delivery): { title: string; body: string } {
+  const { store } = names[delivery.business]
+  switch (delivery.status) {
+    case 'confirmed':
+    case 'preparing':
+      return { title: `Go to the ${store}`, body: 'The order is being prepared.' }
+    case 'ready_for_pickup':
+      return { title: `Go to the ${store}`, body: 'The order is ready.' }
+    case 'reached_pickup':
+      return { title: 'Collect the order', body: 'Check the items before you leave.' }
+    case 'picked_up':
+      return { title: 'Deliver to the customer', body: delivery.dropAddress }
+    case 'reached_drop':
+      return { title: 'Hand over the order', body: 'Ask the customer for the 4-digit code.' }
+    case 'delivered':
+      return { title: 'Delivered', body: 'Well done.' }
+    default:
+      return isCancelled(delivery)
+        ? {
+            title: 'Order cancelled',
+            body: cancelReason(delivery) || 'You do not have to do anything.',
+          }
+        : { title: `${names[delivery.business].label} delivery`, body: '' }
+  }
+}
+
+/** Cash the driver still has to take at the door. */
+export const cashDue = ({
+  paymentStatus,
+  totalPaise,
+}: Pick<Delivery, 'paymentStatus' | 'totalPaise'>) => (paymentStatus === 'due' ? totalPaise : 0)
+/** Cash the driver took for a finished delivery. */
+export const cashTaken = ({
+  status,
+  paymentMethod,
+  totalPaise,
+}: Pick<Delivery, 'status' | 'paymentMethod' | 'totalPaise'>) =>
+  status === 'delivered' && paymentMethod === 'cash' ? totalPaise : 0
+
+/** When it was delivered or cancelled, or else when it was ordered. */
+export const endedAt = ({ events, createdAt }: Pick<Delivery, 'events' | 'createdAt'>) =>
+  [...events]
+    .reverse()
+    .find((event) => event.status === 'delivered' || event.status.startsWith('cancelled'))?.at ??
+  createdAt
+
+/** Changes when drivers are asked again, so the phone rings again. */
+export const ringKey = ({ key, askedAt }: Pick<Delivery, 'key' | 'askedAt'>) => `${key}@${askedAt}`
+
+/** Both businesses together, the longest waiting request first. Skipped ones are left out until they are sent again. */
+export const openOffers = <T extends Pick<Delivery, 'key' | 'askedAt'>>(
+  offers: T[],
+  skipped: ReadonlySet<string>
+) =>
+  offers
+    .filter((offer) => !skipped.has(ringKey(offer)))
+    .sort((a, b) => a.askedAt.localeCompare(b.askedAt))
+
+/** Meters in a straight line. */
+export function metersBetween(a: Spot, b: Spot) {
+  const rad = Math.PI / 180
+  const h =
+    Math.sin(((b.latitude - a.latitude) * rad) / 2) ** 2 +
+    Math.cos(a.latitude * rad) *
+      Math.cos(b.latitude * rad) *
+      Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2
+  return 12_742_000 * Math.asin(Math.sqrt(h))
+}
+
+/** Opens the way in Google Maps, by address when the place has no position. */
+export const directions = (location: Spot | null, address: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${
+    location ? `${location.latitude},${location.longitude}` : encodeURIComponent(address)
+  }&travelmode=driving`
+
+export const phoneLink = (phone: string) => `tel:${/^\d{10}$/.test(phone) ? '+91' : ''}${phone}`
+
+export type Sum = { count: number; paise: number }
+export const addSums = (a: Sum, b: Sum): Sum => ({
+  count: a.count + b.count,
+  paise: a.paise + b.paise,
+})
+/** The driver keeps their pay out of the cash. Above zero: cash to hand in. Below zero: we owe them. */
+export const toHandIn = (cashPaise: number, payPaise: number) => cashPaise - payPaise
+
+/** Pages of deliveries that open over the tabs. */
+export type DeliveryRoute =
+  | { name: 'delivery'; business: Business; id: string }
+  | { name: 'deliveryHelp'; about?: { business: Business; id: string; number: string } }
+  | { name: 'deliveryTicket'; id: string }
+
+/** How long drivers have been asked. A request has no time limit, so this only counts up. */
+export function askedAgo(askedAt: string, now: number) {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(askedAt)) / 1000))
+  if (seconds < 60) return `${seconds}s ago`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
+  return `${Math.floor(seconds / 3600)} h ago`
+}

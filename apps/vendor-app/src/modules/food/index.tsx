@@ -222,6 +222,7 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
     else if (to === 'inventory') setTab('menu')
     else if (to === 'reports' || to === 'analytics') setTab('insights')
     else if (to === 'offers' && morePages.some(({ key }) => key === 'coupons')) setOver({ key: 'coupons', name: 'extra' })
+    else if (to === 'wallet') setOver({ key: 'withdraw', name: 'extra' })
     else setOver({ name: to })
   }
   const goOnline = () =>
@@ -288,7 +289,7 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
           openOrderPage(order.id)
         }}
         queue={queue}
-        vibrate={vibrate}
+        ring={vibrate}
       />
     </View>
   )

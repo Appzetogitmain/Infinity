@@ -42,6 +42,7 @@ export function useRides(isOnline: boolean) {
   const [ride, setRide] = useState<RideDto | null>(null)
   const [offers, setOffers] = useState<RideOfferDto[]>([])
   const [error, setError] = useState('')
+  const [isReady, setIsReady] = useState(false) // whether a ride runs is known, or could not be asked
   const latest = useRef(0)
   const id = ride?.id
   /** A finished trip stays until the driver closes it. */
@@ -62,7 +63,7 @@ export function useRides(isOnline: boolean) {
       (e: unknown) => {
         if (turn === latest.current) setError(messageOf(e))
       }
-    )
+    ).finally(() => setIsReady(true))
   }, [id, isOnline])
 
   useEffect(() => {
@@ -79,6 +80,6 @@ export function useRides(isOnline: boolean) {
     setOffers([])
   }, [])
 
-  return { error, offers, refresh, ride, show }
+  return { error, isReady, offers, refresh, ride, show }
 }
 export type Rides = ReturnType<typeof useRides>

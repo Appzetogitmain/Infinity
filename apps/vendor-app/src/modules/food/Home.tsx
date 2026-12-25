@@ -13,6 +13,7 @@ import { useBusy } from '../../useLoad'
 import { Bars } from './charts'
 import { byDay, firstName, itemSummary, rupees, showTime, stageOf, stages, startOfDay, summarize, today, topDishes, waited } from './model'
 import type { Stage } from './model'
+import { WalletChip } from './money/WalletChip'
 import { StageChip, useReject } from './OrderCard'
 import { PAGE } from './useOrders'
 import type { History, LiveOrders } from './useOrders'
@@ -21,7 +22,7 @@ export type ShopChange = z.infer<typeof updateRestaurantSchema>
 /** Saves a change to the restaurant. `shown` is put on screen at once and taken back when the server refuses. Gives the error, or ''. */
 export type SaveShop = (body: ShopChange, shown?: Partial<OwnedRestaurantDto>) => Promise<string>
 export type OwnerMenu = z.infer<typeof ownerMenuSchema>
-export type Go = 'orders' | 'inventory' | 'reviews' | 'reports' | 'analytics' | 'offers'
+export type Go = 'orders' | 'inventory' | 'reviews' | 'reports' | 'analytics' | 'offers' | 'wallet'
 
 const breaks = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours']] as const
 const MAX_NEW = 2
@@ -87,10 +88,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
               <NativeText style={styles.headSub}>{shop.isOpen ? 'Online' : 'Offline'}</NativeText>
             </View>
           </View>
-          <Pressable accessibilityLabel={shop.ratingCount ? `Rating ${shop.rating}, ${shop.ratingCount} reviews` : 'Reviews'} accessibilityRole="button" onPress={() => onGo('reviews')} style={styles.rating}>
-            <Star color={colors.amber} fill={colors.amber} size={13} />
-            <NativeText style={styles.ratingText}>{shop.ratingCount ? shop.rating.toFixed(1) : 'New'}</NativeText>
-          </Pressable>
+          <WalletChip onPress={() => onGo('wallet')} shopId={shop.id} />
         </View>
       }
       onRefresh={onRefresh}
@@ -360,8 +358,6 @@ const styles = StyleSheet.create({
   status: { alignItems: 'center', flexDirection: 'row', gap: 6 },
   dot: { borderRadius: 3, height: 6, width: 6 },
   headSub: { color: 'rgba(255,255,255,0.82)', flexShrink: 1, fontSize: fs.label, fontWeight: '600' },
-  rating: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.14)', borderColor: 'rgba(255,255,255,0.2)', borderRadius: 16, borderWidth: 1, flexDirection: 'row', gap: 5, height: 32, paddingHorizontal: 10 },
-  ratingText: { color: colors.white, fontSize: fs.secondary, fontWeight: '700' },
   online: { borderRadius: 18, borderWidth: 1, gap: 10, padding: 14 },
   beacon: { alignItems: 'center', borderRadius: 17, height: 34, justifyContent: 'center', width: 34 },
   onlineTitle: { fontSize: fs.card, fontWeight: '600' },

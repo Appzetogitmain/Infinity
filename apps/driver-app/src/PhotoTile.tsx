@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 48,
   },
-  label: { color: color.text, fontSize: 13.5, fontWeight: '700' },
+  label: { color: color.text, fontSize: 13.5, fontWeight: '600' },
   photo: { height: 'auto', inset: 0, position: 'absolute', width: 'auto' },
   tick: {
     alignItems: 'center',
@@ -129,5 +129,5 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
   },
-  captionText: { color: color.white, fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
+  captionText: { color: color.white, fontSize: 12.5, fontWeight: '500', textAlign: 'center' },
 })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, StatusBar, StyleSheet, Vibration, View } from 'react-native'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { taxiConfigSchema } from '@shared/contracts/mobility'
 import { EarningsScreen } from './src/EarningsScreen'
 import { HomeScreen } from './src/HomeScreen'
@@ -11,28 +11,45 @@ import { SignUpScreen } from './src/SignUpScreen'
 import { Splash } from './src/Splash'
 import { TabBar } from './src/TabBar'
 import type { Tab } from './src/TabBar'
+import { TopBar } from './src/TopBar'
 import { api, onSessionExpired } from './src/api'
 import { clearSession, loadDriver, loadSession, saveSession } from './src/auth'
 import type { Driver, Session } from './src/auth'
+import { DeliveryPage } from './src/delivery/DeliveryPage'
+import { DeliveryHelp, DeliveryTicket } from './src/delivery/Help'
+import { DeliveryDetail, DeliveryHistory } from './src/delivery/History'
+import { DeliveryOffers } from './src/delivery/Offers'
+import { addSums, describe as describeDelivery, isOver as isDeliveryOver, names, ringKey } from './src/delivery/model'
+import type { DeliveryRoute } from './src/delivery/model'
+import { useDelivery } from './src/delivery/useDelivery'
+import { useDeliveryMoney } from './src/delivery/useDeliveryMoney'
 import { Chat } from './src/modules/mobility/Chat'
 import { Help, Invite, Safety, Ticket } from './src/modules/mobility/Support'
 import { CurrentTrip, TripPage } from './src/modules/mobility/Trip'
 import { Offers } from './src/modules/mobility/Offers'
 import { Trips } from './src/modules/mobility/Trips'
-import { isOver } from './src/modules/mobility/model'
+import { describe as describeTrip, isOver, isUnpaid } from './src/modules/mobility/model'
 import { TaxiProvider } from './src/modules/mobility/store'
 import type { Route } from './src/modules/mobility/store'
 import { useRides } from './src/modules/mobility/useRides'
+import { vehicleOf } from './src/modules/mobility/vehicles'
+import { drawnVehicle, modeOfService } from './src/mode'
+import type { Mode } from './src/mode'
+import { useOrderRing } from './src/orderSound'
 import { Page, Sheet, State } from './src/parts'
+import { vehiclePhoto } from './src/Vehicles'
 import { color, useBack } from './src/ui'
+import { useAlerts } from './src/useAlerts'
 import { useDuty } from './src/useDuty'
 import { useEarnings } from './src/useEarnings'
 import { messageOf, useLoad } from './src/useLoad'
+import { useMode } from './src/useMode'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>() // undefined while it loads
   const [showSplash, setShowSplash] = useState(true)
   const hideSplash = useCallback(() => setShowSplash(false), [])
+  const [preloaded, setPreloaded] = useState<Driver | null>() // fetched while the splash plays
 
   const logout = useCallback(async () => {
     try {
@@ -40,6 +57,7 @@ export default function App() {
     } catch {
       return Alert.alert('Could not log out', 'Please try again.')
     }
+    setPreloaded(undefined) // the next login may be someone else
     setSession(null)
   }, [])
 
@@ -47,7 +65,11 @@ export default function App() {
     onSessionExpired(() => void logout())
     loadSession()
       .catch(() => null)
-      .then(setSession)
+      .then((saved) => {
+        setSession(saved)
+        // So no loader follows the splash. If this fails, the first screen asks again and says why.
+        if (saved) loadDriver().then(setPreloaded, () => undefined)
+      })
   }, [logout])
 
   const login = (next: Session) => {
@@ -59,7 +81,7 @@ export default function App() {
   const screen = () => {
     if (session === undefined) return null
     if (session === null) return <LoginScreen onLogin={login} />
-    return <Member onLogout={() => void logout()} session={session} />
+    return <Member initial={preloaded} onLogout={() => void logout()} session={session} />
   }
 
   return (
@@ -73,8 +95,8 @@ export default function App() {
 }
 
 /** Someone who is logged in: applies, waits for our team, or drives. */
-function Member({ session, onLogout }: { session: Session; onLogout: () => void }) {
-  const [driver, setDriver] = useState<Driver | null>() // null before they have applied
+function Member({ initial, session, onLogout }: { initial: Driver | null | undefined; session: Session; onLogout: () => void }) {
+  const [driver, setDriver] = useState(initial) // null before they have applied
   const [error, setError] = useState('')
   const [isChanging, setIsChanging] = useState(false)
   const isWaiting = driver?.status === 'pending'
@@ -124,6 +146,7 @@ function Member({ session, onLogout }: { session: Session; onLogout: () => void 
 
 const fetchConfig = () => api('/mobility/driver/config', taxiConfigSchema)
 const RING = [0, 500, 250, 500, 250, 500, 1200]
+const none = { count: 0, paise: 0 }
 
 function Approved({
   driver,
@@ -139,51 +162,150 @@ function Approved({
   onLogout: () => void
 }) {
   const duty = useDuty(driver, onDriver, onRefused)
-  const rides = useRides(duty.isOnline)
-  const { ride, offers, show } = rides
-  const earnings = useEarnings(ride?.status === 'completed' ? ride.id : undefined)
+  // One job at a time: no ride offers during a delivery, and no delivery requests during a ride.
+  const [isDelivering, setIsDelivering] = useState(true) // until the app knows
+  const rides = useRides(duty.isOnline && !isDelivering)
+  const { ride, show } = rides
+  const isOnRide = ride !== null && !isOver(ride)
+  // Rides or Delivery. Only the chosen half shows requests and rings.
+  const [mode, setMode] = useMode()
+  const deliveries = useDelivery(duty.isOnline, rides.isReady && !isOnRide && mode === 'delivery')
+  const delivery = deliveries.current
+  const hasDelivery = delivery !== null && !isDeliveryOver(delivery)
+  if (isDelivering !== (!deliveries.isReady || hasDelivery)) setIsDelivering(!deliveries.isReady || hasDelivery)
+  const offers = isDelivering ? [] : rides.offers.filter((offer) => modeOfService(offer.service) === mode)
+  const tripMode = ride ? modeOfService(ride.service) : undefined
+  // A running trip or delivery keeps its half chosen, also when it is found after a restart.
+  const jobMode: Mode | undefined = isOnRide
+    ? tripMode
+    : hasDelivery
+      ? 'delivery'
+      : ride && isUnpaid(ride)
+        ? tripMode
+        : undefined
+  if (jobMode && jobMode !== mode) setMode(jobMode)
+
+  const trips = useEarnings(ride?.status === 'completed' ? ride.id : undefined)
+  const money = useDeliveryMoney(deliveries.finished)
+  const delivered = money.data?.pay
+  const earnings =
+    mode === 'rides'
+      ? trips?.rides
+      : (trips ?? delivered) && {
+          today: addSums(trips?.parcels.today ?? none, delivered?.today ?? none),
+          week: addSums(trips?.parcels.week ?? none, delivered?.week ?? none),
+        }
   const { data: config } = useLoad(fetchConfig)
   const [tab, setTab] = useState<Tab>('home')
+  const insets = useSafeAreaInsets()
   const goHome = useCallback(() => setTab('home'), [])
-  const [routes, setRoutes] = useState<Route[]>([])
+  const [routes, setRoutes] = useState<(Route | DeliveryRoute)[]>([])
   const back = useCallback(() => setRoutes((now) => now.slice(0, -1)), [])
-  const open = useCallback((route: Route) => setRoutes((now) => [...now, route]), [])
+  const open = useCallback((route: Route | DeliveryRoute) => setRoutes((now) => [...now, route]), [])
   const route = routes.at(-1)
   useBack(route || tab === 'home' ? undefined : goHome)
 
-  // A new trip opens at once. An offer stands over the open page, so nothing typed there is lost.
+  // A new trip or delivery opens at once. An offer stands over the open page, so nothing typed there is lost.
   const tripId = ride?.id
-  const [seenTrip, setSeenTrip] = useState(tripId)
-  if (tripId !== seenTrip) {
-    setSeenTrip(tripId)
-    if (tripId) {
+  const deliveryKey = delivery?.key
+  const [seen, setSeen] = useState({ deliveryKey, tripId })
+  if (tripId !== seen.tripId || deliveryKey !== seen.deliveryKey) {
+    setSeen({ deliveryKey, tripId })
+    if ((tripId && tripId !== seen.tripId) || (deliveryKey && deliveryKey !== seen.deliveryKey)) {
       setTab('home')
       setRoutes([])
     }
   }
-  const offerId = offers[0]?.rideId
-  const [hiddenOffer, setHiddenOffer] = useState<string>()
-  const isAway = route !== undefined || tab !== 'home'
-  const hasSheet = isAway && offerId !== undefined && offerId !== hiddenOffer
+
+  // What the driver closed without an answer. A delivery that is sent again has a new key.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
+  const waiting = [...offers.map((offer) => offer.rideId), ...deliveries.offers.map(ringKey)]
+  const isAway = route !== undefined || tab !== 'home' || ride !== null
+  const hasSheet = isAway && waiting.some((key) => !hidden.has(key))
+  const closeSheet = () => {
+    setHidden((now) => new Set([...now, ...waiting]))
+    deliveries.silence(deliveries.offers)
+  }
 
   useEffect(() => {
     if (tripId) Vibration.vibrate(RING)
   }, [tripId])
-  /** Rings until the driver answers or the offer ends. */
-  const ringFor = offers.find(({ askedPaise, rideId }) => askedPaise === null && rideId !== hiddenOffer)?.rideId
-  useEffect(() => {
-    if (!ringFor) return
-    Vibration.vibrate(RING, true)
-    return () => Vibration.cancel()
-  }, [ringFor])
+  const [isAlerting, toggleAlerts] = useAlerts()
+  /** Rings until the driver answers or the offer ends, while the bell is on. */
+  useOrderRing(
+    isAlerting &&
+      (offers.some(({ askedPaise, rideId }) => askedPaise === null && !hidden.has(rideId)) || deliveries.ringing.length > 0)
+  )
 
   const { phone } = session
   const taxi = useMemo(() => ({ back, config, duty, open, phone }), [back, config, duty, open, phone])
 
   const logout = async () => {
-    if (ride && !isOver(ride)) return Alert.alert('You are on a trip', 'Finish it before you log out.')
+    if (isOnRide) return Alert.alert('You are on a trip', 'Finish it before you log out.')
+    if (hasDelivery) return Alert.alert('You are on a delivery', 'Finish it before you log out.')
     if (duty.isOnline) await duty.change(false)
     onLogout()
+  }
+
+  const changeDuty = (online: boolean) => {
+    if (!online && (isOnRide || hasDelivery)) {
+      const job = hasDelivery || tripMode === 'delivery' ? 'delivery' : 'trip'
+      return Alert.alert(`You are on a ${job}`, 'Finish it before you go offline.')
+    }
+    void duty.change(online)
+  }
+
+  const changeMode = (next: Mode) => {
+    if (next === mode) return
+    if (jobMode) {
+      const job = hasDelivery || tripMode === 'delivery' ? 'delivery' : 'ride'
+      return Alert.alert(`Finish your ${job} first`, `You can switch to ${next === 'rides' ? 'Rides' : 'Delivery'} when it is over.`)
+    }
+    // A finished one that only waits for "Done" is closed, so it does not hold up new requests.
+    if (ride && isOver(ride)) show(null)
+    if (delivery && isDeliveryOver(delivery)) deliveries.done()
+    setMode(next)
+  }
+
+  /** The job of now, for the top of the order list. */
+  const running = () => {
+    const toHome = () => setTab('home')
+    if (delivery && hasDelivery) {
+      return { onPress: toHome, text: `${names[delivery.business].label}, ${delivery.store.name}`, title: describeDelivery(delivery).title }
+    }
+    if (ride && isOnRide && tripMode === 'delivery') return { onPress: toHome, text: 'Parcel', title: describeTrip(ride).title }
+    return undefined
+  }
+
+  /** A ride that runs comes first, then the delivery, then a ride that only waits to be closed. */
+  const showsDelivery = mode === 'delivery' && delivery !== null && !isOnRide
+  const showsTrip = ride !== null && tripMode === mode
+  const homePage = () => {
+    if (showsDelivery) {
+      return (
+        <DeliveryPage
+          delivery={delivery}
+          deliveries={deliveries}
+          key={delivery.key}
+          onOpen={open}
+          onSafety={() => open({ name: 'safety' })}
+          photo={vehiclePhoto[drawnVehicle(mode, vehicleOf(driver.vehicleType).id)]}
+          place={duty.place}
+        />
+      )
+    }
+    if (showsTrip) return <CurrentTrip onRefresh={rides.refresh} onRide={show} problem={rides.error} ride={ride} />
+    return (
+      <HomeScreen
+        deliveries={deliveries}
+        driver={driver}
+        duty={duty}
+        earnings={earnings}
+        mode={mode}
+        onDuty={changeDuty}
+        rides={{ ...rides, offers }}
+      />
+    )
   }
 
   const page = () => {
@@ -200,35 +322,66 @@ function Approved({
         return <Safety />
       case 'invite':
         return <Invite />
+      case 'delivery':
+        return <DeliveryDetail business={route.business} id={route.id} onBack={back} onOpen={open} />
+      case 'deliveryHelp':
+        return <DeliveryHelp about={route.about} onBack={back} onOpen={open} />
+      case 'deliveryTicket':
+        return <DeliveryTicket id={route.id} onBack={back} />
       default:
         return (
           <>
-            {tab === 'trips' ? (
-              <Trips />
-            ) : tab === 'earnings' ? (
-              <EarningsScreen earnings={earnings} phone={phone} />
-            ) : tab === 'profile' ? (
-              <ProfileScreen driver={driver} onLogout={() => void logout()} online={duty.isOnline} />
-            ) : ride ? (
-              <CurrentTrip onRefresh={rides.refresh} onRide={show} problem={rides.error} ride={ride} />
-            ) : (
-              <HomeScreen driver={driver} duty={duty} earnings={earnings} onProfile={() => setTab('profile')} rides={rides} />
-            )}
-            <TabBar onChange={setTab} tab={tab} />
+            <TopBar
+              duty={duty}
+              mode={mode}
+              name={driver.name}
+              onDuty={changeDuty}
+              onMode={changeMode}
+              onProfile={() => setTab('profile')}
+              isAlerting={isAlerting}
+              onAlerts={toggleAlerts}
+              showProblem={tab !== 'home' || showsDelivery || showsTrip}
+            />
+            {/* The top bar already stands below the status bar, so the page does not leave that room again. */}
+            <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
+              <View style={styles.tabPage}>{tabPage()}</View>
+              <TabBar mode={mode} onChange={setTab} tab={tab} />
+            </SafeAreaInsetsContext.Provider>
           </>
         )
+    }
+  }
+  const tabPage = () => {
+    switch (tab) {
+      case 'trips':
+        return mode === 'rides' ? <Trips /> : <DeliveryHistory now={running()} onOpen={open} />
+      case 'earnings':
+        return <EarningsScreen deliveries={money} earnings={earnings} mode={mode} parcels={trips?.parcels} phone={phone} />
+      case 'profile':
+        return (
+          <ProfileScreen
+            driver={driver}
+            mode={mode}
+            onDeliveryHelp={() => open({ name: 'deliveryHelp' })}
+            onLogout={() => void logout()}
+            online={duty.isOnline}
+          />
+        )
+      default:
+        return homePage()
     }
   }
   return (
     <TaxiProvider value={taxi}>
       {page()}
       {hasSheet && (
-        <Sheet onClose={() => setHiddenOffer(offerId)} title="New ride for you">
-          <Offers offers={offers} onAccepted={show} onChanged={rides.refresh} />
+        <Sheet onClose={closeSheet} title={mode === 'rides' ? 'New ride for you' : 'New delivery for you'}>
+          {offers.length > 0 && <Offers offers={offers} onAccepted={show} onChanged={rides.refresh} />}
+          <DeliveryOffers deliveries={deliveries} from={duty.place} />
         </Sheet>
       )}
     </TaxiProvider>
   )
 }
 
-const styles = StyleSheet.create({ root: { backgroundColor: color.night, flex: 1 } })
+const styles = StyleSheet.create({ root: { backgroundColor: color.night, flex: 1 }, tabPage: { flex: 1 } })

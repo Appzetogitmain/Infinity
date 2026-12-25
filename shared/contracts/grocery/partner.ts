@@ -72,7 +72,7 @@ export const removedProductSchema = z.object({
 
 /* ---------- Orders ---------- */
 
-/** What the store itself may move an order to. It delivers the order too: Grocery has no driver yet. */
+/** What the store itself may move an order to. Once a delivery partner has it, not "picked_up" or "delivered". */
 export const storeChoices = ['confirmed', 'preparing', 'ready_for_pickup', 'picked_up', 'delivered', 'cancelled_by_restaurant'] as const
 export type StoreChoice = (typeof storeChoices)[number]
 
@@ -143,7 +143,7 @@ const insightSums = {
   commissionPaise: count,
   /** The store's part of the sales: sales less commission. */
   sharePaise: count,
-  /** Everything the customers of delivered cash orders paid at the door, with tax, fees and delivery. */
+  /** What the store itself took at the door: delivered cash orders no delivery partner took, with tax, fees and delivery. */
   cashPaise: count,
 }
 export const insightDaySchema = z.object({ day: z.string(), ...insightSums })

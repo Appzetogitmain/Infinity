@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 160,
   },
-  heading: { color: color.text, fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  heading: { color: color.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
   text: {
     color: color.textMuted,
     fontSize: 14.5,

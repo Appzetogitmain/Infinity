@@ -89,6 +89,12 @@ export const placeAt = (point: Point) =>
 
 export const placeRoutes = Router()
   .use(requireAccount('customer', 'driver', 'partner'))
+  // Only the key made for apps and browsers. The server key is never sent out.
+  .get('/map-key', async (_req, res) => {
+    const key = (await getAppSettings()).keys.GOOGLE_MAPS_API_KEY?.value.trim()
+    res.set('Cache-Control', 'private, max-age=300')
+    res.json({ success: true, data: { key: key || null } })
+  })
   .get('/', async (req, res) => {
     const { q, ...near } = parse(searchPlacesSchema, req.query)
     res.json({ success: true, data: await searchPlaces(q, near) })

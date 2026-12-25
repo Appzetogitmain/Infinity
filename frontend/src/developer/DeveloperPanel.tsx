@@ -10,6 +10,7 @@ import Dashboard from './pages/Dashboard'
 import FeatureFlags from './pages/FeatureFlags'
 import ImageStorage from './pages/ImageStorage'
 import Keys from './pages/Keys'
+import OrderSounds from './pages/OrderSounds'
 import './developer.css'
 
 /**
@@ -31,6 +32,7 @@ export function DeveloperPanel() {
         <Route path="keys" element={<Keys />} />
         <Route path="app-keys" element={<AppKeys />} />
         <Route path="image-storage" element={<ImageStorage />} />
+        <Route path="order-sounds" element={<OrderSounds />} />
         <Route path="accounts" element={<Accounts />} />
       </PanelApp>
     </>

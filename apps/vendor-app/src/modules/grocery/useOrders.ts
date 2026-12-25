@@ -13,6 +13,7 @@ const listSchema = z.array(groceryOrderSchema)
 export const REFRESH = 5000
 
 export type Move = (order: GroceryOrderDto, change: StoreStatus) => Promise<string>
+export type Resend = (order: GroceryOrderDto) => Promise<void>
 
 /**
  * The orders of one store. The live ones are loaded every 5 seconds, whichever page is open, so that a new order
@@ -45,7 +46,7 @@ export function useOrders(storeId: string, withPast: boolean) {
    */
   const move = useCallback<Move>(
     async (order, change) => {
-      if (change.to !== 'delivered') put({ ...order, status: change.to, next: nextAfter(change.to) })
+      if (change.to !== 'delivered') put({ ...order, status: change.to, next: nextAfter(change.to, Boolean(order.driver)) })
       try {
         put(await api(`${base}/${order.id}/status`, groceryOrderSchema, { body: change, method: 'POST' }))
         await reload()
@@ -61,5 +62,19 @@ export function useOrders(storeId: string, withPast: boolean) {
     [base, put, drop, reload]
   )
 
-  return { orders, patches, error: live.error ?? (withPast ? past.error : undefined), isLoading: !live.data, isLoadingPast: withPast && !past.data, reload, move }
+  /** Asks the delivery partners again. Throws with the server's reason when it refuses. */
+  const resend = useCallback<Resend>(
+    async (order) => {
+      try {
+        put(await api(`${base}/${order.id}/resend`, groceryOrderSchema, { method: 'POST' }))
+      } finally {
+        // Also after a refusal: a delivery partner may have taken the order in the meantime.
+        await reload()
+        drop(order.id)
+      }
+    },
+    [base, put, drop, reload]
+  )
+
+  return { orders, patches, error: live.error ?? (withPast ? past.error : undefined), isLoading: !live.data, isLoadingPast: withPast && !past.data, reload, move, resend }
 }

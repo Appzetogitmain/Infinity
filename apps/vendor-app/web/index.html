@@ -10,6 +10,9 @@
       #root { display: flex; height: 100%; max-width: 430px; margin: 0 auto; overflow: hidden; position: relative; background: #fff; }
       /* Keeps text fields above the highlight layers drawn behind them, as on a phone. */
       input, textarea { position: relative; }
+      /* Pages scroll without a bar, as on a phone. */
+      * { scrollbar-width: none; }
+      ::-webkit-scrollbar { display: none; }
     </style>
   </head>
   <body>

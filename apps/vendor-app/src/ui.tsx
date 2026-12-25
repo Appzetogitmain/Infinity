@@ -92,6 +92,7 @@ export function Page({
       </View>
       <View style={styles.fill}>
         <ScrollView
+          showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingBottom: (bar || flush ? 0 : bottom) + (float ? 88 : 24) }]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
@@ -445,7 +446,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
             <X color={colors.textSecondary} size={18} />
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       </View>

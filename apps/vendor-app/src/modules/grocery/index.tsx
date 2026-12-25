@@ -256,6 +256,7 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
           onOpen={open}
           onStage={(next) => { setStage(next); setTab('orders') }}
           onStock={(next) => { setStock(next); setTab('products') }}
+          onReport={() => onSheet({ name: 'insights' })}
           onStoreChanged={reload}
           orders={orders}
           store={store}

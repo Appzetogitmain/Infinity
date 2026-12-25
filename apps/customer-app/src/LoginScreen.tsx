@@ -55,20 +55,11 @@ export function LoginScreen({
   const nameInput = useRef<TextInputInstance>(null)
   const checking = useRef(false) // a digit typed during a check must not use up another try
 
-  const hero = useAnimatedValue(0) // logo and services come in
-  const sheet = useAnimatedValue(0) // form rises, its parts follow one after another
   const slide = useAnimatedValue(PHONE) // step in view
   const lift = useAnimatedValue(0) // keyboard height
   const shake = useAnimatedValue(0)
   const reveal = useAnimatedValue(0) // circle covers the screen
   const fade = useAnimatedValue(1) // screen gives way to the home page
-
-  useEffect(() => {
-    Animated.stagger(220, [
-      Animated.spring(hero, { friction: 7, tension: 34, toValue: 1, useNativeDriver: true }),
-      Animated.spring(sheet, { friction: 9, tension: 38, toValue: 1, useNativeDriver: true }),
-    ]).start()
-  }, [hero, sheet])
 
   useEffect(() => {
     const move = (toValue: number) =>
@@ -185,24 +176,6 @@ export function LoginScreen({
   const nameValid = name.trim().length >= 2
   const firstName = name.trim().split(/\s+/)[0]
 
-  /** The parts of the form rise one after another behind the sheet. */
-  const rise = (order: number) => ({
-    opacity: sheet.interpolate({
-      extrapolate: 'clamp',
-      inputRange: [0.35 + order * 0.13, 0.62 + order * 0.13],
-      outputRange: [0, 1],
-    }),
-    transform: [
-      {
-        translateY: sheet.interpolate({
-          extrapolate: 'clamp',
-          inputRange: [0.35 + order * 0.13, 0.62 + order * 0.13],
-          outputRange: [28, 0],
-        }),
-      },
-    ],
-  })
-
   // The scene shrinks into the space that the form and the keyboard leave.
   const room = height - insets.top - insets.bottom - FORM
   const fit = (space: number, needed: number) => Math.min(1, Math.max(0, space / needed))
@@ -227,14 +200,14 @@ export function LoginScreen({
                 scale: lift.interpolate({
                   extrapolate: 'clamp',
                   inputRange: [0, 200, 400],
-                  outputRange: [fit(room, 400), fit(room - 200, 320), fit(room - 400, 320)],
+                  outputRange: [fit(room, 440), fit(room - 200, 350), fit(room - 400, 350)],
                 }),
               },
             ],
           },
         ]}
       >
-        <LoginHero leave={reveal} lift={lift} open={hero} />
+        <LoginHero leave={reveal} lift={lift} />
       </Animated.View>
 
       <Animated.View
@@ -244,16 +217,13 @@ export function LoginScreen({
             paddingBottom: SHEET_SPARE + insets.bottom + 18,
             transform: [
               {
-                translateY: Animated.subtract(
-                  sheet.interpolate({ inputRange: [0, 1], outputRange: [460, 0] }),
-                  lift
-                ),
+                translateY: Animated.multiply(lift, -1),
               },
             ],
           },
         ]}
       >
-        <Animated.View style={[styles.progress, rise(0)]}>
+        <Animated.View style={styles.progress}>
           {[PHONE, OTP, NAME].map((i) => (
             <View key={i} style={styles.progressBar}>
               <Animated.View
@@ -289,11 +259,11 @@ export function LoginScreen({
           }}
         >
           <Step active={step === PHONE} at={slide} index={PHONE}>
-            <Animated.View style={rise(0)}>
+            <Animated.View>
               <Label style={styles.title}>Login or Sign up</Label>
               <Label style={styles.subtitle}>Enter your mobile number to get started</Label>
             </Animated.View>
-            <Animated.View style={rise(1)}>
+            <Animated.View>
               <Field error={step === PHONE && error !== ''} valid={phoneValid}>
                 {(focus) => (
                   <>
@@ -320,7 +290,7 @@ export function LoginScreen({
                 )}
               </Field>
             </Animated.View>
-            <Animated.View style={rise(2)}>
+            <Animated.View>
               <Terms agreed={agreed} hint={phoneValid} onChange={setAgreed} />
             </Animated.View>
           </Step>
@@ -420,7 +390,7 @@ export function LoginScreen({
           )}
         </View>
 
-        <Animated.View style={[styles.action, rise(3)]}>
+        <Animated.View style={styles.action}>
           {step === NAME ? (
             <Button disabled={!nameValid} label="Start Exploring" onPress={finish} />
           ) : step === OTP ? (
@@ -560,7 +530,9 @@ function Terms({
       style={[styles.row, styles.extra]}
     >
       <Animated.View style={[styles.checkbox, { transform: [{ scale: nudge }] }]}>
-        <Animated.View style={[styles.checkboxFill, { opacity: fill, transform: [{ scale: fill }] }]}>
+        <Animated.View
+          style={[styles.checkboxFill, { opacity: fill, transform: [{ scale: fill }] }]}
+        >
           <Icon source={require('./images/check.png')} size={15} tint={color.white} />
         </Animated.View>
       </Animated.View>
@@ -793,7 +765,13 @@ const styles = StyleSheet.create({
   errorText: { color: color.error, fontSize: 13, fontWeight: '600' },
   action: { marginTop: 2, paddingHorizontal: 24 },
 
-  welcome: { alignItems: 'center', gap: 8, inset: 0, justifyContent: 'center', position: 'absolute' },
+  welcome: {
+    alignItems: 'center',
+    gap: 8,
+    inset: 0,
+    justifyContent: 'center',
+    position: 'absolute',
+  },
   badge: {
     alignItems: 'center',
     backgroundColor: color.white,

@@ -133,7 +133,7 @@ function OnlineCard({ store, onChanged }: { store: OwnedStoreDto; onChanged: () 
   )
 }
 
-function Figure({ icon: Icon, value, label, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
+function Figure({ icon: Icon, value, label, tint = colors.accent, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
   return (
     <View style={styles.figure}>
       <View style={[styles.round, { backgroundColor: bg }]}>
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   figure: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1, flexBasis: '47%', flexDirection: 'row', flexGrow: 1, gap: 10, padding: 12 },
   figureValue: { color: colors.text, fontSize: fs.title, fontWeight: '700' },
   stages: { flexDirection: 'row', gap: 8 },
-  stage: { alignItems: 'center', backgroundColor: '#F7FBF9', borderRadius: 14, flex: 1, gap: 4, paddingVertical: 10 },
+  stage: { alignItems: 'center', backgroundColor: '#F7F7FB', borderRadius: 14, flex: 1, gap: 4, paddingVertical: 10 },
   stageNum: { fontSize: fs.title, fontWeight: '700' },
   stageLabel: { color: colors.textSecondary, fontSize: fs.meta, textAlign: 'center' },
   alert: { alignItems: 'center', borderRadius: 14, flexDirection: 'row', gap: 10, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8 },

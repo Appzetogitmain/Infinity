@@ -233,7 +233,7 @@ const Money = ({ label, paise, strong = false }: { label: string; paise: number;
 const styles = StyleSheet.create({
   step: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 24 },
   dot: { backgroundColor: colors.border, borderRadius: 5, height: 10, width: 10 },
-  dotOn: { backgroundColor: colors.primary },
+  dotOn: { backgroundColor: colors.accent },
   stepLabel: { color: colors.text, fontSize: fs.body, fontWeight: '600' },
   stepLater: { color: colors.textMuted, fontWeight: '400' },
   stepTime: { color: colors.textSecondary, fontSize: fs.label },

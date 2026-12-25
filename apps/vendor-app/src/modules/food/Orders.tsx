@@ -108,7 +108,7 @@ function Block({ icon: Icon, title, children }: { icon: LucideIcon; title: strin
     <Box>
       <Row>
         <View style={styles.blockIcon}>
-          <Icon color={colors.primary} size={15} />
+          <Icon color={colors.accent} size={15} />
         </View>
         <Strong>{title}</Strong>
       </Row>
@@ -335,15 +335,15 @@ const styles = StyleSheet.create({
   step: { alignItems: 'center', flex: 1, gap: 6 },
   stepTrack: { alignItems: 'center', alignSelf: 'stretch', flexDirection: 'row' },
   stepLine: { backgroundColor: colors.border, flex: 1, height: 2 },
-  lineOn: { backgroundColor: colors.primary },
+  lineOn: { backgroundColor: colors.accent },
   hide: { opacity: 0 },
   stepDot: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 10, borderWidth: 2, height: 20, justifyContent: 'center', width: 20 },
-  dotOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  dotOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   dotNow: { borderColor: colors.line, borderWidth: 4, height: 24, width: 24, borderRadius: 12 },
   stepLabel: { color: colors.textSecondary, fontSize: fs.meta, textAlign: 'center' },
   stepLabelNow: { color: colors.deep, fontWeight: '700' },
   avatar: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
-  avatarText: { color: colors.primary, fontSize: fs.section, fontWeight: '700' },
+  avatarText: { color: colors.accent, fontSize: fs.section, fontWeight: '700' },
   item: { flexDirection: 'row', gap: 10, paddingTop: 2 },
   itemLine: { borderTopColor: colors.surfaceLight, borderTopWidth: 1, paddingTop: 10 },
   itemMark: { paddingTop: 3 },
@@ -359,5 +359,5 @@ const styles = StyleSheet.create({
   earnLabel: { color: colors.deep, fontSize: fs.secondary, fontWeight: '600' },
   earnValue: { color: colors.deep, fontSize: fs.section, fontWeight: '700' },
   event: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  eventDot: { backgroundColor: colors.primary, borderRadius: 4, height: 8, width: 8 },
+  eventDot: { backgroundColor: colors.accent, borderRadius: 4, height: 8, width: 8 },
 })

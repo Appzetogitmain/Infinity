@@ -130,7 +130,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
 
 const styles = StyleSheet.create({
   // The colour of the animation and of the native launch screen.
-  root: { alignItems: 'center', backgroundColor: '#052D29', justifyContent: 'center' },
+  root: { alignItems: 'center', backgroundColor: '#000000', justifyContent: 'center' },
   name: { marginTop: -14 },
   // Letter spacing also follows the last letter, so the same room goes before the first one.
   role: { color: colors.amber, fontSize: 17, fontWeight: '700', letterSpacing: 9, marginTop: 6, paddingLeft: 9 },
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   line: { alignItems: 'center', flex: 1, gap: 10 },
   badge: {
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 143, 125, 0.45)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderColor: 'rgba(255, 255, 255, 0.16)',
     borderRadius: 27,
     borderWidth: 1,

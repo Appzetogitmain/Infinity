@@ -9,6 +9,7 @@ import type { User } from './src/auth'
 import { AuthFlow } from './src/auth/index' // './src/auth' alone is the saved login
 import { partnerTypes } from './src/partners'
 import type { PartnerType } from './src/partners'
+import { RequestCardPrompt, forgetRequestCard } from './src/requestCard'
 import { readSaved, storage } from './src/storage'
 import { colors } from './src/theme'
 import { forgetLoaded } from './src/useLoad'
@@ -39,6 +40,7 @@ export default function App() {
     clearUser().then(
       () => {
         forgetLoaded()
+        forgetRequestCard()
         setUser(null)
         setType(undefined)
       },
@@ -50,7 +52,12 @@ export default function App() {
   const screen = () => {
     if (user === undefined) return null // read in a moment, behind the splash
     if (user && type) {
-      return <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
+      return (
+        <>
+          <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
+          <RequestCardPrompt />
+        </>
+      )
     }
     return (
       <AuthFlow

@@ -11,8 +11,8 @@ import { messageOf } from './useLoad'
 const SHARE_EVERY = 25_000
 
 /**
- * Going online and offline. While online, the position is sent again and again.
- * TODO: Android stops this when another app is in front for long. That needs a foreground service.
+ * Going online and offline. While online, the position is sent again and again. Android stops this when
+ * another app is in front, so the foreground service of requestCard.tsx sends it then.
  */
 export function useDuty(
   driver: Driver,

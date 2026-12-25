@@ -128,7 +128,7 @@ function DayRow({ day, most }: { day: Day; most: number }) {
       </View>
       <View style={styles.track}>
         <Svg height={6} preserveAspectRatio="none" viewBox="0 0 100 6" width="100%">
-          <Rect fill={colors.primary} height={6} width={percent} x={0} y={0} />
+          <Rect fill={colors.accent} height={6} width={percent} x={0} y={0} />
         </Svg>
       </View>
     </View>
@@ -160,7 +160,7 @@ function Payout({ row }: { row: RestaurantPayout }) {
 
 const styles = StyleSheet.create({
   label: { color: colors.textSecondary, fontSize: fs.secondary, fontWeight: '600' },
-  due: { color: colors.primary, fontSize: 30, fontWeight: '700' },
+  due: { color: colors.accent, fontSize: 30, fontWeight: '700' },
   pair: { borderColor: colors.border, borderTopWidth: 1, flexDirection: 'row', gap: 12, paddingTop: 10 },
   figure: { flex: 1, gap: 2 },
   amount: { color: colors.text, fontSize: fs.amount, fontWeight: '700' },

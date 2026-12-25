@@ -32,8 +32,8 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Next
 
-1. Keep the location and ride offers running when another app is in front (Android foreground service). Until then the app must stay open while the driver is online, also during the way in Google Maps.
-2. Push notifications, so a request also rings while the app is closed. Now the app asks the server every few seconds and rings only while it is open.
+1. Try the card, the ring while closed and the position while another app is in front on an Android phone. Add the Firebase file first, and deploy the backend with its migration.
+2. Some phones stop background services to save battery. See on real phones whether the app has to ask to be left alone.
 3. Try a whole delivery on an Android phone with the real backend. Food and Grocery delivery, the Rides | Delivery switch and the new top bar were tried only in the browser preview with made-up answers, and the Android sound module was not run on a phone.
 4. The server has no rider balance for Food and Grocery yet: the app adds up the last 100 delivered orders of each and cannot take off cash already handed in.
 
@@ -45,6 +45,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: new rides and deliveries also show as a card over other apps, sent by Firebase push, and an online driver's position keeps going while another app is in front (`src/requestCard.tsx`, `Request*.kt`, `LocationShareService.kt`). Needs `android/app/google-services.json` (not in Git) and the backend and migration deployed. The Android code has not been compiled yet, and nothing was tried on a phone.
 - 2026-12-25, Ankit: the app icon now shows the whole logo with its words, like the other two apps. `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-captain-logo.png`.
 - 2026-12-25, shubhamjamliya: no loader follows the splash. The profile of a logged in driver loads while the splash plays (`App.tsx`); it still shows if the server is slower than the splash. Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: the Delivery home follows a design the developer gave: new top bar, switches, tab bar, rider marker and order sheet. A notification bell replaced the safety button. New pictures come from `design/driver/home.mjs`. Checked in the browser preview with a made-up request, not on a phone.

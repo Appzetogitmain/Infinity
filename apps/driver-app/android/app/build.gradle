@@ -2,6 +2,12 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+// Push notifications need the Firebase file of this app (Firebase console, Android app "com.infinity.driver"). It is not in Git.
+// Without it the app builds and works, but no request reaches it while it is closed.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -123,6 +129,8 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation platform("com.google.firebase:firebase-bom:35.0.2")
+    implementation "com.google.firebase:firebase-messaging"
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

@@ -2,6 +2,7 @@ import type { Place, RideDto, RideOfferDto, RideService, TaxiSettings } from '@c
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { nearbyDrivers } from '@/core/dispatch/nearby'
+import { pushClosed, pushRequest } from '@/core/notifications/push'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
 import { Prisma, type TaxiRide, type TaxiVehicleType } from '@/generated/prisma/client'
@@ -106,6 +107,18 @@ export async function askDrivers(orderId: string) {
       })
     })
   )
+  void pushRequest(async () => ({
+    to: chosen.map(({ accountId }) => accountId),
+    request: {
+      key: orderId,
+      title: ride.service === 'parcel' ? 'New parcel' : 'New ride',
+      amountPaise: priceOf(ride).driverPaise,
+      line1: `Pickup: ${ride.pickupAddress}`,
+      line2: `Drop: ${ride.dropAddress}`,
+      accept: { path: `/mobility/driver/offers/${orderId}/accept` },
+      seconds: settings.answerSeconds,
+    },
+  }))
   return chosen.length
 }
 
@@ -241,6 +254,11 @@ async function assign(driverId: string, orderId: string, actorId: string, from: 
     if (error instanceof ApiError && ['ORDER_CHANGED', 'INVALID_TRANSITION'].includes(error.code)) throw taken()
     throw error
   }
+  // The others' cards go away.
+  void pushClosed(orderId, async () => {
+    const others = await db.taxiOffer.findMany({ where: { orderId, driverId: { not: driverId } }, select: { driverId: true } })
+    return others.map((offer) => offer.driverId)
+  })
 }
 
 export async function refuse(driverId: string, orderId: string) {

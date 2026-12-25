@@ -29,9 +29,22 @@ model AccountSession {
   account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  devices   PushDevice[]
 
   @@index([accountId])
   @@map("account_sessions")
+}
+
+/// The Firebase address of one app on one phone. It goes away with its sign-in, so a logged out phone stops ringing.
+model PushDevice {
+  token     String         @id
+  sessionId String         @map("session_id") @db.Uuid
+  session   AccountSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("push_devices")
 }
 
 /// A login code that was sent. The code itself is never stored, only a keyed hash.

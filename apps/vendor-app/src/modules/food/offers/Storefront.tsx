@@ -99,7 +99,7 @@ function Front({ restaurant }: { restaurant: RestaurantDto }) {
         <Image accessibilityIgnoresInvertColors accessibilityLabel={`Cover photo of ${restaurant.name}`} source={{ uri: photoUrl(restaurant.coverImage) }} style={styles.cover} />
       ) : (
         <View style={[styles.cover, styles.noCover]}>
-          <Store color={colors.primary} size={36} />
+          <Store color={colors.accent} size={36} />
           <Text size="caption" tone="muted">No cover photo yet</Text>
         </View>
       )}
@@ -117,14 +117,14 @@ function Front({ restaurant }: { restaurant: RestaurantDto }) {
         {!restaurant.isOpen && restaurant.closedReason ? <Text size="caption" tone="muted">{restaurant.closedReason}</Text> : null}
         <View style={styles.facts}>
           <View style={styles.fact}>
-            <Clock color={colors.primary} size={18} />
+            <Clock color={colors.accent} size={18} />
             <Fill>
               <Strong>{restaurant.prepMinutes} min</Strong>
               <Text size="caption" tone="muted">Cooking time</Text>
             </Fill>
           </View>
           <View style={styles.fact}>
-            <MapPin color={colors.primary} size={18} />
+            <MapPin color={colors.accent} size={18} />
             <Fill>
               <Strong>{place || '–'}</Strong>
               <Text size="caption" tone="muted">Location</Text>
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
   facts: { flexDirection: 'row', gap: 10 },
   fact: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 14, flex: 1, flexDirection: 'row', gap: 8, padding: 10 },
   code: { backgroundColor: colors.soft, borderColor: colors.line, borderRadius: 10, borderStyle: 'dashed', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
-  codeText: { color: colors.primary, fontSize: fs.body, fontWeight: '700', letterSpacing: 0.5 },
+  codeText: { color: colors.accent, fontSize: fs.body, fontWeight: '700', letterSpacing: 0.5 },
   dish: { flexDirection: 'row', gap: 12, paddingVertical: 8 },
   dishLine: { borderTopColor: colors.border, borderTopWidth: 1 },
   dim: { opacity: 0.5 },

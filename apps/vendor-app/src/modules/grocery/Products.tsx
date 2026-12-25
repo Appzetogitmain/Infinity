@@ -119,7 +119,7 @@ export function Products({ storeId, stock, onStock, onOpen }: {
                   <Image source={{ uri: photoUrl(product.image) }} style={styles.thumb} />
                 ) : (
                   <View style={[styles.thumb, styles.noPhoto]}>
-                    <ShoppingBasket color={colors.primary} size={22} />
+                    <ShoppingBasket color={colors.accent} size={22} />
                   </View>
                 )}
                 <Fill>

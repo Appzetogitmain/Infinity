@@ -127,7 +127,7 @@ export function Insights({ shop, orders, history, error, now, onRefresh, onRevie
   )
 }
 
-function Figure({ icon: Icon, value, label, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
+function Figure({ icon: Icon, value, label, tint = colors.accent, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
   return (
     <View accessibilityLabel={`${label}: ${value}`} accessible style={styles.figure}>
       <View style={[styles.figureIcon, { backgroundColor: bg }]}>

@@ -6,7 +6,9 @@ import { changeOrderStatus } from '@/core/orders/orders.service'
 import { groceryFlow, nextStates, releaseFlow, waitingForDriver } from '../grocery.flow'
 import { accept, changeStatus, driverScope, offers, resend } from '../orders.service'
 import { insightsOf, storeScope } from '../partner.service'
+import { askPartners, closePartners } from '../push'
 
+vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeStore: vi.fn(), tellStore: vi.fn() }))
 vi.mock('@/config/logger', () => ({ logger: { info: vi.fn() } }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
@@ -105,6 +107,8 @@ describe('taking a grocery order', () => {
     vi.mocked(db.order.count).mockResolvedValue(0)
     await expect(accept('rider', 'o1')).rejects.toMatchObject({ code: 'ORDER_TAKEN' })
     expect(db.groceryOrder.update).not.toHaveBeenCalled()
+    // Nothing was taken, so no card is taken from another phone.
+    expect(closePartners).not.toHaveBeenCalled()
   })
 
   it('shows offers without the phone number of the customer', async () => {
@@ -132,6 +136,7 @@ describe('the store once a partner has the order', () => {
     await expect(resend(store, 'o4')).rejects.toMatchObject({ code: 'NOT_WAITING' })
     holds(order('o4', 'preparing'))
     await expect(resend(store, 'o4')).resolves.toMatchObject({ driver: null, riderPayPaise: null })
+    expect(askPartners).toHaveBeenCalledExactlyOnceWith('o4', expect.objectContaining({ radiusKm: 10 }))
   })
 
   it('stops a move by a partner who no longer has it', async () => {

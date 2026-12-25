@@ -15,6 +15,8 @@ import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { checkOtp, requestOtp } from './otp'
 import { hashToken, newToken, tokenOf } from './tokens'
+import { pushDeviceSchema } from '@contracts/push'
+import { savePushDevice } from '../notifications/push'
 
 const DAYS = 90
 const DAY = 86_400_000
@@ -83,6 +85,12 @@ export const accountRoutes = Router()
   })
   .post('/logout', async (req, res) => {
     await db.accountSession.deleteMany({ where: { tokenHash: hashToken(tokenOf(req)) } })
+    res.json({ success: true, data: null })
+  })
+  // The Vendor and Captain apps send their Firebase address, to be rung while they are closed.
+  .put('/push-device', requireAccount('partner', 'driver'), async (req, res) => {
+    const { token } = parse(pushDeviceSchema, req.body)
+    await savePushDevice(hashToken(tokenOf(req)), token)
     res.json({ success: true, data: null })
   })
   .post('/:role/otp', async (req, res) => {

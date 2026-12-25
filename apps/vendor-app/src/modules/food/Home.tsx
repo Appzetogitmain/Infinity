@@ -205,7 +205,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
           <Cell label={history && !history.isComplete ? 'Latest 500 orders' : 'Last 30 days'} value={history ? rupees(month.earnedPaise) : '–'} />
         </View>
         <Row>
-          <TrendingUp color={colors.primary} size={14} />
+          <TrendingUp color={colors.accent} size={14} />
           <NativeText style={styles.sub}>Last 7 days, after commission, for delivered orders</NativeText>
         </Row>
         <Bars data={week.map(({ key, label, earnedPaise }) => ({ key, label, value: earnedPaise }))} format={rupees} title="What you earned on each of the last 7 days" />
@@ -218,7 +218,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
           onPress={() => onGo('inventory')}
           style={[styles.stock, off.length > 0 && styles.stockAlert]}
         >
-          {off.length > 0 ? <PackageX color={colors.warning} size={18} /> : <CircleCheck color={colors.primary} size={18} />}
+          {off.length > 0 ? <PackageX color={colors.warning} size={18} /> : <CircleCheck color={colors.accent} size={18} />}
           <NativeText numberOfLines={2} style={[styles.stockText, off.length > 0 && { color: colors.warning }]}>
             {!menu ? 'Loading your menu…' : off.length > 0 ? `${off.length} ${off.length === 1 ? 'item is' : 'items are'} out of stock` : menu.items.length ? 'All items are in stock' : 'Add your first dish'}
           </NativeText>
@@ -249,7 +249,7 @@ export function Home({ shop, orders, live, history, menu, now, onSave, onGo, onO
         {([['Menu', UtensilsCrossed, 'inventory'], ['Offers', TagIcon, 'offers'], ['Reports', BarChart3, 'reports'], ['Reviews', Star, 'reviews']] as const).map(([label, Icon, to]) => (
           <Pressable accessibilityLabel={label} accessibilityRole="button" key={label} onPress={() => onGo(to)} style={styles.quickTile}>
             <View style={styles.quickIcon}>
-              <Icon color={colors.primary} size={18} />
+              <Icon color={colors.accent} size={18} />
             </View>
             <NativeText numberOfLines={1} style={styles.quickText}>{label}</NativeText>
           </Pressable>
@@ -314,7 +314,7 @@ function Notice({ icon: Icon, title, sub, tint, action, onPress }: { icon: Lucid
   )
 }
 
-function Figure({ icon: Icon, value, label, isLoading, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; isLoading: boolean; tint?: string; bg?: string }) {
+function Figure({ icon: Icon, value, label, isLoading, tint = colors.accent, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; isLoading: boolean; tint?: string; bg?: string }) {
   return (
     <View accessibilityLabel={`${label}: ${isLoading ? 'loading' : value}`} accessible style={styles.figure}>
       <View style={[styles.figureIcon, { backgroundColor: bg }]}>
@@ -335,7 +335,7 @@ const Cell = ({ label, value, wide = false }: { label: string; value: string; wi
   </View>
 )
 
-function Tile({ icon: Icon, value, label, tint = colors.primary, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
+function Tile({ icon: Icon, value, label, tint = colors.accent, bg = colors.soft }: { icon: LucideIcon; value: string; label: string; tint?: string; bg?: string }) {
   return (
     <View accessibilityLabel={`${label}: ${value}`} accessible style={styles.perfTile}>
       <View style={[styles.perfIcon, { backgroundColor: bg }]}>
@@ -347,7 +347,7 @@ function Tile({ icon: Icon, value, label, tint = colors.primary, bg = colors.sof
   )
 }
 
-const tile = '#F7FBF9'
+const tile = '#F7F7FB'
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 10 },
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   stock: { alignItems: 'center', backgroundColor: colors.soft, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flexDirection: 'row', gap: 10, padding: 12 },
   stockAlert: { backgroundColor: colors.warningSoft, borderColor: colors.amber },
   stockText: { color: colors.deep, flex: 1, fontSize: fs.secondary, fontWeight: '600' },
-  stockGo: { color: colors.primary, fontSize: fs.secondary, fontWeight: '700' },
+  stockGo: { color: colors.accent, fontSize: fs.secondary, fontWeight: '700' },
   perf: { flexDirection: 'row', gap: 6 },
   perfTile: { alignItems: 'center', backgroundColor: tile, borderRadius: 14, flex: 1, gap: 3, paddingHorizontal: 2, paddingVertical: 10 },
   perfIcon: { alignItems: 'center', borderRadius: 13, height: 26, justifyContent: 'center', width: 26 },

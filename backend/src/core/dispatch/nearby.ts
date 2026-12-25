@@ -12,6 +12,24 @@ type Search = {
   radiusKm: number
 }
 
+/** The accounts of approved, online drivers near a place, whatever they drive. For delivery requests. */
+export async function onlineDriversNear(around: Point, radiusKm: number, maxAgeMs = FRESH_MS) {
+  const rows = await db.driver.findMany({
+    where: {
+      status: 'approved',
+      isOnline: true,
+      locatedAt: { gte: new Date(Date.now() - maxAgeMs) },
+      account: { isActive: true },
+      ...boxAround(around, radiusKm),
+    },
+    select: { accountId: true, latitude: true, longitude: true },
+    take: 100,
+  })
+  return rows
+    .filter(({ latitude, longitude }) => metersBetween(around, { latitude: latitude!, longitude: longitude! }) <= radiusKm * 1000)
+    .map(({ accountId }) => accountId)
+}
+
 /** Approved drivers who are online near a place, nearest first. The module checks who is busy. */
 export async function nearbyDrivers({ service, vehicleTypes, around, radiusKm }: Search) {
   const rows = await db.driver.findMany({

@@ -34,6 +34,7 @@
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: added push notifications (`core/notifications/push.ts`, `PUT /accounts/push-device`, table `push_devices`, migration `20261227090000_push_devices`, not yet applied). They send with the Firebase service account of the developer panel; Google accepted it in a validate-only test. Food, Grocery and Mobility call them for new orders and requests.
 - 2026-12-25, Ankit: Default OTP is switched off in `infinity_dev`, which the live site uses. Leave it off, and use Test phones in the developer panel for tests.
 - 2026-12-25, shubhamjamliya: new order sounds API and rider support for Food and Grocery. Run `npx prisma generate` after pulling. The migration `20261226109000_grocery_riders` (adds `driver_id` and `rider_pay_paise` to `grocery_orders`) was applied to `infinity_dev` the same day. `uploadSingle` also takes `audio`. Live servers need the storage volume for the sound files, as for photos. Needs the head's review.
 - 2026-12-25, shubhamjamliya: the backend now follows OTP & Login → Default OTP (`core/auth/sms.ts`, `otp.ts`), so login works without SMS India Hub until its keys are given. The switch is on in `infinity_dev`. While it is on, anyone can open any customer, partner or driver account with `123456`, so switch it off before real users. Staff logins are not affected. The live server needs a deploy with `DEV_ENCRYPTION_KEY` set. Needs the head's review.

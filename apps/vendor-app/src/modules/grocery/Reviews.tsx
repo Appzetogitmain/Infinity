@@ -81,7 +81,7 @@ export function ReviewsPage({ store, onBack, onStoreChanged }: {
 const styles = StyleSheet.create({
   rating: { color: colors.deep, fontSize: 40, fontWeight: '700' },
   face: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
-  initial: { color: colors.primary, fontSize: fs.card, fontWeight: '700' },
+  initial: { color: colors.accent, fontSize: fs.card, fontWeight: '700' },
   // In a browser `flex: 0` on a row child is a width of 0, so the three parts are spelled out.
   stars: { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 },
 })

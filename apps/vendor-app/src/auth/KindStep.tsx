@@ -53,7 +53,7 @@ export function KindStep({ signedIn, onChoose }: {
                 >
                   <View style={styles.top}>
                     <IconCircle size={38}>
-                      <Icon color={colors.primary} size={20} />
+                      <Icon color={colors.accent} size={20} />
                     </IconCircle>
                     <Text numberOfLines={2} style={styles.name}>{business}</Text>
                   </View>
@@ -69,7 +69,7 @@ export function KindStep({ signedIn, onChoose }: {
           </View>
 
           <View style={styles.note}>
-            <ShieldCheck color={colors.primary} size={16} />
+            <ShieldCheck color={colors.accent} size={16} />
             <Text style={styles.noteText}>Every registration is checked by our team before your account goes live.</Text>
           </View>
         </View>

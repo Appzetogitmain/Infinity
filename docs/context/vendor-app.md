@@ -4,7 +4,8 @@
 
 ## Done
 
-- One app for every kind of vendor. The first screen asks: restaurant, store or seller, or service provider. Restaurant and seller can be chosen, and the choice is kept on the phone until logout. Service provider says "Coming soon".
+- One app for every kind of vendor. The first screen has a button for each of the 11 businesses (all modules except Mobility, whose drivers use the Driver app). Every button leads to "Log in or sign up" with a phone number and code. The choice is kept on the phone until logout.
+- Food and Grocery then open their module. The other nine open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
 - Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
@@ -25,10 +26,11 @@
 
 - Decide who pays for a coupon that a restaurant makes itself. Today the platform pays for every coupon. The page (`src/modules/food/offers/Coupons.tsx`) and its API (`partnerOfferRoutes`) are written, but not switched on.
 - Let a partner read the terms and the privacy policy from the login: the tick box is there, the texts cannot be opened yet.
-- Service provider, with the Home Services module
+- Build the other nine businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
 
 ## Blocked
 
+- **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is on in the developer panel and the server now follows it (see [core.md](core.md)), so after a deploy with `DEV_ENCRYPTION_KEY` set (see [deployment.md](deployment.md)) every phone logs in with `123456`. The Customer and Driver apps use the same login.
 - The photos in `src/assets` came from the team's existing partner app. Their source and licence are not recorded.
 - No notifications and no alert sound: the app must be open to see a new order, and it only vibrates.
 - No photo upload. The photo of a dish, a category or the restaurant's cover is added as a link.
@@ -38,6 +40,8 @@
 
 ## Log
 
+- 2026-12-25, shubhamjamliya: sending a code now holds the button after a failure (30 seconds, 5 when nothing answered), goes to the code step when the server says one was just asked for, and gives up after 20 seconds. One tap stays one request.
+- 2026-12-25, shubhamjamliya: buttons for all 11 businesses on the first screen, and a registration form for the nine without a module (`src/apply`). `PartnerType` now has the module id of each of them; `service` is gone. Tried in the browser preview with stand-in answers, not with the real server or on a phone.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, shubhamjamliya: new login flow in `src/auth` in place of `LoginScreen` and `PartnerTypeScreen`, and all restaurant and seller pages are now opened from the More lists.
 - 2026-12-24, shubhamjamliya: rebuilt the restaurant side around live orders (tabs Home, Orders, Menu, Insights, More) and plugged the Grocery module in as the seller. A module now takes `user` and `onLogout` (`PartnerModuleProps` in `src/partners.tsx`), not `phone` and `account`.

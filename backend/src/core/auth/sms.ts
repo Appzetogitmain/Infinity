@@ -80,6 +80,15 @@ export const FIXED_CODE = '123456'
 /** Without a gateway every phone may use the fixed code, but never in production. */
 export const canSkipSms = !isProduction
 
+/**
+ * "Default OTP" in the developer panel: no SMS is sent and every phone logs in with the fixed code.
+ * It works on the live server too, so while it is on anyone can open any customer, partner or driver account.
+ */
+export async function isDefaultOtpOn() {
+  const { keys } = await getAppSettings()
+  return keys.USE_DEFAULT_OTP?.value === 'true'
+}
+
 /** The team's test phones on a developer's PC: customer, driver and vendor. */
 const DEFAULT_TEST_PHONES = ['9999900001', '9999900002', '9999900003']
 const testPhones = env.TEST_PHONES ?? (isProduction ? [] : DEFAULT_TEST_PHONES)

@@ -2,7 +2,11 @@ import type { ComponentType } from 'react'
 import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
 
-export type PartnerType = 'restaurant' | 'seller' | 'service'
+/** Every kind of partner, in the order of the first screen. All but the first two are the id of their module. */
+export const partnerTypes = [
+  'restaurant', 'seller', 'home-services', 'repairs', 'healthcare', 'fitness', 'pet-care', 'warehousing', 'b2b', 'beauty', 'laundry',
+] as const
+export type PartnerType = (typeof partnerTypes)[number]
 
 /** What the shell gives to every business module. A module shows the login and "Log out" itself, where it fits. */
 export type PartnerModuleProps = {
@@ -13,8 +17,7 @@ export type PartnerModuleProps = {
 
 /**
  * PLUG A MODULE IN HERE: the kind of partner → the component that runs that business.
- * A kind with a component can be chosen on the first screen; the others say "Coming soon".
- * The service provider module goes in as `service`. A module takes `PartnerModuleProps`.
+ * A kind without a component can already register: `src/apply` sends the details to the admins and shows their answer.
  */
 export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerModuleProps>>> = {
   restaurant: Food,

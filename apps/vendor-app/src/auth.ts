@@ -20,8 +20,18 @@ export async function clearUser() {
   setToken('')
 }
 
-export const sendOtp = (phone: string) =>
-  api('/accounts/partner/otp', otpSentSchema, { method: 'POST', body: { phone } })
+/** Gives up after 20 seconds, so the button never spins for ever. */
+export async function sendOtp(phone: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Could not connect. Check your internet and try again.')), 20_000)
+  })
+  try {
+    return await Promise.race([api('/accounts/partner/otp', otpSentSchema, { method: 'POST', body: { phone } }), tooLong])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** Logs in and remembers it. Throws with the reason when the code is refused. */
 export async function checkOtp(phone: string, code: string): Promise<User> {

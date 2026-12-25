@@ -48,6 +48,9 @@ export type AuthFlowProps = {
 }
 
 const validPhone = /^[6-9]\d{9}$/
+/** How long the button waits after a failed send: as long as the server's own wait, or a moment when nothing answered. */
+const HOLD_SECONDS = 30
+const RETRY_SECONDS = 5
 
 export function AuthFlow({ user, onDone }: AuthFlowProps) {
   const { bottom } = useSafeAreaInsets()
@@ -60,8 +63,11 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
   const [error, setError] = useState('')
   /** Grows with every refused code, so the boxes shake each time. */
   const [refusals, setRefusals] = useState(0)
-  /** The number the last code went to, and the time from which another code may be asked for. */
-  const [sent, setSent] = useState({ to: '', resendAt: 0 })
+  /**
+   * The number of the last send, and the time from which another code may be asked for.
+   * `failed`: nothing was sent. `unsure`: the server says a code was asked for a moment ago.
+   */
+  const [sent, setSent] = useState<{ to: string; resendAt: number; failed?: boolean; unsure?: boolean }>({ to: '', resendAt: 0 })
   const [wait, setWait] = useState(0)
   const [busy, run] = useBusy()
   const isDone = useRef(false)
@@ -141,11 +147,19 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
     onDone(user, next)
   }
 
+  /** Starts the countdown to the next send. */
+  const hold = (seconds: number, to: string, state: { failed?: boolean; unsure?: boolean } = {}) => {
+    setSent({ ...state, resendAt: Date.now() + seconds * 1000, to })
+    setWait(seconds)
+  }
+
+  /** One request at a time (`run` drops every tap while it is busy), and no new one while the countdown runs. */
   const send = (isResend: boolean) => {
     const checked = phoneSchema.safeParse(phone)
     if (!checked.success) return setError(checked.error.issues[0]?.message ?? 'Enter a valid 10-digit phone number.')
     // The code sent a moment ago still works, and the server refuses to send another one this soon.
-    if (!isResend && checked.data === sent.to && wait > 0) {
+    if (checked.data === sent.to && wait > 0) {
+      if (sent.failed || isResend) return
       setError('')
       return setIsCodeStep(true)
     }
@@ -153,11 +167,18 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
       setError('')
       try {
         const { resendAfterSeconds } = await sendOtp(checked.data)
-        setSent({ to: checked.data, resendAt: Date.now() + resendAfterSeconds * 1000 })
-        setWait(resendAfterSeconds)
+        hold(resendAfterSeconds, checked.data)
         setCode('')
         setIsCodeStep(true)
       } catch (e) {
+        const reason = e instanceof ApiRequestError ? e.code : undefined
+        // Asked twice, for example when the first answer was lost on the way: the code may be on the phone already.
+        if (reason === 'OTP_COOLDOWN') {
+          hold(HOLD_SECONDS, checked.data, { unsure: true })
+          setCode('')
+          return setIsCodeStep(true)
+        }
+        hold(e instanceof ApiRequestError ? HOLD_SECONDS : RETRY_SECONDS, checked.data, { failed: true })
         setError(messageOf(e))
       }
     })
@@ -182,8 +203,9 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
 
   if (!kind) return <KindStep onChoose={choose} signedIn={Boolean(user)} />
 
-  const { name, photo, pitch, newHere, change } = kinds[kind]
-  const canSend = validPhone.test(phone) && agreed
+  const { name, photo, pitch } = kinds[kind]
+  const held = sent.failed && phone === sent.to && wait > 0
+  const canSend = validPhone.test(phone) && agreed && !held
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.screen}>
@@ -205,7 +227,11 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
           <Steps at={isCodeStep ? 2 : 1} />
           {isCodeStep ? (
             <View key="code" onLayout={formLaidOut} style={styles.form}>
-              <StepTitle title={`Enter the ${OTP_LENGTH}-digit Code`}>Sent to +91 {prettyPhone(sent.to)}</StepTitle>
+              <StepTitle title={`Enter the ${OTP_LENGTH}-digit Code`}>
+                {sent.unsure
+                  ? `A code was asked for +91 ${prettyPhone(sent.to)} a moment ago. Enter it, or resend when the timer ends.`
+                  : `Sent to +91 ${prettyPhone(sent.to)}`}
+              </StepTitle>
               <View style={styles.code}>
                 <CodeBoxes
                   error={error !== ''}
@@ -255,11 +281,11 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
               />
               <TermsCheck checked={agreed} disabled={busy} onChange={setAgreed} />
               <View onLayout={actionLaidOut} style={styles.action}>
-                <Button busy={busy} disabled={!canSend} icon={Send} label={busy ? 'Sending...' : 'Send OTP'} onPress={() => send(false)} />
+                <Button busy={busy} disabled={!canSend} icon={Send} label={busy ? 'Sending...' : held ? `Try again in ${wait}s` : 'Send OTP'} onPress={() => send(false)} />
               </View>
-              <TrustNote>{newHere}</TrustNote>
+              <TrustNote>New here? You will fill in your registration after the code. Already registered? The code logs you in.</TrustNote>
               <Centered>
-                <Link disabled={busy} label={change} onPress={goBack} />
+                <Link disabled={busy} label="Choose another business" onPress={goBack} />
               </Centered>
             </View>
           )}

@@ -1,59 +1,115 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import type { ImageSourcePropType } from 'react-native'
-import { ShoppingBasket, UtensilsCrossed, Wrench } from 'lucide-react-native'
+import { Dumbbell, Factory, Hammer, House, PawPrint, Scissors, ShoppingBasket, Stethoscope, UtensilsCrossed, Warehouse, WashingMachine } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import type { PartnerType } from '../partners'
 
+/** The picture behind the first screen and the code screen: the same for every kind. */
+export const commonPhoto: ImageSourcePropType = require('../assets/hero.webp')
+const servicePhoto: ImageSourcePropType = require('../assets/service.webp')
+
 type Kind = {
+  /** The business, on its button of the first screen. */
+  business: string
+  /** A few examples under it. */
+  examples: string
+  /** The partner, on the number screen. */
   name: string
-  /** What this partner does, on the card of the first screen. */
-  points: readonly string[]
   Icon: LucideIcon
-  /** The small picture on the card. */
-  art: ImageSourcePropType
   /** The picture behind the number screen. */
   photo: ImageSourcePropType
   /** The line under the name on the number screen. */
   pitch: string
-  /** Tells a new partner what comes after the code. */
-  newHere: string
-  /** The link back to the first screen. */
-  change: string
 }
 
 /** The words and pictures of each kind of partner. A new kind in `partners.tsx` must be added here too. */
-export const kinds = {
+export const kinds: Record<PartnerType, Kind> = {
   restaurant: {
+    business: 'Food & Dining',
+    examples: 'Restaurant, café, bakery',
     name: 'Restaurant Partner',
-    points: ['Sell delicious food', 'Manage orders'],
     Icon: UtensilsCrossed,
-    art: require('../assets/restaurant.webp'),
     photo: require('../assets/login_restaurant.webp'),
     pitch: 'Manage orders, menu and payouts, all in one place.',
-    newHere: 'New restaurant? You will be guided through registration after verifying.',
-    change: 'Not a restaurant? Change partner type',
   },
   seller: {
+    business: 'Grocery & Daily Needs',
+    examples: 'Kirana, fruits, dairy',
     name: 'Grocery Partner',
-    points: ['Sell daily needs', 'Fresh vegetables'],
     Icon: ShoppingBasket,
-    art: require('../assets/grocery.webp'),
     photo: require('../assets/grocery.webp'),
     pitch: 'Reach nearby customers and grow your store.',
-    newHere: 'New seller? You will be guided through registration after verifying.',
-    change: 'Not a grocery store? Change partner type',
   },
-  service: {
-    name: 'Service Partner',
-    points: ['Give home services like AC repair, plumbing, cleaning'],
-    Icon: Wrench,
-    art: require('../assets/service.webp'),
-    photo: require('../assets/service.webp'),
+  'home-services': {
+    business: 'Home Service',
+    examples: 'Cleaning, plumbing, AC',
+    name: 'Home Service Partner',
+    Icon: House,
+    photo: servicePhoto,
     pitch: 'Get jobs near you and earn on your own time.',
-    newHere: 'New here? You will be guided through sign-up after verifying.',
-    change: 'Not a service partner? Change partner type',
   },
-} satisfies Record<PartnerType, Kind>
-
-/** The picture behind the first screen and the code screen: the same for every kind. */
-export const commonPhoto: ImageSourcePropType = require('../assets/hero.webp')
+  repairs: {
+    business: 'Repairs',
+    examples: 'Mobile, laptop, vehicle',
+    name: 'Repair Partner',
+    Icon: Hammer,
+    photo: servicePhoto,
+    pitch: 'Bring your repair work to more customers.',
+  },
+  healthcare: {
+    business: 'Healthcare',
+    examples: 'Doctor, clinic, nurse',
+    name: 'Healthcare Partner',
+    Icon: Stethoscope,
+    photo: commonPhoto,
+    pitch: 'Help patients near you find your care.',
+  },
+  fitness: {
+    business: 'Fitness & Sports',
+    examples: 'Gym, yoga, coaching',
+    name: 'Fitness Partner',
+    Icon: Dumbbell,
+    photo: commonPhoto,
+    pitch: 'Bring new members to your gym or classes.',
+  },
+  'pet-care': {
+    business: 'Pet Care',
+    examples: 'Vet, grooming, boarding',
+    name: 'Pet Care Partner',
+    Icon: PawPrint,
+    photo: commonPhoto,
+    pitch: 'Reach pet owners in your city.',
+  },
+  warehousing: {
+    business: 'Warehousing',
+    examples: 'Storage, packing, dispatch',
+    name: 'Warehouse Partner',
+    Icon: Warehouse,
+    photo: commonPhoto,
+    pitch: 'Fill your space with businesses that need it.',
+  },
+  b2b: {
+    business: 'B2B Supply',
+    examples: 'Wholesale, bulk orders',
+    name: 'B2B Supplier',
+    Icon: Factory,
+    photo: commonPhoto,
+    pitch: 'Sell in bulk to restaurants, shops and offices.',
+  },
+  beauty: {
+    business: 'Beauty, Salon & Spa',
+    examples: 'Hair, makeup, massage',
+    name: 'Beauty Partner',
+    Icon: Scissors,
+    photo: commonPhoto,
+    pitch: 'Fill your salon and grow your bookings.',
+  },
+  laundry: {
+    business: 'Laundry',
+    examples: 'Washing, ironing, dry cleaning',
+    name: 'Laundry Partner',
+    Icon: WashingMachine,
+    photo: commonPhoto,
+    pitch: 'Get laundry orders from homes near you.',
+  },
+}

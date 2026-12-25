@@ -4,7 +4,7 @@ import { db } from '../../config/database'
 import { env } from '../../config/env'
 import { logger } from '../../config/logger'
 import { ApiError } from '../../utils/ApiError'
-import { canSkipSms, FIXED_CODE, isTestPhone, sendCode, smsGateway, smsUnavailable } from './sms'
+import { canSkipSms, FIXED_CODE, isDefaultOtpOn, isTestPhone, sendCode, smsGateway, smsUnavailable } from './sms'
 
 const MINUTE = 60_000
 const LIFETIME = 5 * MINUTE
@@ -26,8 +26,9 @@ export async function requestOtp(purpose: string, phone: string) {
   // The team shares the test phones, so the limits do not apply to them. Nothing is stored or sent.
   if (await isTestPhone(phone)) return sent
 
-  const gateway = await smsGateway()
-  if (!gateway && !canSkipSms) throw smsUnavailable()
+  const isDefaultOtp = await isDefaultOtpOn()
+  const gateway = isDefaultOtp ? undefined : await smsGateway()
+  if (!gateway && !isDefaultOtp && !canSkipSms) throw smsUnavailable()
   const code = gateway ? String(randomInt(10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0') : FIXED_CODE
   const codeHash = hashCode(purpose, phone, code)
 
@@ -61,7 +62,7 @@ export async function requestOtp(purpose: string, phone: string) {
       throw error
     }
   } else {
-    logger.warn({ phone: `***${phone.slice(-4)}` }, 'SMS is not set up: this login uses the fixed code')
+    logger.warn({ phone: `***${phone.slice(-4)}` }, 'No SMS sent: this login uses the fixed code')
   }
   return sent
 }

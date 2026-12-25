@@ -6,6 +6,7 @@ import { onSessionExpired } from './src/api'
 import { clearUser, loadUser } from './src/auth'
 import type { User } from './src/auth'
 import { AuthFlow } from './src/auth/index' // './src/auth' alone is the saved login
+import { partnerTypes } from './src/partners'
 import type { PartnerType } from './src/partners'
 import { readSaved, storage } from './src/storage'
 import { Loading } from './src/ui'
@@ -19,7 +20,8 @@ export default function App() {
   useEffect(() => {
     void Promise.all([loadUser().catch(() => null), readSaved<PartnerType>('partnerType').catch(() => undefined)]).then(
       ([saved, savedType]) => {
-        setType(savedType)
+        // A kind that an older version of the app saved may no longer exist.
+        setType(partnerTypes.find((known) => known === savedType))
         setUser(saved)
       }
     )

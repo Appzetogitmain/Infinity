@@ -48,7 +48,7 @@ export const allPages = [
 
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
-  (item) => item.to !== '/admin' && item.to !== '/admin/categories'
+  (item) => !['/admin', '/admin/categories', '/admin/vendors'].includes(item.to)
 )
 
 /** Short name of each module, for the header dropdown and the sidebar title. */

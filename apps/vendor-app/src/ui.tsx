@@ -11,21 +11,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { colors, fs, headerColors, shadow } from './theme'
 
-/** Fills its parent with the header's gradient. */
+/** Fills its parent with the header's gradient. The layer around it keeps the parent's padding out of its size. */
 export function Gradient() {
   const id = `g${useId().replace(/\W/g, '')}`
   return (
-    <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 100 40" width="100%">
-      <Defs>
-        <LinearGradient id={id} x1="0" x2="1" y1="0" y2="1">
-          <Stop offset="0" stopColor={headerColors[0]} />
-          <Stop offset="1" stopColor={headerColors[1]} />
-        </LinearGradient>
-      </Defs>
-      <Rect fill={`url(#${id})`} height="40" width="100" />
-      <Path d="M0,34 C28,6 58,40 100,2 L100,0 L52,0 C40,18 18,24 0,20 Z" fill="rgba(255,255,255,0.045)" />
-      <Path d="M0,38 C30,20 62,42 100,14" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="0.6" />
-    </Svg>
+    <View style={StyleSheet.absoluteFill}>
+      <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 100 40" width="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" x2="1" y1="0" y2="1">
+            <Stop offset="0" stopColor={headerColors[0]} />
+            <Stop offset="1" stopColor={headerColors[1]} />
+          </LinearGradient>
+        </Defs>
+        <Rect fill={`url(#${id})`} height="40" width="100" />
+        <Path d="M0,34 C28,6 58,40 100,2 L100,0 L52,0 C40,18 18,24 0,20 Z" fill="rgba(255,255,255,0.045)" />
+        <Path d="M0,38 C30,20 62,42 100,14" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="0.6" />
+      </Svg>
+    </View>
   )
 }
 

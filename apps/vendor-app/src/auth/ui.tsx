@@ -49,19 +49,22 @@ export function Hero({ image, title, subtitle, height, overlap = SHEET_OVERLAP, 
   const id = `h${useId().replace(/\W/g, '')}`
   return (
     <View style={[styles.hero, { minHeight: height, paddingBottom: overlap + 18, paddingTop: top + 14 }, rounded && styles.heroRounded, left && styles.heroLeft]}>
-      <Image accessibilityIgnoresInvertColors source={image} style={styles.heroImage} />
-      {/* Dark at the top for the status bar, teal at the bottom so the title can be read over any picture. */}
-      <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 10 10" width="100%">
-        <Defs>
-          <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-            <Stop offset="0" stopColor={colors.deep} stopOpacity={0.6} />
-            <Stop offset="0.26" stopColor={colors.deep} stopOpacity={0.1} />
-            <Stop offset="0.64" stopColor={headerColors[0]} stopOpacity={0.74} />
-            <Stop offset="1" stopColor={headerColors[0]} stopOpacity={0.97} />
-          </LinearGradient>
-        </Defs>
-        <Rect fill={`url(#${id})`} height="10" width="10" />
-      </Svg>
+      {/* Its own layer: a size of 100% straight inside the banner leaves out the padding of the banner on a phone. */}
+      <View style={StyleSheet.absoluteFill}>
+        <Image accessibilityIgnoresInvertColors source={image} style={styles.heroImage} />
+        {/* Dark at the top for the status bar, teal at the bottom so the title can be read over any picture. */}
+        <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 10 10" width="100%">
+          <Defs>
+            <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+              <Stop offset="0" stopColor={colors.deep} stopOpacity={0.6} />
+              <Stop offset="0.26" stopColor={colors.deep} stopOpacity={0.1} />
+              <Stop offset="0.64" stopColor={headerColors[0]} stopOpacity={0.74} />
+              <Stop offset="1" stopColor={headerColors[0]} stopOpacity={0.97} />
+            </LinearGradient>
+          </Defs>
+          <Rect fill={`url(#${id})`} height="10" width="10" />
+        </Svg>
+      </View>
       {leaves && <Leaves bottom={overlap - 22} />}
       {leaves && <Leaves bottom={overlap - 22} right />}
       <View style={styles.heroSpace} />

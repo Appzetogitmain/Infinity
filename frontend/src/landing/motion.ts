@@ -97,7 +97,7 @@ type Stops = {
   count: number
   /** Screens of scrolling to the first stop, and from one stop to the next. */
   first: number
-  each: number
+  each: () => number
   /** How far a finger moves from one stop to the next, in pixels. */
   wide: () => number
 }
@@ -112,7 +112,7 @@ export function swipeThrough(root: HTMLElement, { count, first, each, wide }: St
   let start: { x: number; y: number; stop: number; time: number; id: number } | undefined
   let isMoving = false
 
-  const stopNow = () => (-root.getBoundingClientRect().top / screenful() - first) / each
+  const stopNow = () => (-root.getBoundingClientRect().top / screenful() - first) / each()
   const inside = (stop: number) => Math.min(count - 1, Math.max(0, stop))
 
   root.addEventListener(
@@ -140,7 +140,7 @@ export function swipeThrough(root: HTMLElement, { count, first, each, wide }: St
       if (!isMoving && (Math.abs(x) < 8 || Math.abs(x) < Math.abs(event.clientY - start.y))) return
       isMoving = true
       const top = root.getBoundingClientRect().top + window.scrollY
-      const screens = first + inside(start.stop - x / wide()) * each
+      const screens = first + inside(start.stop - x / wide()) * each()
       window.scrollTo({ top: top + screens * screenful(), behavior: 'instant' })
     },
     { signal, passive: true }
@@ -155,7 +155,7 @@ export function swipeThrough(root: HTMLElement, { count, first, each, wide }: St
     const isQuick = event.timeStamp - time < 350 && Math.abs(moved) < 0.5
     scrollInto(
       root,
-      first + inside(Math.round(stop) + (isQuick ? Math.sign(moved) : Math.round(moved))) * each
+      first + inside(Math.round(stop) + (isQuick ? Math.sign(moved) : Math.round(moved))) * each()
     )
   }
   window.addEventListener('pointerup', end, { signal })
@@ -176,7 +176,7 @@ export function swipeThrough(root: HTMLElement, { count, first, each, wide }: St
     ({ deltaX, deltaY }) => {
       const stop = stopNow()
       if (Math.abs(deltaX) <= Math.abs(deltaY) || stop < -0.6 || stop > count) return
-      window.scrollBy({ top: (deltaX / wide()) * each * screenful(), behavior: 'instant' })
+      window.scrollBy({ top: (deltaX / wide()) * each() * screenful(), behavior: 'instant' })
     },
     { signal, passive: true }
   )

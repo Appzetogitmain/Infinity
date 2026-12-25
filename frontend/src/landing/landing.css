@@ -142,6 +142,11 @@ html:has(.lp) {
   height: 100svh;
   overflow: clip;
 }
+/* As many screens as the scene needs: see OrderStory.tsx and Ending.tsx. */
+.lp-story,
+.lp-end {
+  height: calc(var(--long) * 100svh);
+}
 /* Sideways moves belong to swipeThrough in motion.ts, up and down to the browser. */
 .lp-swipe {
   touch-action: pan-y pinch-zoom;
@@ -671,7 +676,7 @@ html:has(.lp) {
 }
 .lp-vehicle img:not(:last-child) {
   position: absolute;
-  rotate: var(--turned, 0rad);
+  will-change: rotate;
 }
 .lp-lane .lp-vehicle {
   position: absolute;
@@ -763,17 +768,28 @@ html:has(.lp) {
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #ffc21a, transparent) 0 0 / 45% 100% no-repeat
-    #fff0c4;
+  overflow: hidden;
+  background: #fff0c4;
+}
+.lp-search::after {
+  content: '';
+  position: absolute;
+  inset: 0 55% 0 0;
+  background: linear-gradient(90deg, transparent, #ffc21a, transparent);
   animation: lp-search 1.6s infinite ease-in-out;
 }
 @keyframes lp-search {
   from {
-    background-position: -90% 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position: 190% 0;
+    transform: translateX(225%);
   }
+}
+/* What repeats rests while its phone waits. */
+.lp-phone:not(.is-on) :is(.lp-press, .lp-ring),
+.lp-phone:not(.is-on) .lp-search::after {
+  animation-play-state: paused;
 }
 .lp-sheet {
   position: absolute;
@@ -1052,16 +1068,45 @@ html:has(.lp) {
   }
   /* One phone at a time: the one that matters at this step. */
   .lp-phones {
-    grid-template-columns: repeat(3, 100%);
-    justify-content: start;
-    transform: translateX(calc(var(--focus) * -100%));
-    transition: transform 0.9s var(--out);
+    grid-template-columns: 100%;
   }
   .lp-phone {
-    transform: none;
+    grid-area: 1 / 1;
+    transition: none;
+    will-change: transform;
+  }
+  .lp-case {
+    transform: scale(var(--size, 1));
+    transition: none;
+  }
+  .lp-case::after {
+    display: none;
+  }
+  .lp-phone > p {
+    color: var(--ink);
+  }
+  .lp-story,
+  .lp-end {
+    height: calc(var(--long-upright) * 100svh);
+  }
+  .lp-verbs {
+    top: calc(var(--road) + 6svh);
   }
   .lp-story .lp-lane .lp-vehicle {
     width: clamp(92px, 25vw, 230px);
+  }
+  /* The last words above stand in the free sky over the road. */
+  .lp-end {
+    margin-top: -50svh;
+  }
+  .lp-end .lp-lane .lp-vehicle:nth-child(1) {
+    width: 24vw;
+  }
+  .lp-end .lp-lane .lp-vehicle:nth-child(2) {
+    width: 33vw;
+  }
+  .lp-end .lp-lane .lp-vehicle:nth-child(3) {
+    width: 21vw;
   }
 }
 @media (max-height: 700px) {
@@ -1162,6 +1207,26 @@ html:has(.lp) {
     font-stretch: 100%;
   }
 
+  /* The same quiet space between all sections. */
+  .lp-sentence {
+    padding-block: 72px 0;
+  }
+  .lp-counts {
+    margin-top: 56px;
+  }
+  .lp-pairs {
+    padding-bottom: 0;
+  }
+  .lp-pairs > header {
+    padding-top: 40px;
+    margin-bottom: 40px;
+  }
+  .lp-india {
+    padding-block: 72px 0;
+  }
+  .lp-india header {
+    margin-bottom: 24px;
+  }
   .lp-pair {
     flex-wrap: wrap;
     min-height: 0;
@@ -1181,16 +1246,21 @@ html:has(.lp) {
   .lp-pair:nth-of-type(even) div {
     padding: 0 0 0 56px;
   }
+  .lp-pair:last-child {
+    padding-bottom: 0;
+  }
   .lp-promises {
     grid-template-columns: 1fr;
-    gap: 32px;
+    gap: 28px;
+    padding-block: 64px 0;
   }
   .lp-promises h2 {
     position: static;
   }
   .lp-partners {
     grid-template-columns: 1fr;
-    gap: 56px;
+    gap: 48px;
+    padding-top: 72px;
   }
   .lp-close nav {
     gap: 24px;

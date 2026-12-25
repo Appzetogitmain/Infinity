@@ -63,6 +63,18 @@ export function Vehicle({ type, ref }: { type: VehicleType; ref?: Ref<HTMLDivEle
   )
 }
 
+/** The width of each vehicle. Asking the browser for it in every frame would make it work out the page again. */
+const widths = new WeakMap<HTMLElement, { screen: number; width: number }>()
+function widthOf(element: HTMLElement) {
+  const screen = window.innerWidth
+  let known = widths.get(element)
+  if (!known?.width || known.screen !== screen) {
+    known = { screen, width: element.offsetWidth }
+    widths.set(element, known)
+  }
+  return known.width
+}
+
 /** Puts a vehicle with its wheels on the ground at x and y, and turns the wheels as far as it has come. */
 export function drive(
   element: HTMLElement,
@@ -72,9 +84,14 @@ export function drive(
   slope: number
 ) {
   const { ratio, wheels } = vehicles[type]
-  const width = element.offsetWidth
+  const width = widthOf(element)
+  if (!width) return
   const [, middle, radius] = wheels[0]!
   const ground = (middle / ratio + radius) * width
   element.style.transform = `translate(${(x - width / 2).toFixed(1)}px, ${(y - ground).toFixed(1)}px) rotate(${slope.toFixed(4)}rad)`
-  element.style.setProperty('--turned', `${(x / (radius * width)).toFixed(3)}rad`)
+  // Straight on the wheels, which have their own layers: nothing is painted again while they turn.
+  const turned = `${(x / (radius * width)).toFixed(3)}rad`
+  for (const part of element.children) {
+    if (part.nextElementSibling) (part as HTMLElement).style.rotate = turned
+  }
 }

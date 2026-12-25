@@ -269,7 +269,7 @@ export function Stage() {
     const release = swipeThrough(root, {
       count: services.length,
       first: OPENING,
-      each: PER_SERVICE,
+      each: () => PER_SERVICE,
       wide: () => l?.gap ?? 150,
     })
     return () => {

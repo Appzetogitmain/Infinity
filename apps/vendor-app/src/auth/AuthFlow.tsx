@@ -7,7 +7,7 @@
  *   import type { PartnerType } from './src/partners'
  *
  *   {user === undefined ? (
- *     <Loading />
+ *     null
  *   ) : user && type ? (
  *     <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
  *   ) : (

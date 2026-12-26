@@ -18,6 +18,7 @@ export const icons = {
   filter: require('./images/sliders.png'),
   open: require('./images/arrow-up-right.png'),
   scan: require('./images/scan.png'),
+  sort: require('./images/sort.png'),
 } as const satisfies Record<string, number>
 
 /** The teal and lime of Fitness, and the greys all modules share. */

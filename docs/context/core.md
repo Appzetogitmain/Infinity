@@ -35,7 +35,7 @@
 
 ## Log
 
-- 2026-12-26, ratneshranve: new tables for Fitness in `fitness.prisma`, two relation lines on `Order` in `core.prisma` and the job `fitness.sweep` (every minute), on `feature/M07-fitness`. The migration `20261228090000_fitness` only adds tables and is **not applied**. Run `npx prisma generate` after pulling. Needs the head's review.
+- 2026-12-26, ratneshranve: new tables for Fitness in `fitness.prisma`, two relation lines on `Order` in `core.prisma` and the job `fitness.sweep` (every minute), on `feature/M07-fitness`. The migration `20261228090000_fitness` only adds tables and is applied to `infinity_dev`. That database also has `20261228090000_partner_signup`, which is on no pushed branch: whoever made it should push it. Until both are on `main`, use `db:deploy`, because `db:migrate` may ask to reset; answer no. Run `npx prisma generate` after pulling. Needs the head's review.
 - 2026-12-26, shubhamjamliya: the website sound is kept in `app_settings` (`LANDING_SOUND`), with no database change: `/developer/landing-sound` to set, switch and delete it, and the open `GET /sounds/landing` that the website asks every 30 seconds (`core/media/sounds.ts`). Up to 5 MB.
 - 2026-12-25, shubhamjamliya: added push notifications (`core/notifications/push.ts`, `PUT /accounts/push-device`, table `push_devices`, migration `20261227090000_push_devices`, not yet applied). They send with the Firebase service account of the developer panel; Google accepted it in a validate-only test. Food, Grocery and Mobility call them for new orders and requests.
 - 2026-12-25, Ankit: Default OTP is switched off in `infinity_dev`, which the live site uses. Leave it off, and use Test phones in the developer panel for tests.

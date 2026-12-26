@@ -36,8 +36,13 @@ export function CurrentTrip({
   onRefresh: () => Promise<unknown>
 }) {
   const { title, body } = describe(ride)
+  // The next part of the trip opens the panel again, as there is something new to do.
+  const part = `${ride.id} ${ride.status}`
+  const [smallFor, setSmallFor] = useState('')
+  const isSmall = smallFor === part
+  const fold = nextStep(ride) ? { brief: <ShowTheWay ride={ride} />, isSmall, onPress: () => setSmallFor(isSmall ? '' : part), what: 'the trip' } : undefined
   return (
-    <Page map={<TripMap ride={ride} />} onRefresh={onRefresh} subtitle={body} title={title}>
+    <Page fold={fold} map={<TripMap isWide={isSmall} ride={ride} />} onRefresh={onRefresh} part={part} subtitle={body} title={title}>
       <Problem text={problem} />
       {nextStep(ride) && <Progress done={partsDone(ride)} parts={tripParts} />}
       <Trip onRide={onRide} ride={ride} />
@@ -69,8 +74,15 @@ export function TripPage({ id }: { id: string }) {
   )
 }
 
-/** The places of a trip, and the driver while it runs. */
-function TripMap({ ride }: { ride: RideDto }) {
+/** The way to the next place in Google Maps. At a place there is no way to show. */
+function ShowTheWay({ ride }: { ride: RideDto }) {
+  if (ride.status !== 'accepted' && ride.status !== 'started') return null
+  const stops = ride.status === 'started' ? ride.stops : []
+  return <SmallButton icon={icons.navigate} label="Show the way" onPress={() => openLink(wayTo(ride.vehicleKind, targetOf(ride), stops))} />
+}
+
+/** The places of a trip, and the driver while it runs. A wide map can be moved. */
+function TripMap({ ride, isWide = false }: { ride: RideDto; isWide?: boolean }) {
   const { duty } = useTaxi()
   const insets = useSafeAreaInsets()
   const { id, status } = ride
@@ -89,7 +101,7 @@ function TripMap({ ride }: { ride: RideDto }) {
   // On the way, only the next place matters.
   const me = nextStep(ride) ? duty.place : undefined
   if (me) markers.unshift({ ...me, id: 'me', kind: 'me', vehicle: drawnVehicle(modeOfService(ride.service), duty.vehicle) })
-  return <StreetMap covered={insets.top} fit={me ? [me, targetOf(ride)] : markers} isFixed markers={markers} road={road} style={styles.map} />
+  return <StreetMap covered={insets.top} fit={me ? [me, targetOf(ride)] : markers} isFixed={!isWide} markers={markers} road={road} style={styles.map} />
 }
 
 function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) => void }) {
@@ -160,17 +172,16 @@ function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) 
 
       {step && (
         <Card>
-          {(ride.status === 'accepted' || ride.status === 'started') && (
-            <SmallButton icon={icons.navigate} label="Show the way" onPress={() => openLink(wayTo(targetOf(ride), ride.status === 'started' ? ride.stops : []))} />
-          )}
+          <ShowTheWay ride={ride} />
           {step.needsCode && (
             <Field
               keyboardType="number-pad"
               label={step.to === 'started' ? 'Start code' : 'Delivery code'}
               maxLength={4}
               onChangeText={(text) => setCode(text.replace(/\D/g, ''))}
+              onSubmitEditing={go}
               placeholder="4 digits"
-              valid={code.length === 4}
+              valid={code.length === 4 && !error}
               value={code}
             />
           )}
@@ -187,7 +198,7 @@ function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) 
             <View style={shared.fill}>
               <Stop hasNext label={`Stop ${i + 1}`} place={stop.address} />
             </View>
-            {step && <Chip label="Way" onPress={() => openLink(wayTo(stop))} />}
+            {step && <Chip label="Way" onPress={() => openLink(wayTo(ride.vehicleKind, stop))} />}
           </View>
         ))}
         <Stop isDrop label="Drop" place={ride.drop.address} />

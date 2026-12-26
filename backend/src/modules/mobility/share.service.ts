@@ -4,9 +4,9 @@ import { db } from '@/config/database'
 import { env } from '@/config/env'
 import { redis } from '@/config/redis'
 import type { Point } from '@/core/location/geo'
-import { measureRoute } from '@/core/location/route'
 import { ApiError } from '@/utils/ApiError'
 import { get, type Scope } from './rides.service'
+import { roadThrough } from './road'
 
 /** The states in which a ride can be followed. */
 const live: RideState[] = ['accepted', 'arriving', 'started', 'arrived']
@@ -23,13 +23,13 @@ export async function routeOf(scope: Scope, id: string): Promise<RideRoute> {
   const points: Point[] | null =
     from && status === 'accepted' ? [from, pickup] : from && status === 'started' && !stops.length ? [from, drop] : null
   if (!points) {
-    const { polyline } = await measureRoute([pickup, ...stops, drop])
+    const { polyline } = await roadThrough([pickup, ...stops, drop])
     return { polyline, minutes: durationMinutes }
   }
   const key = `taxi:route:${id}:${status}`
   const saved = await redis.get(key).catch(() => null)
   if (saved) return JSON.parse(saved) as RideRoute
-  const { polyline, minutes } = await measureRoute(points)
+  const { polyline, minutes } = await roadThrough(points)
   const route = { polyline, minutes }
   await redis.set(key, JSON.stringify(route), 'EX', ROUTE_SECONDS).catch(() => undefined)
   return route

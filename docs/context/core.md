@@ -30,8 +30,7 @@
 
 - Notifications are not built
 - Only staff can upload photos (`core/media/files.ts`). Drivers and customers cannot yet.
-- Online payment needs Razorpay keys and the webhook secret in the developer panel
-- Google refuses road distance until the Routes API is switched on for the key in Google Cloud
+- Razorpay test keys are saved (2026-12-26). The webhook secret is still missing in the developer panel, so a payment is only booked when the app reports it
 
 ## Log
 

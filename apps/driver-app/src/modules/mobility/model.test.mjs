@@ -32,7 +32,8 @@ test('a parcel also needs the code of the receiver', () => {
 test('the way leads to the pickup first, then to the drop', () => {
   assert.equal(targetOf(ride({})).address, 'Rajwada')
   assert.equal(targetOf(ride({ status: 'started' })).address, 'Vijay Nagar')
-  assert.match(wayTo(ride({}).pickup), /destination=22\.71,75\.85/)
+  assert.match(wayTo('car', ride({}).pickup), /destination=22\.71,75\.85&travelmode=driving$/)
+  assert.match(wayTo('bike', ride({}).pickup), /travelmode=two-wheeler$/)
 })
 
 test('a finished trip says how the money comes', () => {
@@ -51,8 +52,8 @@ test('the time left never goes below zero', () => {
 
 test('the way of a trip with stops passes all of them', () => {
   const { drop, pickup } = ride({})
-  assert.match(decodeURIComponent(wayTo(drop, [pickup])), /destination=22\.75,75\.89.*waypoints=22\.71,75\.85$/)
-  assert.doesNotMatch(wayTo(drop), /waypoints/)
+  assert.match(decodeURIComponent(wayTo('car', drop, [pickup])), /destination=22\.75,75\.89.*waypoints=22\.71,75\.85$/)
+  assert.doesNotMatch(wayTo('car', drop), /waypoints/)
 })
 
 test('the parts of a trip fill one after another', () => {

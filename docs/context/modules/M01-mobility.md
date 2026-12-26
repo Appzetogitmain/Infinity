@@ -22,8 +22,8 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 - Review by the head: core, database, `shared/contracts` and payments changed
 - Deploy the fix of the road line. Until then the live site estimates every distance and shows no road.
-- Try a full ride with both apps on phones: payment screen with the Razorpay test keys, vibration, location permission and Google Maps
-- Push: the Firebase account of the server works, but the apps lack their Firebase file ([driver app](../driver-app.md)). Customers get no push at all (driver accepted, arrived); that needs a change in `core`.
+- Try a full ride with the Customer app on a phone too. The driver's side of a cash bike ride works on one (2026-12-26), with the customer played over the API. Still open: payment screen with the Razorpay test keys, vibration, location permission and Google Maps
+- Push: the Firebase account of the server works, and pushes from real bookings reach a driver's phone ([driver app](../driver-app.md)). Customers get no push at all (driver accepted, arrived); that needs a change in `core`.
 - Before a cancellation fee is switched on: an old fee is added to the next bill only when that ride ends, after the driver was asked to confirm a lower amount of cash.
 - Decide whether the commission is also taken on tax and platform fee. Now the driver gets 85% of the whole bill, so also of the tax.
 - Keep a driver who is on a food delivery out of the ride search

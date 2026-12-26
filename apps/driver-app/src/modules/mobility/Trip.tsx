@@ -42,7 +42,7 @@ export function CurrentTrip({
   const isSmall = smallFor === part
   const fold = nextStep(ride) ? { brief: <ShowTheWay ride={ride} />, isSmall, onPress: () => setSmallFor(isSmall ? '' : part), what: 'the trip' } : undefined
   return (
-    <Page fold={fold} map={<TripMap isWide={isSmall} ride={ride} />} onRefresh={onRefresh} subtitle={body} title={title}>
+    <Page fold={fold} map={<TripMap isWide={isSmall} ride={ride} />} onRefresh={onRefresh} part={part} subtitle={body} title={title}>
       <Problem text={problem} />
       {nextStep(ride) && <Progress done={partsDone(ride)} parts={tripParts} />}
       <Trip onRide={onRide} ride={ride} />
@@ -179,8 +179,9 @@ function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) 
               label={step.to === 'started' ? 'Start code' : 'Delivery code'}
               maxLength={4}
               onChangeText={(text) => setCode(text.replace(/\D/g, ''))}
+              onSubmitEditing={go}
               placeholder="4 digits"
-              valid={code.length === 4}
+              valid={code.length === 4 && !error}
               value={code}
             />
           )}

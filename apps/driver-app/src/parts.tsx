@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ComponentRef, ReactNode } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -125,6 +125,19 @@ export function useNow() {
   return now
 }
 
+/** Makes room for the keyboard. Measured on the screen, as a page can stand below the top bar. */
+function KeyboardRoom({ children }: { children: ReactNode }) {
+  const box = useRef<ComponentRef<typeof View>>(null)
+  const [top, setTop] = useState(0)
+  return (
+    <View onLayout={() => box.current?.measureInWindow((_x, y) => setTop(y))} ref={box} style={styles.page}>
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={styles.fill}>
+        {children}
+      </KeyboardAvoidingView>
+    </View>
+  )
+}
+
 /** The handle on top of a panel over a map. It makes the panel small and opens it again. */
 export function Grip({ isSmall, what, onPress }: { isSmall: boolean; what: string; onPress: () => void }) {
   return (
@@ -164,6 +177,7 @@ export function Page({
   map,
   right,
   fold,
+  part,
   onRefresh,
 }: {
   title: string
@@ -175,6 +189,8 @@ export function Page({
   map?: ReactNode
   /** Lets the driver make the panel below the map small. Then only the title and `brief` stay. */
   fold?: { isSmall: boolean; onPress: () => void; what: string; brief?: ReactNode }
+  /** Which part of a trip runs. A new part starts at the top of the panel. */
+  part?: string
   /** Stands at the end of the title. */
   right?: ReactNode
   /** Runs when someone pulls the page down. */
@@ -182,45 +198,50 @@ export function Page({
 }) {
   const insets = useSafeAreaInsets()
   const pull = usePull(onRefresh)
+  const [room, setRoom] = useState(0)
   if (map) {
     const isSmall = fold?.isSmall === true
+    // The open panel leaves the map 236 points. A number, as Android keeps an old flex basis when a panel folds and opens.
+    const height = Math.max(415, room - insets.top - 236 + 24)
     return (
-      <KeyboardAvoidingView behavior="padding" style={styles.page}>
-        <View style={[styles.map, { flexBasis: insets.top + 236, minHeight: insets.top + 24 }, isSmall && styles.mapWide]}>
-          {map}
-          <View pointerEvents="none" style={[styles.mapTop, { height: insets.top + 50 }]} />
-          {onBack && (
-            <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={onBack} style={[styles.back, { top: insets.top + 10 }]}>
-              <Icon size={24} source={icons.back} tint={color.text} />
-            </Pressable>
-          )}
-        </View>
-        <View style={[styles.panel, isSmall && styles.panelSmall]}>
-          {fold && <Grip isSmall={isSmall} onPress={fold.onPress} what={fold.what} />}
-          <View style={[styles.panelTop, fold && styles.belowGrip]}>
-            <Label accessibilityRole="header" style={styles.panelTitle}>
-              {title}
-            </Label>
-            {subtitle !== undefined && <Label style={styles.muted}>{subtitle}</Label>}
+      <KeyboardRoom>
+        <View onLayout={(event) => setRoom(event.nativeEvent.layout.height)} style={styles.fill}>
+          <View style={[styles.map, { minHeight: insets.top + 24 }]}>
+            {map}
+            <View pointerEvents="none" style={[styles.mapTop, { height: insets.top + 50 }]} />
+            {onBack && (
+              <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={onBack} style={[styles.back, { top: insets.top + 10 }]}>
+                <Icon size={24} source={icons.back} tint={color.text} />
+              </Pressable>
+            )}
           </View>
-          {isSmall && <View style={styles.brief}>{fold?.brief}</View>}
-          {/* It stays while hidden, so a code typed there is not lost. */}
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={pull} showsVerticalScrollIndicator={false} style={isSmall ? styles.hidden : styles.fill}>
-            {children}
-          </ScrollView>
-          {footer}
+          <View style={[styles.panel, !isSmall && { height }]}>
+            {fold && <Grip isSmall={isSmall} onPress={fold.onPress} what={fold.what} />}
+            <View style={[styles.panelTop, fold && styles.belowGrip]}>
+              <Label accessibilityRole="header" style={styles.panelTitle}>
+                {title}
+              </Label>
+              {subtitle !== undefined && <Label style={styles.muted}>{subtitle}</Label>}
+            </View>
+            {isSmall && <View style={styles.brief}>{fold?.brief}</View>}
+            {/* It stays while hidden, so a code typed there is not lost. */}
+            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={pull} key={part} showsVerticalScrollIndicator={false} style={isSmall ? styles.hidden : styles.fill}>
+              {children}
+            </ScrollView>
+            {footer}
+          </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     )
   }
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.page}>
+    <KeyboardRoom>
       <Header onBack={onBack} right={right} subtitle={subtitle} title={title} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={pull} showsVerticalScrollIndicator={false} style={styles.fill}>
         {children}
       </ScrollView>
       {footer}
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   )
 }
 
@@ -294,7 +315,7 @@ export function Sheet({ title, isFold = false, onClose, children }: { title: str
 }
 
 export const styles = StyleSheet.create({
-  map: { flexGrow: 0, flexShrink: 1 },
+  map: { flex: 1 },
   mapTop: {
     experimental_backgroundImage: 'linear-gradient(180deg, #14130FB3 0%, #14130F00 100%)',
     left: 0,
@@ -319,13 +340,10 @@ export const styles = StyleSheet.create({
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     boxShadow: '0px -6px 24px #14130F33',
-    flex: 1,
+    flexShrink: 1,
     marginTop: -24,
-    minHeight: 415,
     overflow: 'hidden',
   },
-  mapWide: { flexGrow: 1 },
-  panelSmall: { flexBasis: 'auto', flexGrow: 0, minHeight: 0 },
   brief: { padding: 16, paddingBottom: 38 }, // the tab bar lies over the last 22 points
   hidden: { display: 'none' },
   belowGrip: { paddingTop: 0 },

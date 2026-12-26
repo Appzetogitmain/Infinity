@@ -30,16 +30,16 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Blocked
 
-- Razorpay test keys and its webhook secret have to be saved in the developer panel. Without them customers pay in cash or from their balance.
-- The Google Maps server key is saved and finds places and addresses. It may not use **Routes API** yet: allow it in Google Cloud. Until then road distance is estimated and the map shows no road.
-- The taxi settings of Indore in `infinity_dev`, so on the live site too, are **test values** since 2026-12-26: Bike, Auto and Mini Cab with ride and parcel fares, outstation for Mini Cab, a 15% commission, two kinds of goods, and a test rental store with two sample vehicles. Our admins have to set the real prices, the tax and the rental entries before customers use it. Cash only. No surge, airport fee, promo code or trip cover is set.
-- Bike drivers show on the live map before a vehicle is chosen, and Bike has its own picture, only after the backend is deployed with the fix of 2026-12-26.
+- The Razorpay webhook secret has to be saved in the developer panel. Without it a payment is not booked when the app closes before it reports back.
+- The taxi settings of Indore in `infinity_dev`, so on the live site too, are **test values** since 2026-12-26: Bike, Auto and Mini Cab with ride and parcel fares, outstation for Mini Cab, a 15% commission, two kinds of goods, and a test rental store with two sample vehicles. Our admins have to set the real prices, the tax and the rental entries before customers use it. Cash and online (Razorpay test keys, no real money). No surge, airport fee, promo code or trip cover is set.
+- See on a phone, on the live server, that a bike driver shows on the customer's map before a vehicle is chosen. The fix was deployed on 2026-12-26, with no bike driver online to check it.
 - The admin shows OpenStreetMap until the "Google Maps browser key" is saved in the developer panel.
 - Sign-up photos need an upload for drivers. The file storage in `core/media` takes files from staff only.
 
 ## Log
 
-- 2026-12-26, Aman: a driver on a motorcycle was missing from the customer's map until a vehicle was chosen, and Bike had the picture of a car: `nearby.service.ts` mixed up the names of our pictures and of the driver vehicles. Not deployed yet. Added the test settings for Indore: a zone of 15 km around Rajwada (the smaller first zone is switched off), vehicles, fares, goods and a rental store. Quotes were checked against `infinity_dev`; a whole ride was not.
+- 2026-12-26, Aman: Razorpay test keys are saved in the developer panel and Razorpay accepts them. The six ride and parcel fares of Indore now take cash and online. No payment was made in the app yet. The Google Maps server key may now use Routes API, so rides use the road distance, and test prices change a little; checked from a PC, not yet with a ride on the live site.
+- 2026-12-26, Aman: a driver on a motorcycle was missing from the customer's map until a vehicle was chosen, and Bike had the picture of a car: `nearby.service.ts` mixed up the names of our pictures and of the driver vehicles. Deployed the same day. Added the test settings for Indore: a zone of 15 km around Rajwada (the smaller first zone is switched off), vehicles, fares, goods and a rental store. Quotes were checked against `infinity_dev`; a whole ride was not.
 - 2026-12-25, Aman: the zone, fleet and heat maps of the admin are real street maps (`admin/maps.ts`): Google's with the browser key of the developer panel, else OpenStreetMap. New route `GET /mobility/admin/map`, so deploy the backend with the admin.
 - 2026-12-25, Aman: opened the release builds of both apps on an Android emulator with the live site: login, maps, place search and addresses work. Long addresses keep their size, and "Change pickup" shows when the pickup is outside our area.
 - 2026-12-25, Aman: rebuilt the taxi screens of the Customer app and closed gaps in the Driver app and admin. `RideMap.tsx` (MapLibre) replaces `StreetMap.tsx`. New settings live in the existing JSON columns, so there is no migration.

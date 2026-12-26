@@ -24,12 +24,12 @@ export function useDuty(
   const [since, setSince] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [isLocationOff, setIsLocationOff] = useState(false)
+  const [locationError, setLocationError] = useState<LocationError>()
   const [place, setPlace] = useState<{ latitude: number; longitude: number }>()
 
   const fail = useCallback((e: unknown) => {
     setError(messageOf(e))
-    setIsLocationOff(e instanceof LocationError)
+    setLocationError(e instanceof LocationError ? e : undefined)
   }, [])
 
   /** Sends where the driver is now. Throws with the reason. */
@@ -38,7 +38,7 @@ export function useDuty(
     setPlace(location)
     onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: true, location }, method: 'PUT' }))
     setError('')
-    setIsLocationOff(false)
+    setLocationError(undefined)
   }, [onDriver])
 
   const changing = useRef(false) // a second tap may come before the screen shows the first one
@@ -48,7 +48,7 @@ export function useDuty(
     changing.current = true
     setBusy(true)
     setError('')
-    setIsLocationOff(false)
+    setLocationError(undefined)
     try {
       if (online) {
         await share()
@@ -79,6 +79,6 @@ export function useDuty(
     }
   }, [fail, isOnline, onRefused, share])
 
-  return { busy, change, error, isLocationOff, isOnline, place, share, since, vehicle: vehicleOf(driver.vehicleType).id }
+  return { busy, change, error, isOnline, locationError, place, share, since, vehicle: vehicleOf(driver.vehicleType).id }
 }
 export type Duty = ReturnType<typeof useDuty>

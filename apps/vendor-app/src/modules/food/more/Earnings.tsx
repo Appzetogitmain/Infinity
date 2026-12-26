@@ -8,8 +8,9 @@ import { api } from '../../../api'
 import { colors, fs } from '../../../theme'
 import { Box, Card, Empty, Failed, Fill, Heading, Loading, Page, Row, Segment, Strong, Tag, Text, useNow } from '../../../ui'
 import { useLoad } from '../../../useLoad'
+import { useBack } from '../back'
 import { rupees } from '../model'
-import { dayLabel, rangeOf, ranges, useBack, weekdayOf, when } from './shared'
+import { dayLabel, rangeOf, ranges, weekdayOf, when } from './shared'
 import type { MoreProps, Range } from './shared'
 
 type Day = RestaurantEarnings['days'][number]
@@ -20,8 +21,9 @@ const methods: Record<RestaurantPayout['method'], string> = { bank: 'Bank transf
 /**
  * What the restaurant earned, what Infinity paid it and what is still due, then the delivered orders of a
  * chosen period day by day, and every payout that was recorded. All of it is counted by the server.
+ * Without `onBack` it is a tab.
  */
-export function Earnings({ shop, onBack }: MoreProps) {
+export function Earnings({ shop, onBack }: Pick<MoreProps, 'shop'> & Partial<MoreProps>) {
   useBack(onBack)
   const now = useNow(60_000)
   const [range, setRange] = useState<Range>('week')
@@ -30,12 +32,12 @@ export function Earnings({ shop, onBack }: MoreProps) {
     () => api(`/food/partner/restaurants/${shop.id}/earnings?from=${from}&to=${to}`, restaurantEarningsSchema),
     [shop.id, from, to]
   )
-  const { data, error, reload } = useLoad(load, 60_000)
+  const { data, error, reload } = useLoad(load, 60_000, `food.earnings.${shop.id}`)
   // While another period loads, the answer in hand is still for the period before. Its balance is right, its days are not.
   const period = data && data.from === from && data.to === to ? data : undefined
 
   return (
-    <Page onBack={onBack} onRefresh={reload} title="Earnings">
+    <Page flush={!onBack} onBack={onBack} onRefresh={reload} title="Earnings">
       {!data ? (
         error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />
       ) : (

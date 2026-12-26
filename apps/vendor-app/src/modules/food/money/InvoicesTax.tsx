@@ -51,7 +51,7 @@ export function InvoicesTax({ shop, onBack }: MoneyProps) {
       onRefresh={reload}
       tail={
         <Choices
-          dark
+          inBar
           label="Month"
           onPress={setChosen}
           options={monthsBack(thisMonth, MONTHS).map((id) => [id, monthLabel(id)] as const)}

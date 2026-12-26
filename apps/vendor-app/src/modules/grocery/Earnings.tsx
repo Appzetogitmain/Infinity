@@ -19,7 +19,7 @@ export function EarningsPage({ store, onBack }: { store: OwnedStoreDto; onBack: 
   const days = data ? data.days.filter((day) => day.delivered > 0).reverse() : []
 
   return (
-    <Page onBack={onBack} onRefresh={reload} tail={<Choices dark label="Period" onPress={setPeriod} options={periods} value={period} />} title="Sales and earnings">
+    <Page onBack={onBack} onRefresh={reload} tail={<Choices inBar label="Period" onPress={setPeriod} options={periods} value={period} />} title="Sales and earnings">
       <View style={styles.notice}>
         <Info color={colors.warning} size={18} />
         <Fill>

@@ -105,7 +105,7 @@ export function Menu({ shopId, menu, error, onReload, onChange, onOpen }: {
           <CategorySheet base={base} category={open.category} key={open.category?.id ?? 'new'} onClose={close} onSaved={onReload} />
         ) : undefined
       }
-      tail={view === 'items' ? <Choices dark label="Show" onPress={setFilter} options={menuFilters} value={filter} /> : undefined}
+      tail={view === 'items' ? <Choices inBar label="Show" onPress={setFilter} options={menuFilters} value={filter} /> : undefined}
       title="Menu"
     >
       <Segment

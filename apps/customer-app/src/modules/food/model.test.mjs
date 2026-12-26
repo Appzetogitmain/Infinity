@@ -104,3 +104,21 @@ test('restaurants are timed, filtered and sorted for the first page', () => {
   assert.deepEqual(pick([], 'rated'), ['far', 'slow', 'near', 'closed'])
   assert.equal(shops[0].id, 'near') // the list itself is left alone
 })
+
+test('a table: photos once, and only times that are still ahead', () => {
+  const dish = (name, image) => ({ image, name })
+  const menu = { categories: [{ items: [dish('Dosa', 'd'), dish('Idli', ''), dish('Again', 'd'), dish('Cover', 'c')] }], restaurant: { coverImage: 'c' } }
+  assert.deepEqual(m.photosOf(menu), [{ name: '', uri: 'c' }, { name: 'Dosa', uri: 'd' }])
+  assert.deepEqual(m.photosOf({ categories: [], restaurant: { coverImage: '' } }), [])
+
+  const at = (hour, minute = 0) => new Date(2026, 11, 31, hour, minute)
+  const times = (meal, now, day = at(0)) => m.tableTimes(meal, day, now).map((time) => time.getHours() + time.getMinutes() / 60)
+  assert.deepEqual(times('Lunch', at(9)), Array.from({ length: 15 }, (_, i) => 12 + i / 4))
+  assert.deepEqual(times('Lunch', at(14, 31)), [15.25, 15.5])
+  assert.deepEqual(times('Lunch', at(16)), [])
+  assert.equal(times('Lunch', at(16), new Date(2027, 0, 1)).length, 15)
+  // After the last dinner time the first day is tomorrow, also in the new year.
+  const first = (now) => [m.tableDays(now).length, m.tableDays(now)[0].getDate()]
+  assert.deepEqual(first(at(21)), [7, 31])
+  assert.deepEqual(first(at(22, 15)), [7, 1])
+})

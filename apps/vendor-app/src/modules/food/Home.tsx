@@ -7,14 +7,13 @@ import {
 } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import type { z } from 'zod'
-import { Count, Kpi, Kpis, SalesHero, StatusCard, TrendCard } from '../../dashboard'
+import { Count, Kpi, Kpis, SalesHero, OnlineToggle, TrendCard } from '../../dashboard'
 import type { Range } from '../../dashboard'
 import { colors, fs } from '../../theme'
-import { Button, Card, Fill, Heading, Link, Page, Row, Sheet, Text } from '../../ui'
+import { Card, Fill, Heading, Link, Page, Row, Text } from '../../ui'
 import { useBusy } from '../../useLoad'
 import { byDay, firstName, itemSummary, rupees, showTime, stageOf, stages, startOfDay, summarize, today, topDishes, waited } from './model'
 import type { Stage } from './model'
-import { WalletChip } from './money/WalletChip'
 import { StageChip, useReject } from './OrderCard'
 import { PAGE } from './useOrders'
 import type { History, LiveOrders } from './useOrders'
@@ -23,9 +22,8 @@ export type ShopChange = z.infer<typeof updateRestaurantSchema>
 /** Saves a change to the restaurant. `shown` is put on screen at once and taken back when the server refuses. Gives the error, or ''. */
 export type SaveShop = (body: ShopChange, shown?: Partial<OwnedRestaurantDto>) => Promise<string>
 export type OwnerMenu = z.infer<typeof ownerMenuSchema>
-export type Go = 'orders' | 'inventory' | 'reviews' | 'reports' | 'analytics' | 'offers' | 'wallet'
+export type Go = 'orders' | 'inventory' | 'reviews' | 'reports' | 'analytics' | 'offers'
 
-const breaks = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours']] as const
 const MAX_NEW = 2
 const SLOW_MS = 3 * 60_000
 
@@ -49,7 +47,6 @@ export function Home({ shop, orders, live, history, historyError, menu, now, onS
   onRefresh: () => Promise<unknown>
 }) {
   const reject = useReject(live)
-  const [isPausing, setPausing] = useState(false)
   const [busy, run] = useBusy()
   const [error, setError] = useState('')
   const [range, setRange] = useState<Range>('week')
@@ -78,46 +75,11 @@ export function Home({ shop, orders, live, history, historyError, menu, now, onS
   return (
     <Page
       flush
-      header={
-        <View style={styles.brand}>
-          <View style={styles.logo}>
-            <NativeText style={styles.logoText}>{shop.name.slice(0, 1).toUpperCase()}</NativeText>
-          </View>
-          <View style={styles.fill}>
-            <NativeText numberOfLines={1} style={styles.name}>{shop.name}</NativeText>
-            <View style={styles.status}>
-              <NativeText numberOfLines={1} style={styles.headSub}>{shop.area || shop.city}</NativeText>
-              <View style={[styles.dot, { backgroundColor: shop.isOpen ? '#4ADE80' : colors.textMuted }]} />
-              <NativeText style={styles.headSub}>{shop.isOpen ? 'Online' : 'Offline'}</NativeText>
-            </View>
-          </View>
-          <WalletChip onPress={() => onGo('wallet')} shopId={shop.id} />
-        </View>
-      }
+      header={<TopBar busy={busy} now={now} onSave={save} shop={shop} />}
       onRefresh={onRefresh}
-      overlay={
-        reject.sheet ??
-        (isPausing && (
-          <Sheet onClose={() => setPausing(false)} title="Take a break">
-            <Text tone="muted">Customers cannot order until the break ends. It opens again by itself.</Text>
-            {breaks.map(([minutes, label]) => (
-              <Button
-                key={minutes}
-                label={label}
-                onPress={() => {
-                  setPausing(false)
-                  void save({ pauseMinutes: minutes }, { pausedUntil: new Date(Date.now() + minutes * 60_000).toISOString() })
-                }}
-                tone="soft"
-              />
-            ))}
-            <Link label="Cancel" onPress={() => setPausing(false)} />
-          </Sheet>
-        ))
-      }
+      overlay={reject.sheet}
       title={shop.name}
     >
-      <OnlineCard busy={busy} now={now} onPause={() => setPausing(true)} onSave={save} shop={shop} />
       {error !== '' && <Text tone="danger">{error}</Text>}
       {live.error && <Text tone="danger">{live.error}</Text>}
 
@@ -171,10 +133,10 @@ export function Home({ shop, orders, live, history, historyError, menu, now, onS
         yesterday={history ? yesterday.salesPaise : undefined}
       />
       <Kpis>
-        <Kpi icon={ClipboardList} label="Orders today" tone="blue" note={history ? `${yesterday.orders} yesterday` : 'Today so far'} value={isLoading ? undefined : day.orders} />
-        <Kpi icon={CircleCheck} label="Completed" tone="green" note="Delivered today" value={isLoading ? undefined : day.completed} />
-        <Kpi icon={Clock} label="Waiting for you" note={waiting.length ? 'Answer them now' : 'All answered'} tone="orange" value={isLoading ? undefined : waiting.length} />
-        <Kpi format={rupees} icon={IndianRupee} label="Average order" money tone="violet" note="Today's delivered" value={isLoading ? undefined : day.completed ? Math.round(day.salesPaise / day.completed) : 0} />
+        <Kpi icon={ClipboardList} label="Orders today" note={history ? `${yesterday.orders} yesterday` : 'Today so far'} value={isLoading ? undefined : day.orders} />
+        <Kpi icon={CircleCheck} label="Completed" note="Delivered today" value={isLoading ? undefined : day.completed} />
+        <Kpi icon={Clock} label="Waiting for you" note={waiting.length ? 'Answer them now' : 'All answered'} value={isLoading ? undefined : waiting.length} />
+        <Kpi format={rupees} icon={IndianRupee} label="Average order" money note="Today's delivered" value={isLoading ? undefined : day.completed ? Math.round(day.salesPaise / day.completed) : 0} />
       </Kpis>
 
       <TrendCard
@@ -264,20 +226,25 @@ export function Home({ shop, orders, live, history, historyError, menu, now, onS
   )
 }
 
-/** The open or closed switch, and a break that ends by itself. The switch moves at once and goes back if the server refuses. */
-function OnlineCard({ shop, now, busy, onSave, onPause }: { shop: OwnedRestaurantDto; now: number; busy: boolean; onSave: SaveShop; onPause: () => void }) {
+/** The restaurant's name with the switch to go online or offline. A break is started on Restaurant info; the switch ends it. The switch moves at once and goes back if the server refuses. */
+function TopBar({ shop, now, busy, onSave }: { shop: OwnedRestaurantDto; now: number; busy: boolean; onSave: SaveShop }) {
   const isOn = shop.isAcceptingOrders
   const isPaused = isOn && shop.pausedUntil !== null && Date.parse(shop.pausedUntil) > now
   const resume = () => void onSave({ pauseMinutes: 0 }, { pausedUntil: null })
   return (
-    <StatusCard
-      disabled={busy}
-      onBreak={isOn && !isPaused ? onPause : undefined}
-      onPress={isPaused ? resume : () => void onSave({ isAcceptingOrders: !isOn }, { isAcceptingOrders: !isOn })}
-      state={isPaused ? 'paused' : isOn ? 'on' : 'off'}
-      sub={isPaused ? `Back at ${showTime(shop.pausedUntil!)}` : !isOn ? 'Tap the button to open' : shop.isOpen ? undefined : shop.closedReason || 'Closed right now'}
-      title={isPaused ? 'Orders paused' : isOn ? 'Accepting orders' : 'Outlet offline'}
-    />
+    <View style={styles.brand}>
+      <View style={styles.fill}>
+        <NativeText numberOfLines={1} style={styles.name}>{shop.name}</NativeText>
+        <NativeText numberOfLines={2} style={styles.headSub}>
+          {isPaused ? `Orders paused, back at ${showTime(shop.pausedUntil!)}` : !isOn ? 'Tap the button to open' : shop.isOpen ? shop.area || shop.city : shop.closedReason || 'Closed right now'}
+        </NativeText>
+      </View>
+      <OnlineToggle
+        disabled={busy}
+        onPress={isPaused ? resume : () => void onSave({ isAcceptingOrders: !isOn }, { isAcceptingOrders: !isOn })}
+        state={isPaused ? 'paused' : isOn ? 'on' : 'off'}
+      />
+    </View>
   )
 }
 
@@ -317,13 +284,9 @@ const tile = '#F7F7FB'
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   row: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  brand: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 56 },
-  logo: { alignItems: 'center', backgroundColor: colors.primary, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 16, borderWidth: 2, height: 52, justifyContent: 'center', width: 52 },
-  logoText: { color: colors.white, fontSize: fs.title, fontWeight: '700' },
-  name: { color: colors.white, fontSize: fs.section, fontWeight: '600' },
-  status: { alignItems: 'center', flexDirection: 'row', gap: 6 },
-  dot: { borderRadius: 3, height: 6, width: 6 },
-  headSub: { color: 'rgba(255,255,255,0.82)', flexShrink: 1, fontSize: fs.label, fontWeight: '600' },
+  brand: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 },
+  name: { color: colors.text, fontSize: fs.section, fontWeight: '600' },
+  headSub: { color: colors.textSecondary, fontSize: fs.label, fontWeight: '600', marginTop: 2 },
   sub: { color: colors.textSecondary, fontSize: fs.label },
   slow: { color: colors.danger, fontWeight: '700' },
   strong: { color: colors.text, fontSize: fs.body, fontWeight: '600' },

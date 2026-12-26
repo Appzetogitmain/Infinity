@@ -153,6 +153,8 @@ export const sessionSchema = z.object({
   placesLeft: z.number().int(),
   waiting: z.number().int(),
   status: z.enum(['scheduled', 'cancelled']),
+  /** From the place that was asked for. Null when none was. */
+  distanceKm: z.number().nullable(),
 })
 export type SessionDto = z.infer<typeof sessionSchema>
 
@@ -310,6 +312,8 @@ export const activitySchema = z.object({
   image: imageSchema.default(''),
   /** Behind the words of the next booking, about 1080 x 402. The left half stays dark and empty. */
   banner: imageSchema.default(''),
+  /** A photo of people doing it, about 520 x 480. Beside each class of this kind. */
+  photo: imageSchema.default(''),
   isActive: z.boolean().default(true),
 })
 export type Activity = z.infer<typeof activitySchema>

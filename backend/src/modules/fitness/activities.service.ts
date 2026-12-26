@@ -6,7 +6,7 @@ import { ApiError } from '@/utils/ApiError'
 /** The activities with their pictures. One row of app_settings, as the sound of the website is. */
 export const ACTIVITIES = 'FITNESS_ACTIVITIES'
 
-const usual: Activity[] = activityIds.map((id) => ({ id, name: id === 'gym' ? 'Gyms' : categoryNames[id], image: '', banner: '', isActive: true }))
+const usual: Activity[] = activityIds.map((id) => ({ id, name: id === 'gym' ? 'Gyms' : categoryNames[id], image: '', banner: '', photo: '', isActive: true }))
 
 /** Undefined when nobody saved them yet, or when what was saved no longer fits. */
 export async function savedActivities() {

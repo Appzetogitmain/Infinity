@@ -27,7 +27,7 @@ export function ActivitiesPage() {
           <div className="space-y-6">
             <Toolbar note="The tiles under “Explore activities” in the Customer app. New kinds of activities need a change in the app." />
             <ActionError error={error} />
-            <TableCard columns={['Activity', 'Banner', 'Order', 'Visible', { label: 'Action', className: 'text-right' }]}>
+            <TableCard columns={['Activity', 'Photo', 'Banner', 'Order', 'Visible', { label: 'Action', className: 'text-right' }]}>
               {list.map((one, i) => (
                 <tr key={one.id} className="hover:bg-slate-50/80">
                   <Cell>
@@ -35,6 +35,9 @@ export function ActivitiesPage() {
                       <Thumb src={one.image} name={one.name} />
                       <span className="font-semibold text-slate-900">{one.name}</span>
                     </div>
+                  </Cell>
+                  <Cell>
+                    <Thumb src={one.photo} name={one.name} />
                   </Cell>
                   <Cell>
                     <Thumb src={one.banner} name={one.name} className="h-11 w-28" />
@@ -79,6 +82,7 @@ function ActivityWindow({ activity, busy, error, onClose, onSave }: {
         <input required maxLength={24} value={next.name} onChange={(e) => setNext({ ...next, name: e.target.value })} className={box} />
       </Field>
       <ImageField label="Tile" folder="fitness/activities" value={next.image} onChange={(image) => setNext((now) => ({ ...now, image }))} note="About 480 x 416, on a light background." />
+      <ImageField label="Photo" folder="fitness/activities" value={next.photo} onChange={(photo) => setNext((now) => ({ ...now, photo }))} note="About 520 x 480. Shown beside every class of this kind." />
       <ImageField wide label="Banner" folder="fitness/activities" value={next.banner} onChange={(banner) => setNext((now) => ({ ...now, banner }))} note="About 1080 x 402. Keep the left half dark and empty: the words of the next class stand there." />
       <ActionError error={error} />
     </Window>

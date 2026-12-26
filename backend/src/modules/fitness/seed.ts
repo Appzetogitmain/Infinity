@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { activityIds, categoryNames, facilities } from '@contracts/fitness'
+import { facilities } from '@contracts/fitness'
 import { db } from '@/config/database'
 import { saveFile } from '@/core/media/files'
 import { saveAppSettings } from '@/core/settings/app-settings'
-import { ACTIVITIES, savedActivities } from './activities.service'
+import { ACTIVITIES, listActivities } from './activities.service'
 import { DAY, MINUTE, addDays, dayIn } from './rules'
 
 /**
@@ -139,17 +139,25 @@ async function seed() {
 /** Nobody: the sample data is not the work of one admin. */
 const NOBODY = '00000000-0000-0000-0000-000000000000'
 
-/** The files are always kept, because each server has its own storage. The list is saved only when there is none. */
+const pictures = { image: '', banner: '-banner', photo: '-photo' } as const
+
+/** The files are always kept, because each server has its own storage. A picture an admin chose is never replaced. */
 async function seedActivities() {
   const keep = async (name: string) => saveFile('fitness/activities', await readFile(new URL(`images/${name}.webp`, import.meta.url)), '.webp')
-  const list = await Promise.all(
-    activityIds.map(async (id) => ({
-      id, name: id === 'gym' ? 'Gyms' : categoryNames[id], image: await keep(id), banner: await keep(`${id}-banner`), isActive: true,
-    }))
-  )
-  const isNew = !(await savedActivities())
-  if (isNew) await saveAppSettings({ [ACTIVITIES]: JSON.stringify(list) }, NOBODY)
-  console.log(isNew ? `Added ${list.length} activities` : 'The activities were saved before and stay as they are')
+  let added = 0
+  const list = []
+  for (const one of await listActivities()) {
+    const next = { ...one }
+    for (const [key, ending] of Object.entries(pictures) as [keyof typeof pictures, string][]) {
+      const path = await keep(`${one.id}${ending}`)
+      if (next[key]) continue
+      next[key] = path
+      added++
+    }
+    list.push(next)
+  }
+  if (added) await saveAppSettings({ [ACTIVITIES]: JSON.stringify(list) }, NOBODY)
+  console.log(`Added ${added} pictures of activities`)
 }
 
 await seed().then(seedActivities).finally(() => db.$disconnect())

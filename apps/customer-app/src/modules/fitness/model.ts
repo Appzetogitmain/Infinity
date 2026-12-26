@@ -122,3 +122,34 @@ export function viewOf(places: readonly { latitude: number; longitude: number }[
   const wide = Math.max(north - south, east - west, 0.01)
   return { latitude: (south + north) / 2, longitude: (west + east) / 2, zoom: Math.min(14, Math.max(8, Math.log2(360 / wide) - 0.6)) }
 }
+
+/** "December 2026" */
+export const monthOf = (day: string) =>
+  `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`
+/** "Sat" and "26" */
+export const dayParts = (day: string) => [weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]!, String(Number(day.slice(8)))] as const
+/** Five weeks for the calendar, from the Sunday before today, in rows of seven. */
+export function calendarWeeks(now = today()) {
+  const days = daysFrom(addDays(now, -new Date(`${now}T00:00:00Z`).getUTCDay()), 35)
+  return Array.from({ length: 5 }, (_, week) => days.slice(week * 7, week * 7 + 7))
+}
+
+export const classSorts = [['time', 'By time'], ['near', 'Nearest'], ['price', 'Lowest price']] as const
+export type ClassSort = (typeof classSorts)[number][0]
+export type ClassFilter = { search: string; level: SessionDto['level'] | ''; onlyFree: boolean; onlyOpen: boolean; sort: ClassSort }
+type Sorted = Pick<SessionDto, 'name' | 'trainerName' | 'venue' | 'level' | 'startsAt' | 'pricePaise' | 'placesLeft' | 'waiting' | 'distanceKm'>
+/** Nobody else gets a place before those who already wait. */
+export const isFullClass = ({ placesLeft, waiting }: Pick<SessionDto, 'placesLeft' | 'waiting'>) => placesLeft === 0 || waiting > 0
+/** A class for all levels also fits someone who asks for one level. */
+export function pickClasses<T extends Sorted>(classes: readonly T[], { search, level, onlyFree, onlyOpen, sort }: ClassFilter) {
+  const words = search.trim().toLowerCase()
+  const rank = ({ distanceKm, pricePaise }: T) => (sort === 'near' ? (distanceKm ?? Infinity) : sort === 'price' ? pricePaise : 0)
+  return classes
+    .filter((one) => `${one.name} ${one.trainerName} ${one.venue.name}`.toLowerCase().includes(words))
+    .filter((one) => (!level || one.level === level || one.level === 'all') && (!onlyFree || one.pricePaise === 0) && (!onlyOpen || !isFullClass(one)))
+    .sort((a, b) => (rank(a) === rank(b) ? a.startsAt.localeCompare(b.startsAt) : rank(a) - rank(b)))
+}
+
+/** The customer's own booking of a class, if it still counts. */
+export const bookingOf = <T extends Pick<BookingDto, 'session' | 'status'>>(bookings: readonly T[], sessionId: string) =>
+  bookings.find(({ session, status }) => session?.id === sessionId && ['awaiting_payment', 'waitlisted', 'confirmed', 'checked_in', 'completed'].includes(status))

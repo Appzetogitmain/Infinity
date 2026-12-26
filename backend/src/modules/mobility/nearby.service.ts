@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto'
+import { driverApplicationSchema } from '@contracts/accounts'
 import { vehicleKinds, type NearbyVehicle, type VehicleKind, type VehicleNear } from '@contracts/mobility'
 import { db } from '@/config/database'
 import { env } from '@/config/env'
@@ -9,9 +10,14 @@ import type { TaxiVehicleType } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { getSettings } from './settings.service'
 
+/** Everything a driver can sign up with. These are not the names of our pictures: a motorcycle is drawn as a bike. */
+const allDriverVehicles = driverApplicationSchema.shape.vehicleType.options
+const pictureOf = (driverVehicle: string): VehicleKind =>
+  driverVehicle === 'auto' || driverVehicle === 'car' ? driverVehicle : 'bike'
+
 /** The picture for a vehicle type without a photo: the first vehicle its drivers use. */
 export const kindOf = ({ driverVehicles }: Pick<TaxiVehicleType, 'driverVehicles'>): VehicleKind =>
-  vehicleKinds.find((kind) => driverVehicles.includes(kind)) ?? 'car'
+  vehicleKinds.find((kind) => driverVehicles.some((vehicle) => pictureOf(vehicle) === kind)) ?? 'car'
 
 export const nearOf = (vehicle: TaxiVehicleType, description: string, etaMinutes: number | null): VehicleNear => ({
   vehicleTypeId: vehicle.id,
@@ -56,7 +62,7 @@ export async function vehiclesNear({ vehicleTypeId, ...around }: Point & { vehic
   const type = vehicleTypeId ? await db.taxiVehicleType.findUnique({ where: { id: vehicleTypeId } }) : null
   if (vehicleTypeId && !type) throw ApiError.notFound('Vehicle')
   const service = type && !type.services.includes('ride') ? 'parcel' : 'ride'
-  const drivers = await freeDrivers(service, type?.driverVehicles ?? [...vehicleKinds], around)
+  const drivers = await freeDrivers(service, type?.driverVehicles ?? [...allDriverVehicles], around)
   return drivers.slice(0, 25).map(({ accountId, vehicleType, latitude, longitude }) => ({
     id: markerId(accountId), vehicle: vehicleType, latitude: about(latitude), longitude: about(longitude),
   }))

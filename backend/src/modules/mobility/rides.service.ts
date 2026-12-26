@@ -10,7 +10,7 @@ import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
 import { Prisma, type TaxiRide } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { askDrivers, startSearch } from './dispatch.service'
+import { askDrivers, closeCards, startSearch } from './dispatch.service'
 import { atOwnPrice, cancellationFee, waitingCharge } from './fare'
 import { mobilityFlow as flow } from './mobility.flow'
 import { kindOf } from './nearby.service'
@@ -227,6 +227,7 @@ export async function cancel(scope: Scope, id: string, reason: string) {
       if (fee) await tx.taxiDue.create({ data: { orderId: id, customerId: before.customerId, amountPaise: fee } })
     },
   })
+  void closeCards(id)
   if (isAdmin) await recordAudit(scope.actorId, 'mobility.ride.cancel', 'order', id, { reason })
   return get(scope, id)
 }

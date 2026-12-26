@@ -3,12 +3,13 @@ import {
 } from '@contracts/mobility'
 import { db } from '@/config/database'
 import { isInside, type Point } from '@/core/location/geo'
-import { measureRoute, type Route } from '@/core/location/route'
+import type { Route } from '@/core/location/route'
 import type { TaxiVehicleType } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { outstationFare, priceRangeFor, rideFare, surgeFor, surgeSlotAt } from './fare'
 import { nearestByVehicle, nearOf } from './nearby.service'
 import { findPromo } from './promos.service'
+import { roadThrough } from './road'
 import { getSettings } from './settings.service'
 
 const MINUTE = 60_000
@@ -94,7 +95,7 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
     .filter((area) => area.isAirport && (covers(area, trip.pickup) || covers(area, trip.drop)))
     .reduce((sum, area) => sum + area.airportFeePaise, 0)
 
-  const route = await measureRoute([trip.pickup, ...trip.stops, trip.drop])
+  const route = await roadThrough([trip.pickup, ...trip.stops, trip.drop])
   const km = route.meters / 1000
   if (isOutstation && zone.maxOutstationKm && km > zone.maxOutstationKm) {
     throw ApiError.conflict(`Outstation trips from here can be up to ${zone.maxOutstationKm} km.`, 'TOO_FAR')

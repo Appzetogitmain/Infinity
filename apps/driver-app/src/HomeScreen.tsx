@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
+import { Animated, Easing, Image, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
 import { DutyProblem, OnlineTime } from './DutySwitch'
 import { StreetMap } from './StreetMap'
 import type { Marker } from './StreetMap'
+import { RequestBar } from './RequestBar'
 import { DrivingVehicle, Road, vehiclePhoto } from './Vehicles'
 import type { Driver } from './auth'
 import { DeliveryOffers } from './delivery/Offers'
-import { ringKey } from './delivery/model'
 import type { Deliveries } from './delivery/useDelivery'
 import { rupees } from './format'
 import { drawnVehicle, takesPassengers } from './mode'
@@ -14,7 +14,7 @@ import type { Mode } from './mode'
 import { Offers } from './modules/mobility/Offers'
 import type { Rides } from './modules/mobility/useRides'
 import { vehicleOf } from './modules/mobility/vehicles'
-import { Problem, Words, usePull } from './parts'
+import { Grip, Problem, Words, usePull } from './parts'
 import { Label, color } from './ui'
 import type { Duty } from './useDuty'
 import type { Earnings } from './useEarnings'
@@ -41,8 +41,13 @@ export function HomeScreen({
   deliveries,
   earnings,
   mode,
+  isSmall,
+  onSmall,
 }: {
   mode: Mode
+  /** The driver made the requests small, to see the map. */
+  isSmall: boolean
+  onSmall: (isSmall: boolean) => void
   driver: Driver
   duty: Duty
   onDuty: (online: boolean) => void
@@ -65,10 +70,6 @@ export function HomeScreen({
   }
   if (pickup) markers.push({ ...pickup, id: 'pickup', kind: 'pickup' })
   const [covered, setCovered] = useState(0) // height of what lies over the map
-  // The handle makes the requests small, to see the map. A new request opens them again.
-  const asked = [...rides.offers.map((offer) => offer.rideId), ...deliveries.offers.map(ringKey)].join()
-  const [smallFor, setSmallFor] = useState('')
-  const isSmall = smallFor === asked
   const problem = rides.error || (isRides ? '' : deliveries.error)
   const noRides = isRides && !takesPassengers(services)
 
@@ -134,20 +135,18 @@ export function HomeScreen({
       </View>
 
       {hasOffers && (
-        <View style={[styles.requests, isSmall && styles.small]}>
-          <Pressable
-            accessibilityLabel={isSmall ? 'Show the request' : 'Show more of the map'}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: !isSmall }}
-            onPress={() => setSmallFor(isSmall ? '' : asked)}
-            style={styles.grip}
-          >
-            <View style={styles.handle} />
-          </Pressable>
-          <ScrollView contentContainerStyle={styles.content} refreshControl={pull} showsVerticalScrollIndicator={false}>
-            {hasRides && <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />}
-            <DeliveryOffers deliveries={deliveries} from={place} />
-          </ScrollView>
+        <View style={styles.requests}>
+          {!isSmall && <Grip isSmall={false} onPress={() => onSmall(true)} what="the request" />}
+          {isSmall ? (
+            <View style={[styles.content, styles.folded]}>
+              <RequestBar deliveries={deliveries.offers} offers={hasRides ? rides.offers : []} onOpen={() => onSmall(false)} />
+            </View>
+          ) : (
+            <ScrollView contentContainerStyle={styles.content} refreshControl={pull} showsVerticalScrollIndicator={false}>
+              {hasRides && <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />}
+              <DeliveryOffers deliveries={deliveries} from={place} />
+            </ScrollView>
+          )}
         </View>
       )}
     </View>
@@ -215,9 +214,7 @@ const styles = StyleSheet.create({
     maxHeight: '76%',
     overflow: 'hidden',
   },
-  small: { maxHeight: 100 },
-  grip: { alignItems: 'center', height: 24, justifyContent: 'center' },
-  handle: { backgroundColor: '#D8D4C8', borderRadius: 3, height: 5, width: 46 },
   // The tab bar lies over the last 22 points.
   content: { gap: 12, paddingBottom: 34, paddingHorizontal: 16, paddingTop: 4 },
+  folded: { paddingTop: 14 },
 })

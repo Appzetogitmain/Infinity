@@ -16,14 +16,16 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## In progress
 
-- The rebuilt Customer app, the new API parts, and the Driver app and admin additions are on `main` and on the live site since 2026-12-25. They need no migration. Whole rides were tried against made-up answers only: not yet with the real backend, or on a real phone.
+- The rebuilt Customer app, the new API parts, and the Driver app and admin additions are on `main` and on the live site since 2026-12-25. They need no migration. Whole bike rides, cash and online up to the payment, were run through the API against `infinity_dev` on 2026-12-26. Not yet with both apps on real phones.
 
 ## Next
 
 - Review by the head: core, database, `shared/contracts` and payments changed
-- Try a full ride with the real backend and both apps: payment screen, vibration, location permission and Google Maps
-- Test with Razorpay test keys
-- Push notifications. Until then the apps ask the server every few seconds.
+- Deploy the fix of the road line. Until then the live site estimates every distance and shows no road.
+- Try a full ride with both apps on phones: payment screen with the Razorpay test keys, vibration, location permission and Google Maps
+- Push: the Firebase account of the server works, but the apps lack their Firebase file ([driver app](../driver-app.md)). Customers get no push at all (driver accepted, arrived); that needs a change in `core`.
+- Before a cancellation fee is switched on: an old fee is added to the next bill only when that ride ends, after the driver was asked to confirm a lower amount of cash.
+- Decide whether the commission is also taken on tax and platform fee. Now the driver gets 85% of the whole bill, so also of the tax.
 - Keep a driver who is on a food delivery out of the ride search
 - Run `npm run translate` in `apps/customer-app`. The taxi screens follow the theme and are ready for the languages, but their texts are not translated yet.
 - Not copied from the existing product, because they need new database columns, private file storage or native push: driver photo, vehicle colour and direction on the map, licence and Aadhaar photos for a rental (the store checks the originals), a ring while the app is closed, location of a rented vehicle while its page is closed
@@ -38,7 +40,8 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
-- 2026-12-26, Aman: Razorpay test keys are saved in the developer panel and Razorpay accepts them. The six ride and parcel fares of Indore now take cash and online. No payment was made in the app yet. The Google Maps server key may now use Routes API, so rides use the road distance, and test prices change a little; checked from a PC, not yet with a ride on the live site.
+- 2026-12-26, Aman: Google refused every road request of the taxi module, because our places also carry an address. So distances were estimated and no road was drawn, for customers and drivers. `road.ts` now sends coordinates only. A cancelled ride also takes its card off the drivers' phones. Checked with whole bike rides through the API: bids, own price, refusing, giving back, cancelling, codes, commission and wallet entries. Rides on the shared test phone left its driver a balance of -28.65 rupees.
+- 2026-12-26, Aman: Razorpay test keys are saved in the developer panel and Razorpay accepts them. The six ride and parcel fares of Indore now take cash and online. No payment was made in the app yet. The Google Maps server key may now use Routes API.
 - 2026-12-26, Aman: a driver on a motorcycle was missing from the customer's map until a vehicle was chosen, and Bike had the picture of a car: `nearby.service.ts` mixed up the names of our pictures and of the driver vehicles. Deployed the same day. Added the test settings for Indore: a zone of 15 km around Rajwada (the smaller first zone is switched off), vehicles, fares, goods and a rental store. Quotes were checked against `infinity_dev`; a whole ride was not.
 - 2026-12-25, Aman: the zone, fleet and heat maps of the admin are real street maps (`admin/maps.ts`): Google's with the browser key of the developer panel, else OpenStreetMap. New route `GET /mobility/admin/map`, so deploy the backend with the admin.
 - 2026-12-25, Aman: opened the release builds of both apps on an Android emulator with the live site: login, maps, place search and addresses work. Long addresses keep their size, and "Change pickup" shows when the pickup is outside our area.

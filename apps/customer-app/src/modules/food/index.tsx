@@ -12,6 +12,7 @@ import { Restaurant } from './Restaurant'
 import { Saved } from './Saved'
 import { Page } from '../../kit/parts'
 import type { Tab } from '../../kit/look'
+import { TablePage } from './TablePage'
 import { Under150 } from './Under150'
 import { Loading, TabBar, box, icons } from './parts'
 import { FoodProvider, useFood, useFoodLoading } from './store'
@@ -47,6 +48,8 @@ function Pages() {
     switch (page.name) {
       case 'restaurant':
         return <Restaurant id={page.id} isInFront={isInFront} />
+      case 'table':
+        return <TablePage id={page.id} isInFront={isInFront} />
       case 'cart':
         return <CartPage />
       case 'addresses':

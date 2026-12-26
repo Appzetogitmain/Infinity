@@ -314,15 +314,15 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
 }
 
 const styles = StyleSheet.create({
-  tabs: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 22, flexDirection: 'row', padding: 4 },
+  tabs: { backgroundColor: colors.surfaceLight, borderRadius: 22, flexDirection: 'row', padding: 4 },
   tab: { alignItems: 'center', borderRadius: 18, flex: 1, flexDirection: 'row', gap: 5, height: 36, justifyContent: 'center', paddingHorizontal: 2 },
-  tabOn: { backgroundColor: colors.white },
-  tabText: { color: 'rgba(255,255,255,0.92)', flexShrink: 1, fontSize: fs.secondary, fontWeight: '600' },
-  tabTextOn: { color: colors.deep },
-  count: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 9, height: 18, justifyContent: 'center', minWidth: 18, paddingHorizontal: 4 },
-  countOn: { backgroundColor: colors.deep },
+  tabOn: { backgroundColor: colors.deep },
+  tabText: { color: colors.textSecondary, flexShrink: 1, fontSize: fs.secondary, fontWeight: '600' },
+  tabTextOn: { color: colors.white },
+  count: { alignItems: 'center', backgroundColor: colors.border, borderRadius: 9, height: 18, justifyContent: 'center', minWidth: 18, paddingHorizontal: 4 },
+  countOn: { backgroundColor: 'rgba(255,255,255,0.22)' },
   countNew: { backgroundColor: colors.danger },
-  countText: { color: 'rgba(255,255,255,0.92)', fontSize: fs.meta, fontWeight: '700' },
+  countText: { color: colors.textSecondary, fontSize: fs.meta, fontWeight: '700' },
   countTextOn: { color: colors.white },
   bar: { gap: 4, paddingBottom: 4 },
   links: { flexDirection: 'row', justifyContent: 'space-between' },

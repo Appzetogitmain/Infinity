@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { colors, fs, headerColors, shadow } from './theme'
 
-/** Fills its parent with the header's gradient. The layer around it keeps the parent's padding out of its size. */
+/** Fills its parent with the charcoal gradient. The layer around it keeps the parent's padding out of its size. */
 export function Gradient() {
   const id = `g${useId().replace(/\W/g, '')}`
   return (
@@ -41,13 +41,14 @@ export function useNow(every = 15_000) {
   return now
 }
 
-/** A page under the midnight bar. The content scrolls, and moves up for the keyboard. */
+/** A page with its title at the top, on the same light background. The home page is all white. The content scrolls, and moves up for the keyboard. */
 export function Page({
   title,
   onBack,
   header,
   tail,
   bar,
+  tabs,
   float,
   overlay,
   onRefresh,
@@ -58,10 +59,12 @@ export function Page({
   onBack?: (() => void) | undefined
   /** Replaces the title, for the home page. */
   header?: ReactNode
-  /** Extra content inside the bar, such as filter chips. */
+  /** Extra content under the title that does not scroll away, such as filter chips. */
   tail?: ReactNode
   /** Stays at the bottom of the screen. */
   bar?: ReactNode
+  /** The `Tabs`, which touch the edges of the screen. */
+  tabs?: ReactNode
   /** Stays above the content, such as an add button. */
   float?: ReactNode
   /** Covers the whole page, such as a `Sheet`. */
@@ -75,14 +78,13 @@ export function Page({
   const { top, bottom } = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.page}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.page, header ? styles.pagePlain : null]}>
       <View style={[styles.header, { paddingTop: top + 8 }]}>
-        <Gradient />
         {header ?? (
           <View style={styles.titleRow}>
             {onBack && (
               <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={onBack} style={styles.round}>
-                <ArrowLeft color={colors.white} size={20} />
+                <ArrowLeft color={colors.text} size={20} />
               </Pressable>
             )}
             <NativeText accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</NativeText>
@@ -93,7 +95,7 @@ export function Page({
       <View style={styles.fill}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.content, { paddingBottom: (bar || flush ? 0 : bottom) + (float ? 88 : 24) }]}
+          contentContainerStyle={[styles.content, { paddingBottom: (bar || tabs || flush ? 0 : bottom) + (float ? 88 : 24) }]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             onRefresh ? (
@@ -114,15 +116,17 @@ export function Page({
         {float}
       </View>
       {bar && <View style={[styles.barWrap, { paddingBottom: Math.max(bottom, 10) }]}>{bar}</View>}
+      {tabs}
       {overlay}
     </KeyboardAvoidingView>
   )
 }
 
-/** The floating bar with the main pages. */
+/** The bar with the main pages. It touches both sides and the bottom of the screen, and keeps its buttons clear of the phone's own. */
 export function Tabs<T extends string>({ tabs, value, onChange, badges }: { tabs: readonly (readonly [T, string, LucideIcon])[]; value: T | undefined; onChange: (tab: T) => void; badges?: Partial<Record<T, number>> }) {
+  const { bottom } = useSafeAreaInsets()
   return (
-    <View accessibilityRole="tablist" style={styles.tabs}>
+    <View accessibilityRole="tablist" style={[styles.tabs, { paddingBottom: bottom + 7 }]}>
       {tabs.map(([id, label, Icon]) => {
         const on = id === value
         const tint = on ? colors.white : 'rgba(255,255,255,0.65)'
@@ -270,8 +274,8 @@ export function Link({ label, onPress, danger = false, disabled = false }: { lab
   )
 }
 
-/** Chips next to each other. More than one can be on when `value` is a list. `dark` is for the midnight bar. */
-export function Choices<T extends string>({ label, options, value, onPress, dark }: { label: string; options: readonly (readonly [T, string])[]; value: T | readonly T[] | undefined; onPress: (id: T) => void; dark?: boolean }) {
+/** Chips next to each other. More than one can be on when `value` is a list. `inBar` is for the top of a page: one line that scrolls sideways, without the label. */
+export function Choices<T extends string>({ label, options, value, onPress, inBar }: { label: string; options: readonly (readonly [T, string])[]; value: T | readonly T[] | undefined; onPress: (id: T) => void; inBar?: boolean }) {
   const isOn = (id: T) => (Array.isArray(value) ? value.includes(id) : id === value)
   const chips = options.map(([id, name]) => (
       <Pressable
@@ -280,16 +284,15 @@ export function Choices<T extends string>({ label, options, value, onPress, dark
         accessibilityState={{ selected: isOn(id) }}
         key={id}
         onPress={() => onPress(id)}
-        style={[styles.chip, dark && styles.chipDark, isOn(id) && (dark ? styles.chipDarkOn : styles.chipOn)]}
+        style={[styles.chip, isOn(id) && styles.chipOn]}
       >
-        <NativeText style={[styles.chipText, dark && styles.chipTextDark, isOn(id) && (dark ? styles.chipTextDarkOn : styles.chipTextOn)]}>{name}</NativeText>
+        <NativeText style={[styles.chipText, isOn(id) && styles.chipTextOn]}>{name}</NativeText>
       </Pressable>
     ))
   return (
     <View style={styles.field}>
-      {!dark && <NativeText style={styles.label}>{label}</NativeText>}
-      {dark ? (
-        // In the midnight bar the chips stay on one line and scroll sideways.
+      {!inBar && <NativeText style={styles.label}>{label}</NativeText>}
+      {inBar ? (
         <ScrollView contentContainerStyle={styles.chipLine} horizontal showsHorizontalScrollIndicator={false}>
           {chips}
         </ScrollView>
@@ -519,21 +522,14 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   bold: { fontWeight: '700' },
   page: { backgroundColor: colors.bg, flex: 1 },
-  header: {
-    backgroundColor: headerColors[0],
-    borderBottomLeftRadius: 26,
-    borderBottomRightRadius: 26,
-    gap: 10,
-    overflow: 'hidden',
-    paddingBottom: 14,
-    paddingHorizontal: 16,
-  },
+  pagePlain: { backgroundColor: colors.surface },
+  header: { gap: 10, paddingHorizontal: 16 },
   titleRow: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 44 },
-  title: { color: colors.white, flex: 1, fontSize: fs.title, fontWeight: '700' },
+  title: { color: colors.text, flex: 1, fontSize: fs.title, fontWeight: '700' },
   round: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
     borderRadius: 21,
     borderWidth: 1,
     height: 42,
@@ -542,8 +538,8 @@ const styles = StyleSheet.create({
   },
   content: { gap: 12, padding: 16 },
   barWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  tabs: { backgroundColor: headerColors[0], borderRadius: 26, flexDirection: 'row', height: 68, paddingHorizontal: 6, paddingVertical: 7 },
-  tab: { alignItems: 'center', borderRadius: 20, flex: 1, gap: 3, justifyContent: 'center' },
+  tabs: { backgroundColor: headerColors[0], flexDirection: 'row', paddingHorizontal: 6, paddingTop: 7 },
+  tab: { alignItems: 'center', borderRadius: 20, flex: 1, gap: 3, height: 54, justifyContent: 'center' },
   tabOn: { backgroundColor: colors.accent },
   tabText: { fontSize: fs.meta, fontWeight: '600' },
   badge: {
@@ -602,12 +598,8 @@ const styles = StyleSheet.create({
   chipLine: { gap: 8 },
   chip: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 18, borderWidth: 1, height: 36, justifyContent: 'center', paddingHorizontal: 14 },
   chipOn: { backgroundColor: colors.deep, borderColor: colors.deep },
-  chipDark: { backgroundColor: 'rgba(255,255,255,0.14)', borderColor: 'rgba(255,255,255,0.2)' },
-  chipDarkOn: { backgroundColor: colors.white, borderColor: colors.white },
   chipText: { color: colors.textSecondary, fontSize: fs.secondary, fontWeight: '600' },
   chipTextOn: { color: colors.white },
-  chipTextDark: { color: 'rgba(255,255,255,0.92)' },
-  chipTextDarkOn: { color: colors.deep },
   segment: { backgroundColor: colors.surfaceLight, borderRadius: 22, flexDirection: 'row', padding: 4 },
   segmentButton: { alignItems: 'center', borderRadius: 18, flex: 1, flexDirection: 'row', gap: 6, height: 36, justifyContent: 'center', paddingHorizontal: 4 },
   segmentOn: { backgroundColor: colors.deep },

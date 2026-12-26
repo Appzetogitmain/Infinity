@@ -671,4 +671,19 @@ describe('mobility', () => {
     await call('get', '/config', customer).expect(200)
     await call('get', '/nearby?latitude=22.72&longitude=75.86', customer).expect(200)
   })
+
+  // Last, because the other tests expect exactly the two vehicles above.
+  it('shows a driver on a motorcycle as a bike, also before a vehicle is chosen', async () => {
+    const customer = await signIn('customer')
+    await signIn('driver', ['ride'], 'motorcycle')
+    const near = (await call('get', '/nearby?latitude=22.72&longitude=75.86', customer).expect(200)).body.data as { vehicle: string }[]
+    expect(near.map((one) => one.vehicle)).toContain('motorcycle')
+
+    const type = { name: `Bike ${randomUUID().slice(0, 8)}`, services: ['ride'], driverVehicles: ['motorcycle', 'scooter'], sortOrder: 9 }
+    const { id: vehicleTypeId } = (await call('post', '/admin/vehicle-types', admin, type).expect(201)).body.data as { id: string }
+    const { cityId } = await db.taxiFare.findFirstOrThrow({ where: { vehicleTypeId: cab } })
+    await call('post', '/admin/fares', admin, { vehicleTypeId, cityId, service: 'ride', rule: { basePaise: 2_500 } }).expect(201)
+    const vehicles = (await call('get', '/vehicles?latitude=22.72&longitude=75.86', customer).expect(200)).body.data as object[]
+    expect(vehicles).toContainEqual(expect.objectContaining({ vehicleTypeId, kind: 'bike', etaMinutes: 1 }))
+  })
 })

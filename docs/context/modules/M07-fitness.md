@@ -15,7 +15,7 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
 ## Next
 
-- The head's review, then apply `20261228090000_fitness`. **Do not deploy this code before the migration**: the Fitness API needs its tables
+- Merge to `main`, then make a backup and apply `20261228090000_fitness` (Ankit approved it on 2026-12-26, as ratneshranve reports). **Do not deploy this code before the migration**: the Fitness API needs its tables
 - Let GitHub run `tests/fitness.int.test.ts`, the first run on a real database
 - Tell customers by push when a place on the waitlist opens. Today they only see it in the app
 - A QR code that the partner scans. Today the customer reads out a 6-digit code

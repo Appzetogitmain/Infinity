@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { BackHandler, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { ProductDto } from '@shared/contracts/grocery'
 import { ownedStoreSchema } from '@shared/contracts/grocery/partner'
 import type { OwnedStoreDto } from '@shared/contracts/grocery/partner'
-import { BellRing, Boxes, House, Menu, ShoppingBag, Store } from 'lucide-react-native'
+import { BellRing, Boxes, House, Menu, ShoppingBag, Store, LogOut } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { api } from '../../api'
 import { colors, fs, shadow } from '../../theme'
-import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text, Toasts } from '../../ui'
+import { Box, Button, Choices, Failed, Link, Loading, Page, Sheet as BottomSheet, Strong, Tabs, Text, Toasts } from '../../ui'
 import { useRing } from '../../useRing'
 import { EarningsPage } from './Earnings'
 import { BulkUploadScreen, StorefrontScreen, StoresScreen } from './extra'
@@ -112,10 +111,10 @@ function Seller({ user, onLogout }: { user: { phone: string; name: string }; onL
   }
   return (
     <Shop
-      account={account}
       key={store.id}
       onChoose={setStoreId}
       onClose={close}
+      onLogout={onLogout}
       onSaved={saved}
       onSheet={setSheet}
       reload={reload}
@@ -128,11 +127,10 @@ function Seller({ user, onLogout }: { user: { phone: string; name: string }; onL
   )
 }
 
-function Shop({ store, stores, sheet, account, user, start, reload, onChoose, onSheet, onClose, onSaved }: {
+function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, onClose, onSaved, onLogout }: {
   store: OwnedStoreDto
   stores: OwnedStoreDto[]
   sheet: Sheet | undefined
-  account: ReactNode
   user: { phone: string; name: string }
   start: Tab
   reload: () => Promise<void>
@@ -140,8 +138,10 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
   onSheet: (sheet: Sheet) => void
   onClose: () => void
   onSaved: (id: string) => Promise<void>
+  onLogout: () => void
 }) {
   const [tab, setTab] = useState<Tab>(start)
+  const [isLeaving, setLeaving] = useState(false)
   const [stage, setStage] = useState<Stage>('new')
   const [stock, setStock] = useState<StockFilter>('all')
   /** New orders whose alert was stopped or opened. */
@@ -221,6 +221,15 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
     <Page
       bar={<Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />}
       key={tab}
+      overlay={
+        isLeaving ? (
+          <BottomSheet onClose={() => setLeaving(false)} title="Log out of this phone?">
+            <Text tone="muted">New orders will not show on this phone until you log in again.</Text>
+            <Button icon={LogOut} label="Log out" onPress={onLogout} tone="danger" />
+            <Link label="Stay logged in" onPress={() => setLeaving(false)} />
+          </BottomSheet>
+        ) : undefined
+      }
       tail={
         <>
           {alert}
@@ -266,11 +275,9 @@ function Shop({ store, stores, sheet, account, user, start, reload, onChoose, on
       ) : tab === 'products' ? (
         <Products onOpen={(product) => onSheet({ name: 'product', product })} onStock={setStock} stock={stock} storeId={store.id} />
       ) : tab === 'more' ? (
-        <More onOpen={(name) => onSheet({ name })} store={store} />
+        <More onLogout={() => setLeaving(true)} onOpen={(name) => onSheet({ name })} store={store} user={user} />
       ) : (
-        <StorePage onAdd={() => onSheet({ name: 'store' })} onChoose={onChoose} onEdit={() => onSheet({ name: 'store', store })} store={store} stores={stores}>
-          {account}
-        </StorePage>
+        <StorePage onAdd={() => onSheet({ name: 'store' })} onChoose={onChoose} onEdit={() => onSheet({ name: 'store', store })} store={store} stores={stores} />
       )}
     </Page>
   )

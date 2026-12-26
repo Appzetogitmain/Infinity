@@ -11,6 +11,7 @@ import FeatureFlags from './pages/FeatureFlags'
 import ImageStorage from './pages/ImageStorage'
 import Keys from './pages/Keys'
 import OrderSounds from './pages/OrderSounds'
+import WebsiteSound from './pages/WebsiteSound'
 import './developer.css'
 
 /**
@@ -33,6 +34,7 @@ export function DeveloperPanel() {
         <Route path="app-keys" element={<AppKeys />} />
         <Route path="image-storage" element={<ImageStorage />} />
         <Route path="order-sounds" element={<OrderSounds />} />
+        <Route path="website-sound" element={<WebsiteSound />} />
         <Route path="accounts" element={<Accounts />} />
       </PanelApp>
     </>

@@ -45,6 +45,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-26, shubhamjamliya: the Rides / Delivery switch has a dark outline, around the switch and around the chosen side (`ModeSwitch.tsx`). Checked in the browser preview, not on a phone.
 - 2026-12-25, Aman: `StreetMap` shows Google's own map, with the map of pictures as fallback (`src/googleMap.ts`), for rides and deliveries. A build needs `GOOGLE_MAPS_ANDROID_API_KEY` in `backend/.env`; without it only the fallback shows. Run `npm install` again: `react-native-maps` is new. See decision 0005.
 - 2026-12-25, shubhamjamliya: new rides and deliveries also show as a card over other apps, sent by Firebase push, and an online driver's position keeps going while another app is in front (`src/requestCard.tsx`, `Request*.kt`, `LocationShareService.kt`). Needs `android/app/google-services.json` (not in Git) and the backend and migration deployed. The Android code compiles (checked when merged into `main`), but no APK was built and nothing was tried on a phone.
 - 2026-12-25, Ankit: the app icon now shows the whole logo with its words, like the other two apps. `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-captain-logo.png`.

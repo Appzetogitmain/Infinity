@@ -12,12 +12,14 @@ const options: { id: Mode; label: string; icon: number }[] = [
 /** A shorter swipe is a tap that moved. */
 const SWIPE = 30
 const PAD = 4
+/** The dark outline of the switch and of the chosen side. */
+const LINE = 1.5
 
 /** The big choice in the head of the app. Tap a side, or swipe the switch itself. */
 export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
   const [width, setWidth] = useState(0)
   const x = useAnimatedValue(0)
-  const half = Math.max(0, width / 2 - PAD)
+  const half = Math.max(0, width / 2 - PAD - LINE)
 
   useEffect(() => {
     Animated.spring(x, { bounciness: 5, toValue: mode === 'delivery' ? half : 0, useNativeDriver: true }).start()
@@ -71,13 +73,15 @@ export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mo
 const styles = StyleSheet.create({
   track: {
     backgroundColor: color.white,
+    borderColor: color.night,
     borderRadius: 27,
+    borderWidth: LINE,
     boxShadow: '0px 3px 14px #14130F1F',
     flexDirection: 'row',
     height: 54,
     padding: PAD,
   },
-  thumb: { backgroundColor: color.yellow, borderRadius: 23, bottom: PAD, left: PAD, position: 'absolute', top: PAD },
+  thumb: { backgroundColor: color.yellow, borderColor: color.night, borderRadius: 23, borderWidth: LINE, bottom: PAD, left: PAD, position: 'absolute', top: PAD },
   option: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 9, justifyContent: 'center' },
   label: { color: color.text, fontSize: 16.5, fontWeight: '500' },
   chosen: { fontWeight: '700' },

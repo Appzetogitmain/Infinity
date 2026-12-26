@@ -32,13 +32,11 @@ import { describe as describeTrip, isOver, isUnpaid } from './src/modules/mobili
 import { TaxiProvider } from './src/modules/mobility/store'
 import type { Route } from './src/modules/mobility/store'
 import { useRides } from './src/modules/mobility/useRides'
-import { vehicleOf } from './src/modules/mobility/vehicles'
-import { drawnVehicle, modeOfService } from './src/mode'
+import { modeOfService } from './src/mode'
 import type { Mode } from './src/mode'
 import { useOrderRing } from './src/orderSound'
 import { RequestCardPrompt, forgetRequestCard, useOnlineService } from './src/requestCard'
 import { Page, Sheet, State } from './src/parts'
-import { vehiclePhoto } from './src/Vehicles'
 import { color, useBack } from './src/ui'
 import { useAlerts } from './src/useAlerts'
 import { useDuty } from './src/useDuty'
@@ -292,7 +290,6 @@ function Approved({
           key={delivery.key}
           onOpen={open}
           onSafety={() => open({ name: 'safety' })}
-          photo={vehiclePhoto[drawnVehicle(mode, vehicleOf(driver.vehicleType).id)]}
           place={duty.place}
         />
       )

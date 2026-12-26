@@ -13,7 +13,13 @@ import { Icon, color } from './ui'
 import { tileFailed, tileLoaded, useGoogleMap, useMapData } from './useTiles'
 
 const locate = require('./images/locate.png') as number
-const rider = require('./images/rider.webp') as number
+/** The driver on the map, seen from behind. Drawn by design/driver/home.mjs. */
+const fromBehind = {
+  auto: require('./images/auto-back.webp') as number,
+  bike: require('./images/bike-back.webp') as number,
+  cab: require('./images/cab-back.webp') as number,
+  parcel: require('./images/rider.webp') as number,
+}
 
 // Google's own map comes first (src/googleMap.ts). When it does not work, the map is drawn from pictures:
 // Google's when our server hands out a key (src/useTiles.ts), and otherwise the free ones of OpenStreetMap,
@@ -24,10 +30,9 @@ const headers = Platform.OS === 'web' ? undefined : { 'User-Agent': 'InfinityDri
 export type Marker = Point & {
   id: string
   kind: 'pickup' | 'stop' | 'drop' | 'me'
-  photo?: number
+  /** What the driver drives. Only for "me". */
+  vehicle?: keyof typeof fromBehind
   isActive?: boolean
-  /** The driver drawn as the delivery rider, instead of the photo in a disc. */
-  isRider?: boolean
 }
 type Touch = { x: number; y: number; spread: number; count: number }
 
@@ -82,8 +87,9 @@ function GoogleStreetMap({ fit, markers = [], road = [], isFixed = false, covere
 
   useEffect(() => {
     if (!canFollow) return
-    // The map first has to know its new padding.
-    const timer = setTimeout(() => map.current?.animateCamera({ center: { latitude, longitude }, zoom }, { duration: 500 }), 60)
+    // The map first has to know its new padding. Pitch 0 lays it flat again after someone tilted it.
+    const camera = { center: { latitude, longitude }, pitch: 0, zoom }
+    const timer = setTimeout(() => map.current?.animateCamera(camera, { duration: 500 }), 60)
     return () => clearTimeout(timer)
   }, [canFollow, latitude, longitude, zoom, covered])
 
@@ -104,7 +110,8 @@ function GoogleStreetMap({ fit, markers = [], road = [], isFixed = false, covere
         onRegionChangeStart={(_, { isGesture }) => {
           if (isGesture) setIsMoved(true)
         }}
-        pitchEnabled={false}
+        // Two fingers up tilt the map, to see it in 3D. Inside a page they scroll the page.
+        pitchEnabled={!isFixed}
         provider={PROVIDER_GOOGLE}
         ref={map}
         rotateEnabled={false}
@@ -125,9 +132,9 @@ function GoogleStreetMap({ fit, markers = [], road = [], isFixed = false, covere
   )
 }
 
-function GooglePin({ marker: { latitude, longitude, kind, photo, isActive, isRider = false } }: { marker: Marker }) {
+function GooglePin({ marker: { latitude, longitude, kind, vehicle = 'cab', isActive } }: { marker: Marker }) {
   // Google draws a picture of the pin. It needs a moment until the photo is there.
-  const what = `${kind} ${photo} ${isRider}`
+  const what = `${kind} ${vehicle}`
   const [drawn, setDrawn] = useState<string>()
   useEffect(() => {
     const timer = setTimeout(() => setDrawn(what), 1_500)
@@ -136,16 +143,14 @@ function GooglePin({ marker: { latitude, longitude, kind, photo, isActive, isRid
   const at = { latitude, longitude }
   return (
     <>
-      {isActive && <Waves at={at} tint={isRider ? BLUE : color.yellow} />}
+      {isActive && <Waves at={at} />}
       <Spot anchor={{ x: 0.5, y: 0.5 }} coordinate={at} tappable={false} tracksViewChanges={drawn !== what} zIndex={kind === 'me' ? 3 : 2}>
-        {kind !== 'me' ? (
-          <Box style={[styles.pin, styles[kind]]} />
-        ) : isRider ? (
-          <Box style={styles.rider}>
-            <Rider />
+        {kind === 'me' ? (
+          <Box style={styles.me}>
+            <Me vehicle={vehicle} />
           </Box>
         ) : (
-          <Me isFlat photo={photo} />
+          <Box style={[styles.pin, styles[kind]]} />
         )}
       </Spot>
     </>
@@ -156,7 +161,7 @@ const WAVE_MS = 2_600
 const WAVE_STEP_MS = 80
 
 /** The same waves as Radar, on the ground: a picture of a pin cannot move. */
-function Waves({ at, tint }: { at: Point; tint: string }) {
+function Waves({ at }: { at: Point }) {
   const [clock, setClock] = useState(0)
   useEffect(() => {
     const timer = setInterval(() => setClock((now) => (now + WAVE_STEP_MS / WAVE_MS) % 1), WAVE_STEP_MS)
@@ -165,7 +170,7 @@ function Waves({ at, tint }: { at: Point; tint: string }) {
   return [0, 0.5].map((delay) => {
     const part = (clock + delay) % 1
     const strength = Math.round(0.45 * Math.min(1, part / 0.15) * (1 - part) * 255)
-    return <Circle center={at} fillColor={`${tint}${strength.toString(16).padStart(2, '0')}`} key={delay} radius={50 + 210 * part} strokeWidth={0} />
+    return <Circle center={at} fillColor={`${BLUE}${strength.toString(16).padStart(2, '0')}`} key={delay} radius={50 + 210 * part} strokeWidth={0} />
   })
 }
 
@@ -262,38 +267,25 @@ function Pin({ marker, left, top }: { marker: Marker; left: number; top: number 
   if (marker.kind !== 'me') {
     return <Box style={[styles.pin, styles[marker.kind], styles.placed, { left: left - 11, top: top - 11 }]} />
   }
-  if (marker.isRider) {
-    return (
-      <Box style={[styles.rider, styles.placed, { left: left - HALO / 2, top: top - HALO / 2 }]}>
-        {marker.isActive && <Radar reach={1.7} style={styles.riderWave} />}
-        <Rider />
-      </Box>
-    )
-  }
   return (
-    <Box style={[styles.me, { left: left - ME / 2, top: top - ME / 2 }]}>
-      {marker.isActive && <Radar reach={4.2} style={styles.wave} />}
-      <Me photo={marker.photo} />
+    <Box style={[styles.me, styles.placed, { left: left - HALO / 2, top: top - HALO / 2 }]}>
+      {marker.isActive && <Radar />}
+      <Me vehicle={marker.vehicle ?? 'cab'} />
     </Box>
   )
 }
 
-/** The delivery rider in a blue circle. */
-const Rider = () => (
+/** The driver's vehicle in a blue circle. */
+const Me = ({ vehicle }: { vehicle: keyof typeof fromBehind }) => (
   <>
     <Box style={styles.halo} />
-    <Image resizeMode="contain" source={rider} style={styles.riderArt} />
+    <Image resizeMode="contain" source={fromBehind[vehicle]} style={styles.art} />
     <Box style={styles.here} />
   </>
 )
 
-/** `isFlat`: a picture of a shadow gets a square edge. */
-const Me = ({ photo, isFlat = false }: { photo: number | undefined; isFlat?: boolean }) => (
-  <Box style={[styles.meDisc, isFlat && styles.flat]}>{photo !== undefined && <Image resizeMode="contain" source={photo} style={styles.mePhoto} />}</Box>
-)
-
 /** Waves around the driver while the app looks for rides. */
-function Radar({ reach, style }: { reach: number; style: ViewStyle }) {
+function Radar() {
   const clock = useAnimatedValue(0)
   useEffect(() => {
     const waves = Animated.loop(
@@ -308,10 +300,10 @@ function Radar({ reach, style }: { reach: number; style: ViewStyle }) {
       <Animated.View
         key={delay}
         style={[
-          style,
+          styles.wave,
           {
             opacity: wave.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.45, 0] }),
-            transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.9, reach] }) }],
+            transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.7] }) }],
           },
         ]}
       />
@@ -319,8 +311,7 @@ function Radar({ reach, style }: { reach: number; style: ViewStyle }) {
   })
 }
 
-const ME = 58
-/** The blue circle around the delivery rider, and the blue of "you are here" on maps. */
+/** The blue circle around the driver, and the blue of "you are here" on maps. */
 const HALO = 92
 const BLUE = '#1A73E8'
 const ROAD = 5
@@ -347,25 +338,10 @@ const styles = StyleSheet.create({
   pickup: { backgroundColor: color.success },
   stop: { backgroundColor: color.amber },
   drop: { backgroundColor: color.error, borderRadius: 5 },
-  me: { alignItems: 'center', height: ME, justifyContent: 'center', position: 'absolute', width: ME },
-  wave: { backgroundColor: color.yellow, borderRadius: ME / 2, height: ME, position: 'absolute', width: ME },
-  meDisc: {
-    alignItems: 'center',
-    backgroundColor: color.white,
-    borderColor: color.yellow,
-    borderRadius: ME / 2,
-    borderWidth: 3,
-    boxShadow: '0px 4px 12px #14130F66',
-    height: ME,
-    justifyContent: 'center',
-    width: ME,
-  },
-  flat: { boxShadow: 'none' },
-  mePhoto: { height: 40, width: 44 },
-  rider: { alignItems: 'center', height: HALO, justifyContent: 'center', width: HALO },
+  me: { alignItems: 'center', height: HALO, justifyContent: 'center', width: HALO },
   halo: { backgroundColor: `${BLUE}26`, borderRadius: HALO / 2, inset: 0, position: 'absolute' },
-  riderWave: { backgroundColor: BLUE, borderRadius: HALO / 2, height: HALO, position: 'absolute', width: HALO },
-  riderArt: { height: 60, marginTop: 8, width: 42 },
+  wave: { backgroundColor: BLUE, borderRadius: HALO / 2, height: HALO, position: 'absolute', width: HALO },
+  art: { height: 60, marginTop: 8, width: 60 },
   here: { backgroundColor: BLUE, borderRadius: 5, height: 10, position: 'absolute', top: 8, width: 10 },
   locate: {
     alignItems: 'center',

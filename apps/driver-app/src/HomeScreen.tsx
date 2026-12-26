@@ -61,7 +61,7 @@ export function HomeScreen({
   const pickup = hasOffers ? (hasRides ? rides.offers[0]?.pickup : (deliveries.offers[0]?.store.location ?? undefined)) : undefined
   const markers: Marker[] = []
   if (place) {
-    markers.push({ ...place, id: 'me', isActive: online, isRider: mode === 'delivery', kind: 'me', photo: vehiclePhoto[vehicle] })
+    markers.push({ ...place, id: 'me', isActive: online, kind: 'me', vehicle })
   }
   if (pickup) markers.push({ ...pickup, id: 'pickup', kind: 'pickup' })
   const [covered, setCovered] = useState(0) // height of what lies over the map

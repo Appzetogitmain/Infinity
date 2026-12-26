@@ -54,7 +54,6 @@ export function DeliveryPage({
   delivery,
   deliveries,
   place,
-  photo,
   onOpen,
   onSafety,
 }: {
@@ -62,7 +61,6 @@ export function DeliveryPage({
   deliveries: Deliveries
   /** Where the driver is, and the picture of their vehicle. */
   place: Spot | undefined
-  photo: number
   onOpen: (route: DeliveryRoute) => void
   onSafety: () => void
 }) {
@@ -80,7 +78,7 @@ export function DeliveryPage({
   const isChecking = delivery.status === 'reached_pickup'
 
   const markers: Marker[] = []
-  if (!isOver(delivery) && place) markers.push({ ...place, id: 'me', kind: 'me', photo })
+  if (!isOver(delivery) && place) markers.push({ ...place, id: 'me', kind: 'me', vehicle: 'parcel' })
   if (location) markers.push({ ...location, id: 'store', kind: 'pickup' })
   markers.push({ ...delivery.drop, id: 'drop', kind: 'drop' })
   // On the way, only the next place matters.

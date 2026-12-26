@@ -144,3 +144,11 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// App Builder keeps the build folder between builds, and the copied pictures of the app were never cleared. When a
+// picture changed its type, such as .jpg to .webp, Android found two with the same name and the build failed.
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    doFirst {
+        resourcesDir.get().asFile.deleteDir()
+    }
+}

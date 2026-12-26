@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
-import { BUILT_IN_SOUND, orderSoundSchema, type OrderSound, type OrderSoundList } from '@contracts/sounds'
+import {
+  BUILT_IN_SOUND,
+  landingSoundSchema,
+  orderSoundSchema,
+  type LandingSound,
+  type LandingSoundState,
+  type OrderSound,
+  type OrderSoundList,
+} from '@contracts/sounds'
 import { ApiError } from '../../utils/ApiError'
 import { recordAudit } from '../audit/audit'
 import { getAppSettings, saveAppSettings } from '../settings/app-settings'
@@ -81,11 +89,19 @@ const save = (sounds: OrderSound[], activeId: string, staffId: string) =>
     staffId
   )
 
-export async function addSound(file: { buffer: Uint8Array; originalname: string }, name: string, staffId: string) {
+type SoundFile = { buffer: Uint8Array; originalname: string }
+
+/** The ending of a file that really is the sound its name says. */
+function soundType(file: SoundFile) {
   const type = audioType(file.buffer)
   if (!type || !file.originalname.toLowerCase().endsWith(type)) {
     throw ApiError.validation({ file: 'This file is not the sound its name says. Use MP3, WAV, OGG or M4A.' })
   }
+  return type
+}
+
+export async function addSound(file: SoundFile, name: string, staffId: string) {
+  const type = soundType(file)
   const { activeId, sounds } = await listSounds()
   if (sounds.length > MAX_SOUNDS) {
     throw ApiError.conflict(`Keep at most ${MAX_SOUNDS} sounds. Delete one first.`, 'TOO_MANY_SOUNDS')
@@ -119,7 +135,62 @@ export async function removeSound(id: string, staffId: string) {
   return listSounds()
 }
 
-/** Mounted at /api/v1/sounds. The apps ask before anyone has signed in, so there is no login. */
-export const soundRoutes = Router().get('/order', async (_req, res) => {
-  res.json({ success: true, data: await activeSound() })
-})
+/* The website's sound is one row of app_settings. */
+const LANDING = 'LANDING_SOUND'
+export const LANDING_SOUND_MAX_MB = 5
+
+export async function landingSound(): Promise<LandingSoundState> {
+  const { keys } = await getAppSettings()
+  try {
+    return { sound: landingSoundSchema.parse(JSON.parse(keys[LANDING]?.value ?? 'null')) }
+  } catch {
+    return { sound: null }
+  }
+}
+
+/** What the website plays now. Null when it is off, or when the saved keys cannot be read. */
+export async function playingSound() {
+  try {
+    const { sound } = await landingSound()
+    return { path: sound?.isOn ? sound.path : null }
+  } catch (error) {
+    if (error instanceof ApiError) return { path: null }
+    throw error
+  }
+}
+
+const saveLanding = (sound: LandingSound | null, staffId: string) =>
+  saveAppSettings({ [LANDING]: sound ? JSON.stringify(sound) : '' }, staffId)
+
+/** Takes the place of the sound there was, and plays at once. */
+export async function setLandingSound(file: SoundFile, name: string, staffId: string): Promise<LandingSoundState> {
+  const sound = { name, path: await saveFile('sounds', file.buffer, soundType(file)), isOn: true }
+  await saveLanding(sound, staffId)
+  await recordAudit(staffId, 'landing-sound.add', 'app_settings', undefined, { name })
+  return { sound }
+}
+
+export async function switchLandingSound(isOn: boolean, staffId: string): Promise<LandingSoundState> {
+  const { sound } = await landingSound()
+  if (!sound) throw ApiError.notFound('Sound')
+  await saveLanding({ ...sound, isOn }, staffId)
+  await recordAudit(staffId, 'landing-sound.switch', 'app_settings', undefined, { isOn })
+  return { sound: { ...sound, isOn } }
+}
+
+/** The file stays on disk, as for the order sounds. */
+export async function removeLandingSound(staffId: string): Promise<LandingSoundState> {
+  await saveLanding(null, staffId)
+  await recordAudit(staffId, 'landing-sound.delete', 'app_settings')
+  return { sound: null }
+}
+
+/** Mounted at /api/v1/sounds. The apps and the website ask before anyone has signed in, so there is no login. */
+export const soundRoutes = Router()
+  .get('/order', async (_req, res) => {
+    res.json({ success: true, data: await activeSound() })
+  })
+  .get('/landing', async (_req, res) => {
+    res.set('Cache-Control', 'no-store')
+    res.json({ success: true, data: await playingSound() })
+  })

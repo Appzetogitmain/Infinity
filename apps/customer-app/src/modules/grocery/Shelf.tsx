@@ -1,30 +1,34 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ScrollView, Share, StyleSheet, View } from 'react-native'
+import { ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { reviewSchema } from '@shared/contracts/grocery'
-import type { ProductDto, ShelfDto, StoreDto } from '@shared/contracts/grocery'
+import type { ShelfDto, StoreDto } from '@shared/contracts/grocery'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees, showDate } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import { Icon, Label } from '../../ui'
-import { FilterRail, GAP, ProductCardSkeleton, ProductGrid, ProductSheet } from './Cards'
+import { FilterRail, ProductCardSkeleton, ProductGrid } from './Cards'
 import { Heart } from './Heart'
 import { applyFilters, canBuy, matches, noFilters, productOff } from './model'
-import { Arrow, Bone, CartBar, Chip, Failed, Header, Notice, Photo, Press, SearchBox, Sheet, Stars, Words, box, g, icons, text } from './parts'
+import { Arrow, Bone, CartBar, Choice, Failed, Header, Notice, Photo, Press, SearchField, Sheet, Stars, Words, box, g, icons, text, useEndSpace } from './parts'
+import { SIDE } from './Sections'
 import { fetchShelf } from './shelves'
 import { useGrocery } from './store'
 
-const HERO = 220
+const HERO = 200
 const PAGE = 24
+/** How often an open store page asks for new products and prices. */
+const REPEAT = 30_000
 const reviewsSchema = z.array(reviewSchema)
 
 /** A store with its products. Can open on one category, or on the offers only. */
-export function Shelf({ id, categoryId, offers, isInFront }: { id: string; categoryId?: string; offers?: boolean; isInFront: boolean }) {
+export function Shelf({ id, categoryId, offers }: { id: string; categoryId?: string; offers?: boolean }) {
   const { back } = useGrocery()
   const load = useCallback(() => fetchShelf(id), [id])
-  const { data, error, reload } = useLoad(load)
-  if (data) return <Products categoryId={categoryId} isInFront={isInFront} offers={offers} shelf={data} />
+  const { data, error, reload } = useLoad(load, REPEAT)
+  const { width } = useWindowDimensions()
+  if (data) return <Products categoryId={categoryId} offers={offers} shelf={data} />
   return (
     <View style={box.page}>
       <Header onBack={back} title="Store" />
@@ -36,8 +40,9 @@ export function Shelf({ id, categoryId, offers, isInFront }: { id: string; categ
           <Bone height={22} width="60%" />
           <Bone height={14} width="40%" />
           <View style={styles.loadingRow}>
-            <ProductCardSkeleton width={150} />
-            <ProductCardSkeleton width={150} />
+            {[0, 1, 2].map((i) => (
+              <ProductCardSkeleton key={i} width={(width - 2 * SIDE - 24) / 3} />
+            ))}
           </View>
         </View>
       )}
@@ -49,24 +54,22 @@ function Products({
   shelf: { store, categories, products },
   categoryId = '',
   offers = false,
-  isInFront,
 }: {
   shelf: ShelfDto
   categoryId?: string
   offers?: boolean
-  isInFront: boolean
 }) {
-  const { back, cart } = useGrocery()
-  const { top, bottom } = useSafeAreaInsets()
+  const { back } = useGrocery()
+  const { top } = useSafeAreaInsets()
+  const end = useEndSpace()
+  const { width } = useWindowDimensions()
   const startMain = categories.find((c) => c.id === categoryId)?.parentId ?? categoryId
-  const [wide, setWide] = useState(0)
   const [query, setQuery] = useState('')
   const [mainId, setMainId] = useState(startMain)
   const [subId, setSubId] = useState(startMain === categoryId ? '' : categoryId)
   const [filters, setFilters] = useState(noFilters)
   const [offersOnly, setOffersOnly] = useState(offers)
   const [limit, setLimit] = useState(PAGE)
-  const [opened, setOpened] = useState<ProductDto>()
   const [showingReviews, setShowingReviews] = useState(false)
 
   const mains = categories.filter((c) => !c.parentId)
@@ -74,17 +77,18 @@ function Products({
   const shown = useMemo(() => {
     const inside = new Set(categories.filter((c) => c.id === mainId || c.parentId === mainId).map((c) => c.id))
     const wanted = query.trim().toLowerCase()
-    return applyFilters(
-      products.filter(
+    const names = new Map(categories.map((c) => [c.id, c.name]))
+    const items = products
+      .filter(
         (product) =>
           (!mainId || inside.has(product.categoryId)) &&
           (!subId || product.categoryId === subId) &&
           (!offersOnly || productOff(product) > 0) &&
           matches(product, wanted)
-      ),
-      filters
-    ).sort((a, b) => Number(canBuy(b)) - Number(canBuy(a)))
-  }, [categories, filters, mainId, offersOnly, products, query, subId])
+      )
+      .map((product) => ({ aisle: names.get(product.categoryId) ?? '', product, store }))
+    return applyFilters(items, filters).sort((a, b) => Number(canBuy(b.product)) - Number(canBuy(a.product)))
+  }, [categories, filters, mainId, offersOnly, products, query, store, subId])
 
   const clear = () => {
     setQuery('')
@@ -100,9 +104,9 @@ function Products({
   const ratings = `${store.ratingCount} ${store.ratingCount === 1 ? 'rating' : 'ratings'}`
 
   return (
-    <View style={box.page}>
+    <View style={styles.page}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: bottom + (cart ? 110 : 32) }}
+        contentContainerStyle={{ paddingBottom: end }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         onMomentumScrollEnd={more}
@@ -174,8 +178,10 @@ function Products({
           </View>
         </View>
 
-        <View onLayout={(event) => setWide(event.nativeEvent.layout.width - 32)} style={styles.body}>
-          <SearchBox editable={isInFront} label="Search for products..." onChange={setQuery} value={query} />
+        <View style={styles.body}>
+          <View style={styles.side}>
+            <SearchField label={`Search in ${store.name}`} onChange={setQuery} value={query} />
+          </View>
           {!store.isOpen && (
             <Words style={styles.closed}>
               {store.closedReason || 'The store is closed right now'}. You can browse, but ordering is paused.
@@ -188,10 +194,10 @@ function Products({
             count={shown.length}
             lead={
               <>
-                <Chip label="All" on={!mainId && !offersOnly} onPress={() => (setMainId(''), setSubId(''), setOffersOnly(false))} />
-                <Chip icon={icons.percent} label="Offers" on={offersOnly} onPress={() => setOffersOnly(!offersOnly)} />
+                <Choice label="All" on={!mainId && !offersOnly} onPress={() => (setMainId(''), setSubId(''), setOffersOnly(false))} />
+                <Choice icon={icons.percent} label="Offers" on={offersOnly} onPress={() => setOffersOnly(!offersOnly)} />
                 {mains.map(({ id, name }) => (
-                  <Chip key={id} label={name} on={id === mainId} onPress={() => (setMainId(id === mainId ? '' : id), setSubId(''))} />
+                  <Choice key={id} label={name} on={id === mainId} onPress={() => (setMainId(id === mainId ? '' : id), setSubId(''))} />
                 ))}
               </>
             }
@@ -199,9 +205,9 @@ function Products({
             value={filters}
           />
           {subs.length > 0 && (
-            <ScrollView contentContainerStyle={box.chips} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={box.bleed}>
+            <ScrollView contentContainerStyle={styles.subs} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
               {subs.map(({ id, name }) => (
-                <Chip key={id} label={name} on={id === subId} onPress={() => setSubId(id === subId ? '' : id)} />
+                <Choice key={id} label={name} on={id === subId} onPress={() => setSubId(id === subId ? '' : id)} />
               ))}
             </ScrollView>
           )}
@@ -212,12 +218,13 @@ function Products({
               <Notice body="Please check again soon." title="No products yet" />
             )
           ) : (
-            <ProductGrid columns={2} onOpen={setOpened} products={shown.slice(0, limit)} storeOf={() => store} wide={wide} />
+            <View style={styles.grid}>
+              <ProductGrid items={shown.slice(0, limit)} wide={width - 2 * SIDE} />
+            </View>
           )}
         </View>
       </ScrollView>
       <CartBar />
-      {opened && <ProductSheet onClose={() => setOpened(undefined)} product={opened} store={store} />}
       {showingReviews && <Reviews onClose={() => setShowingReviews(false)} store={store} />}
     </View>
   )
@@ -284,8 +291,9 @@ const Stat = ({ icon, value, label }: { icon: number; value: string; label: stri
 )
 
 const styles = StyleSheet.create({
-  loading: { gap: 12, padding: 16 },
-  loadingRow: { flexDirection: 'row', gap: GAP },
+  page: { backgroundColor: g.white, flex: 1 },
+  loading: { gap: 12, padding: SIDE },
+  loadingRow: { flexDirection: 'row', gap: 12 },
 
   hero: { backgroundColor: g.lineLight, height: HERO },
   heroPhoto: { height: HERO, width: '100%' },
@@ -318,31 +326,31 @@ const styles = StyleSheet.create({
   },
   tagOff: { backgroundColor: g.text },
 
-  sheet: { backgroundColor: g.page, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -24, paddingHorizontal: 16, paddingTop: 40 },
+  sheet: { backgroundColor: g.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, marginTop: -20, paddingHorizontal: SIDE, paddingTop: 42 },
   logo: {
     backgroundColor: g.chip,
-    borderColor: g.page,
+    borderColor: g.white,
     borderRadius: 16,
     borderWidth: 3,
     boxShadow: '0px 4px 10px #0000000F',
     height: 64,
-    left: 16,
+    left: SIDE,
     overflow: 'hidden',
     position: 'absolute',
     top: -28,
     width: 64,
   },
   logoPhoto: { height: '100%', width: '100%' },
-  name: { color: g.text, fontSize: 22, fontWeight: '800', lineHeight: 28 },
+  name: { color: g.text, fontSize: 21, fontWeight: '800', lineHeight: 27 },
   stats: {
     alignItems: 'center',
-    backgroundColor: g.white,
+    backgroundColor: g.lineLight,
     borderColor: g.line,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
-    marginTop: 16,
-    paddingVertical: 12,
+    marginTop: 12,
+    paddingVertical: 11,
   },
   stat: { alignItems: 'center', flex: 1, gap: 2, paddingHorizontal: 4 },
   statTop: { alignItems: 'center', flexDirection: 'row', gap: 4 },
@@ -350,13 +358,12 @@ const styles = StyleSheet.create({
   statLabel: { color: g.sub, fontSize: 11 },
   sep: { backgroundColor: g.line, height: 28, width: 1 },
   about: {
-    backgroundColor: g.white,
     borderColor: g.line,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 12,
-    marginTop: 16,
+    marginTop: 10,
     padding: 12,
   },
   aboutIcon: { alignItems: 'center', backgroundColor: g.chip, borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
@@ -369,7 +376,10 @@ const styles = StyleSheet.create({
   review: { borderTopColor: g.line, borderTopWidth: 1, gap: 6, paddingTop: 12 },
   reviewComment: { color: g.text, fontSize: 14, lineHeight: 20 },
 
-  body: { marginTop: 16, paddingHorizontal: 16 },
-  closed: { color: g.danger, marginTop: 10 },
-  heading: { color: g.text, fontSize: 18, fontWeight: '700', marginBottom: 10, marginTop: 16 },
+  body: { marginTop: 14 },
+  side: { paddingHorizontal: SIDE },
+  subs: { gap: 8, paddingBottom: 10, paddingHorizontal: SIDE },
+  grid: { paddingHorizontal: SIDE, paddingTop: 12 },
+  closed: { color: g.danger, marginTop: 10, paddingHorizontal: SIDE },
+  heading: { color: g.text, fontSize: 17.5, fontWeight: '800', lineHeight: 23, marginTop: 18, paddingHorizontal: SIDE },
 })

@@ -21,6 +21,9 @@ export const titleOf = (place: Place | Address) =>
 /** A place in one line, the street first. */
 export const lineOf = ({ name, address }: Place) => [name, address].filter(Boolean).join(', ')
 
+/** An address up to the building, for a header: its first three parts, each once. */
+export const upToBuilding = (line: string) => [...new Set(line.split(',').map((part) => part.trim()).filter(Boolean))].slice(0, 3).join(', ')
+
 const plusCode = /^[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}\s*/
 
 const partOfHouse = /\b(block|door|flat|floor|gate|house|office|plot|room|shop|unit|wing)\b/gi

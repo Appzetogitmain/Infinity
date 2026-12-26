@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { ComponentRef, ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -11,15 +11,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
+  Text as NativeText,
   TextInput,
   View,
   useAnimatedValue,
 } from 'react-native'
-import type { ImageStyle, StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native'
+import type { GestureResponderEvent, ImageStyle, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { photoUrl } from '../api'
-import { Appear, Icon, Label } from '../ui'
+import { Appear, Icon, Label, Letters } from '../ui'
 import { Press, Skeleton, icons } from './parts'
 import { messageOf } from './useLoad'
 
@@ -53,6 +53,9 @@ const TAB_PAD = 6
 const SLIDE_MS = 4500
 const RESUME_MS = 7000
 const BANNER_GAP = 12
+
+/** Text as it is given, in the letters of the module. `Text` in ui.tsx also translates it. */
+const Text = ({ style, ...props }: TextProps) => <NativeText {...props} style={[useContext(Letters), style]} />
 
 /** The colours of one module that has a look of its own. */
 export type Palette = {
@@ -529,7 +532,7 @@ export function makeLook(p: Palette) {
           placeholder={hint ? undefined : label}
           placeholderTextColor={p.muted}
           returnKeyType="search"
-          style={styles.searchInput}
+          style={[useContext(Letters), styles.searchInput]}
           value={value}
         />
         {value === '' && hint ? (
@@ -552,7 +555,7 @@ export function makeLook(p: Palette) {
   }
 
   /** What a list shows when it failed or is empty. */
-  function Notice({ icon = p.emptyIcon, title, body, action }: { icon?: number; title: string; body?: string; action?: { label: string; onPress: () => void } }) {
+  function Notice({ icon = p.emptyIcon, title, body, action }: { icon?: number; title: string; body?: string; action?: { label: string; onPress: (event: GestureResponderEvent) => void } }) {
     return (
       <View accessibilityLiveRegion="polite" style={styles.notice}>
         <View style={styles.noticeIcon}>
@@ -773,7 +776,7 @@ export function makeLook(p: Palette) {
           cursorColor={p.accent}
           maxFontSizeMultiplier={1.2}
           placeholderTextColor={p.muted}
-          style={[styles.field, error ? styles.fieldWrong : undefined]}
+          style={[useContext(Letters), styles.field, error ? styles.fieldWrong : undefined]}
           {...props}
         />
         {error ? <Words style={text.error}>{error}</Words> : null}

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native'
 import { Page } from './parts'
@@ -40,14 +40,18 @@ export function Stack<Route extends { name: string; id?: string }>({
 }) {
   const depth = pages.length
 
+  const goBack = useRef(back)
   useEffect(() => {
+    goBack.current = depth ? back : onClose
+  }, [depth, back, onClose])
+  useEffect(() => {
+    // Listens once: listening again on every change would take over from a page of the app that opened later.
     const button = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (depth) back()
-      else onClose()
+      goBack.current()
       return true
     })
     return () => button.remove()
-  }, [depth, back, onClose])
+  }, [])
 
   return (
     <Fragment>

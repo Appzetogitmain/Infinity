@@ -1,4 +1,4 @@
-import type { GroceryOrderDto, GroceryState, PackDto, ProductDto } from '@shared/contracts/grocery'
+import type { CategoryDto, GroceryOrderDto, GroceryState, PackDto, ProductDto, ShelfDto, StoreDto } from '@shared/contracts/grocery'
 
 /** The rules of the cart and the words for orders. No screens here. */
 export type CartLine = {
@@ -100,6 +100,21 @@ export const isLive = (status: GroceryState) => status !== 'delivered' && !isCan
 export const stepOf = (status: GroceryState) => progress[status]?.[0] ?? -1
 export const describeStatus = (status: GroceryState) => progress[status]?.[1] ?? cancelled[status] ?? status
 
+type Payment = Pick<GroceryOrderDto, 'paymentMethod' | 'paymentStatus' | 'status'>
+/** An online order that was placed and not paid yet. The store does not know of it. */
+export const isUnpaid = ({ paymentMethod, paymentStatus, status }: Payment) => paymentMethod === 'online' && paymentStatus === 'due' && isLive(status)
+export const describeOrder = (order: Payment) => (isUnpaid(order) ? 'Waiting for your payment' : describeStatus(order.status))
+/** How an order is paid, for its page. */
+export function paymentOf(order: Payment): [way: string, state: string] {
+  const isCash = order.paymentMethod === 'cash'
+  const states: Record<string, string> = {
+    due: isCash ? 'Pay on delivery' : 'Not paid yet',
+    paid: isCash ? 'Paid in cash' : 'Paid online',
+    refunded: 'The money is back in your wallet',
+  }
+  return [isCash ? 'Cash on delivery' : 'Online', states[order.paymentStatus] ?? 'Nothing to pay']
+}
+
 /* ---------- Showing and filtering products ---------- */
 
 /** The pack a card shows: the first one that can be bought. */
@@ -123,18 +138,102 @@ export const noFilters: Filters = { band: '', inStock: false, minOff: 0, sort: '
 export const filterCount = (f: Filters) => Number(f.sort !== '') + Number(f.band !== '') + Number(f.minOff > 0) + Number(f.inStock)
 
 /** Narrows and sorts a list of products by the chosen filters. */
-export function applyFilters(list: ProductDto[], f: Filters) {
+export function applyFilters<T extends Pick<Item, 'product'>>(list: T[], f: Filters) {
   const band = bands.find(({ key }) => key === f.band)
   const out = list.filter(
-    (product) =>
+    ({ product }) =>
       (!band || (priceOf(product) >= band.from && priceOf(product) < band.to)) &&
       (!f.minOff || productOff(product) >= f.minOff) &&
       (!f.inStock || canBuy(product))
   )
-  if (f.sort === 'low') return [...out].sort((a, b) => priceOf(a) - priceOf(b))
-  if (f.sort === 'high') return [...out].sort((a, b) => priceOf(b) - priceOf(a))
-  if (f.sort === 'disc') return [...out].sort((a, b) => productOff(b) - productOff(a))
+  if (f.sort === 'low') return out.sort((a, b) => priceOf(a.product) - priceOf(b.product))
+  if (f.sort === 'high') return out.sort((a, b) => priceOf(b.product) - priceOf(a.product))
+  if (f.sort === 'disc') return out.sort((a, b) => productOff(b.product) - productOff(a.product))
   return out
 }
 
 export const matches = (product: ProductDto, wanted: string) => `${product.name} ${product.brand}`.toLowerCase().includes(wanted)
+
+/* ---------- Aisles ---------- */
+
+/** Something to buy and the store that sells it. `aisle` is the name of its category, for finding it by words. */
+export type Item = { product: ProductDto; store: StoreDto; aisle: string }
+
+/** A category an admin made, with a drawing for when it has no picture. */
+export type Aisle = { id: string; name: string; image: string; art?: number }
+
+/** What the shelves sell, the nearest store first. What more than one of them sells shows once. */
+export function itemsOf(shelves: ShelfDto[]): Item[] {
+  const seen = new Set<string>()
+  return shelves.flatMap(({ store, categories, products }) => {
+    const names = new Map(categories.map(({ id, name }) => [id, name]))
+    return products.flatMap((product) => {
+      const key = `${product.name}|${packOf(product)?.label}`.toLowerCase()
+      if (!canBuy(product) || seen.has(key)) return []
+      seen.add(key)
+      return [{ aisle: names.get(product.categoryId) ?? '', product, store }]
+    })
+  })
+}
+
+const headings: [title: string, words?: RegExp][] = [
+  ['Grocery & Kitchen'],
+  ['Snacks & Drinks', /snack|biscuit|cookie|namkeen|chips|sweet|chocolate|cand(y|ies)|mithai|beverage|drink|juice|\bteas?\b|coffee|instant|noodle|sauce|\bspreads?\b|ice ?cream|paan/i],
+  ['Household Essentials', /clean|house|\bhome\b|laundry|detergent|repellent|appliance|electronic|gadget|station[ae]ry|\bbooks?\b|\btoys?\b|\bgames?\b|decor|gift|garden|poo?ja/i],
+  ['Beauty & Personal Care', /beauty|personal|\bcare\b|hygiene|\bbath|\bhair|\bskin|\bface|cosmetic|make-?up|\bbaby|\bpets?\b|health|pharma|medicine|wellness/i],
+]
+
+/** The categories under their headings. One that fits nowhere stands under the first, so a new one always shows. */
+export function groupAisles<T extends { name: string }>(aisles: T[]) {
+  const titleOf = (name: string) => headings.find(([, words]) => words?.test(name))?.[0] ?? 'Grocery & Kitchen'
+  return ['Grocery & Kitchen', 'Snacks & Drinks', 'Beauty & Personal Care', 'Household Essentials']
+    .map((title) => ({ aisles: aisles.filter(({ name }) => titleOf(name) === title), title }))
+    .filter((group) => group.aisles.length > 0)
+}
+
+/** What the tag on a card can say about its products: how much is off at most, or else the lowest price. */
+export function dealOf(products: ProductDto[]) {
+  if (!products.length) return undefined
+  const off = Math.max(...products.map(productOff))
+  return off >= 5 ? { off } : { fromPaise: Math.min(...products.map(priceOf)) }
+}
+
+/** The products with a discount, the biggest first. */
+export const offersOf = (items: Item[]) => items.filter(({ product }) => productOff(product) > 0).sort((a, b) => productOff(b.product) - productOff(a.product))
+
+/** The brands sold here with a picture of one of their products, the ones with most products first. */
+export function brandsOf(items: Item[]) {
+  const found = new Map<string, { name: string; image: string; count: number }>()
+  for (const { product } of items) {
+    if (!product.brand) continue
+    const brand = found.get(product.brand) ?? { count: 0, image: '', name: product.brand }
+    found.set(product.brand, { ...brand, count: brand.count + 1, image: brand.image || product.image })
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+
+/** A category and those below it, by their ids. */
+export const under = (categories: CategoryDto[], id: string) => new Set([id, ...categories.filter(({ parentId }) => parentId === id).map((below) => below.id)])
+
+/** The categories that stand under no other one, each with what is sold in it. */
+export const mainAisles = (categories: CategoryDto[], items: Item[]) =>
+  categories
+    .filter(({ parentId }) => !parentId)
+    .map((category) => {
+      const ids = under(categories, category.id)
+      return { ...category, items: items.filter(({ product }) => ids.has(product.categoryId)) }
+    })
+
+/** What matches the words, the best first: its name begins with them, its name or brand has them, its category has them. */
+export function findItems(items: Item[], query: string) {
+  const wanted = query.trim().toLowerCase()
+  if (!wanted) return []
+  // "eggs" also finds an egg.
+  const words = wanted.split(/\s+/).map((word) => (word.length > 3 ? word.replace(/e?s$/, '') : word))
+  const has = (found: string) => words.every((word) => found.includes(word))
+  const ranked = items.map((item) => {
+    const name = `${item.product.name} ${item.product.brand}`.toLowerCase()
+    return { item, rank: name.startsWith(words[0]!) && has(name) ? 0 : has(name) ? 1 : has(`${name} ${item.aisle.toLowerCase()}`) ? 2 : 3 }
+  })
+  return ranked.filter(({ rank }) => rank < 3).sort((a, b) => a.rank - b.rank).map(({ item }) => item)
+}

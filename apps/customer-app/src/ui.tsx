@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { Children, useEffect } from 'react'
+import { Children, createContext, useContext, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -13,7 +13,7 @@ import {
   useAnimatedValue,
   useWindowDimensions,
 } from 'react-native'
-import type { GestureResponderEvent, TextProps } from 'react-native'
+import type { GestureResponderEvent, TextProps, TextStyle } from 'react-native'
 import { language, t } from './language'
 import { pictures } from './pictures'
 import { recolor, themes } from './theme'
@@ -68,13 +68,17 @@ export function applyTheme(name?: ThemeName) {
   for (const paint of sheets) paint()
 }
 
+/** The letters of a module that has its own, such as Grocery. All other screens use those of the phone. */
+export const Letters = createContext<TextStyle | undefined>(undefined)
+
 /** Text in the language of the user. */
-export function Text({ children, ...props }: TextProps) {
+export function Text({ children, style, ...props }: TextProps) {
+  const letters = useContext(Letters)
   // Android measures scripts such as Hindi a little too narrow and then drops the last word. The
   // space makes room for it.
   const room = language === 'en' ? '' : ' '
   return (
-    <NativeText {...props}>
+    <NativeText {...props} style={letters ? [letters, style] : style}>
       {typeof children === 'string'
         ? `${t(children)}${room}`
         : Children.map(children, (part) => (typeof part === 'string' ? t(part) : part))}

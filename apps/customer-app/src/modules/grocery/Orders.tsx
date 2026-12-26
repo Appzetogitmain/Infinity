@@ -3,22 +3,20 @@ import { Alert, Animated, Easing, FlatList, Linking, RefreshControl, ScrollView,
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { groceryOrderSchema, reviewSchema } from '@shared/contracts/grocery'
 import type { GroceryOrderDto, GroceryState } from '@shared/contracts/grocery'
-import { z } from 'zod'
 import { api } from '../../api'
 import { rupees, showDate } from '../../kit/format'
+import { payOnline } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { BillCard } from './Cart'
-import { describeStatus, isCancelled, isLive, reorder, stepOf, steps } from './model'
-import { Arrow, Bone, Btn, Chip, Failed, Field, Header, Notice, Press, SectionHead, Sheet, Stars, StatusPill, Tile, Timeline, Words, box, g, icons, text } from './parts'
-import { fetchShelf, forgetShelves } from './shelves'
+import { describeOrder, isCancelled, isLive, isUnpaid, paymentOf, reorder, stepOf, steps } from './model'
+import { Arrow, Bone, Btn, Choice, Failed, Field, Header, Notice, Photo, Press, SectionHead, Sheet, Stars, Tile, Timeline, Words, box, g, icons, text } from './parts'
+import { fetchOrders, fetchShelf, forgetShelves } from './shelves'
+import { useShop } from './shop'
 import { useGrocery } from './store'
 
-/** The latest 100. */
-const fetchOrders = () => api('/grocery/orders?limit=100', z.array(groceryOrderSchema))
-
 const groups = {
-  'All status': () => true,
+  All: () => true,
   Active: isLive,
   Completed: (status: GroceryState) => status === 'delivered',
   Cancelled: isCancelled,
@@ -27,10 +25,13 @@ type Group = keyof typeof groups
 const countItems = (order: GroceryOrderDto) => order.lines.reduce((sum, line) => sum + line.quantity, 0)
 
 export function Orders() {
-  const { back, open, tabSpace } = useGrocery()
+  const { back, open } = useGrocery()
+  const { near } = useShop()
   const { bottom } = useSafeAreaInsets()
+  // An order has no photos, so they come from the stores near the customer.
+  const photoOf = useMemo(() => new Map(near.flatMap(({ products }) => products.map(({ id, image }) => [id, image]))), [near])
   const { data: orders, error, reload } = useLoad(fetchOrders, 30_000, 'grocery:orders')
-  const [group, setGroup] = useState<Group>('All status')
+  const [group, setGroup] = useState<Group>('All')
   const [refreshing, setRefreshing] = useState(false)
   const shown = (orders ?? []).filter((order) => groups[group](order.status))
   const refresh = async () => {
@@ -41,19 +42,17 @@ export function Orders() {
 
   return (
     <View style={box.page}>
-      <Header onBack={back} title="Grocery Orders" />
-      <View>
-        <ScrollView contentContainerStyle={box.chips} horizontal showsHorizontalScrollIndicator={false}>
-          {(Object.keys(groups) as Group[]).map((name) => (
-            <Chip key={name} label={name} on={name === group} onPress={() => setGroup(name)} />
-          ))}
-        </ScrollView>
+      <Header onBack={back} title="Your orders" />
+      <View style={styles.groups}>
+        {(Object.keys(groups) as Group[]).map((name) => (
+          <Choice key={name} label={name} on={name === group} onPress={() => setGroup(name)} />
+        ))}
       </View>
       <FlatList
         ListEmptyComponent={
           orders ? (
             orders.length ? (
-              <Notice icon={icons.receipt} title={`No ${group === 'All status' ? '' : `${group.toLowerCase()} `}orders`} />
+              <Notice icon={icons.receipt} title={`No ${group === 'All' ? '' : `${group.toLowerCase()} `}orders`} />
             ) : (
               <Notice action={{ label: 'Order now', onPress: back }} icon={icons.package} title="No grocery orders yet" />
             )
@@ -62,58 +61,48 @@ export function Orders() {
           ) : (
             <View accessibilityLabel="Loading" accessible style={styles.loading}>
               {[0, 1, 2].map((i) => (
-                <Bone height={132} key={i} radius={20} />
+                <Bone height={150} key={i} radius={14} />
               ))}
             </View>
           )
         }
-        contentContainerStyle={[styles.content, { paddingBottom: bottom + tabSpace + 24 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
         data={shown}
         keyExtractor={(order) => order.id}
         refreshControl={<RefreshControl colors={[g.green]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={g.green} />}
         renderItem={({ item: order, index }) => {
           const live = isLive(order.status)
-          const count = countItems(order)
+          const off = isCancelled(order.status)
           return (
             <Appear delay={Math.min(index, 5) * 40}>
               <Press onPress={() => open({ name: 'order', id: order.id })} style={[box.card, styles.order]}>
-                <View style={box.between}>
-                  <View style={styles.kind}>
-                    <Icon size={12} source={icons.basket} tint={g.sub} />
-                    <Label style={styles.kindText}>GROCERY · {order.number}</Label>
-                  </View>
-                  <StatusPill
-                    label={live ? (steps[stepOf(order.status)] ?? 'Active') : isCancelled(order.status) ? 'Cancelled' : 'Delivered'}
-                    tone={live ? 'live' : isCancelled(order.status) ? 'off' : 'done'}
-                  />
-                </View>
                 <View style={box.row}>
-                  <Tile icon={icons.store} size={52} />
+                  <Tile icon={live ? icons.bike : off ? icons.close : icons.check} ink={off ? g.danger : g.green} shade={off ? g.dangerTint : g.tint} size={42} />
                   <View style={box.fill}>
-                    <Label adjustsFontSizeToFit={false} style={styles.store}>
-                      {order.store.name}
+                    <Label adjustsFontSizeToFit={false} style={styles.state}>
+                      {live ? describeOrder(order) : off ? 'Cancelled' : 'Delivered'}
                     </Label>
-                    <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.products}>
-                      {order.lines.map((line) => `${line.quantity}× ${line.name}`).join(', ')}
+                    <Label adjustsFontSizeToFit={false} style={styles.date}>
+                      {rupees(order.bill.totalPaise)} · {showDate(order.createdAt)}
                     </Label>
                   </View>
+                  <Arrow size={16} tint={g.sub} to="right" />
                 </View>
-                <View style={styles.rule} />
-                <View style={box.between}>
-                  <View>
-                    <Label style={styles.date}>{showDate(order.createdAt)}</Label>
-                    <Label style={styles.amount}>
-                      {rupees(order.bill.totalPaise)}
-                      <Label style={styles.date}>
-                        {' '}
-                        · {count} {count === 1 ? 'item' : 'items'}
-                      </Label>
-                    </Label>
-                  </View>
-                  <View style={[styles.go, live && styles.goLive]}>
-                    <Label style={[styles.goText, live && styles.goTextLive]}>{live ? 'Track order' : 'View details'}</Label>
-                    <Arrow size={13} tint={live ? g.white : g.dark} to="right" />
-                  </View>
+                <View style={styles.photos}>
+                  {order.lines.slice(0, order.lines.length > 5 ? 4 : 5).map((line) => (
+                    <Photo key={line.packId} style={styles.photo} uri={photoOf.get(line.productId) ?? ''} />
+                  ))}
+                  {order.lines.length > 5 && (
+                    <View style={[styles.photo, styles.others]}>
+                      <Label style={styles.othersText}>+{order.lines.length - 4}</Label>
+                    </View>
+                  )}
+                </View>
+                <View style={[box.between, styles.foot]}>
+                  <Label adjustsFontSizeToFit={false} style={[styles.date, box.fill]}>
+                    {order.store.name} · {order.number}
+                  </Label>
+                  <Label style={styles.goText}>{live ? 'Track order' : off ? 'View details' : order.review ? 'Order again' : 'Rate or order again'}</Label>
                 </View>
               </Press>
             </Appear>
@@ -143,8 +132,8 @@ export function OrderPage({ id }: { id: string }) {
         <Failed error={error} onRetry={() => void reload()} />
       ) : (
         <View accessibilityLabel="Loading" accessible style={styles.loading}>
-          <Bone height={120} radius={22} />
-          <Bone height={150} radius={22} />
+          <Bone height={120} radius={14} />
+          <Bone height={150} radius={14} />
         </View>
       )}
     </View>
@@ -154,13 +143,16 @@ export function OrderPage({ id }: { id: string }) {
 const reasons = ['I ordered by mistake', 'I want to change my order', 'It is taking too long', 'Something else']
 
 function Details({ order, error, onChanged }: { order: GroceryOrderDto; error: string | undefined; onChanged: () => Promise<void> }) {
-  const { add, reset } = useGrocery()
+  const { add, reset, user } = useGrocery()
   const { bottom } = useSafeAreaInsets()
   const [cancelling, setCancelling] = useState(false)
   const [busy, setBusy] = useState(false)
   const live = isLive(order.status)
   const off = isCancelled(order.status)
-  const step = stepOf(order.status)
+  const unpaid = isUnpaid(order)
+  // Without the steps until it is paid: it is not with the store yet.
+  const step = unpaid ? -1 : stepOf(order.status)
+  const [way, payment] = paymentOf(order)
   const reason = order.events.at(-1)?.reason
   const count = countItems(order)
 
@@ -183,6 +175,17 @@ function Details({ order, error, onChanged }: { order: GroceryOrderDto; error: s
     }
     setBusy(false)
   }
+  const pay = async () => {
+    setBusy(true)
+    try {
+      await payOnline(order.id, user.phone)
+      reset({ id: order.id, name: 'placed' })
+    } catch (e) {
+      Alert.alert('Not paid', messageOf(e))
+      void onChanged() // it may have been cancelled in the meantime
+    }
+    setBusy(false)
+  }
   const call = () => void Linking.openURL(`tel:${order.store.phone}`).catch(() => Alert.alert('Call this number', order.store.phone))
 
   return (
@@ -195,7 +198,7 @@ function Details({ order, error, onChanged }: { order: GroceryOrderDto; error: s
           </View>
           <Label style={styles.heroLabel}>Status</Label>
         </View>
-        <Words style={styles.heroTitle}>{describeStatus(order.status)}</Words>
+        <Words style={styles.heroTitle}>{describeOrder(order)}</Words>
         <Words style={styles.heroText}>{off && reason ? reason : `${order.store.name} · ${count} ${count === 1 ? 'item' : 'items'}`}</Words>
         {step >= 0 && (
           <View style={styles.bars}>
@@ -206,7 +209,14 @@ function Details({ order, error, onChanged }: { order: GroceryOrderDto; error: s
         )}
       </View>
 
-      {live && order.deliveryOtp && (
+      {unpaid && (
+        <View style={[box.card, styles.unpaid]}>
+          <Words>{order.store.name} gets your order as soon as you have paid.</Words>
+          <Btn busy={busy} label={`Pay ${rupees(order.bill.totalPaise)}`} onPress={() => void pay()} />
+        </View>
+      )}
+
+      {live && !unpaid && order.deliveryOtp && (
         <View accessible style={styles.otp}>
           <Label style={text.small}>Delivery code</Label>
           <Label accessibilityLabel={order.deliveryOtp.split('').join(' ')} style={styles.otpCode}>
@@ -267,12 +277,12 @@ function Details({ order, error, onChanged }: { order: GroceryOrderDto; error: s
       </View>
 
       <SectionHead title="Bill details" />
-      <BillCard bill={order.bill} total={live ? 'To Pay' : 'Total'} />
+      <BillCard bill={order.bill} />
       <View style={[box.card, box.row]}>
         <Tile icon={icons.wallet} size={36} />
         <View style={box.fill}>
-          <Label style={text.strong}>Cash</Label>
-          <Label style={text.small}>{order.paymentStatus === 'paid' ? 'Paid in cash' : live ? 'Pay on delivery' : 'Nothing to pay'}</Label>
+          <Label style={text.strong}>{way}</Label>
+          <Label style={text.small}>{payment}</Label>
         </View>
       </View>
 
@@ -464,7 +474,7 @@ export function Placed({ id }: { id: string }) {
             </View>
             <View style={box.between}>
               <Words>Payment</Words>
-              <Label style={styles.value}>Cash on delivery</Label>
+              <Label style={styles.value}>{paymentOf(order)[order.paymentMethod === 'cash' ? 0 : 1]}</Label>
             </View>
             <View style={styles.dashes} />
             <View style={box.between}>
@@ -473,7 +483,7 @@ export function Placed({ id }: { id: string }) {
             </View>
           </View>
         ) : (
-          <Bone height={190} radius={22} style={styles.summary} />
+          <Bone height={190} radius={14} style={styles.summary} />
         )}
       </View>
       <Btn label="Track order" onPress={() => reset({ name: 'order', id })} />
@@ -484,22 +494,20 @@ export function Placed({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 12, padding: 16, paddingTop: 4 },
-  loading: { gap: 12, padding: 16 },
-  order: { borderRadius: 20 },
-  kind: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  kindText: { color: g.sub, fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
-  store: { color: g.text, fontSize: 16, fontWeight: '700' },
-  products: { color: g.sub, fontSize: 12, lineHeight: 17, marginTop: 3 },
-  rule: { backgroundColor: g.lineLight, height: 1, marginVertical: 2 },
-  date: { color: g.sub, fontSize: 12, fontWeight: '500' },
-  amount: { color: g.text, fontSize: 17, fontWeight: '800' },
-  go: { alignItems: 'center', backgroundColor: g.tint, borderRadius: 18, flexDirection: 'row', gap: 4, minHeight: 36, paddingHorizontal: 14 },
-  goLive: { backgroundColor: g.green },
-  goText: { color: g.dark, fontSize: 13, fontWeight: '700' },
-  goTextLive: { color: g.white },
+  groups: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  content: { gap: 12, padding: 12, paddingTop: 2 },
+  loading: { gap: 12, padding: 12 },
+  order: { gap: 12, padding: 12 },
+  state: { color: g.text, fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  date: { color: g.sub, fontSize: 12, fontWeight: '500', letterSpacing: 0.1, lineHeight: 17 },
+  photos: { flexDirection: 'row', gap: 8 },
+  photo: { backgroundColor: g.lineLight, borderColor: g.line, borderRadius: 10, borderWidth: 1, height: 54, width: 54 },
+  others: { alignItems: 'center', justifyContent: 'center' },
+  othersText: { color: g.sub, fontSize: 13, fontWeight: '700' },
+  foot: { borderTopColor: g.line, borderTopWidth: 1, paddingTop: 11 },
+  goText: { color: g.green, fontSize: 13, fontWeight: '700' },
 
-  hero: { borderRadius: 22, padding: 16 },
+  hero: { borderRadius: 14, padding: 16 },
   heroIcon: { alignItems: 'center', backgroundColor: '#FFFFFF38', borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
   heroLabel: { color: g.white, fontSize: 12, fontWeight: '600' },
   heroTitle: { color: g.white, fontSize: 22, fontWeight: '700', lineHeight: 28, marginTop: 10 },
@@ -509,6 +517,7 @@ const styles = StyleSheet.create({
   barDone: { backgroundColor: g.white },
   otp: { alignItems: 'center', backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderRadius: 16, borderWidth: 1, padding: 14 },
   otpCode: { color: g.text, fontSize: 32, fontWeight: '700', letterSpacing: 8 },
+  unpaid: { gap: 12, padding: 14 },
   otpText: { fontSize: 12, textAlign: 'center' },
   call: { alignItems: 'center', backgroundColor: g.green, borderRadius: 21, height: 42, justifyContent: 'center', width: 42 },
   line: { alignItems: 'center', borderTopColor: g.lineLight, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingTop: 10 },

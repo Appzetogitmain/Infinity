@@ -1,173 +1,190 @@
 import { memo } from 'react'
 import type { ReactNode } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
-import type { DimensionValue } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import type { DimensionValue, GestureResponderEvent } from 'react-native'
 import type { PackDto, ProductDto, StoreDto } from '@shared/contracts/grocery'
 import { rupees } from '../../kit/format'
-import { Appear, Icon, Label } from '../../ui'
+import { Icon, Label } from '../../ui'
+import { flyToCart } from './Flight'
 import { Heart } from './Heart'
-import { bands, canBuy, filterCount, noFilters, offOf, packOf, productOff, stepLine, toLine } from './model'
-import type { Filters } from './model'
-import { Bone, Chip, Photo, Press, Sheet, Stepper, Words, box, g, icons, text } from './parts'
-import { useGrocery } from './store'
+import { bands, canBuy, filterCount, noFilters, offOf, packOf, stepLine, toLine } from './model'
+import type { Filters, Item } from './model'
+import { Bone, Choice, Later, Photo, Press, Sheet, Stepper, Words, box, g, icons, letters, text } from './parts'
+import { useActions, useGrocery } from './store'
 
 const km = (store: StoreDto) => (store.distanceKm === null ? '' : `${store.distanceKm < 10 ? store.distanceKm.toFixed(1) : Math.round(store.distanceKm)} km`)
 
 /* ---------- Products ---------- */
 
+/** The space between cards that stand beside each other. */
+export const GAP = 12
+/** How wide a card is in a row that scrolls sideways. */
+export const CARD = 110
+/** "₹82 OFF", or "9% OFF on MRP" where the amount is small. */
+function offerOf({ pricePaise, mrpPaise }: PackDto) {
+  const saved = mrpPaise - pricePaise
+  const off = offOf({ mrpPaise, pricePaise } as PackDto)
+  return off < 1 ? '' : off >= 50 ? 'Half Price' : saved >= 2000 ? `${rupees(saved)} OFF` : `${off}% OFF on MRP`
+}
+
 /**
- * A product: the photo, "% OFF" only when the price really is below the MRP, and a + in the corner that becomes − 1 +.
- * Narrow in a row that scrolls sideways, wider with larger words in a grid.
+ * A product: the photo with its size and an ADD button that becomes − 1 +, the price, the name and how soon it comes.
+ * The photo is the one the store or the admin uploaded.
  */
 export const ProductCard = memo(function ProductCard({
-  product,
-  store,
+  item,
   width,
-  index = 0,
   showStore = false,
-  onOpen,
 }: {
-  product: ProductDto
-  store: StoreDto
+  item: Item
   width: number
-  index?: number
   /** In results from several stores: whose product it is. */
   showStore?: boolean
-  onOpen: (product: ProductDto, store: StoreDto) => void
 }) {
+  const { showItem } = useActions()
+  const { product, store } = item
   const pack = packOf(product)
   if (!pack) return null
-  const isWide = width >= 140
-  const off = offOf(pack)
-  const buyable = canBuy(product)
+  const buyable = canBuy(product) && store.isOpen
+  const offer = offerOf(pack)
+  const show = () => showItem(item)
+  const isKnown = product.brand !== '' && !product.name.toLowerCase().includes(product.brand.toLowerCase())
   return (
-    <Appear delay={Math.min(index, 6) * 40}>
-      <View style={[styles.card, { width }]}>
-        <View>
-          <Press accessibilityLabel={`${product.name}, details`} onPress={() => onOpen(product, store)}>
-            <Photo icon={icons.basket} style={[styles.photo, isWide && styles.photoWide, { width }, !buyable && styles.faded]} uri={product.image} />
-          </Press>
-          {off > 0 && buyable && (
-            <View pointerEvents="none" style={styles.off}>
-              <Label style={styles.offText}>{off}% OFF</Label>
-            </View>
-          )}
-          {/* Smaller on a narrow card, so it stays clear of the + below it. */}
-          <Heart id={product.id} kind="product" name={product.name} size={isWide ? 32 : 26} style={styles.photoHeart} />
-          {!store.isOpen ? (
-            <Label style={styles.badge}>Store closed</Label>
-          ) : !buyable ? (
-            <Label style={styles.badge}>{product.isAvailable ? 'Out of stock' : 'Unavailable'}</Label>
-          ) : (
-            <View style={styles.corner}>
-              <AddButton onChoose={() => onOpen(product, store)} product={product} store={store} />
-            </View>
-          )}
-        </View>
-        <Press accessibilityLabel={`${product.name}, details`} onPress={() => onOpen(product, store)} style={[styles.body, isWide && styles.bodyWide]}>
-          <View style={styles.bodyTop}>
-            <Label style={[styles.unit, isWide && styles.unitWide]}>
-              {product.packs.length > 1 ? `${product.packs.length} pack sizes` : pack.label}
-            </Label>
-            <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.name, isWide && styles.nameWide]}>
-              {product.name}
-            </Label>
+    <View style={{ width }}>
+      <View>
+        <Press accessibilityLabel={`${product.name}, details`} onPress={show} style={styles.shot}>
+          <Photo icon={icons.basket} style={[styles.photo, { height: Math.round(width * 1.12) }, !buyable && styles.faded]} uri={product.image} />
+          <View style={styles.packSlot}>
+            <Label style={styles.pack}>{pack.label}</Label>
           </View>
-          <View style={[styles.priceRow, isWide && styles.priceRowWide]}>
-            <Label style={[styles.price, isWide && styles.priceWide]}>
-              {product.packs.length > 1 && 'From '}
-              {rupees(pack.pricePaise)}
+          {isKnown && (
+            <Label adjustsFontSizeToFit={false} style={styles.brandChip}>
+              {product.brand}
             </Label>
-            {pack.mrpPaise > pack.pricePaise && <Label style={[styles.mrp, isWide && styles.mrpWide]}>{rupees(pack.mrpPaise)}</Label>}
-          </View>
-          {showStore ? (
-            <Label adjustsFontSizeToFit={false} style={[styles.meta, isWide && styles.metaWide]}>
-              {store.name}
-            </Label>
-          ) : (
-            <View style={styles.metaRow}>
-              <Icon size={isWide ? 12 : 10} source={icons.clock} tint={g.dark} />
-              <Label style={[styles.meta, isWide && styles.metaWide]}>{store.deliveryMinutes} min</Label>
-            </View>
           )}
         </Press>
+        <AddButton item={item} />
       </View>
-    </Appear>
+      <Press accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onPress={show} style={styles.words}>
+        <View style={styles.prices}>
+          <Label style={styles.price}>{rupees(pack.pricePaise)}</Label>
+          {pack.mrpPaise > pack.pricePaise && <Label style={styles.mrp}>{rupees(pack.mrpPaise)}</Label>}
+        </View>
+        {offer !== '' && <Label style={styles.offer}>{offer}</Label>}
+        <Label adjustsFontSizeToFit={false} numberOfLines={3} style={styles.name}>
+          {product.name}
+        </Label>
+        {showStore && (
+          <Label adjustsFontSizeToFit={false} style={styles.from}>
+            {store.name}
+          </Label>
+        )}
+        <View style={styles.soon}>
+          <Icon size={11} source={icons.pie} tint={g.sub} />
+          <Label style={styles.minutes}>{store.isOpen ? `${store.deliveryMinutes} mins` : 'Closed now'}</Label>
+        </View>
+      </Press>
+    </View>
   )
 })
 
-/** A round + that becomes − 1 +. A product with several pack sizes asks which one first. */
-function AddButton({ product, store, onChoose }: { product: ProductDto; store: StoreDto; onChoose: () => void }) {
+/** ADD, which becomes − 1 +. A product with several pack sizes asks which one first. */
+function AddButton({ item }: { item: Item }) {
+  const { product, store } = item
+  const { showItem } = useActions()
   const { add, cart, setLines } = useGrocery()
   const lines = cart?.storeId === store.id ? cart.lines.filter((line) => line.productId === product.id) : []
   const quantity = lines.reduce((sum, line) => sum + line.quantity, 0)
   const last = lines.at(-1)
   const pack = packOf(product)
-  const more = () => {
-    if (product.packs.length > 1 || !pack) return onChoose()
-    if (last) setLines((now) => stepLine(now, last.packId, 1))
-    else add(store, [toLine(product, pack)])
+  const more = ({ nativeEvent: { pageX: x, pageY: y } }: GestureResponderEvent) => {
+    if (product.packs.length > 1 || !pack) return showItem(item)
+    const fly = () => flyToCart({ uri: product.image, x, y })
+    // The cart of another store: asks first.
+    if (cart && cart.storeId !== store.id) return add(store, [toLine(product, pack)], fly)
+    fly()
+    // One frame later, so the photo is already on its way when all cards look at the new cart.
+    requestAnimationFrame(() => (last ? setLines((now) => stepLine(now, last.packId, 1)) : add(store, [toLine(product, pack)])))
+  }
+  if (!store.isOpen || !canBuy(product)) {
+    return (
+      <View style={[styles.add, styles.gone]}>
+        <Label style={styles.goneText}>{!store.isOpen ? 'Closed' : product.isAvailable ? 'Sold out' : 'Not now'}</Label>
+      </View>
+    )
   }
   if (!quantity || !last) {
     return (
-      <Press accessibilityLabel={`Add ${product.name}`} bounce hitSlop={6} onPress={more} style={styles.plus}>
-        <Icon size={15} source={icons.plus} tint={g.white} />
+      <Press accessibilityLabel={`Add ${product.name}`} bounce hitSlop={6} onPress={more} style={styles.add}>
+        <Label style={styles.addText}>ADD</Label>
+        {product.packs.length > 1 && <Label style={styles.options}>{product.packs.length} options</Label>}
       </Press>
     )
   }
   return (
-    <View style={styles.stepperShadow}>
-      <Stepper name={product.name} onStep={(by) => (by === 1 ? more() : setLines((now) => stepLine(now, last.packId, -1)))} quantity={quantity} small />
+    <View style={[styles.add, styles.added]}>
+      <Press accessibilityLabel={`One less ${product.name}`} hitSlop={8} onPress={() => setLines((now) => stepLine(now, last.packId, -1))} style={styles.step}>
+        <Icon size={12} source={icons.minus} tint={g.white} />
+      </Press>
+      <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} style={[letters, styles.quantity]}>
+        {quantity}
+      </Text>
+      <Press accessibilityLabel={`One more ${product.name}`} bounce hitSlop={8} onPress={more} style={styles.step}>
+        <Icon size={12} source={icons.plus} tint={g.white} />
+      </Press>
     </View>
   )
 }
 
 export const ProductCardSkeleton = ({ width }: { width: number }) => (
-  <View style={[styles.card, { width }]}>
-    <Bone height={width >= 140 ? 136 : 76} radius={0} />
-    <View style={[styles.body, styles.bones]}>
-      <Bone height={8} radius={4} width="40%" />
-      <Bone height={10} radius={5} width="85%" />
-      <Bone height={10} radius={5} width="55%" />
-      <Bone height={12} radius={6} width="50%" />
-    </View>
+  <View style={[{ width }, styles.bones]}>
+    <Bone height={Math.round(width * 1.12) + 32} radius={12} />
+    <Bone height={18} radius={6} width="50%" />
+    <Bone height={12} radius={6} width="90%" />
+    <Bone height={12} radius={6} width="65%" />
   </View>
 )
 
 /** Products in a grid, a few in each row. The last row keeps the width of the others. */
 export function ProductGrid({
-  products,
-  storeOf,
+  items,
   wide,
-  columns,
-  showStore,
-  onOpen,
+  columns = 3,
+  ...card
 }: {
-  products: ProductDto[]
-  storeOf: (product: ProductDto) => StoreDto | undefined
+  items: Item[]
   /** The room for the grid, as measured. */
   wide: number
-  columns: 2 | 3
+  columns?: 2 | 3
   showStore?: boolean
-  onOpen: (product: ProductDto, store: StoreDto) => void
 }) {
   if (!wide) return null
   const width = Math.floor((wide - GAP * (columns - 1)) / columns)
   return (
     <View style={styles.grid}>
-      {products.map((product, i) => {
-        const store = storeOf(product)
-        return store ? (
-          <ProductCard index={i} key={product.id} onOpen={onOpen} product={product} showStore={showStore} store={store} width={width} />
-        ) : null
-      })}
+      {items.map((item) => (
+        <ProductCard item={item} key={item.product.id} width={width} {...card} />
+      ))}
     </View>
   )
 }
-export const GAP = 12
+
+/** Cards that scroll sideways, to the edges of the screen. */
+export const ProductRow = ({ items }: { items: Item[] }) => (
+  <ScrollView contentContainerStyle={styles.row} horizontal showsHorizontalScrollIndicator={false}>
+    {items.slice(0, 4).map((item) => (
+      <ProductCard item={item} key={item.product.id} width={CARD} />
+    ))}
+    <Later>
+      {items.slice(4, 12).map((item) => (
+        <ProductCard item={item} key={item.product.id} width={CARD} />
+      ))}
+    </Later>
+  </ScrollView>
+)
 
 /** One product with all its pack sizes. */
-export function ProductSheet({ product, store, onClose }: { product: ProductDto; store: StoreDto; onClose: () => void }) {
+export function ProductSheet({ item: { product, store }, onClose }: { item: Item; onClose: () => void }) {
   const { cart } = useGrocery()
   /** On iPhones the "new cart?" question cannot open over a sheet, so the sheet closes first. */
   const isOtherStore = cart !== null && cart.storeId !== store.id
@@ -188,12 +205,12 @@ export function ProductSheet({ product, store, onClose }: { product: ProductDto;
       {product.packs.map((pack) => {
         const off = offOf(pack)
         return (
-          <View key={pack.id} style={styles.pack}>
+          <View key={pack.id} style={styles.size}>
             <View style={box.fill}>
               <Label style={text.strong}>{pack.label}</Label>
               <View style={styles.priceRow}>
                 <Label style={styles.packPrice}>{rupees(pack.pricePaise)}</Label>
-                {off > 0 && <Label style={styles.mrpWide}>{rupees(pack.mrpPaise)}</Label>}
+                {off > 0 && <Label style={styles.packMrp}>{rupees(pack.mrpPaise)}</Label>}
                 {off > 0 && <Label style={styles.save}>{off}% off</Label>}
               </View>
               {pack.stock !== null && pack.stock > 0 && pack.stock <= 5 && <Words style={text.error}>Only {pack.stock} left</Words>}
@@ -216,9 +233,8 @@ function PackButton({ product, pack, store }: { product: ProductDto; pack: PackD
   if (pack.stock === 0 || !product.isAvailable) return <Label style={styles.none}>Out of stock</Label>
   if (line) return <Stepper name={product.name} onStep={(by) => setLines((now) => stepLine(now, pack.id, by))} quantity={line.quantity} />
   return (
-    <Press accessibilityLabel={`Add ${product.name}, ${pack.label}`} bounce onPress={() => add(store, [toLine(product, pack)])} style={styles.add}>
+    <Press accessibilityLabel={`Add ${product.name}, ${pack.label}`} bounce onPress={() => add(store, [toLine(product, pack)])} style={styles.choose}>
       <Label style={styles.addText}>ADD</Label>
-      <Icon size={13} source={icons.plus} tint={g.green} />
     </Press>
   )
 }
@@ -303,69 +319,7 @@ export const SellerCardSkeleton = ({ width }: { width: DimensionValue }) => (
   </View>
 )
 
-/* ---------- Brands and filters ---------- */
-
-export type Brand = { name: string; image: string; count: number }
-
-/** The brands sold here, the ones with most products first. */
-export function brandsOf(products: ProductDto[]) {
-  const found = new Map<string, Brand>()
-  for (const product of products) {
-    if (!product.brand || !product.isAvailable) continue
-    const brand = found.get(product.brand) ?? { count: 0, image: '', name: product.brand }
-    found.set(product.brand, { ...brand, count: brand.count + 1, image: brand.image || product.image })
-  }
-  return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 14)
-}
-
-export function Brands({ brands, selected, onSelect }: { brands: Brand[]; selected: string; onSelect: (name: string) => void }) {
-  if (!brands.length) return null
-  return (
-    <View>
-      <View style={styles.brandHead}>
-        <View style={styles.brandMark}>
-          <Icon size={16} source={icons.tags} tint={g.green} />
-        </View>
-        <Label accessibilityRole="header" style={styles.brandTitle}>
-          Shop by Brand
-        </Label>
-        {selected !== '' && (
-          <Press accessibilityLabel="Clear the brand filter" hitSlop={10} onPress={() => onSelect('')} style={styles.brandClear}>
-            <Icon size={13} source={icons.close} tint={g.dark} />
-            <Label style={styles.brandClearText}>Clear</Label>
-          </Press>
-        )}
-      </View>
-      <ScrollView contentContainerStyle={styles.brandRow} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={box.bleed}>
-        {brands.map(({ name, image, count }) => {
-          const isOn = name === selected
-          return (
-            <Press
-              accessibilityLabel={`${name}, ${count} products`}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: isOn }}
-              key={name}
-              onPress={() => onSelect(isOn ? '' : name)}
-              style={styles.brandItem}
-            >
-              <View style={[styles.disc, isOn && styles.discOn]}>
-                <Photo icon={icons.tags} style={styles.discPhoto} uri={image} />
-                {isOn && (
-                  <View style={styles.tick}>
-                    <Icon size={11} source={icons.check} tint={g.white} />
-                  </View>
-                )}
-              </View>
-              <Label adjustsFontSizeToFit={false} style={[styles.brandName, isOn && styles.brandNameOn]}>
-                {name}
-              </Label>
-            </Press>
-          )
-        })}
-      </ScrollView>
-    </View>
-  )
-}
+/* ---------- Filters ---------- */
 
 const sorts = [
   { icon: icons.priceDown, key: 'low', label: 'Price: low to high' },
@@ -386,19 +340,19 @@ export function FilterRail({
   lead?: ReactNode
 }) {
   return (
-    <View style={styles.filters}>
-      <ScrollView contentContainerStyle={box.chips} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={box.bleed}>
+    <View>
+      <ScrollView contentContainerStyle={styles.filters} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
         {lead}
         {lead ? <View style={styles.divider} /> : null}
-        {filterCount(value) > 0 && <Chip icon={icons.close} label="Clear" onPress={() => onChange(noFilters)} />}
+        {filterCount(value) > 0 && <Choice icon={icons.close} label="Clear" onPress={() => onChange(noFilters)} />}
         {sorts.map(({ key, label, icon }) => (
-          <Chip icon={icon} key={key} label={label} on={value.sort === key} onPress={() => onChange({ ...value, sort: value.sort === key ? '' : key })} />
+          <Choice icon={icon} key={key} label={label} on={value.sort === key} onPress={() => onChange({ ...value, sort: value.sort === key ? '' : key })} />
         ))}
         {bands.map(({ key, label }) => (
-          <Chip icon={icons.tag} key={key} label={label} on={value.band === key} onPress={() => onChange({ ...value, band: value.band === key ? '' : key })} />
+          <Choice icon={icons.tag} key={key} label={label} on={value.band === key} onPress={() => onChange({ ...value, band: value.band === key ? '' : key })} />
         ))}
         {[10, 25, 40].map((percent) => (
-          <Chip
+          <Choice
             icon={icons.percent}
             key={percent}
             label={`${percent}% off or more`}
@@ -406,7 +360,7 @@ export function FilterRail({
             onPress={() => onChange({ ...value, minOff: value.minOff === percent ? 0 : percent })}
           />
         ))}
-        <Chip icon={icons.package} label="In stock" on={value.inStock} onPress={() => onChange({ ...value, inStock: !value.inStock })} />
+        <Choice icon={icons.package} label="In stock" on={value.inStock} onPress={() => onChange({ ...value, inStock: !value.inStock })} />
       </ScrollView>
       {count !== undefined && (
         <Label style={styles.count}>
@@ -417,67 +371,69 @@ export function FilterRail({
   )
 }
 
-/** The products with a discount, the biggest first. */
-export const offersOf = (products: ProductDto[]) =>
-  products.filter((product) => productOff(product) > 0).sort((a, b) => productOff(b) - productOff(a))
-
 const styles = StyleSheet.create({
   faded: { opacity: 0.45 },
   bones: { gap: 7 },
   ink: { color: g.dark },
 
-  card: { backgroundColor: g.white, borderRadius: 22, boxShadow: '0px 4px 10px #0000000F', flex: 1, overflow: 'hidden' },
-  photo: { backgroundColor: g.lineLight, height: 76 },
-  photoWide: { height: 136 },
-  off: { backgroundColor: g.green, borderBottomRightRadius: 10, left: 0, paddingHorizontal: 7, paddingVertical: 3, position: 'absolute', top: 0 },
-  offText: { color: g.white, fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
-  badge: {
-    backgroundColor: g.floating,
-    borderRadius: 8,
-    bottom: 8,
-    color: g.white,
-    fontSize: 10,
-    fontWeight: '700',
-    left: 8,
-    overflow: 'hidden',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    position: 'absolute',
-  },
-  corner: { bottom: 8, position: 'absolute', right: 8 },
-  photoHeart: { position: 'absolute', right: 5, top: 5 },
-  plus: {
+  shot: { backgroundColor: g.lineLight, borderColor: g.line, borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
+  photo: { backgroundColor: g.lineLight, width: '100%' },
+  pack: { color: g.text, fontSize: 11.5, fontWeight: '600', lineHeight: 15 },
+  packSlot: { height: 32, justifyContent: 'center', paddingLeft: 7, width: '52%' },
+  add: {
     alignItems: 'center',
-    backgroundColor: g.green,
-    borderRadius: 15,
-    boxShadow: '0px 3px 6px #11182740',
-    height: 30,
+    backgroundColor: g.white,
+    borderColor: g.green,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    bottom: -4,
+    height: 36,
     justifyContent: 'center',
-    width: 30,
+    overflow: 'hidden',
+    position: 'absolute',
+    right: -4,
+    width: 57,
   },
-  stepperShadow: { borderRadius: 14, boxShadow: '0px 3px 6px #11182740' },
-  body: { flex: 1, gap: 4, justifyContent: 'space-between', padding: 8 },
-  bodyWide: { gap: 8, justifyContent: 'flex-start', padding: 12 },
-  bodyTop: { gap: 4 },
-  unit: { color: g.sub, fontSize: 9, fontWeight: '500' },
-  unitWide: { fontSize: 12 },
-  name: { color: g.text, fontSize: 11, fontWeight: '500', lineHeight: 15 },
-  nameWide: { fontSize: 14, fontWeight: '600', lineHeight: 20, minHeight: 40 },
-  priceRow: { alignItems: 'baseline', flexDirection: 'row', gap: 6 },
-  priceRowWide: { marginTop: 'auto' },
-  price: { color: g.dark, fontSize: 15, fontWeight: '800' },
-  priceWide: { fontSize: 18 },
-  mrp: { color: g.muted, fontSize: 10, textDecorationLine: 'line-through' },
-  mrpWide: { color: g.muted, fontSize: 12, textDecorationLine: 'line-through' },
-  metaRow: { alignItems: 'center', flexDirection: 'row', gap: 3 },
-  meta: { color: g.dark, flexShrink: 1, fontSize: 9, fontWeight: '700' },
-  metaWide: { fontSize: 11 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  addText: { color: g.green, fontSize: 14, fontWeight: '800', lineHeight: 18 },
+  options: { alignSelf: 'stretch', backgroundColor: g.tint, color: g.sub, fontSize: 9.5, fontWeight: '500', height: 14, letterSpacing: 0, lineHeight: 13, textAlign: 'center' },
+  added: { backgroundColor: g.green, flexDirection: 'row', justifyContent: 'space-between' },
+  step: { alignItems: 'center', height: 36, justifyContent: 'center', width: 19 },
+  quantity: { color: g.white, fontSize: 13.5, fontWeight: '800' },
+  gone: { borderColor: g.line },
+  goneText: { color: g.muted, fontSize: 10.5, fontWeight: '700' },
 
-  bigPhoto: { aspectRatio: 2, borderRadius: 16, width: '100%' },
+  words: { alignItems: 'flex-start', marginTop: 8 },
+  prices: { alignItems: 'center', flexDirection: 'row', gap: 3, height: 25 },
+  price: { color: g.text, fontSize: 18, fontWeight: '800', letterSpacing: 0, lineHeight: 24 },
+  mrp: { color: g.sub, flexShrink: 1, fontSize: 12, letterSpacing: 0, textDecorationLine: 'line-through' },
+  offer: { color: g.blue, fontSize: 12, fontWeight: '700', lineHeight: 17 },
+  name: { color: '#2F2F37', fontSize: 13, fontWeight: '600', lineHeight: 16.5, marginTop: 1 },
+  brandChip: {
+    backgroundColor: g.beige,
+    borderColor: g.beigeLine,
+    borderRadius: 5,
+    borderWidth: 1,
+    color: g.beigeInk,
+    fontSize: 10.5,
+    fontWeight: '700',
+    left: 6,
+    lineHeight: 16,
+    maxWidth: '85%',
+    overflow: 'hidden',
+    paddingHorizontal: 5,
+    position: 'absolute',
+    top: 6,
+  },
+  from: { color: g.sub, fontSize: 11, fontWeight: '500', lineHeight: 15, marginTop: 4 },
+  soon: { alignItems: 'center', flexDirection: 'row', gap: 3, marginTop: 5 },
+  minutes: { color: g.sub, fontSize: 11, fontWeight: '600', letterSpacing: 0.1, lineHeight: 14 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: 22 },
+  row: { gap: 13, paddingBottom: 4, paddingHorizontal: 12 },
+
+  bigPhoto: { aspectRatio: 1.12, borderRadius: 16, width: '100%' },
   brand: { backgroundColor: g.chip, borderRadius: 8, color: g.sub, fontSize: 11, fontWeight: '700', overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3 },
   about: { fontSize: 14, lineHeight: 20 },
-  pack: {
+  size: {
     alignItems: 'center',
     borderColor: g.line,
     borderRadius: 16,
@@ -488,23 +444,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  packPrice: { color: g.dark, fontSize: 16, fontWeight: '800' },
-  save: { color: g.green, fontSize: 12, fontWeight: '700' },
+  priceRow: { alignItems: 'baseline', flexDirection: 'row', gap: 6 },
+  packPrice: { color: g.text, fontSize: 16, fontWeight: '800' },
+  packMrp: { color: g.sub, fontSize: 12, textDecorationLine: 'line-through' },
+  save: { color: g.blue, fontSize: 12, fontWeight: '700' },
   none: { color: g.danger, fontSize: 12, fontWeight: '700' },
-  add: {
+  choose: {
     alignItems: 'center',
     backgroundColor: g.white,
     borderColor: g.green,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 3,
+    borderRadius: 9,
+    borderWidth: 1.2,
     justifyContent: 'center',
-    minHeight: 36,
-    paddingHorizontal: 18,
+    minHeight: 38,
+    paddingHorizontal: 24,
   },
-  addText: { color: g.green, fontSize: 13, fontWeight: '700' },
 
+  card: { backgroundColor: g.white, borderColor: g.line, borderRadius: 14, borderWidth: 1, flex: 1, overflow: 'hidden' },
   // Its width is given by the page. In a browser `flex: 0` would mean "no width at all".
   seller: { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 },
   cover: { backgroundColor: g.lineLight, height: 88, width: '100%' },
@@ -558,43 +514,9 @@ const styles = StyleSheet.create({
   sellerChip: { alignItems: 'center', backgroundColor: g.chip, borderRadius: 12, flexDirection: 'row', gap: 4, height: 24, paddingHorizontal: 8 },
   sellerChipText: { color: g.sub, fontSize: 11, fontWeight: '600' },
   closedReason: { color: g.danger, fontSize: 12, fontWeight: '600' },
+  metaRow: { alignItems: 'center', flexDirection: 'row', gap: 3 },
 
-  brandHead: { alignItems: 'center', flexDirection: 'row', marginBottom: 8 },
-  brandMark: { alignItems: 'center', backgroundColor: g.tint, borderRadius: 8, height: 28, justifyContent: 'center', marginRight: 8, width: 28 },
-  brandTitle: { color: g.text, flex: 1, fontSize: 14, fontWeight: '700', letterSpacing: 0.4 },
-  brandClear: { alignItems: 'center', flexDirection: 'row', gap: 4, minHeight: 32, paddingHorizontal: 6 },
-  brandClearText: { color: g.dark, fontSize: 12, fontWeight: '600' },
-  brandRow: { gap: 14, paddingBottom: 8, paddingHorizontal: 16 },
-  brandItem: { alignItems: 'center', width: 64 },
-  disc: {
-    alignItems: 'center',
-    backgroundColor: g.white,
-    borderColor: g.line,
-    borderRadius: 28,
-    borderWidth: 1,
-    height: 56,
-    justifyContent: 'center',
-    width: 56,
-  },
-  discOn: { borderColor: g.green, borderWidth: 2.5 },
-  discPhoto: { borderRadius: 25, height: 50, width: 50 },
-  tick: {
-    alignItems: 'center',
-    backgroundColor: g.green,
-    borderColor: g.white,
-    borderRadius: 10,
-    borderWidth: 2,
-    bottom: -2,
-    height: 20,
-    justifyContent: 'center',
-    position: 'absolute',
-    right: -2,
-    width: 20,
-  },
-  brandName: { color: g.sub, fontSize: 11, fontWeight: '500', marginTop: 6, maxWidth: 64, textAlign: 'center' },
-  brandNameOn: { color: g.dark, fontWeight: '600' },
-
-  filters: { marginBottom: 12 },
+  filters: { gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   divider: { alignSelf: 'center', backgroundColor: g.line, height: 24, width: 1 },
-  count: { color: g.sub, fontSize: 13, marginTop: 2 },
+  count: { color: g.sub, fontSize: 12.5, fontWeight: '500', paddingHorizontal: 12 },
 })

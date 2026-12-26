@@ -48,7 +48,7 @@ The API (`backend/src/modules/grocery`), the admin screens and the Grocery pages
 
 Saved items and ratings, the same as in Food:
 
-- **Saved items (wishlist).** A heart on every product and store saves it for the customer (`grocery_favorites`). The Customer app shows them on the "Saved" page, the Wishlist tab of the bar at the bottom. API: `GET /grocery/favorites`, `PUT /grocery/favorites`, `DELETE /grocery/favorites/:kind/:id`, where kind is `store` or `product`.
+- **Saved items (wishlist).** A heart on every product and store saves it for the customer (`grocery_favorites`). The Customer app shows them on the "Saved" page, which no button opens at the moment. API: `GET /grocery/favorites`, `PUT /grocery/favorites`, `DELETE /grocery/favorites/:kind/:id`, where kind is `store` or `product`.
 - **Ratings and reviews.** A customer rates a delivered order once, with 1 to 5 stars and an optional comment (`grocery_reviews`). It is added to the store's `rating_sum` and `rating_count` in the same transaction; the store's rating is one divided by the other, with one decimal. API: `POST /grocery/orders/:id/review` and `GET /grocery/stores/:id/reviews` (no login). The store sends `rating` and `ratingCount`, the order sends `review`.
 - A review has an `is_hidden` mark that takes it out of the list. No admin page sets it: "Seller Reviews" only lists reviews.
 - The migration `20261224180000_grocery_extras` adds the two tables and the two columns.
@@ -60,7 +60,8 @@ Admin pages. All are connected, under `/grocery/admin`:
 - **Price Adjustment:** moves the price and the MRP of many products together, after a preview, and can be reverted until a newer run covers the same products.
 - **Seller withdrawals:** a seller asks through the API (`/partner/stores/:storeId/withdrawals`) and an admin approves, rejects or marks it paid. The Vendor app has no page for it yet.
 - **Customers:** blocking one blocks the account in the whole app, not only in Grocery.
-- **Saved, but without effect yet:** coupons, campaigns, cashback and banners (the cart, checkout and app do not read them), delivery cash limits, sign-up documents (the Vendor app does not ask for them).
+- **Saved, but without effect yet:** coupons, campaigns and cashback (the cart, checkout and app do not read them), delivery cash limits, sign-up documents (the Vendor app does not ask for them).
+- **Banners** show on the first page of Grocery in the Customer app, after the app's own first one. Best size: 1080 × 492. Without any, the app shows its own.
 - **Subscribers, feedback and safety reports** have an API but no app page that sends them.
 - **Delivery money pages** are empty, because stores deliver their own orders.
 
@@ -68,7 +69,7 @@ Admin lists and reports are read from the orders, stores and customers that exis
 
 - **API**, all under `/grocery/admin` and for admins only: `GET /dashboard`, `GET /report` (sums of delivered orders: by store, all together, and the tax by source; plus how many orders are in each status), `GET /lists/orders?list=...` (the newest orders of one list: `all`, `delivered`, `with_delivery_partner`, `cancelled`, `cancelled_by_customer`, `payment_due`, `paid`, `cash`, `free_delivery`) and `GET /customers` (customers who ordered groceries). `from` and `to` are days in India such as `2026-12-24`, both counted in. A list gives at most 500 rows and says with `hasMore` that some were left out. The routes are in `admin-lists.routes.ts`, the queries in `reports.service.ts`, the sums in `totals.ts` and the contracts in `shared/contracts/grocery/reports.ts`.
 - **Order Management:** "Assigned to Delivery" (orders a delivery partner reached the store for; empty until the delivery app is connected to Grocery), "Cancellation Requests" (orders the customer cancelled, with the reason; a customer cancels without asking, so nothing waits for an answer) and "Cancelled" (who cancelled, why and when).
-- **Payments & Refunds:** all, pending (cash still to collect), successful (collected) and offline payments are lists of orders. "Payment Failed", "Refund Pending" and "Refunded" say why they are empty: every order is cash on delivery.
+- **Payments & Refunds:** all, pending (cash still to collect), successful (collected) and offline payments are lists of orders. "Refunded" lists cancelled orders that were paid online: the money is in the customer's wallet. "Payment Failed" and "Refund Pending" stay empty: a failed payment can be tried again until the order is cancelled, and a refund is booked at once.
 - **Reports:** Transaction Report, Order Report, Seller Sales Report, Tax Report, and the Expense Report (delivery fees the platform waived). Money is counted from delivered orders placed in the days chosen. No GST is charged on the delivery fee, and GST on the commission is not worked out yet.
 - **Customer List:** name, phone, orders, total of delivered orders and the first order date.
 - **Seller Commission:** each store's rate, changed in the row with the store update (`PUT /grocery/admin/stores/:id`). A change applies to new orders only.

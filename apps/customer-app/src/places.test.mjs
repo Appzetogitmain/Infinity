@@ -4,7 +4,7 @@ import { test } from 'node:test'
 // The JS engine of the phones has none. pbf 5 needs it, so stay on 4.
 delete globalThis.TextDecoder
 const { default: Pbf } = await import('pbf')
-const { metresBetween, named, readTile, showDistance, tilesAround, titleOf, toDelivery, toFields, toPlace } = await import(
+const { metresBetween, named, readTile, showDistance, tilesAround, titleOf, toDelivery, toFields, toPlace, upToBuilding } = await import(
   './places.ts'
 )
 
@@ -100,4 +100,10 @@ test('a map tile is read without TextDecoder', () => {
   assert.equal(rest.length, 0)
   assert.equal(spot.name, name)
   assert.deepEqual(tilesAround(spot), [{ x: 11644, y: 7125 }])
+})
+
+test('shows an address up to the building', () => {
+  assert.equal(upToBuilding('Block B, 3rd floor, Corporate House, RNT Marg, Indore'), 'Block B, 3rd floor, Corporate House')
+  assert.equal(upToBuilding('Block B, Block B, 3rd floor, Corporate House, RNT Marg'), 'Block B, 3rd floor, Corporate House')
+  assert.equal(upToBuilding('Main Road'), 'Main Road')
 })

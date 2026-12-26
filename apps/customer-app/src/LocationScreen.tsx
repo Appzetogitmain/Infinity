@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -16,10 +16,11 @@ import { AddAddressScreen } from './AddAddressScreen'
 import type { User } from './auth'
 import { t } from './language'
 import location from './NativeLocation'
-import { nearby, showDistance, titleOf } from './places'
+import { AT_HOME, metresBetween, nearby, showDistance, titleOf } from './places'
 import type { Address, Place } from './places'
 import { SearchField, PlaceResults, PlaceRow, describe, phonePoint, placeAt } from './PlaceSearch'
 import { RevealScreen, rise } from './RevealScreen'
+import { readSaved, storage } from './storage'
 import { Icon, Label, Text, color, themed, tone } from './ui'
 
 const { ACCESS_COARSE_LOCATION: COARSE, ACCESS_FINE_LOCATION: FINE } =
@@ -37,14 +38,38 @@ type Here =
   | { state: 'refused' } // no permission
   | { state: 'failed' } // location is off, or no internet
 
+type Spot = Place & { metres: number }
+/** Where the phone was the last time and what is around it. The page starts with it, because an exact place takes seconds. */
+type Known = { place: Place; near: Spot[]; at: number }
+const KNOWN = 'location:1'
+/** So long the phone is taken to be where it was. */
+const FRESH_MS = 2 * 60_000
+
+const keep = (known: Known) => void storage.setItem(KNOWN, JSON.stringify(known)).catch(() => {})
+
+/** Finds what is around the place of the phone, and keeps both for the next time the page opens. */
+export async function keepAround(place: Place) {
+  const spots = (await nearby(place)).slice(0, 10)
+  const near = await Promise.all(spots.map(async (spot) => ({ ...(await describe(spot)), metres: spot.metres })))
+  keep({ at: Date.now(), near, place })
+  return near
+}
+
 /** Where the phone is now. Android asks for the exact place only together with the rough one. */
-async function findHere(): Promise<Here> {
+async function findHere(known?: Known): Promise<Here> {
   try {
     if (location) {
       const answers = await PermissionsAndroid.requestMultiple([FINE, COARSE])
       if (answers[COARSE] !== 'granted') return { state: 'refused' }
     }
-    return { state: 'found', place: await placeAt(await phonePoint()) }
+    if (known && Date.now() - known.at < FRESH_MS) return { state: 'found', place: known.place }
+    const point = await phonePoint()
+    // Still there: its address needs no new search.
+    if (known && metresBetween(point, known.place) < AT_HOME) {
+      keep({ ...known, at: Date.now() })
+      return { state: 'found', place: known.place }
+    }
+    return { state: 'found', place: await placeAt(point) }
   } catch {
     return { state: 'failed' }
   }
@@ -64,34 +89,44 @@ export function LocationScreen({
 }) {
   const insets = useSafeAreaInsets()
   const [here, setHere] = useState<Here>({ state: 'finding' })
-  const [near, setNear] = useState<(Place & { metres: number })[]>()
+  const [near, setNear] = useState<Spot[]>()
+  // Set while the place that shows is the one of the last time, and may be left already.
+  const checking = useRef<Promise<Here>>(undefined)
+  const gone = useRef(false)
   const [text, setText] = useState('')
   const [adding, setAdding] = useState<{ x: number; y: number }>() // point that page opens from
   const [saved, setSaved] = useState(false) // a new address, which closes both pages
   const { addresses = [] } = user
   const place = here.state === 'found' ? here.place : undefined
 
-  useEffect(() => {
-    void findHere().then(setHere)
-  }, [])
-
-  useEffect(() => {
-    if (!place) return
-    let old = false
-    nearby(place)
-      .then((spots) =>
-        Promise.all(
-          spots
-            .slice(0, 10)
-            .map(async (spot) => ({ ...(await describe(spot)), metres: spot.metres }))
-        )
-      )
-      .then((places) => !old && setNear(places))
-      .catch(() => !old && setNear([]))
-    return () => {
-      old = true
+  const look = async (known?: Known) => {
+    checking.current = findHere(known)
+    const next = await checking.current
+    checking.current = undefined
+    setHere(next)
+    if (next.state === 'found' && next.place !== known?.place) {
+      setNear(undefined)
+      void keepAround(next.place).then(setNear, () => setNear([]))
     }
-  }, [place])
+    return next
+  }
+
+  const start = useEffectEvent((known?: Known) => {
+    if (known) {
+      setHere({ state: 'found', place: known.place })
+      setNear(known.near)
+    }
+    void look(known)
+  })
+  useEffect(() => {
+    gone.current = false
+    void readSaved<Known>(KNOWN)
+      .catch(() => undefined)
+      .then(start)
+    return () => {
+      gone.current = true
+    }
+  }, [])
 
   // The page of the new address has closed itself, so this one goes too.
   const finish = useEffectEvent(onClose)
@@ -101,8 +136,7 @@ export function LocationScreen({
 
   const locate = () => {
     setHere({ state: 'finding' })
-    void findHere().then((next) => {
-      setHere(next)
+    void look().then((next) => {
       // Android does not ask again after the second no.
       if (next.state === 'refused') {
         Alert.alert(t('Location is not allowed'), t('Allow it for Infinity in the settings.'), [
@@ -145,8 +179,17 @@ export function LocationScreen({
         >
           {(during, close) => {
             const pick = (next: Place) => {
+              gone.current = true
               onSave({ ...user, place: next })
               close()
+            }
+            const pickHere = () => {
+              if (!place) return locate()
+              if (!checking.current) return pick(place)
+              setHere({ state: 'finding' })
+              void checking.current.then((next) => {
+                if (next.state === 'found' && !gone.current) pick(next.place)
+              })
             }
             return (
               <Animated.View style={[styles.page, { paddingTop: insets.top }, rise(during, 0.45)]}>
@@ -182,7 +225,7 @@ export function LocationScreen({
                         <Action
                           icon={require('./images/locate.png')}
                           label="Use current location"
-                          onPress={() => (place ? pick(place) : locate())}
+                          onPress={pickHere}
                           text={
                             {
                               finding: 'Finding where you are...',

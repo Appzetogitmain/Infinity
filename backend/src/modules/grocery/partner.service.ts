@@ -250,7 +250,7 @@ export async function removeProduct(storeId: string, id: string) {
 /** The store never sees the customer's delivery code: it has to ask for it at the door. */
 export const storeScope = (storeId: string, actorId: string, where: Prisma.GroceryOrderWhereInput = {}): orders.Scope => ({
   viewer: 'store',
-  where: { AND: [{ storeId }, where] },
+  where: { AND: [{ storeId }, orders.reachedStore, where] },
   actorId,
 })
 
@@ -272,11 +272,11 @@ export const startOfDayInIndia = (now: Date) => new Date(Math.floor((now.getTime
 export async function summary(storeId: string, now = new Date()): Promise<StoreSummary> {
   const [today, waiting, inProgress, productCount, outOfStock, lowStock] = await Promise.all([
     db.groceryOrder.findMany({
-      where: { storeId, createdAt: { gte: startOfDayInIndia(now) } },
+      where: { storeId, ...orders.reachedStore, createdAt: { gte: startOfDayInIndia(now) } },
       select: { bill: true, order: { select: { status: true } } },
       take: 5000,
     }),
-    db.groceryOrder.count({ where: { storeId, order: { status: 'created' } } }),
+    db.groceryOrder.count({ where: { storeId, ...orders.reachedStore, order: { status: 'created' } } }),
     db.groceryOrder.count({ where: { storeId, order: { status: { notIn: ['created', ...finalStates] } } } }),
     db.groceryProduct.count({ where: { storeId } }),
     db.groceryProduct.count({ where: { storeId, packs: { some: { stock: 0 } } } }),
@@ -392,7 +392,7 @@ export function insightsOf(
 export async function insights(storeId: string, range: StoreInsightsQuery): Promise<StoreInsights> {
   const [rows, onSale] = await Promise.all([
     db.groceryOrder.findMany({
-      where: { storeId, createdAt: dayRange(range) },
+      where: { storeId, ...orders.reachedStore, createdAt: dayRange(range) },
       select: {
         createdAt: true,
         bill: true,

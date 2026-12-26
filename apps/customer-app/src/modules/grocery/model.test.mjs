@@ -2,6 +2,18 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as m from './model.ts'
 
+test('an online order waits for its payment, and a cancelled one says where the money is', () => {
+  const order = (paymentMethod, paymentStatus, status = 'created') => ({ paymentMethod, paymentStatus, status })
+  assert.equal(m.isUnpaid(order('online', 'due')), true)
+  assert.equal(m.isUnpaid(order('online', 'paid')), false)
+  assert.equal(m.isUnpaid(order('cash', 'due')), false)
+  assert.equal(m.describeOrder(order('online', 'due')), 'Waiting for your payment')
+  assert.equal(m.describeOrder(order('cash', 'due')), 'Waiting for the store to accept')
+  assert.deepEqual(m.paymentOf(order('cash', 'due')), ['Cash on delivery', 'Pay on delivery'])
+  assert.deepEqual(m.paymentOf(order('online', 'refunded', 'cancelled_by_customer')), ['Online', 'The money is back in your wallet'])
+  assert.deepEqual(m.paymentOf(order('online', 'not_needed', 'cancelled_by_admin')), ['Online', 'Nothing to pay'])
+})
+
 const pack = { id: 'p1', label: '500 ml', pricePaise: 3000, mrpPaise: 3300, stock: 3 }
 const milk = { id: 'milk', name: 'Milk', image: '', packs: [pack, { ...pack, id: 'p2', label: '1 L', stock: 0 }] }
 
@@ -34,13 +46,57 @@ test('orders again only what is in stock', () => {
 })
 
 test('filters and sorts products', () => {
-  const product = (id, pricePaise, mrpPaise, stock = null) => ({ id, name: id, brand: '', isAvailable: true, packs: [{ id, label: '1', pricePaise, mrpPaise, stock }] })
+  const product = (id, pricePaise, mrpPaise, stock = null) => ({ product: { id, name: id, brand: '', isAvailable: true, packs: [{ id, label: '1', pricePaise, mrpPaise, stock }] } })
   const list = [product('rice', 12000, 15000), product('salt', 2000, 2000), product('oil', 30000, 40000, 0)]
   const none = m.noFilters
-  assert.deepEqual(m.applyFilters(list, { ...none, sort: 'low' }).map((p) => p.id), ['salt', 'rice', 'oil'])
-  assert.deepEqual(m.applyFilters(list, { ...none, sort: 'disc' }).map((p) => p.id), ['oil', 'rice', 'salt'])
-  assert.deepEqual(m.applyFilters(list, { ...none, band: 'u50' }).map((p) => p.id), ['salt'])
-  assert.deepEqual(m.applyFilters(list, { ...none, minOff: 25 }).map((p) => p.id), ['oil'])
-  assert.deepEqual(m.applyFilters(list, { ...none, inStock: true }).map((p) => p.id), ['rice', 'salt'])
+  assert.deepEqual(m.applyFilters(list, { ...none, sort: 'low' }).map(({ product }) => product.id), ['salt', 'rice', 'oil'])
+  assert.deepEqual(m.applyFilters(list, { ...none, sort: 'disc' }).map(({ product }) => product.id), ['oil', 'rice', 'salt'])
+  assert.deepEqual(m.applyFilters(list, { ...none, band: 'u50' }).map(({ product }) => product.id), ['salt'])
+  assert.deepEqual(m.applyFilters(list, { ...none, minOff: 25 }).map(({ product }) => product.id), ['oil'])
+  assert.deepEqual(m.applyFilters(list, { ...none, inStock: true }).map(({ product }) => product.id), ['rice', 'salt'])
   assert.equal(m.filterCount({ ...none, sort: 'low', inStock: true }), 2)
+})
+
+const store = (id, extra = {}) => ({ id, isOpen: true, name: id, ...extra })
+const item = (id, name, { brand = '', categoryId = 'c1', mrpPaise = 10000, pricePaise = 10000, stock = null } = {}) => ({
+  id,
+  brand,
+  categoryId,
+  image: '',
+  isAvailable: true,
+  name,
+  packs: [{ id: `${id}-pack`, label: '1 kg', mrpPaise, pricePaise, stock }],
+})
+const near = [
+  { categories: [{ id: 'c1', name: 'Atta, Rice & Dal' }], products: [item('a', 'Aashirvaad Atta'), item('b', 'Basmati Rice', { stock: 0 })], store: store('first') },
+  { categories: [{ id: 'c1', name: 'Atta, Rice & Dal' }], products: [item('c', 'aashirvaad atta'), item('d', 'Eggs', { categoryId: 'c2' })], store: store('second') },
+]
+
+test('lists what can be bought, the nearest store first and nothing twice', () => {
+  const items = m.itemsOf(near)
+  assert.deepEqual(items.map(({ product, store, aisle }) => [product.id, store.id, aisle]), [['a', 'first', 'Atta, Rice & Dal'], ['d', 'second', '']])
+})
+
+test('puts every category under a heading, also one it does not know', () => {
+  const names = ['Fruits & Vegetables', 'Groceries', 'Dairy, Bread & Eggs', 'Atta, Rice & Dal', 'Oil, Ghee & Masala', 'Snacks & Biscuits', 'Beverages', 'Personal Care', 'Cleaning & Household', 'Baby & Pet Care', 'Sweets & Chocolates', 'Zebra']
+  const groups = Object.fromEntries(m.groupAisles(names.map((name) => ({ name }))).map(({ title, aisles }) => [title, aisles.map(({ name }) => name)]))
+  assert.deepEqual(groups, {
+    'Beauty & Personal Care': ['Personal Care', 'Baby & Pet Care'],
+    'Grocery & Kitchen': ['Fruits & Vegetables', 'Groceries', 'Dairy, Bread & Eggs', 'Atta, Rice & Dal', 'Oil, Ghee & Masala', 'Zebra'],
+    'Household Essentials': ['Cleaning & Household'],
+    'Snacks & Drinks': ['Snacks & Biscuits', 'Beverages', 'Sweets & Chocolates'],
+  })
+})
+
+test('says how much is off, or the lowest price when that is little', () => {
+  assert.equal(m.dealOf([]), undefined)
+  assert.deepEqual(m.dealOf([item('a', 'A'), item('b', 'B', { mrpPaise: 20000 })]), { off: 50 })
+  assert.deepEqual(m.dealOf([item('a', 'A'), item('b', 'B', { pricePaise: 9800 })]), { fromPaise: 9800 })
+})
+
+test('finds by name first, then by brand and category, also for more than one', () => {
+  const items = m.itemsOf([{ ...near[0], products: [item('dal', 'Toor Dal'), item('x', 'Fresh Egg Tray'), item('atta', 'Atta Chakki'), item('y', 'Whole Wheat', { brand: 'Atta King' })] }])
+  assert.deepEqual(m.findItems(items, 'atta').map(({ product }) => product.id), ['atta', 'y', 'dal', 'x'])
+  assert.deepEqual(m.findItems(items, ' eggs ').map(({ product }) => product.id), ['x'])
+  assert.deepEqual(m.findItems(items, ''), [])
 })

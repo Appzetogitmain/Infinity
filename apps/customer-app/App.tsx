@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, Alert, Dimensions, StatusBar, StyleSheet, View } from 'react-native'
+import { Animated, Alert, StatusBar, StyleSheet, View } from 'react-native'
 import type { GestureResponderEvent, ViewInstance } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { HistoryScreen } from './src/HistoryScreen'
 import { HomeScreen } from './src/HomeScreen'
 import { LocateScreen } from './src/LocateScreen'
-import { LocationScreen } from './src/LocationScreen'
+import { LocationScreen, keepAround } from './src/LocationScreen'
 import { LoginScreen } from './src/LoginScreen'
 import { countUnread, NotificationsScreen } from './src/NotificationsScreen'
 import { OfflineScreen } from './src/OfflineScreen'
@@ -22,9 +22,9 @@ import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { applyLanguage, t } from './src/language'
 import { FoodModule } from './src/modules/food'
-import { GroceryModule } from './src/modules/grocery'
+import { GroceryModule, warmGrocery } from './src/modules/grocery'
 import { MobilityModule } from './src/modules/mobility'
-import { AT_HOME, lineOf, metresBetween, titleOf } from './src/places'
+import { AT_HOME, lineOf, metresBetween, titleOf, upToBuilding } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
@@ -50,11 +50,6 @@ export default function App() {
   const [notifications, setNotifications] = useState<Point>() // over the page it opens from
   const [module, setModule] = useState<ModuleId>()
   const closeModule = useCallback(() => setModule(undefined), [])
-  // From the Profile button of a module's bar, at the bottom right of the screen.
-  const openProfileFromBar = useCallback(() => {
-    const { height, width } = Dimensions.get('window')
-    setPage({ name: 'profile', from: { x: Math.min(width, 430) * 0.85, y: height - 40 } })
-  }, [])
   const covered = (page ?? notifications ?? module) !== undefined
   const openerOf = (id: ModuleId) => (built.includes(id) ? () => setModule(id) : undefined)
 
@@ -73,6 +68,14 @@ export default function App() {
         setLogin(!saved)
       })
   }, [])
+
+  // Once the home page has settled.
+  const isHome = !!user && !login
+  useEffect(() => {
+    if (!isHome) return
+    const timer = setTimeout(warmGrocery, 1500)
+    return () => clearTimeout(timer)
+  }, [isHome])
 
   const save = (next: User) => {
     applyTheme(next.theme)
@@ -131,7 +134,7 @@ export default function App() {
                 onOpen={open}
                 openerOf={openerOf}
                 pin={pin}
-                place={user.place ? ('label' in user.place ? titleOf(user.place) : lineOf(user.place)) : user.city}
+                place={user.place ? upToBuilding('label' in user.place ? titleOf(user.place) : lineOf(user.place)) : user.city}
                 unread={countUnread(user)}
               />
             </View>
@@ -160,7 +163,7 @@ export default function App() {
         <FoodModule onClose={closeModule} user={user} />
       )}
       {user && module === 'grocery' && (
-        <GroceryModule onClose={closeModule} onProfile={openProfileFromBar} user={user} />
+        <GroceryModule covered={(page ?? notifications) !== undefined} onClose={closeModule} onLocation={(event) => open('location', event)} user={user} />
       )}
       {user && page?.name === 'profile' && (
         <ProfileScreen
@@ -196,6 +199,8 @@ export default function App() {
         <LocateScreen
           // Every visit starts where the phone is, or at the saved address the user is standing at.
           onPlace={({ city, place }) => {
+            // So "Select location" opens with it. Without an address it is only the city.
+            if (place.address) void keepAround(place).catch(() => {})
             const now = latest.current
             // It can come late, when the user already picked another place.
             if (!now || now.place !== user.place) return

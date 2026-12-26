@@ -18,6 +18,7 @@ import { logger } from '@/config/logger'
 import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
+import { postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { getLimits } from './delivery.service'
@@ -61,6 +62,14 @@ type Driver = { name: string; phone: string; vehicleNumber: string }
 /** When the store accepted it. */
 const acceptedAt = (row: Row) => row.order.events.find((event) => event.toStatus === 'confirmed')?.createdAt ?? null
 
+type Payment = { paymentMethod: string; paymentStatus: string }
+/** An online order the customer still has to pay. Until then it can only be cancelled. */
+const isUnpaid = ({ paymentMethod, paymentStatus }: Payment) => paymentMethod === 'online' && paymentStatus === 'due'
+/** Leaves out online orders that were never paid: the store does not hear of them. */
+export const reachedStore: Prisma.GroceryOrderWhereInput = {
+  NOT: { paymentMethod: 'online', paymentStatus: { in: ['due', 'not_needed'] } },
+}
+
 function toDto(row: Row, viewer: Actor, driver: Driver | null): GroceryOrderDto {
   const status = row.order.status as GroceryState
   return {
@@ -94,7 +103,7 @@ function toDto(row: Row, viewer: Actor, driver: Driver | null): GroceryOrderDto 
     riderPayPaise: viewer === 'admin' || viewer === 'driver' ? row.riderPayPaise : null,
     storeLocation: { latitude: row.store.latitude, longitude: row.store.longitude },
     askedAt: calls.askedAt(row.orderId, acceptedAt(row))?.toISOString() ?? null,
-    next: nextStates(viewer, status, !!row.driverId),
+    next: nextStates(viewer, status, !!row.driverId).filter((to) => !isUnpaid(row) || isCancelled(to)),
     events: row.order.events.map((event) => ({
       status: event.toStatus,
       reason: event.reason,
@@ -221,8 +230,8 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
     return get(customerScope(customer.id), earlier.id)
   }
 
-  // Cash is the only way to pay, so a customer an admin blocked from it cannot order.
-  if (await db.groceryCashBlock.findUnique({ where: { customerId: customer.id } })) {
+  const isCash = input.paymentMethod === 'cash'
+  if (isCash && (await db.groceryCashBlock.findUnique({ where: { customerId: customer.id } }))) {
     throw ApiError.conflict('Cash on delivery is not available on this account. Please contact support.', 'CASH_BLOCKED')
   }
   const { quote, settings, store, itemsPaise } = await priceCart({ ...input, location: input.address.location })
@@ -231,7 +240,7 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
   if (totalPaise !== input.expectedTotalPaise) {
     throw ApiError.conflict('Prices changed since you opened your cart. Please check the new total.', 'PRICE_CHANGED')
   }
-  if (settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
+  if (isCash && settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
     throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')
   }
   const { riderPayPaise } = await getLimits()
@@ -272,8 +281,29 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
       })
     },
   })
-  void tellStore(id)
+  // An online order waits for the payment. See onPaid.
+  if (isCash) void tellStore(id)
   return get(customerScope(customer.id), id)
+}
+
+/* ---------- Paying online ---------- */
+
+/** What core/payments asks before it starts a payment. */
+export async function amountDue(tx: Prisma.TransactionClient, orderId: string) {
+  const row = await tx.groceryOrder.findUnique({ where: { orderId }, include: { order: true } })
+  if (!row || !isUnpaid(row)) throw ApiError.conflict('There is nothing to pay for this order.', 'NOTHING_TO_PAY')
+  return Number(row.order.totalPaise)
+}
+
+/** False when the order was paid already or cancelled in the meantime: the money then goes to the customer's balance. */
+export async function onPaid(tx: Prisma.TransactionClient, orderId: string, amountPaise: number) {
+  const { count } = await tx.groceryOrder.updateMany({
+    where: { orderId, paymentMethod: 'online', paymentStatus: 'due', order: { totalPaise: amountPaise } },
+    data: { paymentStatus: 'paid' },
+  })
+  // ponytail: a second later, when the payment is saved. If the server stops in that second the store only sees it in its list.
+  if (count) setTimeout(() => void tellStore(orderId), 1000)
+  return count > 0
 }
 
 /* ---------- Changing ---------- */
@@ -303,7 +333,7 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
     actorId: scope.actorId,
     reason,
     alsoSave: async (tx, order) => {
-      const driverId = await lockDriver(tx, id)
+      const { driverId, ...payment } = await lockOrder(tx, id)
       if (scope.viewer === 'driver' && driverId !== scope.actorId) {
         throw ApiError.conflict('This order is no longer yours.', 'NOT_ALLOWED')
       }
@@ -311,9 +341,19 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
       if (!nextStates(scope.viewer, order.status as GroceryState, !!driverId).includes(to)) {
         throw ApiError.conflict('This change is no longer possible.', 'NOT_ALLOWED')
       }
+      if (isUnpaid(payment) && !isCancelled(to)) throw ApiError.conflict('The customer has not paid this order yet.', 'NOT_PAID')
       if (to === 'delivered') await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'paid' } })
       if (isCancelled(to)) {
-        await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'not_needed' } })
+        const isPaid = payment.paymentStatus === 'paid'
+        await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: isPaid ? 'refunded' : 'not_needed' } })
+        if (isPaid) {
+          await postEntry(tx, {
+            accountId: order.customerId,
+            amountPaise: Number(order.totalPaise),
+            kind: 'refund',
+            reference: `grocery-refund:${id}`,
+          })
+        }
         // Back on the shelf. A pack that is not counted, or was removed, is left alone.
         for (const line of row.items) {
           await tx.groceryPack.updateMany({
@@ -332,13 +372,13 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
 }
 
 /**
- * Locks the grocery order until the transaction ends and says who has it. So a delivery partner cannot take or
- * give back an order while it is being moved.
+ * Locks the grocery order until the transaction ends and says who has it and how it is paid. So a delivery partner
+ * cannot take or give back an order while it is being moved, and a payment cannot arrive in between.
  */
-async function lockDriver(tx: Prisma.TransactionClient, orderId: string) {
-  const [row] = await tx.$queryRaw<{ driverId: string | null }[]>`
-    SELECT driver_id AS "driverId" FROM grocery_orders WHERE order_id = ${orderId}::uuid FOR UPDATE`
-  return row?.driverId ?? null
+async function lockOrder(tx: Prisma.TransactionClient, orderId: string) {
+  const [row] = await tx.$queryRaw<({ driverId: string | null } & Payment)[]>`
+    SELECT driver_id AS "driverId", payment_method AS "paymentMethod", payment_status AS "paymentStatus" FROM grocery_orders WHERE order_id = ${orderId}::uuid FOR UPDATE`
+  return row ?? { driverId: null, paymentMethod: '', paymentStatus: '' }
 }
 
 /* ---------- Delivery partners ---------- */
@@ -388,7 +428,7 @@ export async function accept(accountId: string, id: string) {
     if (await tx.groceryOrder.count({ where: { ...unfinished(accountId), orderId: { not: id } } })) {
       throw ApiError.conflict('Finish the order you have before you take another.', 'HAS_ORDER')
     }
-    if (await lockDriver(tx, id)) throw taken()
+    if ((await lockOrder(tx, id)).driverId) throw taken()
     // Read after the lock, so a move the store made in the meantime is seen.
     if (!(await tx.order.count({ where: { id, module, status: { in: waitingForDriver } } }))) throw taken()
     await tx.groceryOrder.update({ where: { orderId: id }, data: { driverId: accountId } })
@@ -445,18 +485,19 @@ export async function resend(scope: Scope, id: string) {
   return get(scope, id)
 }
 
-/** Cancels orders nobody accepted. Runs every minute in the worker. */
+/** Cancels orders nobody accepted or paid. The time of an online order starts again when it is paid. Runs every minute in the worker. */
 export async function cancelUnanswered() {
   const { unansweredMinutes } = await getSettings()
+  const since = new Date(Date.now() - unansweredMinutes * 60_000)
   const rows = await db.groceryOrder.findMany({
-    where: { order: { status: 'created' }, createdAt: { lt: new Date(Date.now() - unansweredMinutes * 60_000) } },
-    select: { orderId: true },
+    where: { order: { status: 'created', payments: { none: { paidAt: { gte: since } } } }, createdAt: { lt: since } },
+    select: { orderId: true, paymentMethod: true, paymentStatus: true },
     take: 100,
   })
   let cancelled = 0
-  for (const { orderId } of rows) {
+  for (const { orderId, ...payment } of rows) {
     try {
-      const reason = 'The store did not answer in time.'
+      const reason = isUnpaid(payment) ? 'It was not paid in time.' : 'The store did not answer in time.'
       await changeStatus({ viewer: 'system', where: {} }, orderId, { to: 'cancelled_by_admin', reason })
       cancelled++
     } catch (error) {

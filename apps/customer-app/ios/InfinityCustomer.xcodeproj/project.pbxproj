@@ -11,6 +11,11 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		F16700A012F6000000000000 /* figtree_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F16700B012F6000000000000 /* figtree_regular.ttf */; };
+		F16700A022F6000000000000 /* figtree_medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F16700B022F6000000000000 /* figtree_medium.ttf */; };
+		F16700A032F6000000000000 /* figtree_semibold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F16700B032F6000000000000 /* figtree_semibold.ttf */; };
+		F16700A042F6000000000000 /* figtree_bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F16700B042F6000000000000 /* figtree_bold.ttf */; };
+		F16700A052F6000000000000 /* figtree_extrabold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F16700B052F6000000000000 /* figtree_extrabold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -24,6 +29,11 @@
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = InfinityCustomer/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = InfinityCustomer/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		F16700B012F6000000000000 /* figtree_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = figtree_regular.ttf; path = ../android/app/src/main/res/font/figtree_regular.ttf; sourceTree = "<group>"; };
+		F16700B022F6000000000000 /* figtree_medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = figtree_medium.ttf; path = ../android/app/src/main/res/font/figtree_medium.ttf; sourceTree = "<group>"; };
+		F16700B032F6000000000000 /* figtree_semibold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = figtree_semibold.ttf; path = ../android/app/src/main/res/font/figtree_semibold.ttf; sourceTree = "<group>"; };
+		F16700B042F6000000000000 /* figtree_bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = figtree_bold.ttf; path = ../android/app/src/main/res/font/figtree_bold.ttf; sourceTree = "<group>"; };
+		F16700B052F6000000000000 /* figtree_extrabold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = figtree_extrabold.ttf; path = ../android/app/src/main/res/font/figtree_extrabold.ttf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -46,6 +56,11 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				F16700B012F6000000000000 /* figtree_regular.ttf */,
+				F16700B022F6000000000000 /* figtree_medium.ttf */,
+				F16700B032F6000000000000 /* figtree_semibold.ttf */,
+				F16700B042F6000000000000 /* figtree_bold.ttf */,
+				F16700B052F6000000000000 /* figtree_extrabold.ttf */,
 			);
 			name = InfinityCustomer;
 			sourceTree = "<group>";
@@ -159,6 +174,11 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				F16700A012F6000000000000 /* figtree_regular.ttf in Resources */,
+				F16700A022F6000000000000 /* figtree_medium.ttf in Resources */,
+				F16700A032F6000000000000 /* figtree_semibold.ttf in Resources */,
+				F16700A042F6000000000000 /* figtree_bold.ttf in Resources */,
+				F16700A052F6000000000000 /* figtree_extrabold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -6,8 +6,9 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Done
 
-- Grocery API: stores, catalog, cart, orders with cash on delivery, saved items, ratings, the seller side and the admin side. Details in [the spec](../../modules/M03-grocery.md#what-is-built).
-- Customer app and the seller side of the Vendor app
+- Grocery API: stores, catalog, cart, orders paid in cash or online, saved items, ratings, the seller side and the admin side. Details in [the spec](../../modules/M03-grocery.md#what-is-built).
+- Customer app, with a new design in mint: Home and Categories at the bottom, and at the top one icon for each main category of the admin. Banners of the admin show in it
+- The seller side of the Vendor app
 - Server for delivery partners (`/grocery/driver/...`, resend for the store), unit tests only.
 - Every admin page is connected to the API, in the same design as our other app. Some save things that no app uses yet. Reading was checked; saving was not tried in a browser.
 
@@ -19,7 +20,13 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 - A page for the delivery partner's pay, and a record of the cash partners hold and what they are paid
 - Try the save, approve and delete buttons of the admin pages with a real admin login
-- Connect coupons, campaigns and banners to the Customer app and to checkout
+- Connect coupons and campaigns to the Customer app and to checkout
+- Online payment: save the Razorpay keys and the webhook secret in the developer panel, then try a payment, a cancelled payment and a refund on a phone. It was only tested with unit tests
+- Correct the notes of the admin's payment pages (`Lists.tsx`, `MoneySellerWithdrawals.tsx`): they still say that every order is cash. Give "refunded" a label in `desk.tsx` and in `paymentStatuses`
+- Wallet payment in the cart: it shows as "Coming soon"
+- Give "Your orders", "Saved" and the list of all stores a place in the Customer app: no button opens them now
+- Give the categories transparent pictures in the admin; most have a sample circle with the word "CATEGORY". Electronics and Decor have no products yet
+- Correct the note on the admin page Banners: it still says that the Customer app does not read them
 - A Withdraw page and document upload for sellers in the Vendor app
 - Decide how a store pays commission on a cash order, and who pays for a coupon
 - Get the open questions answered
@@ -31,6 +38,8 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-26, ajaypanchal761: grocery orders can be paid online. `paymentMethod` is `cash` or `online`. An online order starts as `due`; the store, its lists and numbers do not see it until core/payments reports it paid (`onPaid`), and it can only be cancelled until then. Cancelling a paid order puts the money into the customer's wallet (`refunded`). An order nobody pays or accepts is cancelled after the time in Settings, which starts again with the payment. The cash limit and the cash block count only for cash. The keys are read from the developer panel, not from `.env`; it has none yet, so no real payment was made.
+- 2026-12-26, ajaypanchal761: the Customer app's Grocery screens are rebuilt (`apps/customer-app/src/modules/grocery`): first page, Categories, category page, search, product sheet, cart, orders, store and saved pages. `Browse.tsx` is gone. The icons at the top are the main categories of the server, without their names; `tabs.ts` picks the icon and colour of each by its name, and a name it does not know gets a basket. The shop last seen near an address is kept on the phone (`lastShop` in `shelves.ts`) and shows at once until the server answers, so a price can be old for a moment. When a type in it changes, give its key `SAVED` the next number. The address is always the place of the home page; "Change" opens the app's own "Select a location". A product that is added flies into the cart (`Flight.tsx`). The bill always shows the platform fee and the GST of the server, also when they are 0 in the admin's Settings. "Pay using" offers Online and cash; Wallet is "Coming soon". Photos of categories, products, stores and banners come from the server; the app's own pictures (`design/grocery`) only decorate or stand in where there is none.  The first page was looked at on a phone with the development database, the other pages mostly in the browser preview only; no order was placed. `banner-fresh.jpg`, `banner-snacks.jpg` and `banner-kitchen.jpg` are no longer used.
 - 2026-12-25, shubhamjamliya: a delivery partner can now take a grocery order (offers, accept, status, release); the store can ask again and can no longer mark "picked up" or "delivered" once one has it. The partner's pay is `riderPayPaise` in `/grocery/admin/delivery-limits`, 0 until saved, and has no screen yet. The cash of an order a partner delivered no longer counts as held by the store (seller withdrawals and insights), but **nothing records what the partner holds**. Migration `20261226109000_grocery_riders` was applied to `infinity_dev` the same day; grocery orders failed on PCs until then.
 - 2026-12-24, shubhamjamliya: all Grocery admin pages have the design of our other app and are connected, with a dashboard of coloured boxes. New: sellers and approvals, admin catalog, stock with history and a sheet to upload, price adjustment with preview and revert, seller withdrawals and methods, coupons, campaigns, banners, cashback, subscribers, feedback and safety reports. **A product that a seller adds or changes now waits for an admin**, and customers see only approved ones; the Vendor app shows this. `GET /lists/customers` is replaced by `GET /customers`. Blocking a customer here blocks the account in the whole app. Three migrations that only add are applied to the development database: `20261226106000_grocery_catalog`, `..107000_grocery_desk` and `..108000_grocery_withdrawals_and_marketing`; without them the Grocery API fails. Each page was opened in a browser with a stand-in login and read-only answers from the development database. No save, approve or delete button was tried, no real admin login was used, and the integration tests were not run.
 - 2026-12-24, shubhamjamliya: sellers can add many products from a pasted list (`partner-extra.*`), see their storefront, and add or switch stores. `npm run db:import` now gives each store a made-up owner, so someone can log in as the seller; the 11 sample stores in the development database have one.

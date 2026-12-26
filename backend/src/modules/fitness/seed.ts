@@ -226,17 +226,28 @@ async function seed() {
 /** Nobody: the sample data is not the work of one admin. */
 const NOBODY = '00000000-0000-0000-0000-000000000000'
 
+const pictures = { image: '', banner: '-banner', photo: '-photo' } as const
+
 /** The files are always kept, because each server has its own storage. A picture an admin chose is never replaced. */
 async function seedActivities() {
   const keep = async (name: string) => saveFile('fitness/activities', await readFile(new URL(`images/${name}.webp`, import.meta.url)), '.webp')
+  let added = 0
+  const list = []
   const before = await listActivities()
-  const files = new Map(await Promise.all(activityIds.map(async (id) => [id, { image: await keep(id), banner: await keep(`${id}-banner`) }] as const)))
-  const isNew = before.some(({ image }) => !image)
-  const list = before.map((one) => ({ ...one, image: one.image || files.get(one.id)!.image, banner: one.banner || files.get(one.id)!.banner }))
-  // With new ones among them, all stand in the usual order again.
-  if (isNew) list.sort((a, b) => activityIds.indexOf(a.id) - activityIds.indexOf(b.id))
-  if (isNew) await saveAppSettings({ [ACTIVITIES]: JSON.stringify(activitiesSchema.parse(list)) }, NOBODY)
-  console.log(isNew ? 'Added the pictures of the activities' : 'The activities have pictures and stay as they are')
+  for (const one of before) {
+    const next = { ...one }
+    for (const [key, ending] of Object.entries(pictures) as [keyof typeof pictures, string][]) {
+      const path = await keep(`${one.id}${ending}`)
+      if (next[key]) continue
+      next[key] = path
+      added++
+    }
+    list.push(next)
+  }
+  // With new activities among them, all stand in the usual order again.
+  if (list.length > before.filter(({ image }) => image).length) list.sort((a, b) => activityIds.indexOf(a.id) - activityIds.indexOf(b.id))
+  if (added) await saveAppSettings({ [ACTIVITIES]: JSON.stringify(activitiesSchema.parse(list)) }, NOBODY)
+  console.log(`Added ${added} pictures of activities`)
 }
 
 await seed().then(seedActivities).finally(() => db.$disconnect())

@@ -46,6 +46,7 @@ export const sessionDto = (row: Row): SessionDto => ({
   placesLeft: Math.max(0, row.capacity - row.held),
   waiting: row._count.bookings,
   status: row.status as SessionDto['status'],
+  distanceKm: null,
 })
 
 /** Nobody else can take or give back a place in this class until the transaction ends. */
@@ -76,7 +77,7 @@ export async function browse({ day, venueId, category, ...place }: z.infer<typeo
   const far = new Map(from ? rows.map((row) => [row.id, kmBetween(row.venue, from)]) : [])
   return rows
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || (far.get(a.id) ?? 0) - (far.get(b.id) ?? 0))
-    .map(sessionDto)
+    .map((row) => ({ ...sessionDto(row), distanceKm: far.get(row.id) ?? null }))
 }
 
 /* ---------- The owner ---------- */

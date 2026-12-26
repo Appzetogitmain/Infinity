@@ -8,7 +8,7 @@ import { ApiError } from '@/utils/ApiError'
 export const ACTIVITIES = 'FITNESS_ACTIVITIES'
 
 const names: Record<ActivityId, string> = { ...categoryNames, gym: 'Gyms', trainer: 'Trainers', court: 'Courts' }
-export const usual: Activity[] = activityIds.map((id) => ({ id, name: names[id], image: '', banner: '', isActive: true }))
+export const usual: Activity[] = activityIds.map((id) => ({ id, name: names[id], image: '', banner: '', photo: '', isActive: true }))
 const storedSchema = z.array(z.unknown()).transform((list) => list.flatMap((one) => activitySchema.safeParse(one).data ?? []))
 
 /** Undefined when nobody saved them yet. Activities that came after the last save stand at the end. */

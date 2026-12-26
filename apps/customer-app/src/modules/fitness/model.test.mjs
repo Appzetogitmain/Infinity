@@ -78,3 +78,32 @@ test('the map shows all places', () => {
   assert.ok(Math.abs(view.latitude - 22.7) < 1e-9 && view.zoom > 9 && view.zoom < 12)
   assert.equal(m.viewOf([{ latitude: 22.6, longitude: 75.8 }]).zoom, 14)
 })
+
+test('the calendar has whole weeks around today', () => {
+  const weeks = m.calendarWeeks('2026-12-26')
+  assert.deepEqual([weeks.length, weeks[0][0], weeks[0][6], weeks[4][6]], [5, '2026-12-20', '2026-12-26', '2027-01-23'])
+  assert.equal(m.monthOf('2027-01-02'), 'January 2027')
+  assert.deepEqual(m.dayParts('2027-01-01'), ['Fri', '1'])
+})
+
+test('classes are searched, filtered and sorted', () => {
+  const one = (id, more) => ({ id, name: 'Yoga', trainerName: 'Meera', venue: { name: 'Prana' }, level: 'all', startsAt: '2027-01-01T04:00:00Z', pricePaise: 20000, placesLeft: 3, waiting: 0, distanceKm: 2, ...more })
+  const list = [
+    one('a', { level: 'advanced', startsAt: '2027-01-01T09:00:00Z', pricePaise: 0 }), one('b', { trainerName: 'Rohan', placesLeft: 0, distanceKm: 1 }),
+    one('c', { startsAt: '2027-01-01T05:00:00Z', waiting: 1, distanceKm: null }),
+  ]
+  const ids = (more) => m.pickClasses(list, { level: '', onlyFree: false, onlyOpen: false, search: '', sort: 'time', ...more }).map(({ id }) => id).join('')
+  assert.equal(ids({}), 'bca')
+  assert.equal(ids({ sort: 'near' }), 'bac')
+  assert.equal(ids({ sort: 'price' }), 'abc')
+  assert.equal(ids({ search: ' rohan' }), 'b')
+  assert.equal(ids({ level: 'beginner' }), 'bc')
+  assert.equal(ids({ onlyFree: true }), 'a')
+  assert.equal(ids({ onlyOpen: true }), 'a')
+})
+
+test('a cancelled booking no longer counts as booked', () => {
+  const at = (status) => ({ session: { id: 's' }, status })
+  assert.equal(m.bookingOf([at('cancelled'), at('expired'), { session: null, status: 'confirmed' }], 's'), undefined)
+  assert.equal(m.bookingOf([at('cancelled'), at('waitlisted')], 's').status, 'waitlisted')
+})

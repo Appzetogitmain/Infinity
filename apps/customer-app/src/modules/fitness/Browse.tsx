@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { venueSchema, venueTypeNames, venueTypes } from '@shared/contracts/fitness'
@@ -7,13 +7,13 @@ import type { Activity, VenueDto, VenueType } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
-import { lineOf, titleOf, upToBuilding } from '../../places'
 import { Appear, Icon, Label } from '../../ui'
 import { whenOf } from './Bookings'
 import { activityOf, nextStep, sorts, sortVenues, splitBookings } from './model'
 import type { Sort } from './model'
 import { Body, box, Btn, Chip, Failed, Header, icons, Notice, Option, Photo, Press, Sheet, Skeletons, text, v, Words } from './parts'
 import { useFitness } from './store'
+import { SearchBar, Top } from './Top'
 
 const listSchema = z.array(venueSchema)
 
@@ -28,8 +28,8 @@ export function useVenues(search = '', type?: VenueType) {
 
 /** The first page: where the customer is, search, what comes next, the activities, and the places near them. */
 export function Browse() {
-  const { onClose, onLocation, onNotifications, open, place, saved, tabSpace } = useFitness()
-  const { bottom, top } = useSafeAreaInsets()
+  const { onClose, open, place, saved, tabSpace } = useFitness()
+  const { bottom } = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [type, setType] = useState<VenueType>()
@@ -46,49 +46,8 @@ export function Browse() {
 
   return (
     <>
-      <View style={[styles.top, { paddingTop: top + 8 }]}>
-        <Press accessibilityLabel="Back" hitSlop={12} onPress={onClose}>
-          <Icon size={26} source={icons.back} tint={v.text} />
-        </Press>
-        <View style={box.fill}>
-          <Label accessibilityRole="header" style={styles.title}>Fitness & Sports</Label>
-          <Press accessibilityLabel="Change your location" hitSlop={8} onPress={onLocation} style={styles.where}>
-            <Icon size={15} source={icons.pin} tint={v.teal} />
-            <Label adjustsFontSizeToFit={false} style={styles.place}>
-              {place ? upToBuilding('label' in place ? titleOf(place) : lineOf(place)) : 'Choose your location'}
-            </Label>
-            <Icon size={14} source={icons.chevron} tint={v.teal} />
-          </Press>
-        </View>
-        <Press accessibilityLabel="Notifications" hitSlop={10} onPress={onNotifications}>
-          <Icon size={26} source={icons.bell} tint={v.text} />
-        </Press>
-      </View>
-      <View style={styles.search}>
-        <Icon size={20} source={icons.search} tint={v.text} />
-        <TextInput
-          accessibilityLabel="Search gyms, studios and classes"
-          autoCorrect={false}
-          cursorColor={v.teal}
-          maxLength={60}
-          onChangeText={setQuery}
-          placeholder="Search gyms, sports, classes"
-          placeholderTextColor={v.sub}
-          returnKeyType="search"
-          style={styles.input}
-          value={query}
-        />
-        {query !== '' && (
-          <Press accessibilityLabel="Clear search" hitSlop={8} onPress={() => setQuery('')}>
-            <Icon size={18} source={icons.close} tint={v.sub} />
-          </Press>
-        )}
-        <View style={styles.rule} />
-        <Press accessibilityLabel={isFiltered ? 'Filter, in use' : 'Filter'} hitSlop={8} onPress={() => setIsFiltering(true)}>
-          <Icon size={22} source={icons.filter} tint={isFiltered ? v.teal : v.text} />
-          {isFiltered && <View style={styles.dot} />}
-        </Press>
-      </View>
+      <Top onBack={onClose} title="Fitness & Sports" />
+      <SearchBar isFiltered={isFiltered} label="Search gyms, sports, classes" onChange={setQuery} onFilter={() => setIsFiltering(true)} value={query} />
 
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: bottom + tabSpace + 24 }]}
@@ -290,14 +249,6 @@ function VenueCard({ venue }: { venue: VenueDto }) {
 }
 
 const styles = StyleSheet.create({
-  top: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingBottom: 10, paddingHorizontal: 16 },
-  title: { color: v.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-  where: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 5, maxWidth: '100%' },
-  place: { color: v.teal, flexShrink: 1, fontSize: 14, fontWeight: '600' },
-  search: { alignItems: 'center', backgroundColor: v.field, borderRadius: 16, flexDirection: 'row', gap: 10, height: 50, marginHorizontal: 16, paddingHorizontal: 14 },
-  input: { color: v.text, flex: 1, fontSize: 15, height: 50, padding: 0 },
-  rule: { backgroundColor: '#C9CDD3', height: 24, width: 1 },
-  dot: { backgroundColor: v.teal, borderRadius: 4, height: 8, position: 'absolute', right: -2, top: -2, width: 8 },
   content: { gap: 18, padding: 16, paddingTop: 14 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 

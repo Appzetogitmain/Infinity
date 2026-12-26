@@ -114,7 +114,7 @@ object RequestOverlay {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(12), dp(18), dp(12))
         background = GradientDrawable().apply {
-          setColor(Color.parseColor("#0C2454"))
+          setColor(Color.parseColor("#111827"))
           val r = dp(24).toFloat()
           cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         }
@@ -145,7 +145,7 @@ object RequestOverlay {
         setPadding(dp(4), 0, dp(4), 0)
         setTextColor(Color.parseColor(if (filled) "#FFFFFF" else "#374151"))
         background =
-            if (filled) round(Color.parseColor("#1D4ED8"), 16)
+            if (filled) round(Color.parseColor("#C2410C"), 16)
             else round(Color.WHITE, 16, Color.parseColor("#D1D5DB"))
         stateListAnimator = null
         setOnClickListener { onClick(this) }

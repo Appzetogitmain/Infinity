@@ -5,7 +5,6 @@ import { raiseSosSchema, rideRouteSchema, sosSchema } from '@shared/contracts/mo
 import type { DriverStep, RideDto } from '@shared/contracts/mobility'
 import { StreetMap } from '../../StreetMap'
 import type { Marker } from '../../StreetMap'
-import { vehiclePhoto } from '../../Vehicles'
 import { drawnVehicle, modeOfService } from '../../mode'
 import { api } from '../../api'
 import { distance, rupees, showDate } from '../../format'
@@ -89,8 +88,7 @@ function TripMap({ ride }: { ride: RideDto }) {
   ]
   // On the way, only the next place matters.
   const me = nextStep(ride) ? duty.place : undefined
-  const drawn = drawnVehicle(modeOfService(ride.service), duty.vehicle)
-  if (me) markers.unshift({ ...me, id: 'me', kind: 'me', photo: vehiclePhoto[drawn] })
+  if (me) markers.unshift({ ...me, id: 'me', kind: 'me', vehicle: drawnVehicle(modeOfService(ride.service), duty.vehicle) })
   return <StreetMap covered={insets.top} fit={me ? [me, targetOf(ride)] : markers} isFixed markers={markers} road={road} style={styles.map} />
 }
 

@@ -16,7 +16,8 @@ const card = NativeModules.RequestCard as
       consume: () => Promise<string | null>
       showTest: () => void
       startSharing: (url: string, token: string) => void
-      stopSharing: () => void
+      /** Ends when no position is on its way any more. */
+      stopSharing: () => Promise<null>
     }
   | undefined
 
@@ -40,13 +41,20 @@ async function acceptFromCard() {
 /** A phone that is logged out stops ringing. */
 export const forgetRequestCard = () => card?.setSignedIn(false)
 
+let startAgain = () => {}
+
 /** While online the phone keeps sending its position, also when another app is in front. */
 export function useOnlineService(isOnline: boolean, token: string) {
   useEffect(() => {
-    if (isOnline) card?.startSharing(`${API_BASE}/driver/presence`, token)
-    else card?.stopSharing()
+    startAgain = () => card?.startSharing(`${API_BASE}/driver/presence`, token)
+    if (isOnline) startAgain()
+    else void card?.stopSharing()
   }, [isOnline, token])
 }
+/** Before going offline, so its last position does not come after that. */
+export const pauseSharing = async () => card?.stopSharing()
+/** The driver is still online: going offline failed. */
+export const resumeSharing = () => startAgain()
 
 /**
  * Draw it while someone is logged in. It registers the phone for requests, acts on "Accept" of the

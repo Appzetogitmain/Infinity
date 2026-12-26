@@ -12,6 +12,7 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.uimanager.ViewManager
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlin.concurrent.thread
 
 /** What the app's JavaScript (src/requestCard.tsx) may ask of the card. */
 class RequestCardModule(private val context: ReactApplicationContext) :
@@ -69,9 +70,14 @@ class RequestCardModule(private val context: ReactApplicationContext) :
     LocationShareService.start(context, url, token)
   }
 
+  /** Answers when no position is on its way any more, so "offline" can be the last word. */
   @ReactMethod
-  fun stopSharing() {
-    LocationShareService.stop(context)
+  fun stopSharing(promise: Promise) {
+    val last = LocationShareService.stop(context)
+    thread {
+      last?.join()
+      promise.resolve(null)
+    }
   }
 }
 

@@ -10,7 +10,7 @@ Theme: night drive. Charcoal and taxi yellow. The logo keeps its own colours on 
 | `vehicles.py` | Splits them into body and wheels, so the app can make them drive |
 | `cab-outline.png` | Shape of the white cab for `vehicles.py` |
 | `parcel.mjs` | Makes the delivery bike from the bike taxi: parcel box and "DELIVERY" on the tank. Needs Node and Chrome |
-| `home.mjs` | Draws the delivery rider of the map and the icons of the tabs, map, bell and order sheet. Needs Node and Chrome |
+| `home.mjs` | Draws the delivery rider, bike taxi, auto and cab of the map, seen from behind, and the icons of the tabs, map, bell and order sheet. Needs Node and Chrome |
 | `art.py` | Night city, headlight beam and line icons |
 
 Needs Python with `numpy`, `scipy`, `pillow` and `opencv-python`. Run from the project folder:

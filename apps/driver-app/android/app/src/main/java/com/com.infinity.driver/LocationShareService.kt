@@ -86,27 +86,31 @@ class LocationShareService : Service(), LocationListener {
 
   private fun post() {
     val location = latest ?: return
-    val saved = prefs(this)
-    val url = saved.getString("url", null) ?: return
-    val token = saved.getString("token", null) ?: return
     val body = JSONObject()
         .put("isOnline", true)
         .put("location", JSONObject().put("latitude", location.latitude).put("longitude", location.longitude))
-    thread {
-      runCatching {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.requestMethod = "PUT"
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 10_000
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.setRequestProperty("Authorization", "Bearer $token")
-        connection.outputStream.use { it.write(body.toString().toByteArray()) }
-        val status = connection.responseCode
-        connection.disconnect()
-        // Signed out, blocked or no longer approved: nothing more to send.
-        if (status == 401 || status == 403) handler.post { stop(this) }
-      }
+    synchronized(lock) {
+      val saved = prefs(this)
+      val url = saved.getString("url", null) ?: return
+      val token = saved.getString("token", null) ?: return
+      sending = thread { put(url, token, body.toString()) }
+    }
+  }
+
+  private fun put(url: String, token: String, body: String) {
+    runCatching {
+      val connection = URL(url).openConnection() as HttpURLConnection
+      connection.requestMethod = "PUT"
+      connection.connectTimeout = 10_000
+      connection.readTimeout = 10_000
+      connection.doOutput = true
+      connection.setRequestProperty("Content-Type", "application/json")
+      connection.setRequestProperty("Authorization", "Bearer $token")
+      connection.outputStream.use { it.write(body.toByteArray()) }
+      val status = connection.responseCode
+      connection.disconnect()
+      // Signed out, blocked or no longer approved: nothing more to send.
+      if (status == 401 || status == 403) handler.post { stop(this) }
     }
   }
 
@@ -137,6 +141,10 @@ class LocationShareService : Service(), LocationListener {
     private const val CHANNEL = "online"
     private const val EVERY_MS = 25_000L
 
+    /** Nothing is sent after `stop`, except what `sending` already sends. */
+    private val lock = Any()
+    private var sending: Thread? = null
+
     private fun prefs(context: Context) = context.getSharedPreferences("online", Context.MODE_PRIVATE)
 
     fun start(context: Context, url: String, token: String) {
@@ -151,9 +159,11 @@ class LocationShareService : Service(), LocationListener {
       }
     }
 
-    fun stop(context: Context) {
+    /** Gives the thread of the last position, which may still be on its way. */
+    fun stop(context: Context): Thread? = synchronized(lock) {
       prefs(context).edit().clear().apply()
       context.stopService(Intent(context, LocationShareService::class.java))
+      sending
     }
   }
 }

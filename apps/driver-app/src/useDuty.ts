@@ -5,6 +5,8 @@ import { api } from './api'
 import type { Driver } from './auth'
 import { LocationError, locate } from './location'
 import { vehicleOf } from './modules/mobility/vehicles'
+import { createPresence } from './presence'
+import { pauseSharing, resumeSharing } from './requestCard'
 import { messageOf } from './useLoad'
 
 /** The server offers no rides to a driver whose last position is older than 90 seconds. */
@@ -32,14 +34,25 @@ export function useDuty(
     setLocationError(e instanceof LocationError ? e : undefined)
   }, [])
 
+  const [presence] = useState(() =>
+    createPresence(
+      async () => {
+        const location = await locate()
+        setPlace(location)
+        return location
+      },
+      (isOnline, location) => api('/driver/presence', driverSchema, { body: { isOnline, location }, method: 'PUT' })
+    )
+  )
+
   /** Sends where the driver is now. Throws with the reason. */
   const share = useCallback(async () => {
-    const location = await locate()
-    setPlace(location)
-    onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: true, location }, method: 'PUT' }))
+    const next = await presence.share()
+    if (!next) return // offline since
+    onDriver(next)
     setError('')
     setLocationError(undefined)
-  }, [onDriver])
+  }, [onDriver, presence])
 
   const changing = useRef(false) // a second tap may come before the screen shows the first one
 
@@ -51,12 +64,14 @@ export function useDuty(
     setLocationError(undefined)
     try {
       if (online) {
+        presence.start()
         await share()
         setSince(Date.now())
       } else {
-        onDriver(await api('/driver/presence', driverSchema, { body: { isOnline: false }, method: 'PUT' }))
+        onDriver(await presence.stop(pauseSharing))
       }
     } catch (e) {
+      if (!online) resumeSharing()
       fail(e)
     }
     changing.current = false

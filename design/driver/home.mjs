@@ -1,6 +1,6 @@
 /**
- * Draws the pictures of the captain's home screen: the delivery rider on the map, seen from behind,
- * and the icons of the tabs, the map and a delivery request. Icons are one colour, the app tints them.
+ * Draws the pictures of the captain's home screen: the delivery rider, bike taxi, auto and cab on the map,
+ * all seen from behind, and the icons of the tabs, the map and a delivery request. Icons are one colour, the app tints them.
  * Usage, from the project folder (needs Node and Google Chrome; set CHROME if it is elsewhere):
  *   node design/driver/home.mjs apps/driver-app/src/images
  */
@@ -40,6 +40,54 @@ const rider = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 144">
   <rect x="43" y="110" width="14" height="5" rx="2.5" fill="#e5383b"/>
 </svg>`
 
+// Without the parcel box: the back of the rider, and the seat for the passenger.
+const bike = rider
+  .replace(/<rect x="28" y="58"[^]*?<\/g>/, `<path d="M50 48v34" stroke="#e29f00" stroke-width="2" stroke-linecap="round"/>
+  <path d="M35 66c9 5 21 5 30 0" fill="none" stroke="#fff3c4" stroke-width="4"/>
+  <path d="M35 88c0-6 6-9 15-9s15 3 15 9v9c0 3-2 5-5 5H40c-3 0-5-2-5-5z" fill="#3a3b42"/>
+  <path d="M39 87c2-3 6-4 11-4s9 1 11 4" fill="none" stroke="#5b5c65" stroke-width="2.5" stroke-linecap="round"/>`)
+  .replace('height="5" rx="2.5" fill="#e5383b"/>', 'height="5" rx="2.5" fill="#e5383b"/>\n  <rect x="41" y="117" width="18" height="8" rx="1.5" fill="#ffc21a" stroke="#1b1b1d" stroke-width="1.2"/>')
+
+const shade = (id, from, to) =>
+  `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`
+
+const cab = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>${shade('body', '#ffffff', '#d3d7de')}${shade('glass', '#5d6775', '#232830')}${shade('roof', '#ffffff', '#e8ebef')}</defs>
+  <ellipse cx="60" cy="108" rx="50" ry="8" fill="#000" opacity=".18"/>
+  <rect x="17" y="84" width="18" height="26" rx="6" fill="${INK}"/><rect x="85" y="84" width="18" height="26" rx="6" fill="${INK}"/>
+  <path d="M43 9h34l3 16H40z" fill="#ffc21a" stroke="#d99a00" stroke-width="1.5" stroke-linejoin="round"/>
+  <text x="60" y="20.4" font-family="Arial, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle" fill="${INK}">TAXI</text>
+  <path d="M38 24h44c5 0 8 2 10 7l9 25H19l9-25c2-5 5-7 10-7z" fill="url(#roof)" stroke="#aab0ba" stroke-width="1.5"/>
+  <path d="M40 30h40c3 0 5 1 6 4l7 20H27l7-20c1-3 3-4 6-4z" fill="url(#glass)"/>
+  <path d="M42 33h15L46 51H33z" fill="#fff" opacity=".16"/>
+  <path d="M13 51h8M99 51h8" stroke="#8d949f" stroke-width="7" stroke-linecap="round"/>
+  <path d="M20 54h80c6 0 9 4 9 10v26c0 6-3 9-9 9H20c-6 0-9-3-9-9V64c0-6 3-10 9-10z" fill="url(#body)" stroke="#aab0ba" stroke-width="1.5"/>
+  <path d="M24 60h72" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M13 66h19c3 0 4 2 3 5l-2 6c-1 2-2 3-4 3H13zM107 66H88c-3 0-4 2-3 5l2 6c1 2 2 3 4 3h16z" fill="#e5383b"/>
+  <path d="M14 70h14M106 70H92" stroke="#ff9a8f" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="43" y="68" width="34" height="13" rx="2" fill="#ffc21a" stroke="${INK}" stroke-width="1.5"/>
+  <path d="M48 74.5h24" stroke="${INK}" stroke-width="3" stroke-dasharray="4 2.2"/>
+  <path d="M12 88h96v3c0 6-3 9-8 9H20c-5 0-8-3-8-9z" fill="#3a3b42"/>
+</svg>`
+
+const auto = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>${shade('top', '#ffd04a', '#f0a900')}${shade('low', '#17a058', '#0b6e39')}${shade('pane', '#5d6775', '#232830')}</defs>
+  <ellipse cx="60" cy="110" rx="42" ry="7" fill="#000" opacity=".18"/>
+  <rect x="21" y="86" width="15" height="25" rx="6" fill="${INK}"/><rect x="84" y="86" width="15" height="25" rx="6" fill="${INK}"/>
+  <path d="M34 10h52c7 0 11 4 12 11l4 45H18l4-45c1-7 5-11 12-11z" fill="url(#top)" stroke="#c98d00" stroke-width="1.5"/>
+  <path d="M34 15h52" stroke="#ffeaa6" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M27 24 24 62M93 24l3 38" stroke="#d99a00" stroke-width="2" stroke-linecap="round"/>
+  <rect x="38" y="25" width="44" height="25" rx="6" fill="url(#pane)" stroke="#c98d00" stroke-width="2"/>
+  <path d="M44 28h13L48 47h-7V31z" fill="#fff" opacity=".16"/>
+  <path d="M17 64h86l3 26c1 4-2 7-7 7H21c-5 0-8-3-7-7z" fill="url(#low)" stroke="#075229" stroke-width="1.5"/>
+  <path d="M19 68h82" stroke="#5fd096" stroke-width="2" stroke-linecap="round"/>
+  <rect x="19" y="74" width="12" height="13" rx="3" fill="#e5383b"/><rect x="89" y="74" width="12" height="13" rx="3" fill="#e5383b"/>
+  <path d="M22 78h6M92 78h6" stroke="#ff9a8f" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="42" y="75" width="36" height="13" rx="2" fill="#ffc21a" stroke="${INK}" stroke-width="1.5"/>
+  <path d="M48 81.5h24" stroke="${INK}" stroke-width="3" stroke-dasharray="4 2.2"/>
+  <path d="M15 95h90" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
+</svg>`
+
 const line = (shapes) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`
 
@@ -63,6 +111,9 @@ const icons = {
 
 const pictures = [
   { name: 'rider.webp', type: 'image/webp', svg: rider, width: 200, height: 288 },
+  { name: 'bike-back.webp', type: 'image/webp', svg: bike, width: 200, height: 288 },
+  { name: 'cab-back.webp', type: 'image/webp', svg: cab, width: 288, height: 288 },
+  { name: 'auto-back.webp', type: 'image/webp', svg: auto, width: 288, height: 288 },
   ...Object.entries(icons).map(([name, svg]) => ({ name: `${name}.png`, type: 'image/png', svg, width: 96, height: 96 })),
 ]
 

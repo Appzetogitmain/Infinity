@@ -177,3 +177,91 @@ describe('memberships and the door', () => {
     await call('get', '/admin/summary', stranger.auth).expect(401)
   })
 })
+
+describe('courts, trainers and lessons', () => {
+  const day = addDays(dayIn(new Date()), 2)
+  const resource = async (more: object) =>
+    (
+      await call('post', `/partner/venues/${venueId}/resources`, owner.auth, {
+        pricePaise: price, openTime: '06:00', closeTime: '10:00', days: [0, 1, 2, 3, 4, 5, 6], ...more,
+      }).expect(201)
+    ).body.data.id as string
+  const court = (name: string, more = {}) => resource({ kind: 'space', name, skills: ['Football'], capacity: 10, ...more })
+  const hours = async (id: string) => (await call('get', `/resources/${id}/slots?day=${day}`).expect(200)).body.data as { startsAt: string; isFree: boolean }[]
+  const take = (who: Person, resourceId: string, startsAt: string, more = {}) =>
+    call('post', '/slot-bookings', who.auth, { resourceId, startsAt, expectedTotalPaise: price, cautionRead: true, ...more })
+
+  it('sells an hour once, blocks both halves with the whole, and frees it again', async () => {
+    const whole = await court('Turf')
+    const [a, b] = [await court('Half A', { parentId: whole }), await court('Half B', { parentId: whole })]
+    const first = (await hours(whole))[0]!.startsAt
+    const [x, y] = [await person('customer'), await person('customer')]
+    const answers = await Promise.all([take(x, whole, first), take(y, whole, first)])
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+    for (const half of [a, b]) expect((await hours(half))[0]!.isFree).toBe(false)
+    const [won, who] = answers[0].status === 201 ? [answers[0], x] : [answers[1], y]
+    await call('post', `/bookings/${won.body.data.id}/cancel`, who.auth).expect(200)
+    expect((await hours(whole))[0]!.isFree).toBe(true)
+
+    await take(x, a, first).expect(201)
+    expect([(await hours(whole))[0]!.isFree, (await hours(b))[0]!.isFree]).toEqual([false, true])
+  })
+
+  it('pays everyone back when a court is closed', async () => {
+    const id = await court('Court to close')
+    const who = await person('customer')
+    const booking = (await take(who, id, (await hours(id))[0]!.startsAt).expect(201)).body.data.id
+    await payBooking(booking)
+    await call('post', `/partner/venues/${venueId}/resources/${id}/close`, owner.auth, { from: day, to: day, reason: 'The floor is wet.' }).expect(200)
+    expect((await call('get', `/bookings/${booking}`, who.auth)).body.data).toMatchObject({ status: 'cancelled', refundPaise: price })
+    expect((await hours(id)).some(({ isFree }) => isFree)).toBe(false)
+  })
+
+  it('lets only a trainer who is approved for children teach them, and asks for a guardian', async () => {
+    const trainerId = await resource({ kind: 'trainer', name: 'Dev', skills: ['Swimming'], certificate: 'Test 12345' })
+    await call('get', `/resources/${trainerId}`).expect(404)
+    const lesson = {
+      name: 'Kids', category: 'swimming', trainerName: 'Dev', startsAt: `${day}T12:00:00Z`, lengthMinutes: 45, pricePaise: 0, capacity: 2,
+      minAge: 6, maxAge: 12, coaches: 1, learnersPerCoach: 2, safety: 'Lifeguard', trainerId,
+    }
+    await call('post', `/admin/trainers/${trainerId}/approve`, admin, { childSafe: false }).expect(200)
+    await call('post', `/partner/venues/${venueId}/sessions`, owner.auth, lesson).expect(422)
+    await call('post', `/admin/trainers/${trainerId}/approve`, admin, { childSafe: true }).expect(200)
+    const sessionId = (await call('post', `/partner/venues/${venueId}/sessions`, owner.auth, lesson).expect(201)).body.data[0].id
+    await call('post', `/partner/venues/${venueId}/sessions`, owner.auth, lesson).expect(409)
+
+    const parent = await person('customer')
+    const child = { name: 'Aarav', age: 8, guardianName: 'Asha', guardianPhone: '9000000002' }
+    const join = (learner: object) => book(parent, sessionId, { expectedTotalPaise: 0, joinWaitlist: false, learner })
+    await join({ name: 'Aarav', age: 8 }).expect(422)
+    await join({ ...child, age: 13 }).expect(422)
+    expect((await join(child).expect(201)).body.data.learner).toEqual(child)
+    await join({ ...child, name: 'Meera' }).expect(201)
+    await join({ ...child, name: 'Kabir' }).expect(409)
+  })
+})
+
+describe('an upgrade on a real database', () => {
+  it('moves the bookings and ends the old membership without a refund', async () => {
+    const plan = async (name: string, pricePaise: number) =>
+      (await call('post', `/partner/venues/${venueId}/plans`, owner.auth, { name, months: 1, pricePaise, includesClasses: true, refundUnused: true }).expect(201)).body.data.id
+    const who = await person('customer')
+    const today = dayIn(new Date())
+    const buy = (planId: string, expectedTotalPaise: number, more = {}) => call('post', '/memberships', who.auth, { planId, startDay: today, expectedTotalPaise, cautionRead: true, ...more })
+    const old = (await buy(await plan('Basic', 100_000), 100_000).expect(201)).body.data.id
+    await db.$transaction((tx) => onMembershipPaid(tx, old, 100_000))
+    await call('get', `/memberships/${old}`, who.auth).expect(200)
+    const class1 = (await book(who, await addClass(5, 70), { useMembership: true, expectedTotalPaise: 0 }).expect(201)).body.data.id
+
+    const better = await plan('Plus', 200_000)
+    const { totalPaise } = (await call('get', `/memberships/quote?planId=${better}&startDay=${today}&upgradeFrom=${old}`, who.auth).expect(200)).body.data
+    expect(totalPaise).toBeLessThan(200_000)
+    const next = (await buy(better, totalPaise, { upgradeFrom: old }).expect(201)).body.data.id
+    await call('post', `/memberships/${old}/cancel`, who.auth).expect(409)
+    await db.$transaction((tx) => onMembershipPaid(tx, next, totalPaise))
+    expect((await call('get', `/memberships/${next}`, who.auth)).body.data.status).toBe('active')
+    expect((await call('get', `/memberships/${old}`, who.auth)).body.data).toMatchObject({ status: 'cancelled', refundPaise: 0 })
+    expect((await call('get', `/bookings/${class1}`, who.auth)).body.data).toMatchObject({ status: 'confirmed', usesMembership: true })
+    expect(await balance(who)).toBe(0)
+  })
+})

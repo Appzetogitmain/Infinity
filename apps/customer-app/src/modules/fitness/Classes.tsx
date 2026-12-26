@@ -1,13 +1,14 @@
 import { useCallback, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { z } from 'zod'
-import { bookingSchema, categories, categoryNames, FREE_CANCEL_HOURS, levelNames, MAX_GUESTS, sessionSchema } from '@shared/contracts/fitness'
+import { bookingSchema, categories, categoryNames, FREE_CANCEL_HOURS, levelNames, isLesson, kindNames, MAX_GUESTS, sessionSchema } from '@shared/contracts/fitness'
 import type { Category, SessionDto } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
-import { coveringMembership, dayOf, daysFrom, guestProblem, plural, showDay, showTime, today, totalOf } from './model'
+import { LearnerFields, noLearner, readLearner } from './Learner'
+import { agesOf, coveringMembership, dayOf, daysFrom, guestProblem, plural, showDay, showTime, today, totalOf } from './model'
 import { Body, box, Btn, Chip, Chips, Failed, Field, Header, icons, Notice, Option, Press, Sheet, Skeletons, StatusPill, Stepper, text, v, Words } from './parts'
 import { Caution } from './Pay'
 import { useFitness } from './store'
@@ -76,7 +77,7 @@ function SessionCard({ session, showsVenue, onPress }: { session: SessionDto; sh
         <View style={box.fill}>
           <Label adjustsFontSizeToFit={false} style={text.strong}>{session.name}</Label>
           <Words style={text.small}>
-            {[showsVenue ? session.venue.name : '', session.trainerName, levelNames[session.level]].filter(Boolean).join(' · ')}
+            {[showsVenue ? session.venue.name : '', session.trainerName, session.isOnline ? 'Online' : '', agesOf(session) || levelNames[session.level]].filter(Boolean).join(' · ')}
           </Words>
         </View>
         <View style={styles.end}>
@@ -89,7 +90,8 @@ function SessionCard({ session, showsVenue, onPress }: { session: SessionDto; sh
 }
 
 function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => void }) {
-  const { memberships, open, refresh } = useFitness()
+  const { memberships, open, refresh, user } = useFitness()
+  const [form, setForm] = useState(() => noLearner(user))
   const covering = coveringMembership(memberships.data ?? [], session)
   const [guests, setGuests] = useState<string[]>([])
   const [skipsMembership, setSkips] = useState(false)
@@ -101,14 +103,16 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
   const total = totalOf(session.pricePaise, guests.length, usesMembership)
   const isFull = session.waiting > 0 || session.placesLeft < 1 + guests.length
 
+  const canLearn = isLesson(session.category) || session.minAge !== null
   const book = async () => {
-    const problem = guestProblem(guests)
+    const { learner, problem: wrong } = canLearn ? readLearner(form) : {}
+    const problem = wrong ?? guestProblem(guests)
     if (problem) return setError(problem)
     setBusy(true)
     setError('')
     try {
       const booking = await api('/fitness/bookings', bookingSchema, {
-        body: { cautionRead: isRead, expectedTotalPaise: total, guests, joinWaitlist: isFull, sessionId: session.id, useMembership: usesMembership },
+        body: { cautionRead: isRead, expectedTotalPaise: total, guests, joinWaitlist: isFull, learner, sessionId: session.id, useMembership: usesMembership },
         headers: { 'Idempotency-Key': key },
         method: 'POST',
       })
@@ -130,7 +134,10 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
       <Words>
         {showDay(dayOf(session.startsAt))}, {showTime(session.startsAt)} · {session.lengthMinutes} min · {session.trainerName}
       </Words>
-      <Words>{session.venue.name}, {session.venue.area || session.venue.city} · {categoryNames[session.category]} · {levelNames[session.level]}</Words>
+      <Words>{session.venue.name}, {session.venue.area || session.venue.city} · {kindNames[session.category]} · {levelNames[session.level]}</Words>
+      {(agesOf(session) !== '' || session.spaceName !== '') && <Words>{[agesOf(session), session.spaceName].filter(Boolean).join(' · ')}</Words>}
+      {session.safety !== '' && <Words>{session.safety}</Words>}
+      {session.isOnline && <Words style={styles.strong}>This class is online. The button to join shows in your booking 30 minutes before it starts.</Words>}
       {session.note !== '' && <Words>{session.note}</Words>}
       {session.entry === 'after_introduction' && <Words style={styles.strong}>You need to finish an introduction class first.</Words>}
       {session.entry === 'introduction' && <Words style={styles.strong}>This is an introduction. After it you can book the normal classes.</Words>}
@@ -142,6 +149,16 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
       {covering && (
         <Option label={`Use my membership (${covering.plan.name})`} on={usesMembership} onPress={() => setSkips(!skipsMembership)} role="checkbox" />
       )}
+      {canLearn && (
+        <LearnerFields
+          form={form}
+          onChange={(next) => {
+            setForm(next)
+            if (next.isOn) setGuests([])
+          }}
+        />
+      )}
+      {!form.isOn && (
       <View style={box.between}>
         <Label style={text.strong}>Bring guests</Label>
         <Stepper
@@ -150,6 +167,7 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
           quantity={guests.length}
         />
       </View>
+      )}
       {guests.map((name, i) => (
         <Field key={i} label={`Name of guest ${i + 1}`} maxLength={80} onChangeText={(next) => setGuests((now) => now.map((old, at) => (at === i ? next : old)))} value={name} />
       ))}

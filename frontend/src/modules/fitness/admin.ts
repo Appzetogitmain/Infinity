@@ -5,6 +5,7 @@ import { ActivitiesPage } from './admin/Activities'
 import { DashboardPage } from './admin/Dashboard'
 import { PayoutsPage } from './admin/Payouts'
 import { BookingsPage, MembershipsPage, WaitlistPage } from './admin/Sales'
+import { TrainersPage } from './admin/Trainers'
 import { VenueApprovalsPage, VenuesPage } from './admin/Venues'
 
 export const fitnessAdmin: ModuleAdmin = {
@@ -17,6 +18,7 @@ export const fitnessAdmin: ModuleAdmin = {
       pages: [
         { slug: 'venues', label: 'All Venues', Content: VenuesPage },
         { slug: 'venues/joining-request', label: 'Venue Approvals', Content: VenueApprovalsPage },
+        { slug: 'trainers', label: 'Trainers & Coaches', Content: TrainersPage },
       ],
     },
     {

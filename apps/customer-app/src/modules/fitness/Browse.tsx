@@ -72,7 +72,7 @@ export function Browse() {
           cursorColor={v.teal}
           maxLength={60}
           onChangeText={setQuery}
-          placeholder="Search gyms, studios, classes"
+          placeholder="Search gyms, sports, classes"
           placeholderTextColor={v.sub}
           returnKeyType="search"
           style={styles.input}
@@ -183,16 +183,44 @@ function NextCard() {
 /** Without a picture the card is simply dark. */
 const Banner = ({ uri }: { uri: string }) => (uri ? <Photo style={styles.banner} uri={uri} /> : null)
 
+/** The first page shows this many, as two rows. */
+const FIRST = 8
+
 function Activities() {
-  const { activities, open, reset } = useFitness()
+  const { activities, open } = useFitness()
   if (!activities.length) return null
-  const go = ({ id }: Activity) => (id === 'gym' ? open({ name: 'gyms' }) : reset({ id, name: 'classes' }))
   return (
     <View>
-      <Head icon={icons.open} label="View all" onPress={() => reset({ name: 'classes' })} title="Explore activities" />
+      <Head icon={icons.open} label="View all" onPress={activities.length > FIRST ? () => open({ name: 'activities' }) : undefined} title="Explore activities" />
+      <Tiles activities={activities.slice(0, FIRST)} />
+    </View>
+  )
+}
+
+export function AllActivities() {
+  const { activities, back } = useFitness()
+  return (
+    <>
+      <Header onBack={back} title="Activities" />
+      <Body>
+        <Tiles activities={activities} isBig />
+      </Body>
+    </>
+  )
+}
+
+function Tiles({ activities, isBig = false }: { activities: readonly Activity[]; isBig?: boolean }) {
+  const { open, reset } = useFitness()
+  const go = ({ id }: Activity) => {
+    if (id === 'gym') open({ name: 'gyms' })
+    else if (id === 'trainer') open({ name: 'trainers' })
+    else if (id === 'court') open({ name: 'courts' })
+    else reset({ id, name: 'classes' })
+  }
+  return (
       <View style={styles.grid}>
         {activities.map((one, i) => (
-          <View key={one.id} style={styles.third}>
+          <View key={one.id} style={isBig ? styles.third : styles.quarter}>
             <Appear delay={i * 40}>
               <Press accessibilityLabel={one.name} onPress={() => go(one)}>
                 <Photo style={styles.tile} uri={one.image} />
@@ -202,7 +230,6 @@ function Activities() {
           </View>
         ))}
       </View>
-    </View>
   )
 }
 
@@ -289,9 +316,10 @@ const styles = StyleSheet.create({
   nextButtonText: { color: v.deep, fontSize: 14, fontWeight: '800' },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginTop: 8, rowGap: 12 },
+  quarter: { paddingHorizontal: 5, width: '25%' },
   third: { paddingHorizontal: 5, width: '33.33%' },
   tile: { aspectRatio: 480 / 416, borderRadius: 18, width: '100%' },
-  tileName: { color: v.text, fontSize: 14, fontWeight: '600', marginTop: 6, textAlign: 'center' },
+  tileName: { color: v.text, fontSize: 13, fontWeight: '600', marginTop: 6, textAlign: 'center' },
 
   pairs: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 12 },
   half: { paddingHorizontal: 5, width: '50%' },

@@ -43,10 +43,10 @@ export type PaymentStatus = (typeof paymentStatuses)[number]
 
 /* ---------- Gyms and studios ---------- */
 
-export const venueTypes = ['gym', 'yoga', 'dance', 'studio'] as const
+export const venueTypes = ['gym', 'yoga', 'dance', 'studio', 'trainer', 'sports', 'pool'] as const
 export type VenueType = (typeof venueTypes)[number]
 export const venueTypeNames: Record<VenueType, string> = {
-  gym: 'Gym', yoga: 'Yoga studio', dance: 'Zumba & dance', studio: 'Fitness studio',
+  gym: 'Gym', yoga: 'Yoga studio', dance: 'Zumba & dance', studio: 'Fitness studio', trainer: 'Personal trainer', sports: 'Sports & courts', pool: 'Swimming pool',
 }
 
 export const facilities = ['Cardio', 'Weights', 'Personal lockers', 'Showers', 'Parking', 'Air conditioning', 'Steam', 'Swimming pool', 'Women only hours', 'Drinking water'] as const
@@ -121,11 +121,20 @@ export type PlanDto = z.infer<typeof planSchema>
 
 /* ---------- Classes ---------- */
 
-export const categories = ['yoga', 'zumba', 'aerobics', 'crossfit', 'pilates'] as const
+/** Taught in batches, also to children. The customer says who will learn. */
+export const lessonKinds = ['swimming', 'cricket', 'football', 'badminton'] as const
+export const categories = ['yoga', 'zumba', 'aerobics', 'crossfit', 'pilates', ...lessonKinds] as const
 export type Category = (typeof categories)[number]
 export const categoryNames: Record<Category, string> = {
   yoga: 'Yoga', zumba: 'Zumba', aerobics: 'Aerobics', crossfit: 'CrossFit', pilates: 'Pilates',
+  swimming: 'Swimming', cricket: 'Cricket', football: 'Football', badminton: 'Badminton',
 }
+export const isLesson = (kind: string) => (lessonKinds as readonly string[]).includes(kind)
+/** Booked by the hour, not from a timetable: a court, and an hour with a trainer. */
+export const slotKinds = ['court', 'training'] as const
+export const sessionKinds = [...categories, ...slotKinds] as const
+export type SessionKind = (typeof sessionKinds)[number]
+export const kindNames: Record<SessionKind, string> = { ...categoryNames, court: 'Court', training: 'Personal training' }
 export const levels = ['all', 'beginner', 'intermediate', 'advanced'] as const
 export type Level = (typeof levels)[number]
 export const levelNames: Record<Level, string> = {
@@ -139,9 +148,17 @@ export const sessionSchema = z.object({
   id: z.uuid(),
   venue: z.object({ id: z.uuid(), name: z.string(), area: z.string(), city: z.string(), image: z.string() }),
   name: z.string(),
-  category: z.enum(categories),
+  category: z.enum(sessionKinds),
   level: z.enum(levels),
   entry: z.enum(entries),
+  isOnline: z.boolean(),
+  /** Who can take part. Null: no limit on that side. Without a lower limit it is for adults. */
+  minAge: z.number().int().nullable(),
+  maxAge: z.number().int().nullable(),
+  /** The lifeguard of a swimming class. */
+  safety: z.string(),
+  /** The court or pool it uses. */
+  spaceName: z.string(),
   trainerName: z.string(),
   /** What to bring and what to know. */
   note: z.string(),
@@ -178,6 +195,19 @@ export const browseSessionsSchema = z.object({
 
 /* ---------- Booking ---------- */
 
+export const ADULT = 18
+/** Someone else who takes the customer's place, such as a child. A child needs a guardian we can call. */
+export const learnerSchema = z
+  .object({
+    name: text(80).min(2, 'Enter the name of the learner.'),
+    age: z.number('Enter the age.').int().min(3, 'Learners are at least 3 years old.').max(100),
+    guardianName: text(80).default(''),
+    guardianPhone: z.union([z.literal(''), phoneSchema]).default(''),
+  })
+  .refine(({ age, guardianName }) => age >= ADULT || guardianName.length >= 2, { path: ['guardianName'], message: 'Enter the name of the guardian.' })
+  .refine(({ age, guardianPhone }) => age >= ADULT || guardianPhone !== '', { path: ['guardianPhone'], message: 'Enter the phone of the guardian.' })
+export type Learner = z.infer<typeof learnerSchema>
+
 /** Shown before every first payment. We keep no health answers. */
 export const CAUTION =
   'If you are pregnant, injured, had surgery recently or have a health condition, ask a doctor before you train. Stop if you feel pain or dizziness.'
@@ -187,6 +217,8 @@ export const bookClassSchema = z.object({
   sessionId: z.uuid(),
   /** Everyone who comes along, by name. Each takes a place. */
   guests: z.array(text(80).min(2, 'Enter the name of each guest.')).max(MAX_GUESTS, `You can bring ${MAX_GUESTS} guests.`).default([]),
+  /** Without it the customer comes. Someone who learns brings no guests. */
+  learner: learnerSchema.optional(),
   /** Pay for the customer's own place with a membership that includes classes. */
   useMembership: z.boolean().default(false),
   /** When the class is full, wait for a place instead of being refused. */
@@ -195,6 +227,11 @@ export const bookClassSchema = z.object({
   expectedTotalPaise: paiseSchema,
   cautionRead: caution,
 })
+/** The same class in the weeks after too. Only for places that cost nothing: a membership, or a free class. */
+export const MAX_REPEAT = 8
+export const repeatSchema = z.object({ weeks: z.number().int().min(1).max(MAX_REPEAT) })
+export const repeatedSchema = z.object({ booked: z.number().int(), /** Days that did not work, with the reason. */ missed: z.array(z.string()) })
+export type Repeated = z.infer<typeof repeatedSchema>
 export type BookClass = z.infer<typeof bookClassSchema>
 
 export const buyDayPassSchema = z.object({ venueId: z.uuid(), day: daySchema, expectedTotalPaise: paiseSchema, cautionRead: caution })
@@ -209,11 +246,12 @@ export const bookingSchema = z.object({
   }),
   /** Only for a class. */
   session: z
-    .object({ id: z.uuid(), name: z.string(), category: z.enum(categories), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string() })
+    .object({ id: z.uuid(), name: z.string(), category: z.enum(sessionKinds), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string(), isOnline: z.boolean() })
     .nullable(),
   /** The start of the class, or of the day of a day pass. */
   startsAt: z.iso.datetime(),
   guests: z.array(z.string()),
+  learner: z.object({ name: z.string(), age: z.number().int(), guardianName: z.string(), guardianPhone: z.string() }).nullable(),
   places: z.number().int(),
   totalPaise: z.number().int(),
   usesMembership: z.boolean(),
@@ -235,6 +273,9 @@ export const bookingSchema = z.object({
 })
 export type BookingDto = z.infer<typeof bookingSchema>
 
+/** Where an online class takes place. Given only to those who booked it, shortly before it starts. */
+export const joinSchema = z.object({ url: z.url() })
+
 export const cancelSchema = z.object({ reason: text(300).default('') })
 
 /* ---------- Memberships ---------- */
@@ -242,6 +283,8 @@ export const cancelSchema = z.object({ reason: text(300).default('') })
 export const buyMembershipSchema = z.object({
   planId: z.uuid(),
   startDay: daySchema,
+  /** The running membership this one takes the place of. What is unused of it lowers the price. */
+  upgradeFrom: z.uuid().optional(),
   expectedTotalPaise: paiseSchema,
   cautionRead: caution,
 })
@@ -252,6 +295,8 @@ export const membershipQuoteSchema = z.object({
   pricePaise: z.number().int(),
   /** 0 for someone who was a member here before. */
   joiningFeePaise: z.number().int(),
+  /** The unused value of the membership that is upgraded. */
+  creditPaise: z.number().int(),
   totalPaise: z.number().int(),
   startDay: daySchema,
   endDay: daySchema,
@@ -300,8 +345,10 @@ export type EntryCode = z.infer<typeof entryCodeSchema>
 
 /* ---------- Activities on the first page of the app ---------- */
 
-/** What can really be found: gyms, and every kind of class. */
-export const activityIds = ['gym', ...categories] as const
+/** What can really be found. The first page shows the first eight. */
+export const activityIds = [
+  'gym', 'trainer', 'yoga', 'court', 'swimming', 'zumba', 'crossfit', 'pilates', 'aerobics', 'cricket', 'football', 'badminton',
+] as const
 export type ActivityId = (typeof activityIds)[number]
 export const activitySchema = z.object({
   id: z.enum(activityIds),

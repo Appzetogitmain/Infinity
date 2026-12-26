@@ -62,3 +62,16 @@ Release 1 of the PRD: F01 Gym, F03 Yoga (at a studio), F04 Zumba and F07 Fitness
 - **Earnings.** Classes and day passes count when used. A membership is earned month by month, so there is money if a venue closes. An admin pays by bank or UPI and writes it down.
 - **Health.** The customer ticks a note before buying. No health answers are stored.
 - **CrossFit** is set to "after an introduction only" by default. The venue can change it for each class.
+
+### Release 2
+
+F02 Personal Training, F05 Swimming, F06 Sports Coaching and F11 Sports Ground, and three parts of release 1 that were missing.
+
+- **Courts and trainers** (`resources.service.ts`, `slots.ts`) are one table, `fitness_resources`, because both are booked by the hour. A booked hour becomes a class that is full from the start, so payment, refund, entry, rating and earnings are the same as for classes.
+- **Never twice.** A class or a booked hour takes its trainer and its court in `fitness_resource_uses`, while they are locked. A half court is linked to the whole one: booking either blocks the other. The minutes to change over or to travel stay free.
+- **Closing** a court, pool or trainer for some days cancels everything in it and pays everyone back. It does not move them to another day.
+- **Trainers** wait for an admin, who checks the certificate and decides whether they may teach people under 18. A new name, certificate or skill is checked again.
+- **Lessons** (swimming, cricket, football, badminton) have ages, and coaches with a number of learners each. Swimming also needs a lifeguard. A customer can book for someone else; for a child a guardian with a phone number is needed. Only the customer, the venue and admins see these details.
+- **Online classes** have the link of a video call that the venue makes itself, for example with Google Meet. The app gives it only to those who booked, from 30 minutes before the class. We do not host or record video. The other open question, building our own video, stays for F14.
+- **Every week:** a place that costs nothing, or that a membership pays for, can be booked for up to 8 more weeks. Paid places are booked one by one.
+- **Upgrade:** the unused days of the running membership are taken off the price of a better plan, which starts today. The old one ends without a refund and its bookings move to the new one.

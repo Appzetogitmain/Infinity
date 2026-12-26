@@ -11,6 +11,7 @@ import { Timetable } from './Classes'
 import { daysFrom, fullDay, plural, showDay, today } from './model'
 import { Body, box, Btn, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Stars, StatusPill, text, v, Words } from './parts'
 import { Caution } from './Pay'
+import { VenueResources } from './Slots'
 import { useFitness } from './store'
 
 const reviewsSchema = z.array(reviewSchema)
@@ -82,6 +83,8 @@ export function Venue({ id }: { id: string }) {
           </Press>
         ))}
 
+        <VenueResources kind="space" venueId={venue.id} />
+        <VenueResources kind="trainer" venueId={venue.id} />
         <SectionHead icon={icons.clock} title="Classes here" />
         <Timetable query={`&venueId=${venue.id}`} />
         <Reviews id={venue.id} />
@@ -153,12 +156,15 @@ function DayPassSheet({ venue, onClose }: { venue: VenueDto; onClose: () => void
   )
 }
 
-/** Buys a plan. With `from` it is a renewal, which starts right after the membership before it. */
-export function PlanSheet({ plan, from, onClose }: { plan: Pick<PlanDto, 'id' | 'name' | 'refundUnused' | 'freezeDays'>; from?: string; onClose: () => void }) {
+/**
+ * Buys a plan. With `from` it is a renewal, which starts right after the membership before it. With `upgradeFrom` it takes the
+ * place of that membership today, and what is unused of it lowers the price.
+ */
+export function PlanSheet({ plan, from, upgradeFrom, onClose }: { plan: Pick<PlanDto, 'id' | 'name' | 'refundUnused' | 'freezeDays'>; from?: string; upgradeFrom?: string; onClose: () => void }) {
   const { open, refresh } = useFitness()
   const [days] = useState(() => (from ? [from] : daysFrom(today(), DAYS_AHEAD)))
   const [startDay, setStartDay] = useState(days[0]!)
-  const load = useCallback(() => api(`/fitness/memberships/quote?planId=${plan.id}&startDay=${startDay}`, membershipQuoteSchema), [plan.id, startDay])
+  const load = useCallback(() => api(`/fitness/memberships/quote?planId=${plan.id}&startDay=${startDay}${upgradeFrom ? `&upgradeFrom=${upgradeFrom}` : ''}`, membershipQuoteSchema), [plan.id, startDay, upgradeFrom])
   const { data: quote, error: failed, isLoading } = useLoad(load)
   const [isRead, setIsRead] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -170,7 +176,7 @@ export function PlanSheet({ plan, from, onClose }: { plan: Pick<PlanDto, 'id' | 
     setError('')
     try {
       const { id } = await api('/fitness/memberships', membershipSchema, {
-        body: { cautionRead: isRead, expectedTotalPaise: quote.totalPaise, planId: plan.id, startDay }, headers: { 'Idempotency-Key': key }, method: 'POST',
+        body: { cautionRead: isRead, expectedTotalPaise: quote.totalPaise, planId: plan.id, startDay, upgradeFrom }, headers: { 'Idempotency-Key': key }, method: 'POST',
       })
       refresh()
       onClose()
@@ -190,7 +196,7 @@ export function PlanSheet({ plan, from, onClose }: { plan: Pick<PlanDto, 'id' | 
     <Sheet
       footer={<Btn busy={busy} disabled={!isRead || !quote || isLoading} label={quote ? `Continue, ${rupees(quote.totalPaise)}` : 'Continue'} onPress={() => void buy()} />}
       onClose={onClose}
-      title={from ? `Renew ${plan.name}` : plan.name}
+      title={upgradeFrom ? `Upgrade to ${plan.name}` : from ? `Renew ${plan.name}` : plan.name}
     >
       {!from && (
         <>
@@ -207,10 +213,11 @@ export function PlanSheet({ plan, from, onClose }: { plan: Pick<PlanDto, 'id' | 
           {line('Valid', `${fullDay(quote.startDay)} to ${fullDay(quote.endDay)}`)}
           {line('Plan', rupees(quote.pricePaise))}
           {quote.joiningFeePaise > 0 && line('Joining fee', rupees(quote.joiningFeePaise))}
+          {quote.creditPaise > 0 && line('Unused value of your membership', `− ${rupees(quote.creditPaise)}`)}
           {line('To pay', rupees(quote.totalPaise))}
         </>
       ) : failed ? (
-        <Notice body={from ? 'This plan may no longer be sold. Open the gym to see its plans.' : failed} title="Could not load the price" />
+        <Notice body={from && !upgradeFrom ? 'This plan may no longer be sold. Open the gym to see its plans.' : failed} title="Could not load the price" />
       ) : (
         <Loading />
       )}

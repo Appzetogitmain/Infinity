@@ -97,7 +97,21 @@ async function planOnSale(id: string) {
   return plan
 }
 
-async function priceFor(customerId: string, plan: FitnessPlan, startDay: string): Promise<MembershipQuote> {
+/** The membership that is given up for a better one, and what is unused of it. */
+async function creditFor(customerId: string, plan: FitnessPlan, startDay: string, fromId: string) {
+  const old = await find({ customerId }, fromId)
+  if (old.venueId !== plan.venueId || old.order.status !== 'active' || old.paymentStatus !== 'paid') {
+    throw ApiError.conflict('Only an active membership of this gym can be upgraded.', 'NOT_ALLOWED')
+  }
+  if (startDay !== today() || fromDate(old.startDay) > startDay) throw ApiError.validation({ startDay: 'An upgrade starts today.' })
+  const creditPaise = membershipRefund(soldOf(old), startDay, true)
+  if (plan.pricePaise <= Number(old.order.totalPaise) - old.joiningFeePaise || plan.pricePaise <= creditPaise) {
+    throw ApiError.conflict('Choose a plan that costs more than your membership.', 'NOT_HIGHER')
+  }
+  return creditPaise
+}
+
+async function priceFor(customerId: string, plan: FitnessPlan, startDay: string, upgradeFrom?: string): Promise<MembershipQuote> {
   const now = today()
   if (startDay < now || startDay > addDays(now, DAYS_AHEAD)) {
     throw ApiError.validation({ startDay: `Choose a day from today to ${DAYS_AHEAD} days ahead.` })
@@ -106,11 +120,13 @@ async function priceFor(customerId: string, plan: FitnessPlan, startDay: string)
     where: { venueId: plan.venueId, paymentStatus: 'paid', order: { customerId, status: { in: ['active', 'frozen', 'expired'] } } },
   })
   const joiningFeePaise = before ? 0 : plan.joiningFeePaise
+  const creditPaise = upgradeFrom ? await creditFor(customerId, plan, startDay, upgradeFrom) : 0
   return {
-    pricePaise: plan.pricePaise, joiningFeePaise, totalPaise: plan.pricePaise + joiningFeePaise, startDay, endDay: lastDay(startDay, plan.months),
+    pricePaise: plan.pricePaise, joiningFeePaise, creditPaise, totalPaise: plan.pricePaise + joiningFeePaise - creditPaise, startDay, endDay: lastDay(startDay, plan.months),
   }
 }
-export const quote = async (customerId: string, planId: string, startDay: string) => priceFor(customerId, await planOnSale(planId), startDay)
+export const quote = async (customerId: string, planId: string, startDay: string, upgradeFrom?: string) =>
+  priceFor(customerId, await planOnSale(planId), startDay, upgradeFrom)
 
 /** Also a renewal: that is a new membership which starts the day after the old one ends. */
 export async function buy(customer: Customer, input: BuyMembership, idempotencyKey: string) {
@@ -119,11 +135,12 @@ export async function buy(customer: Customer, input: BuyMembership, idempotencyK
   if (earlier) return get(mine, earlier.id)
 
   const plan = await planOnSale(input.planId)
-  const { totalPaise, joiningFeePaise, endDay } = await priceFor(customer.id, plan, input.startDay)
+  const { upgradeFrom } = input
+  const { totalPaise, joiningFeePaise, creditPaise, endDay } = await priceFor(customer.id, plan, input.startDay, upgradeFrom)
   if (totalPaise !== input.expectedTotalPaise) throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
   const dates = { startDay: toDate(input.startDay), endDay: toDate(endDay) }
   const other = await db.fitnessMembership.findFirst({
-    where: { venueId: plan.venueId, startDay: { lte: dates.endDay }, endDay: { gte: dates.startDay }, order: { ...mine, status: { in: running } } },
+    where: { ...(upgradeFrom ? { orderId: { not: upgradeFrom } } : {}), venueId: plan.venueId, startDay: { lte: dates.endDay }, endDay: { gte: dates.startDay }, order: { ...mine, status: { in: running } } },
   })
   if (other) {
     throw ApiError.conflict(`You already have a membership here until ${fromDate(other.endDay)}. Start the new one after that.`, 'ALREADY_MEMBER')
@@ -137,6 +154,7 @@ export async function buy(customer: Customer, input: BuyMembership, idempotencyK
           ...dates, orderId: id, venueId: plan.venueId, planId: plan.id, customerName: customer.name || 'Member', customerPhone: customer.phone,
           planName: plan.name, months: plan.months, joiningFeePaise, freezeDays: plan.freezeDays, includesClasses: plan.includesClasses,
           refundUnused: plan.refundUnused, commissionBps: plan.venue.commissionBps, payBy: new Date(Date.now() + HOLD_MINUTES * MINUTE),
+          ...(upgradeFrom ? { upgrade: { create: { fromId: upgradeFrom, creditPaise } } } : {}),
         },
       })
     },
@@ -158,6 +176,12 @@ export async function membershipDue(tx: Tx, id: string) {
 
 /** False when it was given up in the meantime: the money then goes to the customer's balance. */
 export async function onMembershipPaid(tx: Tx, id: string, amountPaise: number) {
+  const upgrade = await tx.fitnessUpgrade.findUnique({ where: { toId: id } })
+  if (upgrade) {
+    // Its unused value was taken off the price, so it must still be there.
+    const old = await lock(tx, upgrade.fromId)
+    if (old.order.status !== 'active') return false
+  }
   const { count } = await tx.fitnessMembership.updateMany({
     where: { orderId: id, paymentStatus: 'due', order: { status: 'awaiting_payment', totalPaise: amountPaise } }, data: { paymentStatus: 'paid' },
   })
@@ -188,6 +212,23 @@ export async function settle(id: string) {
     const to = nextStatus({ ...termOf(row), status: row.order.status, paymentStatus: row.paymentStatus }, today())
     if (!to) return
     await changeOrderStatus({ module, flow, id, to }).catch(alreadyMoved)
+    if (row.order.status === 'awaiting_payment') await finishUpgrade(id)
+  }
+}
+
+/** The old membership ends without money back, because its value is in the new one. Its bookings go to the new one. */
+async function finishUpgrade(id: string) {
+  const upgrade = await db.fitnessUpgrade.findUnique({ where: { toId: id }, include: { from: { include: { order: true } } } })
+  if (!upgrade || !['active', 'frozen'].includes(upgrade.from.order.status)) return
+  await db.fitnessBooking.updateMany({ where: { membershipId: upgrade.fromId, startsAt: { gt: new Date() } }, data: { membershipId: id } })
+  await cancel(upgrade.fromId, undefined, 'It was upgraded to another plan.', () => 0).catch(alreadyMoved)
+}
+
+/** While an upgrade waits for its payment, the old membership must not be given back or frozen: its value would count twice. */
+async function refuseDuringUpgrade(tx: Tx, id: string) {
+  const isOpen = { order: { status: 'awaiting_payment' }, OR: [{ paymentStatus: 'paid' }, { paymentStatus: 'due', payBy: { gt: new Date() } }] }
+  if (await tx.fitnessUpgrade.count({ where: { fromId: id, to: isOpen } })) {
+    throw ApiError.conflict('You started an upgrade. Pay it, or cancel it first.', 'UPGRADE_OPEN')
   }
 }
 
@@ -215,6 +256,7 @@ export async function freeze(customerId: string, id: string, { from, to }: Freez
     const days = daysFrom(from, to)
     const left = row.freezeDays - row.frozenDays
     if (row.order.status !== 'active') throw ApiError.conflict('Only an active membership can be frozen.', 'NOT_ALLOWED')
+    await refuseDuringUpgrade(tx, id)
     if (term.freezeTo && term.freezeTo >= now) throw ApiError.conflict('A freeze is already planned. End it first.', 'ALREADY_FROZEN')
     if (from < now) throw ApiError.validation({ from: 'Choose today or a later day.' })
     if (from < term.startDay || from > term.endDay) throw ApiError.validation({ from: 'Choose a day of your membership.' })
@@ -258,11 +300,12 @@ export async function resume(customerId: string, id: string) {
   return get({ customerId }, id)
 }
 
-async function cancel(id: string, actorId: string | undefined, reason: string, refundOf: (row: Row) => number) {
+async function cancel(id: string, actorId: string | undefined, reason: string, refundOf: (row: Row) => number, isUpgradeSafe = true) {
   await changeOrderStatus({
     module, flow, id, to: 'cancelled', actorId, reason,
     alsoSave: async (tx, before) => {
       const row = { ...(await lock(tx, id)), order: before }
+      if (!isUpgradeSafe) await refuseDuringUpgrade(tx, id)
       const refundPaise = refundOf(row)
       await tx.fitnessMembership.update({
         where: { orderId: id }, data: { refundPaise, ...(row.paymentStatus === 'due' ? { paymentStatus: 'not_needed' } : {}) },
@@ -279,14 +322,14 @@ export async function cancelOwn(customerId: string, id: string, reason: string) 
     const { canCancel, cancelRefundPaise } = cancelOf(row, today())
     if (!canCancel) throw ApiError.conflict('This membership cannot be cancelled. You can use it until it ends.', 'NOT_ALLOWED')
     return cancelRefundPaise
-  })
+  }, false)
   return get({ customerId }, id)
 }
 
 /** An admin ends it for a dispute: the unused days are given back, whatever the plan says. */
 export async function endFor(id: string, staffId: string, reason: string) {
   await find('all', id)
-  await cancel(id, staffId, reason, (row) => membershipRefund(soldOf(row), today(), true))
+  await cancel(id, staffId, reason, (row) => membershipRefund(soldOf(row), today(), true), false)
   const ended = await get('all', id)
   await recordAudit(staffId, 'fitness.membership.end', 'fitness_membership', id, { reason, refundPaise: ended.refundPaise })
   return ended
@@ -308,7 +351,7 @@ export async function checkIn(scope: Scope, id: string) {
 export async function overdue(now = new Date()): Promise<(() => Promise<unknown>)[]> {
   const day = toDate(dayIn(now))
   const isPaid = { paymentStatus: 'paid' }
-  const [unpaid, changed, orphans] = await Promise.all([
+  const [unpaid, changed, orphans, upgraded] = await Promise.all([
     db.fitnessMembership.findMany({ where: { paymentStatus: 'due', payBy: { lt: now }, order: { status: 'awaiting_payment' } }, take: 500 }),
     db.fitnessMembership.findMany({
       where: {
@@ -328,6 +371,7 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
       where: { membership: { order: { status: 'cancelled' } }, order: { status: { in: ['awaiting_payment', 'waitlisted', 'confirmed'] } } },
       select: { membershipId: true }, distinct: ['membershipId'], take: 500,
     }),
+    db.fitnessUpgrade.findMany({ where: { to: { order: { status: 'active' } }, from: { order: { status: { in: ['active', 'frozen'] } } } }, take: 500 }),
   ])
   return [
     ...unpaid.map(({ orderId }) => () =>
@@ -337,6 +381,7 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
       })
     ),
     ...changed.map(({ orderId }) => () => settle(orderId)),
+    ...upgraded.map(({ toId }) => () => finishUpgrade(toId)),
     ...orphans.map(({ membershipId }) => () => cancelAll({ membershipId }, 'The membership has ended.')),
   ]
 }

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { bookingSchema, categoryNames, reviewInputSchema } from '@shared/contracts/fitness'
+import { Linking, StyleSheet, View } from 'react-native'
+import { bookingSchema, CHECK_IN_BEFORE_MINUTES, joinSchema, kindNames, MAX_REPEAT, repeatedSchema, reviewInputSchema } from '@shared/contracts/fitness'
 import type { BookingDto } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
@@ -8,7 +8,7 @@ import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { EntryCode } from './EntryCode'
 import { activityOf, dayOf, describeBooking, plural, showDay, showTime, splitBookings } from './model'
-import { Body, box, Btn, CancelSheet, Failed, Field, Header, icons, Loading, Notice, Photo, Press, SectionHead, Skeletons, Stars, StatusPill, text, Words } from './parts'
+import { Body, box, Btn, CancelSheet, Failed, Field, Header, icons, Loading, Notice, Photo, Press, SectionHead, Skeletons, Stars, StatusPill, Stepper, text, Words } from './parts'
 import { PayCard, useTimeLeft } from './Pay'
 import { useFitness } from './store'
 
@@ -90,7 +90,7 @@ export function BookingPage({ id }: { id: string }) {
           </View>
           <Label style={styles.when}>{whenOf(booking)}</Label>
           <Words>{[venue.name, venue.addressLine, venue.area, venue.city].filter(Boolean).join(', ')}</Words>
-          {session && <Words>{categoryNames[session.category]} · {session.lengthMinutes} min · {session.trainerName}</Words>}
+          {session && <Words>{[kindNames[session.category], `${session.lengthMinutes} min`, session.trainerName, session.isOnline ? 'Online' : ''].filter(Boolean).join(' · ')}</Words>}
           {session !== null && session.note !== '' && <Words>{session.note}</Words>}
         </View>
 
@@ -105,15 +105,19 @@ export function BookingPage({ id }: { id: string }) {
             You are number {booking.waitlistNumber ?? '-'} on the waitlist. When it is your turn the place is offered to you for 30 minutes. Please look here now and then: we cannot send a notification yet.
           </Words>
         )}
-        {booking.status === 'confirmed' && <EntryCode id={id} kind="booking" onClose={() => void update()} />}
+        {session?.isOnline && ['confirmed', 'checked_in'].includes(booking.status) && <Join booking={booking} onDone={update} />}
+        {booking.status === 'confirmed' && !session?.isOnline && <EntryCode id={id} kind="booking" onClose={() => void update()} />}
 
         <View style={box.card}>
+          {booking.learner && line('Learner', `${booking.learner.name}, ${booking.learner.age}`)}
+          {booking.learner?.guardianName ? line('Guardian', booking.learner.guardianName) : null}
           {line('Places', booking.guests.length ? `${booking.places}, with ${booking.guests.join(', ')}` : plural(booking.places, 'place'))}
           {line('Price', booking.totalPaise ? rupees(booking.totalPaise) : booking.usesMembership ? 'Membership' : 'Free')}
           {booking.refundPaise > 0 && line('Back to your balance', rupees(booking.refundPaise))}
           {booking.cancelReason !== '' && <Words>{booking.cancelReason}</Words>}
         </View>
 
+        {booking.status === 'confirmed' && booking.totalPaise === 0 && session && <Repeat id={id} onDone={update} />}
         {['checked_in', 'completed'].includes(booking.status) && (booking.review ? <Rated review={booking.review} /> : <Rate id={id} onDone={update} />)}
         {booking.canCancel && <Btn label="Cancel booking" onPress={() => setIsCancelling(true)} tone="danger" />}
         {booking.canCancel && isPaid && (
@@ -134,6 +138,59 @@ export function BookingPage({ id }: { id: string }) {
         />
       )}
     </>
+  )
+}
+
+/** Opens the video call of an online class. The server gives the link only shortly before it starts. */
+function Join({ booking, onDone }: { booking: BookingDto; onDone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const join = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const { url } = await api(`/fitness/bookings/${booking.id}/join`, joinSchema, { method: 'POST' })
+      await Linking.openURL(url)
+    } catch (e) {
+      setError(messageOf(e))
+    }
+    await onDone()
+    setBusy(false)
+  }
+  return (
+    <View style={box.card}>
+      <Words>You can join from {CHECK_IN_BEFORE_MINUTES} minutes before the class. Your camera can stay off.</Words>
+      {error !== '' && <Words style={text.error}>{error}</Words>}
+      <Btn busy={busy} label="Join online" onPress={() => void join()} />
+    </View>
+  )
+}
+
+/** Books the same class in the next weeks. Every week is a booking of its own. */
+function Repeat({ id, onDone }: { id: string; onDone: () => Promise<void> }) {
+  const [weeks, setWeeks] = useState(4)
+  const [busy, setBusy] = useState(false)
+  const [answer, setAnswer] = useState('')
+  const repeat = async () => {
+    setBusy(true)
+    try {
+      const { booked, missed } = await api(`/fitness/bookings/${id}/repeat`, repeatedSchema, { body: { weeks }, method: 'POST' })
+      setAnswer([`Booked ${plural(booked, 'more week')}.`, ...missed].join('\n'))
+    } catch (e) {
+      setAnswer(messageOf(e))
+    }
+    await onDone()
+    setBusy(false)
+  }
+  return (
+    <View style={box.card}>
+      <View style={box.between}>
+        <Label style={text.strong}>Repeat every week</Label>
+        <Stepper name="week" onStep={(by) => setWeeks((now) => Math.max(1, Math.min(MAX_REPEAT, now + by)))} quantity={weeks} />
+      </View>
+      {answer !== '' && <Words>{answer}</Words>}
+      <Btn busy={busy} label={`Book ${plural(weeks, 'more week')}`} onPress={() => void repeat()} tone="plain" />
+    </View>
   )
 }
 

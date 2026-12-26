@@ -26,6 +26,7 @@
 
 ## Log
 
+- 2026-12-26, ratneshranve: Fitness has a page "Trainers & Coaches" to check certificates and who may teach children, on `feature/M07-fitness-release-2`.
 - 2026-12-26, ratneshranve: Fitness has a page "Activities & Pictures" for the tiles of the Customer app. Not tried with a real admin login.
 - 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.

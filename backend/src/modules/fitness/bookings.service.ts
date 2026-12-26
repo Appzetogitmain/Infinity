@@ -1,4 +1,5 @@
-import { HOLD_MINUTES, OFFER_MINUTES, DAYS_AHEAD, type BookClass, type BookingDto, type BookingState, type BuyDayPass, type reviewInputSchema } from '@contracts/fitness'
+import { slotKinds, HOLD_MINUTES, OFFER_MINUTES, DAYS_AHEAD, type BookClass, type BookingDto, type BookingState, type BuyDayPass, type Learner, type Repeated, type reviewInputSchema } from '@contracts/fitness'
+import type { BookSlot } from '@contracts/fitness/resources'
 import type { z } from 'zod'
 import { db } from '@/config/database'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
@@ -7,6 +8,8 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { holdsPlace, startingAt } from './fitness.flow'
 import { DAY, MINUTE, addDays, bookingRefund, bookingTotal, dayIn, entryProblem, membershipProblem, startOfDay } from './rules'
+import { bookableResource, checkSlotDay, slotsFor, takeResources } from './resources.service'
+import { ageProblem } from './slots'
 import { termOf } from './terms'
 import { lockSession, waitingInLine } from './sessions.service'
 
@@ -15,7 +18,7 @@ import { lockSession, waitingInLine } from './sessions.service'
 const module = 'fitness'
 type Tx = Prisma.TransactionClient
 
-const parts = { order: true, venue: true, session: true, review: true } satisfies Prisma.FitnessBookingInclude
+const parts = { order: true, venue: true, session: { include: { details: true } }, review: true, learner: true } satisfies Prisma.FitnessBookingInclude
 type Row = Prisma.FitnessBookingGetPayload<{ include: typeof parts }>
 /** A booking that is neither over nor given up. */
 const open = ['awaiting_payment', 'waitlisted', 'confirmed', 'checked_in']
@@ -44,11 +47,12 @@ function toDto(row: Row, waitlistNumber: number | null): BookingDto {
     },
     session: session && {
       id: session.id, name: session.name, category: session.category as NonNullable<BookingDto['session']>['category'],
-      trainerName: session.trainerName, note: session.note,
+      trainerName: session.trainerName, note: session.note, isOnline: Boolean(session.details?.onlineUrl),
       lengthMinutes: Math.round((session.endsAt.getTime() - session.startsAt.getTime()) / MINUTE),
     },
     startsAt: row.startsAt.toISOString(),
     guests: row.guests,
+    learner: row.learner && { name: row.learner.name, age: row.learner.age, guardianName: row.learner.guardianName, guardianPhone: row.learner.guardianPhone },
     places: row.places,
     totalPaise: Number(order.totalPaise),
     usesMembership: row.membershipId !== null,
@@ -108,6 +112,19 @@ export const list = async (scope: Scope, status?: BookingState) =>
     })
   )
 
+/** The hours of a court or trainer that are booked on a day. Its classes have a list of their own. */
+export const ofResource = async (resourceId: string, day: string) =>
+  toDtos(
+    await db.fitnessBooking.findMany({
+      where: {
+        startsAt: { gte: startOfDay(day), lt: new Date(startOfDay(day).getTime() + DAY) },
+        session: { category: { in: [...slotKinds] }, uses: { some: { resourceId } } },
+        order: { status: { in: [...open, 'completed', 'no_show'] } },
+      },
+      include: parts, orderBy: { startsAt: 'asc' },
+    })
+  )
+
 /* ---------- Booking ---------- */
 
 type Customer = Pick<Account, 'id' | 'name' | 'phone'>
@@ -134,12 +151,13 @@ async function coveringMembership(customerId: string, venueId: string, day: stri
   return found.orderId
 }
 
-async function refuseOverlap(customerId: string, startsAt: Date, endsAt: Date) {
+/** One person is in one place at a time. A parent can book two children, or go to another class meanwhile. */
+async function refuseOverlap(customerId: string, startsAt: Date, endsAt: Date, learner?: Learner) {
   const other = await db.fitnessBooking.findFirst({
-    where: { kind: 'class', startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, order: { customerId, status: { in: open } } },
+    where: { kind: 'class', learner: learner ? { name: { equals: learner.name, mode: 'insensitive' } } : null, startsAt: { lt: endsAt }, endsAt: { gt: startsAt }, order: { customerId, status: { in: open } } },
     include: { session: true },
   })
-  if (other) throw ApiError.conflict(`You already have a booking at that time: ${other.session?.name ?? 'a class'}.`, 'OVERLAPS')
+  if (other) throw ApiError.conflict(`${learner ? `${learner.name} already has` : 'You already have'} a booking at that time: ${other.session?.name ?? 'a class'}.`, 'OVERLAPS')
 }
 
 async function needsIntroduction(customerId: string, category: string) {
@@ -153,8 +171,13 @@ export async function bookClass(customer: Customer, input: BookClass, idempotenc
   const before = await earlier(customer.id, idempotencyKey)
   if (before) return before
 
-  const session = await db.fitnessSession.findFirst({ where: { id: input.sessionId, venue: { isActive: true } }, include: { venue: true } })
+  const session = await db.fitnessSession.findFirst({
+    where: { id: input.sessionId, category: { notIn: [...slotKinds] }, venue: { isActive: true } }, include: { venue: true, details: true },
+  })
   if (!session) throw ApiError.notFound('Class')
+  const { learner } = input
+  if (learner && input.guests.length) throw ApiError.validation({ guests: 'Book each learner on their own.' })
+  if (learner) checkAge(learner, session.details)
   const { startsAt, endsAt, venueId } = session
   const day = dayIn(startsAt)
   const places = 1 + input.guests.length
@@ -162,7 +185,7 @@ export async function bookClass(customer: Customer, input: BookClass, idempotenc
   const totalPaise = bookingTotal(session.pricePaise, places, membershipId !== null)
   checkPrice(totalPaise, input.expectedTotalPaise)
   if (session.entry === 'after_introduction') await needsIntroduction(customer.id, session.category)
-  await refuseOverlap(customer.id, startsAt, endsAt)
+  await refuseOverlap(customer.id, startsAt, endsAt, learner)
 
   const create = (initial: 'awaiting_payment' | 'waitlisted' | 'confirmed') =>
     createOrder({
@@ -184,6 +207,7 @@ export async function bookClass(customer: Customer, input: BookClass, idempotenc
             startsAt, endsAt, commissionBps: session.venue.commissionBps,
             paymentStatus: totalPaise > 0 ? 'due' : 'not_needed',
             deadlineAt: initial === 'awaiting_payment' ? deadline(HOLD_MINUTES) : null,
+            ...(learner ? { learner: { create: learner } } : {}),
           },
         })
       },
@@ -193,6 +217,77 @@ export async function bookClass(customer: Customer, input: BookClass, idempotenc
     // A refused order was not saved at all, so the same key is still free.
     if (input.joinWaitlist && error instanceof ApiError && error.code === 'CLASS_FULL') return create('waitlisted')
     throw error
+  })
+  return get({ customerId: customer.id }, order.id)
+}
+
+function checkAge({ age }: Learner, limits: { minAge: number | null; maxAge: number | null } | null) {
+  const problem = ageProblem(age, limits ?? { maxAge: null, minAge: null })
+  if (problem) throw ApiError.validation({ age: problem })
+}
+
+/** The same class on the same weekday in the weeks after. Each week is a booking of its own, so each can be cancelled. */
+export async function repeatWeekly(customer: Customer, id: string, weeks: number): Promise<Repeated> {
+  const { session, startsAt, order, membershipId, learner, venueId } = await find({ customerId: customer.id }, id)
+  if (!session || order.status !== 'confirmed' || slotKinds.includes(session.category as never)) throw ApiError.conflict('Only a booked class can be repeated.', 'NOT_ALLOWED')
+  if (order.totalPaise > 0n) throw ApiError.conflict('Only free places and places of a membership can be repeated.', 'NOT_FREE_OF_CHARGE')
+  const answer: Repeated = { booked: 0, missed: [] }
+  for (let week = 1; week <= weeks; week++) {
+    const at = new Date(startsAt.getTime() + week * 7 * DAY)
+    const next = await db.fitnessSession.findFirst({ where: { venueId, name: session.name, category: session.category, startsAt: at, status: 'scheduled' } })
+    try {
+      if (!next) throw ApiError.conflict('It is not on the timetable yet.', 'NO_CLASS')
+      await bookClass(customer, {
+        sessionId: next.id, guests: [], useMembership: membershipId !== null, joinWaitlist: false, expectedTotalPaise: 0, cautionRead: true,
+        ...(learner ? { learner: { name: learner.name, age: learner.age, guardianName: learner.guardianName, guardianPhone: learner.guardianPhone } } : {}),
+      }, `weekly:${id}:${week}`)
+      answer.booked++
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error
+      answer.missed.push(`${dayIn(at)}: ${error.message}`)
+    }
+  }
+  return answer
+}
+
+/** An hour of a court or with a trainer. It becomes a class of its own that is full from the start. */
+export async function bookSlot(customer: Customer, input: BookSlot, idempotencyKey: string) {
+  const before = await earlier(customer.id, idempotencyKey)
+  if (before) return before
+
+  const resource = await bookableResource(input.resourceId)
+  const day = dayIn(new Date(input.startsAt))
+  checkSlotDay(day)
+  const slot = (await slotsFor(resource, day)).find(({ startsAt }) => startsAt === new Date(input.startsAt).toISOString())
+  if (!slot?.isFree) throw ApiError.conflict('This time was just taken. Please choose another one.', 'NOT_FREE')
+  checkPrice(slot.pricePaise, input.expectedTotalPaise)
+  const { learner, guests } = input
+  const places = 1 + guests.length
+  if (places > resource.capacity) throw ApiError.validation({ guests: `At most ${resource.capacity} ${resource.capacity === 1 ? 'person' : 'people'} can come.` })
+  const isTrainer = resource.kind === 'trainer'
+  if (learner && isTrainer) checkAge(learner, { minAge: resource.childSafe ? 0 : null, maxAge: null })
+  const time = { startsAt: new Date(slot.startsAt), endsAt: slot.endsAt }
+  await refuseOverlap(customer.id, time.startsAt, time.endsAt, learner)
+
+  const order = await createOrder({
+    module, flow: startingAt('awaiting_payment'), customerId: customer.id, totalPaise: slot.pricePaise, idempotencyKey,
+    alsoSave: async (tx, { id }) => {
+      await takeResources(tx, [resource], [time])
+      const session = await tx.fitnessSession.create({
+        data: {
+          ...time, venueId: resource.venueId, name: isTrainer ? `Training with ${resource.name}` : resource.name, category: isTrainer ? 'training' : 'court',
+          trainerName: isTrainer ? resource.name : '', pricePaise: slot.pricePaise, capacity: places, held: places,
+          uses: { create: { ...time, resourceId: resource.id } },
+        },
+      })
+      await tx.fitnessBooking.create({
+        data: {
+          ...person(customer), ...time, orderId: id, kind: 'class', venueId: resource.venueId, sessionId: session.id, guests, places,
+          commissionBps: resource.venue.commissionBps, paymentStatus: 'due', deadlineAt: deadline(HOLD_MINUTES),
+          ...(learner ? { learner: { create: learner } } : {}),
+        },
+      })
+    },
   })
   return get({ customerId: customer.id }, order.id)
 }
@@ -389,6 +484,19 @@ export async function checkIn(scope: Scope, id: string, actorId: string, isStaff
   return db.fitnessVisit.create({
     data: { venueId: row.venueId, orderId: id, customerName: row.customerName, what: row.session?.name ?? 'Day pass', people: row.places },
   })
+}
+
+/** The link of an online class, from 30 minutes before until its end. Asking for it is the check-in. */
+export async function join(customerId: string, id: string) {
+  await confirmPaid(id)
+  const row = await find({ customerId }, id)
+  const url = row.session?.details?.onlineUrl
+  if (!url) throw ApiError.conflict('This class is not online.', 'NOT_ONLINE')
+  const now = new Date()
+  if (now >= row.endsAt) throw ApiError.conflict('This class is over.', 'NOT_NOW')
+  if (row.order.status === 'confirmed') await checkIn({ customerId }, id, customerId, true)
+  else if (row.order.status !== 'checked_in') throw ApiError.conflict('This booking is not confirmed.', 'NOT_CONFIRMED')
+  return { url }
 }
 
 /* ---------- Ratings ---------- */

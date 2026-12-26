@@ -4,14 +4,14 @@ import { planInputSchema, planSchema, reviewSchema } from '@shared/contracts/fit
 import type { PlanDto } from '@shared/contracts/fitness'
 import { earningsSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
-import { Building2, CreditCard, Dumbbell, Star, Wallet } from 'lucide-react-native'
+import { Building2, CalendarClock, CreditCard, Dumbbell, Star, Wallet } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Tag, Text, Toggle } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { dayOf, inForm, plural, rupees, showDay, toCount, toPaise } from './model'
 
-export type MorePage = 'plans' | 'earnings' | 'reviews' | 'details' | 'new-venue'
+export type MorePage = 'plans' | 'resources' | 'earnings' | 'reviews' | 'details' | 'new-venue'
 
 export function More({ venue, onOpen, children }: { venue: OwnedVenueDto; onOpen: (page: MorePage) => void; children: ReactNode }) {
   return (
@@ -19,6 +19,7 @@ export function More({ venue, onOpen, children }: { venue: OwnedVenueDto; onOpen
       <Heading>Your business</Heading>
       <Box>
         <MenuRow icon={CreditCard} onPress={() => onOpen('plans')} sub="Membership prices, freeze days and rules" title="Plans" />
+        <MenuRow icon={CalendarClock} onPress={() => onOpen('resources')} sub="Booked by the hour, with prices, days and closures" title="Courts and trainers" />
         <MenuRow icon={Wallet} onPress={() => onOpen('earnings')} sub="What you earned, what is due and payouts" title="Earnings" />
         <MenuRow
           icon={Star}

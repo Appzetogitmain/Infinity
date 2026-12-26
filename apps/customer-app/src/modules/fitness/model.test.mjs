@@ -54,13 +54,17 @@ test('a renewal starts the day after, or today when it ended before', () => {
 })
 
 test('the big card says what to do next', () => {
-  const at = (status, more = {}) => m.nextStep({ isOffered: false, kind: 'class', status, ...more }).button
+  const at = (status, more = {}) => m.nextStep({ isOffered: false, kind: 'class', session: null, status, ...more }).button
   assert.equal(at('confirmed'), 'Check in')
+  assert.equal(at('confirmed', { session: { isOnline: true } }), 'Join')
   assert.equal(at('awaiting_payment'), 'Pay now')
   assert.equal(at('waitlisted'), 'View')
   assert.equal(at('waitlisted', { isOffered: true }), 'Take it')
-  assert.equal(m.nextStep({ isOffered: false, kind: 'day_pass', status: 'confirmed' }).title, 'NEXT VISIT')
+  assert.equal(m.nextStep({ isOffered: false, kind: 'day_pass', session: null, status: 'confirmed' }).title, 'NEXT VISIT')
   assert.equal(m.activityOf({ session: null }), 'gym')
+  assert.deepEqual(['training', 'court', 'yoga'].map((category) => m.activityOf({ session: { category } })), ['trainer', 'court', 'yoga'])
+  assert.equal(m.agesOf({ maxAge: 12, minAge: 6 }), 'Ages 6 to 12')
+  assert.equal(m.agesOf({ maxAge: null, minAge: null }), '')
 })
 
 test('venues are sorted, and those without a value go last', () => {

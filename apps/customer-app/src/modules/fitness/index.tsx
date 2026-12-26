@@ -3,10 +3,11 @@ import type { Tab } from '../../kit/look'
 import { Stack } from '../../kit/pages'
 import { Page } from '../../kit/parts'
 import { BookingPage, Bookings } from './Bookings'
-import { Browse, Gyms } from './Browse'
+import { AllActivities, Browse, Gyms } from './Browse'
 import { Classes } from './Classes'
 import { MembershipPage, Memberships } from './Memberships'
 import { box, icons, TabBar } from './parts'
+import { Resources, Slots } from './Slots'
 import { FitnessProvider, useFitness } from './store'
 import type { Props, Route } from './store'
 import { Venue } from './Venue'
@@ -42,6 +43,14 @@ function Pages() {
         return <Classes first={page.id} />
       case 'gyms':
         return <Gyms />
+      case 'activities':
+        return <AllActivities />
+      case 'trainers':
+        return <Resources kind="trainer" />
+      case 'courts':
+        return <Resources kind="space" />
+      case 'slots':
+        return <Slots id={page.id} />
       case 'map':
         return <VenueMap />
       case 'bookings':

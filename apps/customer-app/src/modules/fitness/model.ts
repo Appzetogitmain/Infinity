@@ -94,14 +94,18 @@ export function renewalDay({ status, endDay }: Pick<MembershipDto, 'status' | 'e
 }
 
 /** Whose picture a booking shows: the kind of class, or a gym for a day pass. */
-export const activityOf = ({ session }: Pick<BookingDto, 'session'>): ActivityId => session?.category ?? 'gym'
+export const activityOf = ({ session }: Pick<BookingDto, 'session'>): ActivityId => (session?.category === 'training' ? 'trainer' : (session?.category ?? 'gym'))
+
+/** "Ages 6 to 12", "From 18 years", or '' for a normal class. */
+export const agesOf = ({ minAge, maxAge }: Pick<SessionDto, 'minAge' | 'maxAge'>) =>
+  minAge !== null && maxAge !== null ? `Ages ${minAge} to ${maxAge}` : minAge !== null ? `From ${minAge} years` : maxAge !== null ? `Up to ${maxAge} years` : ''
 
 /** What the big card on the first page says about the next booking. */
-export function nextStep({ status, isOffered, kind }: Pick<BookingDto, 'status' | 'isOffered' | 'kind'>) {
+export function nextStep({ status, isOffered, kind, session }: Pick<BookingDto, 'status' | 'isOffered' | 'kind' | 'session'>) {
   if (status === 'awaiting_payment') return { button: 'Pay now', title: 'PAY TO KEEP IT' }
   if (isOffered) return { button: 'Take it', title: 'A PLACE OPENED' }
   if (status === 'waitlisted') return { button: 'View', title: 'ON THE WAITLIST' }
-  return { button: status === 'confirmed' ? 'Check in' : 'View', title: kind === 'class' ? 'NEXT CLASS' : 'NEXT VISIT' }
+  return { button: session?.isOnline ? 'Join' : status === 'confirmed' ? 'Check in' : 'View', title: kind === 'class' ? 'NEXT CLASS' : 'NEXT VISIT' }
 }
 
 export const sorts = [['near', 'Nearest'], ['rating', 'Best rated'], ['price', 'Lowest price']] as const

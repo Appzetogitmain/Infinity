@@ -5,7 +5,7 @@ import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { DAY, addDays, dayIn, membershipEarned, share, startOfDay, toDate } from './rules'
-import { waitingInLine } from './sessions.service'
+import { onTimetable, waitingInLine } from './sessions.service'
 import { termOf } from './terms'
 
 /** What venues earned and were paid, and the figures of the two dashboards. */
@@ -72,7 +72,7 @@ export async function summary(venueId: string): Promise<VenueSummary> {
   const day = { gte: start, lt: new Date(start.getTime() + DAY) }
   const members = (status: string, more = {}) => db.fitnessMembership.count({ where: { venueId, order: { status }, ...more } })
   const [classesToday, bookingsToday, visitsToday, activeMembers, frozenMembers, endingSoon] = await Promise.all([
-    db.fitnessSession.count({ where: { venueId, status: 'scheduled', startsAt: day } }),
+    db.fitnessSession.count({ where: { venueId, ...onTimetable, status: 'scheduled', startsAt: day } }),
     db.fitnessBooking.count({ where: { venueId, startsAt: day, order: { status: { in: ['confirmed', 'checked_in', 'completed', 'no_show'] } } } }),
     db.fitnessVisit.count({ where: { venueId, createdAt: day } }),
     members('active'),
@@ -91,7 +91,7 @@ export async function adminSummary(): Promise<AdminSummary> {
     db.fitnessVenue.count({ where: { isActive: true } }),
     db.fitnessVenue.count({ where: { approvalStatus: 'pending' } }),
     db.fitnessMembership.count({ where: { order: { status: { in: ['active', 'frozen'] } } } }),
-    db.fitnessSession.count({ where: { ...upcoming, status: 'scheduled' } }),
+    db.fitnessSession.count({ where: { ...upcoming, ...onTimetable, status: 'scheduled' } }),
     db.fitnessBooking.count({ where: { ...upcoming, order: { status: 'confirmed' } } }),
     db.fitnessBooking.count({ where: { ...upcoming, ...waitingInLine } }),
     db.order.aggregate({ where: { module: 'fitness', OR: [{ fitnessBooking: isPaid }, { fitnessMember: isPaid }] }, _sum: { totalPaise: true } }),

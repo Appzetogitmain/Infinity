@@ -14,6 +14,7 @@ import { Home } from './Home'
 import { Members } from './Members'
 import { EarningsPage, More, PlansPage, ReviewsPage } from './More'
 import type { MorePage } from './More'
+import { ResourcesPage } from './Resources'
 import { VenueForm } from './VenueForm'
 
 const listSchema = z.array(ownedVenueSchema)
@@ -80,6 +81,7 @@ function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLo
   if (sheet?.name === 'new-venue') return <VenueForm {...form} onBack={close} />
   if (sheet?.name === 'details') return <VenueForm {...form} onBack={close} venue={venue} />
   if (sheet?.name === 'plans') return <PlansPage onBack={close} venue={venue} />
+  if (sheet?.name === 'resources') return <ResourcesPage onBack={close} venue={venue} />
 
   // Never open yet. One that an admin switched off stays approved, so its members and bookings are still reached.
   if (venue.approvalStatus !== 'approved') {
@@ -96,6 +98,7 @@ function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLo
           </Text>
         </Box>
         <Button label="Add your plans while you wait" onPress={() => setSheet({ name: 'plans' })} />
+        <Button label="Add your courts and trainers" onPress={() => setSheet({ name: 'resources' })} />
         <Button label="Change the details" onPress={() => setSheet({ name: 'details' })} tone="soft" />
         <Button label="Check again" onPress={() => void reload()} tone="soft" />
         {account}

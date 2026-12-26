@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { DAYS_AHEAD, membershipSchema } from '@shared/contracts/fitness'
-import type { MembershipDto } from '@shared/contracts/fitness'
+import { DAYS_AHEAD, membershipSchema, venuePageSchema } from '@shared/contracts/fitness'
+import type { MembershipDto, PlanDto } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
@@ -51,7 +51,7 @@ export function MembershipPage({ id }: { id: string }) {
   const { back, open, refresh } = useFitness()
   const load = useCallback(() => api(`/fitness/memberships/${id}`, membershipSchema), [id])
   const { data: membership, error, reload } = useLoad(load, 30_000)
-  const [sheet, setSheet] = useState<'freeze' | 'cancel' | 'renew'>()
+  const [sheet, setSheet] = useState<'freeze' | 'cancel' | 'renew' | 'upgrade'>()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const update = useCallback(async () => {
@@ -118,6 +118,7 @@ export function MembershipPage({ id }: { id: string }) {
         </View>
 
         {status === 'active' && !freeze && membership.freezeDaysLeft > 0 && <Btn label="Freeze" onPress={() => setSheet('freeze')} tone="plain" />}
+        {canEnter && !freeze && membership.paymentStatus === 'paid' && <Btn label="Upgrade" onPress={() => setSheet('upgrade')} tone="plain" />}
         {renewal && <Btn label="Renew" onPress={() => setSheet('renew')} tone="plain" />}
         <Btn label="Open the gym" onPress={() => open({ id: venue.id, name: 'venue' })} tone="plain" />
         {membership.canCancel && <Btn label="Cancel membership" onPress={() => setSheet('cancel')} tone="danger" />}
@@ -126,6 +127,7 @@ export function MembershipPage({ id }: { id: string }) {
         )}
       </Body>
       {sheet === 'freeze' && <FreezeSheet membership={membership} onClose={close} onDone={update} />}
+      {sheet === 'upgrade' && <UpgradeSheet membership={membership} onClose={close} />}
       {sheet === 'renew' && renewal && <PlanSheet from={renewal} onClose={close} plan={plan} />}
       {sheet === 'cancel' && (
         <CancelSheet
@@ -139,6 +141,33 @@ export function MembershipPage({ id }: { id: string }) {
         />
       )}
     </>
+  )
+}
+
+/** The plans of this gym that cost more, then the price of the chosen one. */
+function UpgradeSheet({ membership, onClose }: { membership: MembershipDto; onClose: () => void }) {
+  const load = useCallback(() => api(`/fitness/venues/${membership.venue.id}`, venuePageSchema), [membership.venue.id])
+  const { data, error, reload } = useLoad(load)
+  const [chosen, setChosen] = useState<PlanDto>()
+  if (chosen) return <PlanSheet from={today()} onClose={onClose} plan={chosen} upgradeFrom={membership.id} />
+  const better = data?.plans.filter(({ pricePaise }) => pricePaise > membership.totalPaise - membership.joiningFeePaise)
+  return (
+    <Sheet onClose={onClose} title="Upgrade your membership">
+      <Words>The new plan starts today. What you have not used of this one is taken off its price.</Words>
+      {!better && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
+      {better?.length === 0 && <Words style={text.strong}>You already have the highest plan of this gym.</Words>}
+      {better?.map((plan) => (
+        <Press accessibilityLabel={`Choose ${plan.name}`} key={plan.id} onPress={() => setChosen(plan)} style={box.card}>
+          <View style={box.between}>
+            <View style={box.fill}>
+              <Label adjustsFontSizeToFit={false} style={text.strong}>{plan.name}</Label>
+              <Words style={text.small}>{plural(plan.months, 'month')}{plan.includesClasses ? ' · classes included' : ''}</Words>
+            </View>
+            <Label style={text.strong}>{rupees(plan.pricePaise)}</Label>
+          </View>
+        </Press>
+      ))}
+    </Sheet>
   )
 }
 

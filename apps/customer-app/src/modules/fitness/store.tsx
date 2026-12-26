@@ -13,9 +13,9 @@ import { useLoad } from '../../kit/useLoad'
 import { readSaved, storage } from '../../storage'
 
 export type Route =
-  | { name: 'bookings' | 'memberships' | 'gyms' | 'map' }
+  | { name: 'bookings' | 'memberships' | 'gyms' | 'map' | 'activities' | 'trainers' | 'courts' }
   | { name: 'classes'; id?: Category }
-  | { name: 'venue' | 'booking' | 'membership'; id: string }
+  | { name: 'venue' | 'booking' | 'membership' | 'slots'; id: string }
 const HEARTS = 'fitness:saved'
 const tabPages: Route['name'][] = ['classes', 'bookings', 'memberships']
 

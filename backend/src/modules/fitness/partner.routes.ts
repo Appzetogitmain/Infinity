@@ -2,12 +2,14 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import * as c from '@contracts/fitness'
 import * as p from '@contracts/fitness/partner'
+import * as r from '@contracts/fitness/resources'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { parse } from '@/utils/parse'
 import * as bookings from './bookings.service'
 import * as door from './door.service'
 import * as memberships from './memberships.service'
 import * as money from './money.service'
+import * as resources from './resources.service'
 import { send } from './send'
 import * as sessions from './sessions.service'
 import * as venues from './venues.service'
@@ -42,6 +44,24 @@ const venueRoutes = Router({ mergeParams: true })
   )
   .patch('/sessions/:id', send((req) => sessions.change(venue(req), id(req), parse(p.changeSessionSchema, req.body))))
   .post('/sessions/:id/cancel', send((req, res) => bookings.cancelSession(venue(req), id(req), reason(req), me(res))))
+  .get('/resources', send((req) => resources.listOwn(venue(req))))
+  .post('/resources', send((req) => resources.save(venue(req), null, parse(r.resourceInputSchema, req.body)), 201))
+  .put('/resources/:id', send((req) => resources.save(venue(req), id(req), parse(r.resourceInputSchema, req.body))))
+  .get(
+    '/resources/:id/day',
+    send(async (req) => {
+      const { day } = parse(r.slotsQuerySchema, req.query)
+      return { ...(await resources.day(venue(req), id(req), day)), bookings: await bookings.ofResource(id(req), day) }
+    })
+  )
+  .post(
+    '/resources/:id/close',
+    send(async (req, res) => {
+      const input = parse(r.closeSchema, req.body)
+      for (const sessionId of await resources.close(venue(req), id(req), input)) await bookings.cancelSession(venue(req), sessionId, input.reason, me(res))
+    })
+  )
+  .post('/resources/:id/closures/:closureId/reopen', send((req) => resources.reopen(venue(req), id(req), param(req, 'closureId'))))
   .get('/visits', send((req) => door.visitsToday(venue(req))))
   .post('/check-ins', send((req, res) => door.checkIn(venue(req), me(res), parse(p.checkInSchema, req.body).code), 201))
   .post('/bookings/:id/check-in', send((req, res) => door.markPresent(venue(req), me(res), id(req)), 201))

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
-import { categories, categoryNames, entries, levelNames, levels, sessionSchema } from '@shared/contracts/fitness'
-import type { BookingDto, Entry, SessionDto } from '@shared/contracts/fitness'
+import { categories, categoryNames, entries, isLesson, kindNames, levelNames, levels, sessionSchema } from '@shared/contracts/fitness'
+import type { BookingDto, Category, Entry, SessionDto } from '@shared/contracts/fitness'
 import { changeSessionSchema, rosterSchema, sessionInputSchema, visitSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
 import { ApiRequestError } from '@shared/contracts/http'
@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Choices, Empty, Failed, Fill, Input, Link, Loading, Page, Row, Sheet, Strong, Tag, Text, useSay } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
+import { useResources } from './Resources'
 import { describeBooking, inForm, momentOf, nextDays, plural, rupees, showDate, showDay, showTime, sortRoster, toCount, toPaise, toTime } from './model'
 
 const listSchema = z.array(sessionSchema)
@@ -28,7 +29,7 @@ export function SessionCard({ session, onPress }: { session: SessionDto; onPress
         {session.status === 'cancelled' ? <Tag label="Cancelled" tone="danger" /> : <Tag label={`${taken}/${session.capacity}`} tone={session.placesLeft ? 'success' : 'warning'} />}
       </Row>
       <Text size="caption" tone="muted">
-        {categoryNames[session.category]} · {levelNames[session.level]} · {session.pricePaise ? rupees(session.pricePaise) : 'Free'}
+        {kindNames[session.category]} · {session.minAge === null ? levelNames[session.level] : `from ${session.minAge} years`}{session.spaceName ? ` · ${session.spaceName}` : ''}{session.isOnline ? ' · online' : ''} · {session.pricePaise ? rupees(session.pricePaise) : 'Free'}
         {session.waiting ? ` · ${session.waiting} waiting` : ''}
       </Text>
     </Box>
@@ -64,7 +65,7 @@ export function ClassForm({ venue, onBack, onDone }: { venue: OwnedVenueDto; onB
   const [day, setDay] = useState(days[0]!)
   const [time, setTime] = useState('')
   const [name, setName] = useState('')
-  const [category, setCategory] = useState<SessionDto['category']>('yoga')
+  const [category, setCategory] = useState<Category>('yoga')
   const [level, setLevel] = useState<SessionDto['level']>('all')
   const [entry, setEntry] = useState<Entry>('open')
   const [trainerName, setTrainer] = useState('')
@@ -73,8 +74,18 @@ export function ClassForm({ venue, onBack, onDone }: { venue: OwnedVenueDto; onB
   const [price, setPrice] = useState('')
   const [weeks, setWeeks] = useState('1')
   const [note, setNote] = useState('')
+  const { data: resources } = useResources(venue.id)
+  const [trainerId, setTrainerId] = useState('')
+  const [spaceId, setSpaceId] = useState('')
+  const [ages, setAges] = useState({ from: '', to: '' })
+  const [coaches, setCoaches] = useState('')
+  const [perCoach, setPerCoach] = useState('')
+  const [safety, setSafety] = useState('')
+  const [onlineUrl, setOnlineUrl] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, run] = useBusy()
+  const lesson = isLesson(category)
+  const ready = (kind: 'space' | 'trainer') => resources?.filter((one) => one.kind === kind && one.isActive && one.approvalStatus === 'approved') ?? []
 
   const save = () =>
     run(async () => {
@@ -86,6 +97,8 @@ export function ClassForm({ venue, onBack, onDone }: { venue: OwnedVenueDto; onB
       const checked = sessionInputSchema.safeParse({
         capacity: toCount(capacity), category, entry, lengthMinutes: toCount(length), level, name, note, pricePaise,
         startsAt: at ? momentOf(day, at) : undefined, trainerName, weeks: toCount(weeks),
+        coaches: toCount(coaches.trim() || '0'), learnersPerCoach: toCount(perCoach.trim() || '0'), maxAge: ages.to.trim() ? toCount(ages.to) : null, minAge: ages.from.trim() ? toCount(ages.from) : null,
+        onlineUrl: lesson ? '' : onlineUrl.trim(), safety, spaceId: spaceId || null, trainerId: trainerId || null,
       })
       if (!checked.success || Object.keys(wrong).length) {
         return setErrors({ ...Object.fromEntries((checked.error?.issues ?? []).map(({ path, message }) => [String(path[0]), message])), ...wrong })
@@ -99,7 +112,7 @@ export function ClassForm({ venue, onBack, onDone }: { venue: OwnedVenueDto; onB
     })
   const error = (field: string) => (errors[field] ? { error: errors[field] } : {})
   /** CrossFit usually needs an introduction first. */
-  const choose = (next: SessionDto['category']) => {
+  const choose = (next: Category) => {
     setCategory(next)
     setEntry(next === 'crossfit' ? 'after_introduction' : 'open')
   }
@@ -110,7 +123,39 @@ export function ClassForm({ venue, onBack, onDone }: { venue: OwnedVenueDto; onB
       <Choices label="Kind" onPress={choose} options={categories.map((id) => [id, categoryNames[id]] as const)} value={category} />
       <Choices label="Level" onPress={setLevel} options={levels.map((id) => [id, levelNames[id]] as const)} value={level} />
       <Choices label="Who can book" onPress={setEntry} options={entries.map((id) => [id, entryNames[id]] as const)} value={entry} />
-      <Input label="Trainer" maxLength={80} onChangeText={setTrainer} value={trainerName} {...error('trainerName')} />
+      {ready('trainer').length > 0 && (
+        <Choices
+          label="Take one of your trainers"
+          onPress={(id) => {
+            setTrainerId(id)
+            if (id) setTrainer(ready('trainer').find((one) => one.id === id)!.name)
+          }}
+          options={[['', 'None'], ...ready('trainer').map((one) => [one.id, one.childSafe ? `${one.name} (children too)` : one.name] as const)]}
+          value={trainerId}
+        />
+      )}
+      {errors.trainerId ? <Text tone="danger">{errors.trainerId}</Text> : null}
+      <Input label="Trainer, as customers read it" maxLength={80} onChangeText={setTrainer} value={trainerName} {...error('trainerName')} />
+      {ready('space').length > 0 && (
+        <Choices label="Court, ground or pool it takes" onPress={setSpaceId} options={[['', 'None'], ...ready('space').map((one) => [one.id, one.name] as const)]} value={spaceId} />
+      )}
+      {errors.spaceId ? <Text tone="danger">{errors.spaceId}</Text> : null}
+      <Box>
+        <Strong>Who can come</Strong>
+        <Text size="caption" tone="muted">Leave both empty for adults. For children, choose a trainer an admin approved for them.</Text>
+        <Input keyboardType="number-pad" label="Youngest age" maxLength={2} onChangeText={(from) => setAges({ ...ages, from })} value={ages.from} {...error('minAge')} />
+        <Input keyboardType="number-pad" label="Oldest age" maxLength={2} onChangeText={(to) => setAges({ ...ages, to })} value={ages.to} {...error('maxAge')} />
+        {lesson && (
+          <>
+            <Input keyboardType="number-pad" label="How many coaches" maxLength={2} onChangeText={setCoaches} value={coaches} {...error('coaches')} />
+            <Input keyboardType="number-pad" label="Learners for each coach" maxLength={2} onChangeText={setPerCoach} value={perCoach} {...error('learnersPerCoach')} />
+          </>
+        )}
+        {category === 'swimming' && <Input label="Lifeguard and pool safety" maxLength={200} onChangeText={setSafety} value={safety} {...error('safety')} />}
+      </Box>
+      {!lesson && (
+        <Input autoCapitalize="none" keyboardType="url" label="Online class? Link of the video call (optional)" maxLength={500} onChangeText={setOnlineUrl} placeholder="https://meet..." value={onlineUrl} {...error('onlineUrl')} />
+      )}
       <Choices label="First day" onPress={setDay} options={days.slice(0, 14).map((one) => [one, showDay(one)] as const)} value={day} />
       <Input label="Starts at (24-hour time)" maxLength={5} onChangeText={setTime} placeholder="06:30" value={time} {...error('startsAt')} />
       <Input keyboardType="number-pad" label="Length in minutes" maxLength={3} onChangeText={setLength} value={length} {...error('lengthMinutes')} />
@@ -203,6 +248,7 @@ export function ClassPage({ venue, id, onBack }: { venue: OwnedVenueDto; id: str
                   +91 {booking.customer.phone} · {plural(booking.places, 'place')}
                   {booking.usesMembership ? ' · membership' : ''}
                 </Text>
+                {booking.learner && <Text size="caption" tone="muted">Learner: {booking.learner.name}, {booking.learner.age}{booking.learner.guardianPhone ? ` · guardian ${booking.learner.guardianName}, +91 ${booking.learner.guardianPhone}` : ''}</Text>}
                 {booking.guests.length > 0 && <Text size="caption" tone="muted">With {booking.guests.join(', ')}</Text>}
               </Fill>
               <Tag label={booking.waitlistNumber ? `${label} ${booking.waitlistNumber}` : booking.isOffered ? 'Place offered' : label} tone={tone} />

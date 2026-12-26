@@ -14,19 +14,30 @@ describe('the activities', () => {
   it('have their usual names until an admin saves them, and when what was saved is broken', async () => {
     for (const value of [undefined, 'not json', '[]']) {
       saved(value)
-      expect((await listActivities()).map(({ name }) => name)).toEqual(['Gyms', 'Yoga', 'Zumba', 'Aerobics', 'CrossFit', 'Pilates'])
+      expect((await listActivities()).map(({ name }) => name)).toEqual([
+        'Gyms', 'Trainers', 'Yoga', 'Courts', 'Swimming', 'Zumba', 'CrossFit', 'Pilates', 'Aerobics', 'Cricket', 'Football', 'Badminton',
+      ])
     }
   })
   it('keep the order and hide those that are switched off', async () => {
     saved()
     const list = (await listActivities()).reverse().map((one) => ({ ...one, isActive: one.id !== 'yoga' }))
     saved(JSON.stringify(list))
-    expect((await shownActivities()).map(({ id }) => id)).toEqual(['pilates', 'crossfit', 'aerobics', 'zumba', 'gym'])
-    expect(await listActivities()).toHaveLength(6)
+    const shown = (await shownActivities()).map(({ id }) => id)
+    expect([shown[0], shown.at(-1), shown.includes('yoga'), shown.length]).toEqual(['badminton', 'gym', false, 11])
+    expect(await listActivities()).toHaveLength(12)
+  })
+  it('that are new since the last save stand at the end', async () => {
+    saved()
+    const old = (await listActivities()).filter(({ id }) => id === 'yoga' || id === 'gym').map((one) => ({ ...one, image: 'https://example.com/a.webp' }))
+    saved(JSON.stringify([...old, { id: 'gone', name: 'Gone' }]))
+    const list = await listActivities()
+    expect(list.slice(0, 2)).toEqual(old)
+    expect(list).toHaveLength(12)
   })
   it('still show when the settings cannot be read', async () => {
     vi.mocked(getAppSettings).mockRejectedValue(new ApiError(500, 'No key.', 'WRONG_ENCRYPTION_KEY'))
-    expect(await shownActivities()).toHaveLength(6)
+    expect(await shownActivities()).toHaveLength(12)
   })
   it('must be sent all together, each once', async () => {
     saved()

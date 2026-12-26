@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bookingSchema, categories, daySchema, entries, levels, sessionSchema, venueInputSchema } from './index'
+import { ADULT, bookingSchema, categories, daySchema, entries, isLesson, levels, sessionSchema, venueInputSchema } from './index'
 import { paiseSchema } from '../orders'
 
 /** Contracts for the owner of a gym or studio in the Vendor app (M07). Money is whole paise. */
@@ -27,7 +27,8 @@ export type OwnedVenueDto = z.infer<typeof ownedVenueSchema>
 /* ---------- Timetable ---------- */
 
 export const MAX_WEEKS = 12
-export const sessionInputSchema = z.object({
+const age = z.number().int().min(3).max(100).nullable().default(null)
+const sessionFields = z.object({
   name: text(80).min(2, 'Enter the name of the class.'),
   category: z.enum(categories),
   level: z.enum(levels).default('all'),
@@ -41,11 +42,30 @@ export const sessionInputSchema = z.object({
   capacity: z.number().int().min(1, 'At least 1 place.').max(500, 'At most 500 places.'),
   /** The same class again in the weeks after, at the same time. 1 is only this one. */
   weeks: z.number().int().min(1).max(MAX_WEEKS, `At most ${MAX_WEEKS} weeks.`).default(1),
+  /** A trainer and a court or pool of this venue. Both are then taken at that time. */
+  trainerId: z.uuid().nullable().default(null),
+  spaceId: z.uuid().nullable().default(null),
+  /** Without a lower limit the class is for adults. */
+  minAge: age,
+  maxAge: age,
+  /** How many coaches there are, and how many learners each may have. 0: no such limit. */
+  coaches: z.number().int().min(0).max(50).default(0),
+  learnersPerCoach: z.number().int().min(0).max(50).default(0),
+  safety: text(200).default(''),
+  /** The link of the video call. Empty: at the venue. */
+  onlineUrl: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'The link must start with https://' }).max(500)]).default(''),
 })
+export const sessionInputSchema = sessionFields
+  .refine((s) => s.minAge === null || s.maxAge === null || s.maxAge >= s.minAge, { path: ['maxAge'], message: 'The highest age is below the lowest.' })
+  .refine((s) => (s.minAge ?? ADULT) >= ADULT || s.trainerId !== null, { path: ['trainerId'], message: 'Choose a trainer who is approved for children.' })
+  .refine((s) => s.category !== 'swimming' || s.safety.length >= 3, { path: ['safety'], message: 'Say who the lifeguard is.' })
+  .refine((s) => s.category !== 'swimming' || (s.coaches > 0 && s.learnersPerCoach > 0), { path: ['learnersPerCoach'], message: 'Enter the coaches and the learners for each.' })
+  .refine((s) => !s.coaches || !s.learnersPerCoach || s.capacity <= s.coaches * s.learnersPerCoach, { path: ['capacity'], message: 'More places than your coaches can teach.' })
+  .refine((s) => !s.onlineUrl || (!s.spaceId && !isLesson(s.category)), { path: ['onlineUrl'], message: 'This class cannot be online.' })
 export type SessionInput = z.infer<typeof sessionInputSchema>
 
 /** A class that has bookings keeps its time and price. Everything else can change. */
-export const changeSessionSchema = sessionInputSchema.pick({ trainerName: true, note: true, capacity: true })
+export const changeSessionSchema = sessionFields.pick({ trainerName: true, note: true, capacity: true })
 export type ChangeSession = z.infer<typeof changeSessionSchema>
 
 /** Customers read the reason and get all their money back. */

@@ -1,0 +1,91 @@
+import type { BookingDto, MembershipDto } from '@shared/contracts/fitness'
+
+/** ₹1,200, or ₹1,200.50 when there are paise. */
+export function rupees(paise: number) {
+  const [whole = '0', part] = (Math.abs(paise) / 100).toFixed(paise % 100 ? 2 : 0).split('.')
+  const grouped = whole.replace(/(\d)(?=(\d\d)+\d$)/g, '$1,')
+  return `${paise < 0 ? '−' : ''}₹${grouped}${part ? `.${part}` : ''}`
+}
+/** "120.50" → 12050. Undefined when it is not a price. */
+export function toPaise(text: string) {
+  return /^\d{1,6}(\.\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text) * 100) : undefined
+}
+export const inForm = (paise: number) => String(paise / 100)
+
+/** "9:5" is refused, "9:05" → "09:05". Empty stays empty. Undefined when it is not a time. */
+export function toTime(text: string) {
+  const clean = text.trim()
+  if (clean === '') return ''
+  const found = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/.exec(clean)
+  return found ? `${found[1]!.padStart(2, '0')}:${found[2]}` : undefined
+}
+/** Digits only. Undefined when it is not a whole number. */
+export const toCount = (text: string) => (/^\d{1,4}$/.test(text.trim()) ? Number(text) : undefined)
+
+/* Days and times are always those of India, whatever the clock of the phone says. India is 5:30 ahead of UTC all year. */
+const INDIA = 330 * 60_000
+const DAY = 86_400_000
+const inIndia = (at: Date) => new Date(at.getTime() + INDIA)
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** The next days as "2026-12-24", today first. */
+export const nextDays = (count: number, now = new Date()) =>
+  Array.from({ length: count }, (_, i) => inIndia(new Date(now.getTime() + i * DAY)).toISOString().slice(0, 10))
+/** "2026-12-24" → "Thu 24 Dec" */
+export function showDay(day: string) {
+  const at = new Date(`${day}T00:00:00Z`)
+  return `${weekdays[at.getUTCDay()]} ${at.getUTCDate()} ${months[at.getUTCMonth()]}`
+}
+export const dayOf = (iso: string) => inIndia(new Date(iso)).toISOString().slice(0, 10)
+/** 7:05 pm */
+export function showTime(iso: string) {
+  const at = inIndia(new Date(iso))
+  const hour = at.getUTCHours()
+  return `${hour % 12 || 12}:${String(at.getUTCMinutes()).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`
+}
+export const showDate = (iso: string) => `${showDay(dayOf(iso))}, ${showTime(iso)}`
+/** The moment of a day and a time in India. */
+export const momentOf = (day: string, time: string) => new Date(`${day}T${time}:00+05:30`).toISOString()
+
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
+const bookingLabels: Record<BookingDto['status'], [string, Tone]> = {
+  awaiting_payment: ['Paying now', 'warning'],
+  waitlisted: ['Waitlist', 'info'],
+  confirmed: ['Booked', 'success'],
+  checked_in: ['Checked in', 'success'],
+  completed: ['Attended', 'neutral'],
+  no_show: ['Did not come', 'danger'],
+  expired: ['Expired', 'neutral'],
+  cancelled: ['Cancelled', 'neutral'],
+}
+export const describeBooking = (status: BookingDto['status']) => bookingLabels[status]
+const memberLabels: Record<MembershipDto['status'], [string, Tone]> = {
+  awaiting_payment: ['Paying now', 'warning'],
+  active: ['Active', 'success'],
+  frozen: ['Frozen', 'info'],
+  expired: ['Ended', 'neutral'],
+  cancelled: ['Cancelled', 'neutral'],
+}
+export const describeMember = (status: MembershipDto['status']) => memberLabels[status]
+
+/** Those who come first, then the waitlist in order, then everyone who gave the place up. */
+export function sortRoster<T extends Pick<BookingDto, 'status' | 'waitlistNumber' | 'createdAt'>>(bookings: readonly T[]) {
+  const rank = ({ status }: T) => ['confirmed', 'checked_in', 'completed', 'no_show', 'awaiting_payment', 'waitlisted'].indexOf(status)
+  const place = (booking: T) => (rank(booking) < 0 ? 9 : rank(booking) < 4 ? 0 : rank(booking))
+  return [...bookings].sort(
+    (a, b) => place(a) - place(b) || (a.waitlistNumber ?? 0) - (b.waitlistNumber ?? 0) || a.createdAt.localeCompare(b.createdAt)
+  )
+}
+
+/** The tabs of the Members page. */
+export const memberGroups = [['current', 'Current'], ['ending', 'Ending soon'], ['frozen', 'Frozen'], ['past', 'Past']] as const
+export type MemberGroup = (typeof memberGroups)[number][0]
+export function inGroup({ status, daysLeft }: Pick<MembershipDto, 'status' | 'daysLeft'>, group: MemberGroup) {
+  if (group === 'past') return status === 'expired' || status === 'cancelled'
+  if (group === 'frozen') return status === 'frozen'
+  if (group === 'ending') return status === 'active' && daysLeft <= 7
+  return status === 'active' || status === 'frozen'
+}

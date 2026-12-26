@@ -1,0 +1,299 @@
+import { z } from 'zod'
+import { locationSchema, phoneSchema } from '../accounts'
+import { imageSchema } from '../files'
+import { paiseSchema } from '../orders'
+
+/** Contracts for Fitness & Sports (M07), release 1: gyms, memberships, day passes and group classes. Money is whole paise. */
+
+const price = paiseSchema.max(10_000_000, 'This price is too high.')
+const text = (max: number) => z.string().trim().max(max)
+const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 09:30.')])
+/** A day in India, such as 2026-12-24. */
+export const daySchema = z.iso.date('Choose a date.')
+
+/* ---------- Rules everyone sees ---------- */
+
+/** A place is held this long while the customer pays. */
+export const HOLD_MINUTES = 10
+/** Someone on the waitlist has this long to take a place that opened. */
+export const OFFER_MINUTES = 30
+/** Cancelling a class later than this gives nothing back. */
+export const FREE_CANCEL_HOURS = 4
+/** The door opens this long before a class, and closes this long after it started. */
+export const CHECK_IN_BEFORE_MINUTES = 30
+export const LATE_ENTRY_MINUTES = 10
+/** A membership, a day pass or a renewal can start at most this many days ahead. */
+export const DAYS_AHEAD = 30
+export const MAX_GUESTS = 3
+
+/* ---------- Statuses ---------- */
+
+export const bookingStates = [
+  'awaiting_payment', 'waitlisted', 'confirmed', 'checked_in', 'completed', 'no_show', 'expired', 'cancelled',
+] as const
+export type BookingState = (typeof bookingStates)[number]
+
+/** The brief also names "payment_due", for a renewal that is charged by itself. We have no automatic payments. */
+export const membershipStates = ['awaiting_payment', 'active', 'frozen', 'expired', 'cancelled'] as const
+export type MembershipState = (typeof membershipStates)[number]
+
+/** "due" waits for money. "not_needed": free, covered by a membership, or given up before it was paid. */
+export const paymentStatuses = ['due', 'paid', 'not_needed'] as const
+export type PaymentStatus = (typeof paymentStatuses)[number]
+
+/* ---------- Gyms and studios ---------- */
+
+export const venueTypes = ['gym', 'yoga', 'dance', 'studio'] as const
+export type VenueType = (typeof venueTypes)[number]
+export const venueTypeNames: Record<VenueType, string> = {
+  gym: 'Gym', yoga: 'Yoga studio', dance: 'Zumba & dance', studio: 'Fitness studio',
+}
+
+export const facilities = ['Cardio', 'Weights', 'Personal lockers', 'Showers', 'Parking', 'Air conditioning', 'Steam', 'Swimming pool', 'Women only hours', 'Drinking water'] as const
+
+/** What a partner may say about their own venue. The commission stays with the admin. */
+export const venueInputSchema = z
+  .object({
+    name: text(120).min(2, 'Enter the name.'),
+    venueType: z.enum(venueTypes).default('gym'),
+    about: text(600).default(''),
+    ownerName: text(80).min(2, 'Enter the owner name.'),
+    phone: phoneSchema,
+    addressLine: text(200).min(3, 'Enter the address.'),
+    area: text(100).default(''),
+    city: text(80).min(2, 'Enter the city.'),
+    state: text(80).min(2, 'Enter the state.'),
+    pincode: z.string().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.'),
+    location: locationSchema,
+    image: imageSchema.default(''),
+    facilities: z.array(z.enum(facilities)).max(facilities.length).default([]),
+    /** Both empty: always open. */
+    openTime: time.default(''),
+    closeTime: time.default(''),
+    /** One entry on one day. 0: no day pass is sold. */
+    dayPassPaise: price.default(0),
+  })
+  .refine((v) => (v.openTime === '') === (v.closeTime === ''), {
+    path: ['closeTime'], message: 'Enter both the opening and the closing time, or leave both empty.',
+  })
+export type VenueInput = z.infer<typeof venueInputSchema>
+
+export const venueSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  venueType: z.enum(venueTypes),
+  about: z.string(),
+  phone: z.string(),
+  addressLine: z.string(),
+  area: z.string(),
+  city: z.string(),
+  location: locationSchema,
+  image: z.string(),
+  facilities: z.array(z.string()),
+  openTime: z.string(),
+  closeTime: z.string(),
+  dayPassPaise: z.number().int(),
+  /** The cheapest plan for one month. Null: no plans. */
+  fromPaise: z.number().int().nullable(),
+  /** 0: not rated yet. */
+  rating: z.number(),
+  ratingCount: z.number().int(),
+  distanceKm: z.number().nullable(),
+})
+export type VenueDto = z.infer<typeof venueSchema>
+
+export const planInputSchema = z.object({
+  name: text(80).min(2, 'Enter the name of the plan.'),
+  months: z.number().int().min(1, 'At least 1 month.').max(24, 'At most 24 months.'),
+  pricePaise: price.min(100, 'Enter the price.'),
+  /** Asked once, with the first membership at this venue. */
+  joiningFeePaise: price.default(0),
+  freezeDays: z.number().int().min(0).max(180, 'At most 180 days.').default(0),
+  /** Members book group classes here without paying. */
+  includesClasses: z.boolean().default(false),
+  /** True: ending early gives the unused days back. Shown before payment. */
+  refundUnused: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+})
+export type PlanInput = z.infer<typeof planInputSchema>
+export const planSchema = z.object({ ...planInputSchema.shape, id: z.uuid() })
+export type PlanDto = z.infer<typeof planSchema>
+
+/* ---------- Classes ---------- */
+
+export const categories = ['yoga', 'zumba', 'aerobics', 'crossfit', 'pilates'] as const
+export type Category = (typeof categories)[number]
+export const categoryNames: Record<Category, string> = {
+  yoga: 'Yoga', zumba: 'Zumba', aerobics: 'Aerobics', crossfit: 'CrossFit', pilates: 'Pilates',
+}
+export const levels = ['all', 'beginner', 'intermediate', 'advanced'] as const
+export type Level = (typeof levels)[number]
+export const levelNames: Record<Level, string> = {
+  all: 'All levels', beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced',
+}
+/** "after_introduction": only for someone who finished an introduction of the same kind of class. */
+export const entries = ['open', 'introduction', 'after_introduction'] as const
+export type Entry = (typeof entries)[number]
+
+export const sessionSchema = z.object({
+  id: z.uuid(),
+  venue: z.object({ id: z.uuid(), name: z.string(), area: z.string(), city: z.string(), image: z.string() }),
+  name: z.string(),
+  category: z.enum(categories),
+  level: z.enum(levels),
+  entry: z.enum(entries),
+  trainerName: z.string(),
+  /** What to bring and what to know. */
+  note: z.string(),
+  startsAt: z.iso.datetime(),
+  lengthMinutes: z.number().int(),
+  pricePaise: z.number().int(),
+  capacity: z.number().int(),
+  /** Places nobody holds. */
+  placesLeft: z.number().int(),
+  waiting: z.number().int(),
+  status: z.enum(['scheduled', 'cancelled']),
+})
+export type SessionDto = z.infer<typeof sessionSchema>
+
+export const venuePageSchema = z.object({ venue: venueSchema, plans: z.array(planSchema) })
+export type VenuePage = z.infer<typeof venuePageSchema>
+
+export const reviewSchema = z.object({
+  rating: z.number().int(), comment: z.string(), customerName: z.string(), createdAt: z.iso.datetime(),
+})
+export type ReviewDto = z.infer<typeof reviewSchema>
+export const reviewInputSchema = z.object({ rating: z.number().int().min(1).max(5), comment: text(500).default('') })
+
+/* ---------- Asking ---------- */
+
+const place = { latitude: z.coerce.number().min(-90).max(90).optional(), longitude: z.coerce.number().min(-180).max(180).optional() }
+export const browseVenuesSchema = z.object({ ...place, search: text(60).default(''), venueType: z.enum(venueTypes).optional() })
+export const browseSessionsSchema = z.object({
+  ...place,
+  day: daySchema,
+  venueId: z.uuid().optional(),
+  category: z.enum(categories).optional(),
+})
+
+/* ---------- Booking ---------- */
+
+/** Shown before every first payment. We keep no health answers. */
+export const CAUTION =
+  'If you are pregnant, injured, had surgery recently or have a health condition, ask a doctor before you train. Stop if you feel pain or dizziness.'
+const caution = z.literal(true, 'Please read the health note first.')
+
+export const bookClassSchema = z.object({
+  sessionId: z.uuid(),
+  /** Everyone who comes along, by name. Each takes a place. */
+  guests: z.array(text(80).min(2, 'Enter the name of each guest.')).max(MAX_GUESTS, `You can bring ${MAX_GUESTS} guests.`).default([]),
+  /** Pay for the customer's own place with a membership that includes classes. */
+  useMembership: z.boolean().default(false),
+  /** When the class is full, wait for a place instead of being refused. */
+  joinWaitlist: z.boolean().default(false),
+  /** What the app showed. A changed price is refused, not charged. */
+  expectedTotalPaise: paiseSchema,
+  cautionRead: caution,
+})
+export type BookClass = z.infer<typeof bookClassSchema>
+
+export const buyDayPassSchema = z.object({ venueId: z.uuid(), day: daySchema, expectedTotalPaise: paiseSchema, cautionRead: caution })
+export type BuyDayPass = z.infer<typeof buyDayPassSchema>
+
+export const bookingSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['class', 'day_pass']),
+  status: z.enum(bookingStates),
+  venue: z.object({
+    id: z.uuid(), name: z.string(), phone: z.string(), addressLine: z.string(), area: z.string(), city: z.string(), location: locationSchema,
+  }),
+  /** Only for a class. */
+  session: z
+    .object({ id: z.uuid(), name: z.string(), category: z.enum(categories), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string() })
+    .nullable(),
+  /** The start of the class, or of the day of a day pass. */
+  startsAt: z.iso.datetime(),
+  guests: z.array(z.string()),
+  places: z.number().int(),
+  totalPaise: z.number().int(),
+  usesMembership: z.boolean(),
+  paymentStatus: z.enum(paymentStatuses),
+  /** The end of the time to pay, or to take the offered place. */
+  deadlineAt: z.iso.datetime().nullable(),
+  /** 1 is next. Null when not waiting. */
+  waitlistNumber: z.number().int().nullable(),
+  /** A place opened: accept it before `deadlineAt`. */
+  isOffered: z.boolean(),
+  canCancel: z.boolean(),
+  /** What cancelling now gives back. */
+  cancelRefundPaise: z.number().int(),
+  refundPaise: z.number().int(),
+  cancelReason: z.string(),
+  review: z.object({ rating: z.number().int(), comment: z.string() }).nullable(),
+  customer: z.object({ name: z.string(), phone: z.string() }),
+  createdAt: z.iso.datetime(),
+})
+export type BookingDto = z.infer<typeof bookingSchema>
+
+export const cancelSchema = z.object({ reason: text(300).default('') })
+
+/* ---------- Memberships ---------- */
+
+export const buyMembershipSchema = z.object({
+  planId: z.uuid(),
+  startDay: daySchema,
+  expectedTotalPaise: paiseSchema,
+  cautionRead: caution,
+})
+export type BuyMembership = z.infer<typeof buyMembershipSchema>
+
+/** What the customer will pay, before buying. */
+export const membershipQuoteSchema = z.object({
+  pricePaise: z.number().int(),
+  /** 0 for someone who was a member here before. */
+  joiningFeePaise: z.number().int(),
+  totalPaise: z.number().int(),
+  startDay: daySchema,
+  endDay: daySchema,
+})
+export type MembershipQuote = z.infer<typeof membershipQuoteSchema>
+
+/** Both days are counted in. */
+export const freezeSchema = z
+  .object({ from: daySchema, to: daySchema })
+  .refine(({ from, to }) => to >= from, { path: ['to'], message: 'The last day is before the first day.' })
+export type Freeze = z.infer<typeof freezeSchema>
+
+export const membershipSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(membershipStates),
+  venue: z.object({ id: z.uuid(), name: z.string(), area: z.string(), city: z.string(), image: z.string() }),
+  plan: z.object({
+    id: z.uuid(), name: z.string(), months: z.number().int(), includesClasses: z.boolean(), refundUnused: z.boolean(), freezeDays: z.number().int(),
+  }),
+  startDay: daySchema,
+  /** The last day it is valid. */
+  endDay: daySchema,
+  /** Counted from today. 0 when it is over. */
+  daysLeft: z.number().int(),
+  freezeDaysLeft: z.number().int(),
+  /** The freeze that is running or planned. */
+  freeze: z.object({ from: daySchema, to: daySchema }).nullable(),
+  totalPaise: z.number().int(),
+  joiningFeePaise: z.number().int(),
+  paymentStatus: z.enum(paymentStatuses),
+  deadlineAt: z.iso.datetime().nullable(),
+  canCancel: z.boolean(),
+  cancelRefundPaise: z.number().int(),
+  refundPaise: z.number().int(),
+  customer: z.object({ name: z.string(), phone: z.string() }),
+  createdAt: z.iso.datetime(),
+})
+export type MembershipDto = z.infer<typeof membershipSchema>
+
+/* ---------- The door ---------- */
+
+/** A code for the entrance. It works once and only for a short time, so a screenshot is worth nothing. */
+export const askEntryCodeSchema = z.object({ kind: z.enum(['booking', 'membership']), id: z.uuid() })
+export const entryCodeSchema = z.object({ code: z.string(), expiresInSeconds: z.number().int() })
+export type EntryCode = z.infer<typeof entryCodeSchema>

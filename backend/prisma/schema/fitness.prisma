@@ -1,0 +1,217 @@
+/// Fitness & Sports (M07). Money is whole paise. A "day" column is a day in India.
+
+model FitnessVenue {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  /// The partner account that manages it.
+  ownerId         String              @map("owner_id") @db.Uuid
+  name            String
+  venueType       String              @default("gym") @map("venue_type")
+  about           String              @default("")
+  ownerName       String              @map("owner_name")
+  phone           String
+  addressLine     String              @map("address_line")
+  area            String              @default("")
+  city            String
+  state           String
+  pincode         String
+  latitude        Float
+  longitude       Float
+  image           String              @default("")
+  facilities      String[]            @default([])
+  /// "09:00". Both empty means always open.
+  openTime        String              @default("") @map("open_time")
+  closeTime       String              @default("") @map("close_time")
+  /// 0: no day pass is sold.
+  dayPassPaise    Int                 @default(0) @map("day_pass_paise")
+  /// Hundredths of a percent: 1550 is 15.5%.
+  commissionBps   Int                 @default(0) @map("commission_bps")
+  /// The stars of all its reviews added up, and how many there are.
+  ratingSum       Int                 @default(0) @map("rating_sum")
+  ratingCount     Int                 @default(0) @map("rating_count")
+  /// Customers see it. Only ever true for an approved venue.
+  isActive        Boolean             @default(false) @map("is_active")
+  /// "pending", "approved" or "rejected".
+  approvalStatus  String              @default("pending") @map("approval_status")
+  rejectionReason String              @default("") @map("rejection_reason")
+  requestedAt     DateTime            @default(now()) @map("requested_at") @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  plans           FitnessPlan[]
+  memberships     FitnessMembership[]
+  sessions        FitnessSession[]
+  bookings        FitnessBooking[]
+  visits          FitnessVisit[]
+  payouts         FitnessPayout[]
+  reviews         FitnessReview[]
+
+  @@index([ownerId])
+  @@index([isActive])
+  @@map("fitness_venues")
+}
+
+model FitnessPlan {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  venueId         String              @map("venue_id") @db.Uuid
+  venue           FitnessVenue        @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  name            String
+  months          Int
+  pricePaise      Int                 @map("price_paise")
+  joiningFeePaise Int                 @default(0) @map("joining_fee_paise")
+  freezeDays      Int                 @default(0) @map("freeze_days")
+  includesClasses Boolean             @default(false) @map("includes_classes")
+  refundUnused    Boolean             @default(false) @map("refund_unused")
+  isActive        Boolean             @default(true) @map("is_active")
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships     FitnessMembership[]
+
+  @@index([venueId])
+  @@map("fitness_plans")
+}
+
+/// The membership part of an order, with its plan as it was sold. The status, customer and total are in "orders".
+model FitnessMembership {
+  orderId         String           @id @map("order_id") @db.Uuid
+  order           Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  venueId         String           @map("venue_id") @db.Uuid
+  venue           FitnessVenue     @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  planId          String           @map("plan_id") @db.Uuid
+  plan            FitnessPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  customerName    String           @map("customer_name")
+  customerPhone   String           @map("customer_phone")
+  planName        String           @map("plan_name")
+  months          Int
+  joiningFeePaise Int              @map("joining_fee_paise")
+  freezeDays      Int              @map("freeze_days")
+  includesClasses Boolean          @map("includes_classes")
+  refundUnused    Boolean          @map("refund_unused")
+  commissionBps   Int              @map("commission_bps")
+  startDay        DateTime         @map("start_day") @db.Date
+  /// The last valid day. A freeze moves it.
+  endDay          DateTime         @map("end_day") @db.Date
+  frozenDays      Int              @default(0) @map("frozen_days")
+  /// The freeze that is running or planned, both days counted in.
+  freezeFrom      DateTime?        @map("freeze_from") @db.Date
+  freezeTo        DateTime?        @map("freeze_to") @db.Date
+  /// "due", "paid" or "not_needed".
+  paymentStatus   String           @default("due") @map("payment_status")
+  payBy           DateTime         @map("pay_by") @db.Timestamptz(3)
+  refundPaise     Int              @default(0) @map("refund_paise")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  bookings        FitnessBooking[]
+
+  @@index([venueId, endDay])
+  @@map("fitness_memberships")
+}
+
+/// One class at one time.
+model FitnessSession {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  venueId      String           @map("venue_id") @db.Uuid
+  venue        FitnessVenue     @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  name         String
+  category     String
+  level        String           @default("all")
+  /// "open", "introduction" or "after_introduction".
+  entry        String           @default("open")
+  trainerName  String           @map("trainer_name")
+  note         String           @default("")
+  startsAt     DateTime         @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime         @map("ends_at") @db.Timestamptz(3)
+  pricePaise   Int              @map("price_paise")
+  capacity     Int
+  /// Places that are booked, waiting for payment or offered to the waitlist. Changed only while the row is locked.
+  held         Int              @default(0)
+  /// "scheduled" or "cancelled".
+  status       String           @default("scheduled")
+  cancelReason String           @default("") @map("cancel_reason")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  bookings     FitnessBooking[]
+
+  @@index([venueId, startsAt])
+  @@index([startsAt])
+  @@map("fitness_sessions")
+}
+
+/// A place in a class, or a day pass. The status, customer and total are in "orders".
+model FitnessBooking {
+  orderId       String             @id @map("order_id") @db.Uuid
+  order         Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// "class" or "day_pass".
+  kind          String
+  venueId       String             @map("venue_id") @db.Uuid
+  venue         FitnessVenue       @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  /// Empty for a day pass.
+  sessionId     String?            @map("session_id") @db.Uuid
+  session       FitnessSession?    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  /// The membership that pays for the customer's own place.
+  membershipId  String?            @map("membership_id") @db.Uuid
+  membership    FitnessMembership? @relation(fields: [membershipId], references: [orderId], onDelete: Restrict)
+  customerName  String             @map("customer_name")
+  customerPhone String             @map("customer_phone")
+  guests        String[]           @default([])
+  /// The customer and the guests.
+  places        Int                @default(1)
+  startsAt      DateTime           @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime           @map("ends_at") @db.Timestamptz(3)
+  commissionBps Int                @map("commission_bps")
+  paymentStatus String             @map("payment_status")
+  /// When a hold for payment, or an offer from the waitlist, ends.
+  deadlineAt    DateTime?          @map("deadline_at") @db.Timestamptz(3)
+  refundPaise   Int                @default(0) @map("refund_paise")
+  cancelReason  String             @default("") @map("cancel_reason")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  review        FitnessReview?
+
+  @@index([sessionId, createdAt])
+  @@index([venueId, startsAt])
+  @@index([membershipId])
+  @@map("fitness_bookings")
+}
+
+/// Someone came in. Rows are never edited.
+model FitnessVisit {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  venueId      String       @map("venue_id") @db.Uuid
+  venue        FitnessVenue @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  /// The booking or the membership that let them in.
+  orderId      String       @map("order_id") @db.Uuid
+  customerName String       @map("customer_name")
+  what         String
+  people       Int          @default(1)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([venueId, createdAt])
+  @@map("fitness_visits")
+}
+
+/// A payment to a venue that an admin made outside the platform and wrote down. Rows are never edited.
+model FitnessPayout {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  venueId     String       @map("venue_id") @db.Uuid
+  venue       FitnessVenue @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  amountPaise Int          @map("amount_paise")
+  reference   String
+  note        String       @default("")
+  paidBy      String       @map("paid_by") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([venueId, createdAt])
+  @@map("fitness_payouts")
+}
+
+/// What a customer said after a class or a day pass. One for each booking.
+model FitnessReview {
+  orderId      String         @id @map("order_id") @db.Uuid
+  booking      FitnessBooking @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  venueId      String         @map("venue_id") @db.Uuid
+  venue        FitnessVenue   @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  customerName String         @map("customer_name")
+  /// 1 to 5
+  rating       Int
+  comment      String         @default("")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([venueId, createdAt])
+  @@map("fitness_reviews")
+}

@@ -5,7 +5,7 @@
 ## Done
 
 - One app for every kind of vendor. The first screen has a button for each of the 11 businesses (all modules except Mobility, whose drivers use the Driver app). Every button leads to "Log in or sign up" with a phone number and code. The choice is kept on the phone until logout.
-- Food and Grocery then open their module. The other nine open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
+- Food, Grocery and Fitness then open their module. The other eight open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
 - Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
@@ -32,7 +32,7 @@
 
 - Decide who pays for a coupon that a restaurant makes itself. Today the platform pays for every coupon. The page (`src/modules/food/offers/Coupons.tsx`) and its API (`partnerOfferRoutes`) are written, but not switched on.
 - Let a partner read the terms and the privacy policy from the login: the tick box is there, the texts cannot be opened yet.
-- Build the other nine businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
+- Build the other eight businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
 
 ## Blocked
 
@@ -47,6 +47,7 @@
 
 ## Log
 
+- 2026-12-26, ratneshranve: "Fitness & Sports" opens the new module (`src/modules/fitness`) and no longer the registration form, on `feature/M07-fitness`. Do not release it before the backend has the Fitness tables. Fitness registrations that were already sent through the form have to be entered again by the partner.
 - 2026-12-26, shubhamjamliya: the main colour is now orange with charcoal top bars, in place of blue (`src/theme.ts`, `RequestOverlay.kt`). Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: redesigned the home page of the restaurant and the grocery store as a dashboard with counting numbers and a graph. The graph replaced "What you earned". Numbers start from zero once the splash has gone, and pages scroll without a scroll bar. No new library. Seen in the browser preview with made-up orders, not with the real server or on a phone.
 - 2026-12-25, shubhamjamliya: the app is a business blue in place of teal and green: navy bars, white pages, one blue (`src/theme.ts`; `colors.accent` for icons, links and switches), black splash and a blue new-order card. State and warning colours stay. Seen in the browser preview, not on a phone.

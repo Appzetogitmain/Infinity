@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { FitnessPartner } from './modules/fitness'
 import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
 
@@ -20,6 +21,7 @@ export type PartnerModuleProps = {
  * A kind without a component can already register: `src/apply` sends the details to the admins and shows their answer.
  */
 export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerModuleProps>>> = {
+  fitness: FitnessPartner,
   restaurant: Food,
   seller: GroceryPartner,
 }

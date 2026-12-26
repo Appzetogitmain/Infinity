@@ -21,6 +21,7 @@ import { onSessionExpired } from './src/api'
 import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { applyLanguage, t } from './src/language'
+import { FitnessModule } from './src/modules/fitness'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
 import { MobilityModule } from './src/modules/mobility'
@@ -30,7 +31,7 @@ import { applyTheme } from './src/ui'
 type Point = { x: number; y: number }
 
 /** Modules whose card opens. */
-const built: readonly ModuleId[] = ['mobility', 'food', 'grocery']
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -159,6 +160,7 @@ export default function App() {
         </View>
       )}
       {user && module === 'mobility' && <MobilityModule onClose={closeModule} user={user} />}
+      {user && module === 'fitness' && <FitnessModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} user={user} />
       )}

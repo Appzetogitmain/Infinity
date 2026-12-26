@@ -1,3 +1,4 @@
+import { fitnessAdmin } from '../modules/fitness/admin'
 import { foodAdmin } from '../modules/food/admin'
 import { groceryAdmin } from '../modules/grocery/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
@@ -6,6 +7,7 @@ import type { ModuleAdmin } from './moduleAdmin'
 /** Add a module's admin menu here and its pages appear. */
 export const moduleAdmins: Record<string, ModuleAdmin> = {
   [foodAdmin.id]: foodAdmin,
+  [fitnessAdmin.id]: fitnessAdmin,
   [groceryAdmin.id]: groceryAdmin,
   [mobilityAdmin.id]: mobilityAdmin,
 }

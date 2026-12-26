@@ -43,6 +43,8 @@ model Order {
   taxi           TaxiRide?
   taxiRental     TaxiRental?
   payments       Payment[]
+  fitnessBooking FitnessBooking?
+  fitnessMember  FitnessMembership?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

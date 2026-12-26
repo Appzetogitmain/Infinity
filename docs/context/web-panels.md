@@ -6,7 +6,7 @@
 
 - Public landing page at `/` (`src/landing`): one band draws the logo, carries the services and closes into the logo again. All words and the "In the app" marks (`ready`) are in `content.ts`: update them when a module is built. `phones.tsx` holds small copies of real app screens: update them when those screens change. The scripts for its pictures and fonts are in `design/landing`.
 - Admin panel: login, dashboard, categories and module pages
-- Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. The other 9 modules show "Coming soon".
+- Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. Fitness is on its branch. The other modules show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
 - Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
 - Developer panel: login, system health, module switches and keys
@@ -26,6 +26,7 @@
 
 ## Log
 
+- 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.
 - 2026-12-25, Ankit: made the landing page new, white with one moving band drawn with WebGL (no new package). Browsers without a graphics card get the same band from an ordinary canvas (`ribbon/plain.ts`). The services and the three phones also move with a sideways swipe (`swipeThrough` in `motion.ts`). On upright screens every step of the order slides to another phone, the sections stand 72 px apart, and the last vehicles drive with equal space between them. Every device gets the same animation, also with "reduce motion" on and on a phone held sideways, as Ankit asked. Checked in Chrome and in the engines of Safari and Firefox on a PC, and in Chrome on an Android phone; not yet on an iPhone; not deployed.
 - 2026-12-25, shubhamjamliya: added the landing page at `/`, which used to go to `/admin`; other unknown addresses still do. It calls no API, has no sign-up or contact form and no store links yet. Checked in Chrome at 340, 390, 820 and 1366 wide; not deployed.
 - 2026-12-25, shubhamjamliya: the developer panel got "Order Sounds" (`src/developer/pages/OrderSounds.jsx`), the sound that rings for a new order. It previews the built-in one from `frontend/public/sounds/order_chime.wav`.

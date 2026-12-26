@@ -1,0 +1,101 @@
+import { z } from 'zod'
+import { bookingSchema, categories, daySchema, entries, levels, sessionSchema, venueInputSchema } from './index'
+import { paiseSchema } from '../orders'
+
+/** Contracts for the owner of a gym or studio in the Vendor app (M07). Money is whole paise. */
+
+const text = (max: number) => z.string().trim().max(max)
+
+export const approvalStatuses = ['pending', 'approved', 'rejected'] as const
+
+/** A venue as its owner and the admin see it. */
+export const ownedVenueSchema = z.object({
+  ...venueInputSchema.shape,
+  id: z.uuid(),
+  approvalStatus: z.enum(approvalStatuses),
+  rejectionReason: z.string(),
+  /** Customers see it. Only ever true for an approved venue. */
+  isActive: z.boolean(),
+  commissionBps: z.number().int(),
+  rating: z.number(),
+  ratingCount: z.number().int(),
+  requestedAt: z.iso.datetime(),
+  createdAt: z.iso.datetime(),
+})
+export type OwnedVenueDto = z.infer<typeof ownedVenueSchema>
+
+/* ---------- Timetable ---------- */
+
+export const MAX_WEEKS = 12
+export const sessionInputSchema = z.object({
+  name: text(80).min(2, 'Enter the name of the class.'),
+  category: z.enum(categories),
+  level: z.enum(levels).default('all'),
+  entry: z.enum(entries).default('open'),
+  trainerName: text(80).min(2, 'Enter the name of the trainer.'),
+  note: text(300).default(''),
+  startsAt: z.iso.datetime(),
+  lengthMinutes: z.number().int().min(15, 'At least 15 minutes.').max(240, 'At most 240 minutes.'),
+  pricePaise: paiseSchema.max(10_000_000, 'This price is too high.'),
+  /** The smaller of what the room and the equipment allow. */
+  capacity: z.number().int().min(1, 'At least 1 place.').max(500, 'At most 500 places.'),
+  /** The same class again in the weeks after, at the same time. 1 is only this one. */
+  weeks: z.number().int().min(1).max(MAX_WEEKS, `At most ${MAX_WEEKS} weeks.`).default(1),
+})
+export type SessionInput = z.infer<typeof sessionInputSchema>
+
+/** A class that has bookings keeps its time and price. Everything else can change. */
+export const changeSessionSchema = sessionInputSchema.pick({ trainerName: true, note: true, capacity: true })
+export type ChangeSession = z.infer<typeof changeSessionSchema>
+
+/** Customers read the reason and get all their money back. */
+export const cancelSessionSchema = z.object({ reason: text(300).min(3, 'Tell the customers why.') })
+export const timetableSchema = z.object({ from: daySchema, to: daySchema })
+
+export const rosterSchema = z.object({ session: sessionSchema, bookings: z.array(bookingSchema) })
+export type Roster = z.infer<typeof rosterSchema>
+
+/* ---------- The door ---------- */
+
+export const checkInSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.') })
+export const visitSchema = z.object({
+  id: z.uuid(),
+  customerName: z.string(),
+  /** "Gold plan", "Day pass" or the name of the class. */
+  what: z.string(),
+  people: z.number().int(),
+  at: z.iso.datetime(),
+})
+export type VisitDto = z.infer<typeof visitSchema>
+
+/* ---------- Home and money ---------- */
+
+export const venueSummarySchema = z.object({
+  classesToday: z.number().int(),
+  bookingsToday: z.number().int(),
+  visitsToday: z.number().int(),
+  activeMembers: z.number().int(),
+  frozenMembers: z.number().int(),
+  /** Memberships that end in the next 7 days. */
+  endingSoon: z.number().int(),
+})
+export type VenueSummary = z.infer<typeof venueSummarySchema>
+
+export const payoutSchema = z.object({
+  id: z.uuid(), amountPaise: z.number().int(), reference: z.string(), note: z.string(), createdAt: z.iso.datetime(),
+})
+/** What the venue earned after commission. A membership is earned month by month, so there is money if it closes. */
+export const earningsSchema = z.object({
+  classesPaise: z.number().int(),
+  dayPassesPaise: z.number().int(),
+  membershipsPaise: z.number().int(),
+  commissionPaise: z.number().int(),
+  /** The three above less the commission. */
+  earnedPaise: z.number().int(),
+  /** Paid by members, and earned in the months to come. Before commission. */
+  laterPaise: z.number().int(),
+  paidPaise: z.number().int(),
+  duePaise: z.number().int(),
+  payouts: z.array(payoutSchema),
+})
+export type Earnings = z.infer<typeof earningsSchema>

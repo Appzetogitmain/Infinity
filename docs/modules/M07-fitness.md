@@ -47,3 +47,18 @@ Membership commissions, class booking fees, subscriptions, coaching commissions.
 
 - Are gym memberships sold by us (payments) or only listed?
 - Who owns progress/assessment data and is it shared with trainers?
+
+## What is built
+
+Release 1 of the PRD: F01 Gym, F03 Yoga (at a studio), F04 Zumba and F07 Fitness Classes. API under `/api/v1/fitness`, contracts in `shared/contracts/fitness`.
+
+- **Two kinds of orders.** A booking (a class or a day pass) and a membership. Their flows are in `fitness.flow.ts`. The PRD's `payment_due` is left out, because we have no automatic payments: a renewal is a new membership that starts the day after.
+- **Capacity.** `fitness_sessions.held` counts places that are booked, being paid or offered. It changes only while the class is locked, so the last place is sold once. Guests (at most 3) count too.
+- **Waitlist.** A freed place is offered strictly in order, for 30 minutes. A group that does not fit is not jumped over.
+- **Payment.** A place or a membership is held for 10 minutes. Money that arrives later goes to the customer's balance. All refunds go to the balance.
+- **Cancelling a class or a day pass.** Everything back until 4 hours before the class, or before midnight at the start of the day of a pass. Nothing after that. When the venue cancels, always everything.
+- **Memberships.** A freeze moves the last day by the same number of days and cancels the classes booked with it. After the first day the plan decides whether unused days are given back; the customer reads it before paying. An admin can always end one with the unused days given back.
+- **Entry.** A 6-digit code from the customer's app. It works once and for a minute, and is kept in Redis.
+- **Earnings.** Classes and day passes count when used. A membership is earned month by month, so there is money if a venue closes. An admin pays by bank or UPI and writes it down.
+- **Health.** The customer ticks a note before buying. No health answers are stored.
+- **CrossFit** is set to "after an introduction only" by default. The venue can change it for each class.

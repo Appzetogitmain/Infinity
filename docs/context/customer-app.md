@@ -36,6 +36,7 @@
 
 ## Log
 
+- 2026-12-26, ratneshranve: the Fitness card opens the new Fitness module, in the violet of its card, on `feature/M07-fitness`. No new package. Until the backend has its tables the pages show an error. On Node older than 22.18 `npm test` cannot read the `.ts` files: use `node --experimental-strip-types --test`.
 - 2026-12-26, Ankit: a release build now clears the copied pictures first (`android/app/build.gradle`). App Builder keeps the build folder, so `banner-kitchen` from Grocery was there as .jpg and .webp, and the build failed. The Vendor and Driver apps do not have this yet.
 - 2026-12-26, ajaypanchal761: the Warehousing card shows a warehouse with a forklift and the badge "Warehousing". Before, it had a stethoscope and "Wellness". The picture has no words in it, because the card writes them.
 - 2026-12-26, ajaypanchal761: "Select a location" shows the last place of the phone and what is around it at once (`location:1` in the storage, filled by `keepAround` when the app starts) and checks the place meanwhile. A tap on "Use current location" during that check waits for its answer. The Razorpay helper of Mobility is now `src/kit/pay.ts`, for all modules; `modules/mobility/pay.ts` passes it on.

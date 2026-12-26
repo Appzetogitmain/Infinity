@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Image, StyleSheet, View } from 'react-native'
 import type { OwnedStoreDto } from '@shared/contracts/grocery/partner'
 import { Star } from 'lucide-react-native'
@@ -9,13 +8,12 @@ import { rupees, showHours } from './model'
 import { typeName } from './StoreForm'
 
 /** The store as customers see it, its timings, and the seller's other stores. */
-export function StorePage({ store, stores, onEdit, onChoose, onAdd, children }: {
+export function StorePage({ store, stores, onEdit, onChoose, onAdd }: {
   store: OwnedStoreDto
   stores: OwnedStoreDto[]
   onEdit: () => void
   onChoose: (id: string) => void
   onAdd: () => void
-  children: ReactNode
 }) {
   return (
     <>
@@ -60,7 +58,6 @@ export function StorePage({ store, stores, onEdit, onChoose, onAdd, children }: 
         </Box>
       ))}
       <Button label="Add another store" onPress={onAdd} />
-      {children}
     </>
   )
 }

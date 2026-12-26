@@ -2,7 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordAudit } from '../audit/audit'
 import { getAppSettings, saveAppSettings } from '../settings/app-settings'
 import { ApiError } from '../../utils/ApiError'
-import { activeSound, addSound, audioType, chooseSound, listSounds, removeSound } from './sounds'
+import {
+  activeSound,
+  addSound,
+  audioType,
+  chooseSound,
+  landingSound,
+  listSounds,
+  playingSound,
+  removeLandingSound,
+  removeSound,
+  setLandingSound,
+  switchLandingSound,
+} from './sounds'
 
 vi.mock('../audit/audit', () => ({ recordAudit: vi.fn() }))
 vi.mock('../settings/app-settings', () => ({ getAppSettings: vi.fn(), saveAppSettings: vi.fn() }))
@@ -90,5 +102,24 @@ describe('order sounds', () => {
     stored.ORDER_SOUNDS = 'not a list'
     stored.ORDER_SOUND_ACTIVE = 'gone'
     expect(await listSounds()).toMatchObject({ activeId: 'infinity', sounds: [{ id: 'infinity' }] })
+  })
+})
+
+describe('website sound', () => {
+  it('plays a new sound until it is switched off or removed', async () => {
+    expect(await playingSound()).toEqual({ path: null })
+    await setLandingSound(file('song.wav'), 'Song', 'dev')
+    expect(await playingSound()).toEqual({ path: '/files/public/sounds/abc.wav' })
+    await switchLandingSound(false, 'dev')
+    expect(await playingSound()).toEqual({ path: null })
+    expect((await landingSound()).sound).toMatchObject({ name: 'Song', isOn: false })
+    await removeLandingSound('dev')
+    expect(stored).toEqual({})
+    await expect(switchLandingSound(true, 'dev')).rejects.toThrow()
+  })
+
+  it('refuses a file that is not a sound', async () => {
+    await expect(setLandingSound(file('song.mp3', bytes('<html>')), 'Song', 'dev')).rejects.toThrow()
+    expect(stored).toEqual({})
   })
 })

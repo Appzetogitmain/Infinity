@@ -1,6 +1,6 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { groups, links, moduleNames, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
 import { moduleAdmins, pathOf } from './modules'
@@ -42,6 +42,7 @@ const row =
 
 export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollapse }: Props) {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   // The group last opened or closed, and the page it was done on. One group is open at a time.
   const [choice, setChoice] = useState<{ label: string; path: string }>()
@@ -179,8 +180,39 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
           </div>
         </div>
 
-        {!narrow && (
+        {narrow ? (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Switch admin module"
+            title="Switch admin module"
+            className="flex h-10 w-full items-center justify-center rounded-lg border border-[#262626] bg-[#111111] text-neutral-300 hover:text-white"
+          >
+            <Settings size={16} />
+          </button>
+        ) : (
           <>
+            {/* Moves between the whole platform ("Global") and a module. */}
+            <div className="relative mb-2">
+              <Settings className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-white" />
+              <select
+                aria-label="Switch admin module"
+                value={activeModule?.id ?? ''}
+                onChange={(e) => {
+                  void navigate(e.target.value ? pathOf(e.target.value, '') : '/admin')
+                  onClose()
+                }}
+                className="h-7 w-full cursor-pointer appearance-none rounded-md border border-orange-600 bg-orange-600 pr-8 pl-8 text-xs font-bold text-white hover:bg-orange-500 focus:ring-2 focus:ring-white/60 focus:outline-none [&>option]:bg-[#111111] [&>option]:text-white"
+              >
+                <option value="">Global</option>
+                {modules.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {moduleNames[m.id] ?? m.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-white" />
+            </div>
             <Link
               to="/admin"
               onClick={onClose}

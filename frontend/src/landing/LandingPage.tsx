@@ -1,5 +1,5 @@
-/** The public page of Infinity at "/". It calls no API and needs no login. */
-import { Menu, X } from 'lucide-react'
+/** The public page of Infinity at "/". It needs no login. It asks the API only for its sound (`sound.ts`). */
+import { Menu, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Connections } from './Connections'
 import { anant, partners, promises } from './content'
@@ -8,6 +8,8 @@ import captainIcon from './images/icon-captain.webp'
 import vendorIcon from './images/icon-vendor.webp'
 import { whileSeen } from './motion'
 import { OrderStory } from './OrderStory'
+import { useAutoScroll } from './autoScroll'
+import { useLandingSound } from './sound'
 import { NAME, NAME_BOX } from './ribbon/logo'
 import { Stage } from './Stage'
 import symbol from './symbol.webp'
@@ -146,6 +148,8 @@ function useReveal() {
 
 export function LandingPage() {
   const root = useReveal()
+  const sound = useLandingSound()
+  useAutoScroll()
 
   useEffect(() => {
     const before = document.title
@@ -158,6 +162,17 @@ export function LandingPage() {
   return (
     <div className="lp" ref={root}>
       <TopBar />
+      {sound.hasSound && (
+        <button
+          aria-label={sound.isPlaying ? 'Stop the sound' : 'Play the sound'}
+          className="lp-sound"
+          data-sound
+          onClick={sound.toggle}
+          type="button"
+        >
+          {sound.isPlaying ? <Volume2 size={24} /> : <VolumeX size={24} />}
+        </button>
+      )}
       <main>
         <Stage />
         <Counts />

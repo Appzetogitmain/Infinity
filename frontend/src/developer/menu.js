@@ -1,10 +1,10 @@
-import { Flag, ImageIcon, KeyRound, LayoutDashboard, Smartphone, Users, Volume2 } from "lucide-react"
+import { Flag, ImageIcon, KeyRound, LayoutDashboard, Music, Smartphone, Users, Volume2 } from "lucide-react"
 
 /** The sidebar and the header search both read this. */
 export const MENU = [
   { items: [{ to: "/developer", label: "Dashboard", icon: LayoutDashboard, end: true }] },
   { section: "PLATFORM", items: [{ to: "/developer/feature-flags", label: "Feature Flags", icon: Flag }] },
-  { section: "CONFIGURATION", items: [{ to: "/developer/keys", label: "Environment & Keys", icon: KeyRound }, { to: "/developer/app-keys", label: "Mobile App Keys", icon: Smartphone }, { to: "/developer/image-storage", label: "Image Storage", icon: ImageIcon }, { to: "/developer/order-sounds", label: "Order Sounds", icon: Volume2 }] },
+  { section: "CONFIGURATION", items: [{ to: "/developer/keys", label: "Environment & Keys", icon: KeyRound }, { to: "/developer/app-keys", label: "Mobile App Keys", icon: Smartphone }, { to: "/developer/image-storage", label: "Image Storage", icon: ImageIcon }, { to: "/developer/order-sounds", label: "Order Sounds", icon: Volume2 }, { to: "/developer/website-sound", label: "Website Sound", icon: Music }] },
   { section: "ACCESS", items: [{ to: "/developer/accounts", label: "Developers", icon: Users }] },
 ]
 

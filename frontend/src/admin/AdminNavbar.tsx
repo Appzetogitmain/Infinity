@@ -1,9 +1,9 @@
-import { Bell, BellOff, ChevronDown, ChevronRight, LogOut, Menu, Search, Settings } from 'lucide-react'
+import { Bell, BellOff, ChevronDown, LogOut, Menu, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Staff } from '@shared/contracts/admin'
 import { adminSession } from '../shell/session'
-import { allPages, moduleNames } from './menu'
+import { allPages } from './menu'
 import { moduleAdmins, modulePages, pathOf } from './modules'
 
 type Props = {
@@ -48,7 +48,6 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
   ]
   const results = pages.filter((p) => p.label.toLowerCase().includes(query.trim().toLowerCase()))
   const current = pages.find((p) => p.to === pathname)?.label ?? 'Dashboard'
-  const moduleId = pathname.match(/^\/admin\/modules\/([^/]+)/)?.[1] ?? ''
   const initials = user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
   useEffect(() => {
@@ -81,23 +80,6 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
             <span className="hidden text-xl font-extrabold tracking-tight text-red-600 sm:block">Infinity</span>
           </Link>
           <div className="flex min-w-0 items-center gap-2 border-neutral-200 sm:border-l sm:pl-3">
-            <label className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-medium text-slate-700 focus-within:border-slate-500 hover:bg-slate-100">
-              <Settings size={14} className="hidden sm:block" />
-              <select
-                aria-label="Switch admin module"
-                value={moduleId}
-                onChange={(e) => void navigate(e.target.value ? pathOf(e.target.value, '') : '/admin')}
-                className="cursor-pointer bg-transparent outline-none"
-              >
-                <option value="">Global</option>
-                {modules.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {moduleNames[m.id] ?? m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <ChevronRight size={14} className="hidden shrink-0 text-slate-300 xl:block" />
             <p className="hidden truncate text-sm font-medium text-slate-900 xl:block">{current}</p>
           </div>
         </div>

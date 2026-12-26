@@ -172,6 +172,23 @@ html:has(.lp) {
   height: 45svh;
   pointer-events: none;
 }
+/* Stops and starts the sound of the page. */
+.lp-sound {
+  position: fixed;
+  right: var(--side);
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 19;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
 .lp-bar {
   position: fixed;
   inset: 0 0 auto;

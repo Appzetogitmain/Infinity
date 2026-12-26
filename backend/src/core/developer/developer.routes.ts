@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { updateEnvSettingsSchema, updateModuleFlagsSchema } from '@contracts/admin'
-import { activeOrderSoundSchema, newOrderSoundSchema } from '@contracts/sounds'
+import { activeOrderSoundSchema, newOrderSoundSchema, switchLandingSoundSchema } from '@contracts/sounds'
 import packageJson from '../../../package.json'
 import { db } from '../../config/database'
 import { env, serverSettings } from '../../config/env'
@@ -10,7 +10,18 @@ import { parse } from '../../utils/parse'
 import { recordAudit } from '../audit/audit'
 import { authRoutes, requireStaff, staffOf } from '../auth/auth.routes'
 import { checkServices } from '../health/services'
-import { addSound, chooseSound, listSounds, removeSound, SOUND_MAX_MB } from '../media/sounds'
+import {
+  addSound,
+  chooseSound,
+  LANDING_SOUND_MAX_MB,
+  landingSound,
+  listSounds,
+  removeLandingSound,
+  removeSound,
+  setLandingSound,
+  SOUND_MAX_MB,
+  switchLandingSound,
+} from '../media/sounds'
 import { getAppSettings, saveAppSettings } from '../settings/app-settings'
 import { getModuleFlags, setModuleFlags } from '../settings/module-flags'
 
@@ -70,6 +81,21 @@ export const developerRoutes = Router()
   .delete('/order-sounds/:id', developer, async (req, res) => {
     const { id } = parse(activeOrderSoundSchema, req.params)
     res.json({ success: true, data: await removeSound(id, staffOf(res).id) })
+  })
+  .get('/landing-sound', developer, async (_req, res) => {
+    res.json({ success: true, data: await landingSound() })
+  })
+  .post('/landing-sound', developer, uploadSingle('file', 'audio', LANDING_SOUND_MAX_MB), async (req, res) => {
+    if (!req.file) throw ApiError.validation({ file: 'Choose a sound.' })
+    const { name } = parse(newOrderSoundSchema, req.body)
+    res.status(201).json({ success: true, data: await setLandingSound(req.file, name, staffOf(res).id) })
+  })
+  .patch('/landing-sound', developer, async (req, res) => {
+    const { isOn } = parse(switchLandingSoundSchema, req.body)
+    res.json({ success: true, data: await switchLandingSound(isOn, staffOf(res).id) })
+  })
+  .delete('/landing-sound', developer, async (_req, res) => {
+    res.json({ success: true, data: await removeLandingSound(staffOf(res).id) })
   })
   .get('/server-env', developer, (_req, res) => {
     res.json({ success: true, data: serverSettings() })

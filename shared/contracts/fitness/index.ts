@@ -297,3 +297,23 @@ export type MembershipDto = z.infer<typeof membershipSchema>
 export const askEntryCodeSchema = z.object({ kind: z.enum(['booking', 'membership']), id: z.uuid() })
 export const entryCodeSchema = z.object({ code: z.string(), expiresInSeconds: z.number().int() })
 export type EntryCode = z.infer<typeof entryCodeSchema>
+
+/* ---------- Activities on the first page of the app ---------- */
+
+/** What can really be found: gyms, and every kind of class. */
+export const activityIds = ['gym', ...categories] as const
+export type ActivityId = (typeof activityIds)[number]
+export const activitySchema = z.object({
+  id: z.enum(activityIds),
+  name: text(24).min(2, 'Enter a name.'),
+  /** The picture of its tile, about 480 x 416. */
+  image: imageSchema.default(''),
+  /** Behind the words of the next booking, about 1080 x 402. The left half stays dark and empty. */
+  banner: imageSchema.default(''),
+  isActive: z.boolean().default(true),
+})
+export type Activity = z.infer<typeof activitySchema>
+/** All of them, in the order they are shown. */
+export const activitiesSchema = z
+  .array(activitySchema)
+  .refine((list) => list.length === activityIds.length && new Set(list.map(({ id }) => id)).size === list.length, 'Send every activity once.')

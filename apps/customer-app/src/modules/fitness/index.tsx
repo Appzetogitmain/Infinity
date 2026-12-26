@@ -1,21 +1,21 @@
 import { View } from 'react-native'
-import type { User } from '../../auth'
 import type { Tab } from '../../kit/look'
 import { Stack } from '../../kit/pages'
 import { Page } from '../../kit/parts'
 import { BookingPage, Bookings } from './Bookings'
-import { Browse } from './Browse'
+import { Browse, Gyms } from './Browse'
 import { Classes } from './Classes'
 import { MembershipPage, Memberships } from './Memberships'
 import { box, icons, TabBar } from './parts'
 import { FitnessProvider, useFitness } from './store'
-import type { Route } from './store'
+import type { Props, Route } from './store'
 import { Venue } from './Venue'
+import { VenueMap } from './VenueMap'
 
 /** Fitness & Sports (M07) for customers. Opens from the Fitness card on the home page. */
-export function FitnessModule({ user, onClose }: { user: User; onClose: () => void }) {
+export function FitnessModule(props: Props) {
   return (
-    <FitnessProvider onClose={onClose} user={user}>
+    <FitnessProvider {...props}>
       <Page>
         <Pages />
       </Page>
@@ -25,9 +25,9 @@ export function FitnessModule({ user, onClose }: { user: User; onClose: () => vo
 
 const tabs: Tab[] = [
   { icon: icons.house, key: 'home', label: 'Home' },
-  { icon: icons.clock, key: 'classes', label: 'Classes' },
-  { icon: icons.receipt, key: 'bookings', label: 'Bookings' },
-  { icon: icons.person, key: 'memberships', label: 'Memberships' },
+  { icon: icons.dumbbell, key: 'classes', label: 'Classes' },
+  { icon: icons.calendar, key: 'bookings', label: 'Bookings' },
+  { icon: icons.card, key: 'memberships', label: 'Memberships' },
 ]
 
 function Pages() {
@@ -39,7 +39,11 @@ function Pages() {
   const show = (page: Route) => {
     switch (page.name) {
       case 'classes':
-        return <Classes />
+        return <Classes first={page.id} />
+      case 'gyms':
+        return <Gyms />
+      case 'map':
+        return <VenueMap />
       case 'bookings':
         return <Bookings />
       case 'memberships':

@@ -14,25 +14,25 @@ import { useFitness } from './store'
 
 const listSchema = z.array(sessionSchema)
 
-/** The timetable of every studio near the customer. */
-export function Classes() {
+/** The timetable of every studio near the customer. `first` is the kind that is chosen when it opens. */
+export function Classes({ first }: { first?: Category }) {
   const { back, place, tabSpace } = useFitness()
   const near = place ? `&latitude=${place.latitude}&longitude=${place.longitude}` : ''
   return (
     <>
       <Header onBack={back} title="Classes" />
       <Body space={tabSpace}>
-        <Timetable query={near} showsVenue />
+        <Timetable first={first} query={near} showsVenue />
       </Body>
     </>
   )
 }
 
 /** One day of classes with the days to choose from. `query` limits them to a place or a venue. */
-export function Timetable({ query, showsVenue = false }: { query: string; showsVenue?: boolean }) {
+export function Timetable({ query, first, showsVenue = false }: { query: string; first?: Category; showsVenue?: boolean }) {
   const [days] = useState(() => daysFrom(today(), 14))
   const [day, setDay] = useState(days[0]!)
-  const [category, setCategory] = useState<Category>()
+  const [category, setCategory] = useState(first)
   const [booking, setBooking] = useState<SessionDto>()
   const path = `/fitness/sessions?day=${day}${category ? `&category=${category}` : ''}${query}`
   const load = useCallback(() => api(path, listSchema), [path])

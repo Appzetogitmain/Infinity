@@ -1,4 +1,4 @@
-import type { BookingDto, MembershipDto, SessionDto } from '@shared/contracts/fitness'
+import type { ActivityId, BookingDto, MembershipDto, SessionDto, VenueDto } from '@shared/contracts/fitness'
 
 /* Days and times are always those of India, whatever the clock of the phone says. India is 5:30 ahead of UTC all year. */
 const INDIA = 330 * 60_000
@@ -91,4 +91,34 @@ export function renewalDay({ status, endDay }: Pick<MembershipDto, 'status' | 'e
   const next = addDays(endDay, 1)
   if (next < now) return now
   return next <= addDays(now, ahead) ? next : undefined
+}
+
+/** Whose picture a booking shows: the kind of class, or a gym for a day pass. */
+export const activityOf = ({ session }: Pick<BookingDto, 'session'>): ActivityId => session?.category ?? 'gym'
+
+/** What the big card on the first page says about the next booking. */
+export function nextStep({ status, isOffered, kind }: Pick<BookingDto, 'status' | 'isOffered' | 'kind'>) {
+  if (status === 'awaiting_payment') return { button: 'Pay now', title: 'PAY TO KEEP IT' }
+  if (isOffered) return { button: 'Take it', title: 'A PLACE OPENED' }
+  if (status === 'waitlisted') return { button: 'View', title: 'ON THE WAITLIST' }
+  return { button: status === 'confirmed' ? 'Check in' : 'View', title: kind === 'class' ? 'NEXT CLASS' : 'NEXT VISIT' }
+}
+
+export const sorts = [['near', 'Nearest'], ['rating', 'Best rated'], ['price', 'Lowest price']] as const
+export type Sort = (typeof sorts)[number][0]
+type Listed = Pick<VenueDto, 'distanceKm' | 'fromPaise' | 'rating'>
+/** Venues without a price, a rating or a distance go last. */
+export function sortVenues<T extends Listed>(venues: readonly T[], sort: Sort) {
+  const rank = ({ distanceKm, fromPaise, rating }: T) => (sort === 'near' ? (distanceKm ?? Infinity) : sort === 'price' ? (fromPaise ?? Infinity) : -rating)
+  // Infinity less Infinity is not a number.
+  return [...venues].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)))
+}
+
+/** The middle of the places, and a zoom that shows all of them on a phone. */
+export function viewOf(places: readonly { latitude: number; longitude: number }[]) {
+  const between = (values: number[]) => [Math.min(...values), Math.max(...values)] as const
+  const [south, north] = between(places.map(({ latitude }) => latitude))
+  const [west, east] = between(places.map(({ longitude }) => longitude))
+  const wide = Math.max(north - south, east - west, 0.01)
+  return { latitude: (south + north) / 2, longitude: (west + east) / 2, zoom: Math.min(14, Math.max(8, Math.log2(360 / wide) - 0.6)) }
 }

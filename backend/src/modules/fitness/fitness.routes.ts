@@ -5,6 +5,7 @@ import * as a from '@contracts/fitness/admin'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
+import { listActivities, saveActivities, shownActivities } from './activities.service'
 import * as bookings from './bookings.service'
 import * as door from './door.service'
 import * as memberships from './memberships.service'
@@ -25,6 +26,7 @@ const mine = (res: Response) => ({ customerId: me(res) })
 const quoteSchema = z.object({ planId: z.uuid(), startDay: c.daySchema })
 
 const customerRoutes = Router()
+  .get('/activities', send(() => shownActivities()))
   .get('/venues', send((req) => venues.browse(parse(c.browseVenuesSchema, req.query))))
   .get('/venues/:id', send((req) => venues.page(id(req))))
   .get('/venues/:id/reviews', send((req) => venues.reviews(id(req))))
@@ -59,6 +61,8 @@ const staff = (res: Response) => staffOf(res).id
 const adminRoutes = Router()
   .use(requireStaff('admin'))
   .get('/summary', send(() => money.adminSummary()))
+  .get('/activities', send(() => listActivities()))
+  .put('/activities', send((req, res) => saveActivities(parse(c.activitiesSchema, req.body), staff(res))))
   .get('/venues', send(() => venues.listAll()))
   .post('/venues/:id/approve', send((req, res) => venues.approve(id(req), staff(res))))
   .post('/venues/:id/reject', send((req, res) => venues.reject(id(req), staff(res), parse(a.rejectVenueSchema, req.body).reason)))

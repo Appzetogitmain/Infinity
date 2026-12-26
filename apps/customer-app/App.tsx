@@ -160,7 +160,14 @@ export default function App() {
         </View>
       )}
       {user && module === 'mobility' && <MobilityModule onClose={closeModule} user={user} />}
-      {user && module === 'fitness' && <FitnessModule onClose={closeModule} user={user} />}
+      {user && module === 'fitness' && (
+        <FitnessModule
+          onClose={closeModule}
+          onLocation={(event) => open('location', event)}
+          onNotifications={(event) => open('notifications', event)}
+          user={user}
+        />
+      )}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} user={user} />
       )}

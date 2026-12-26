@@ -52,3 +52,25 @@ test('a renewal starts the day after, or today when it ended before', () => {
   assert.equal(at('expired', '2026-12-01'), '2027-01-10')
   assert.equal(at('cancelled', '2027-01-20'), undefined)
 })
+
+test('the big card says what to do next', () => {
+  const at = (status, more = {}) => m.nextStep({ isOffered: false, kind: 'class', status, ...more }).button
+  assert.equal(at('confirmed'), 'Check in')
+  assert.equal(at('awaiting_payment'), 'Pay now')
+  assert.equal(at('waitlisted'), 'View')
+  assert.equal(at('waitlisted', { isOffered: true }), 'Take it')
+  assert.equal(m.nextStep({ isOffered: false, kind: 'day_pass', status: 'confirmed' }).title, 'NEXT VISIT')
+  assert.equal(m.activityOf({ session: null }), 'gym')
+})
+
+test('venues are sorted, and those without a value go last', () => {
+  const list = [{ id: 'a', distanceKm: 5, fromPaise: null, rating: 0 }, { id: 'b', distanceKm: null, fromPaise: 900, rating: 4.5 }, { id: 'c', distanceKm: 1, fromPaise: 1200, rating: 4.9 }]
+  const ids = (sort) => m.sortVenues(list, sort).map(({ id }) => id).join('')
+  assert.deepEqual([ids('near'), ids('rating'), ids('price')], ['cab', 'cba', 'bca'])
+})
+
+test('the map shows all places', () => {
+  const view = m.viewOf([{ latitude: 22.6, longitude: 75.8 }, { latitude: 22.8, longitude: 75.9 }])
+  assert.ok(Math.abs(view.latitude - 22.7) < 1e-9 && view.zoom > 9 && view.zoom < 12)
+  assert.equal(m.viewOf([{ latitude: 22.6, longitude: 75.8 }]).zoom, 14)
+})

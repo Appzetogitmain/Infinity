@@ -7,22 +7,22 @@ import { rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { EntryCode } from './EntryCode'
-import { dayOf, describeBooking, plural, showDay, showTime, splitBookings } from './model'
-import { Body, box, Btn, CancelSheet, Failed, Field, Header, icons, Loading, Notice, Press, SectionHead, Skeletons, Stars, StatusPill, text, Tile, Words } from './parts'
+import { activityOf, dayOf, describeBooking, plural, showDay, showTime, splitBookings } from './model'
+import { Body, box, Btn, CancelSheet, Failed, Field, Header, icons, Loading, Notice, Photo, Press, SectionHead, Skeletons, Stars, StatusPill, text, Words } from './parts'
 import { PayCard, useTimeLeft } from './Pay'
 import { useFitness } from './store'
 
 const reasons = ['My plans changed', 'I am not well', 'I booked the wrong time', 'Another reason'] as const
-const whenOf = ({ kind, startsAt }: BookingDto) => `${showDay(dayOf(startsAt))}${kind === 'class' ? `, ${showTime(startsAt)}` : ''}`
+export const whenOf = ({ kind, startsAt }: BookingDto) => `${showDay(dayOf(startsAt))}${kind === 'class' ? `, ${showTime(startsAt)}` : ''}`
 
 export function BookingCard({ booking }: { booking: BookingDto }) {
-  const { open } = useFitness()
+  const { open, picture } = useFitness()
   const { label, tone } = describeBooking(booking)
   const name = booking.session?.name ?? 'Day pass'
   return (
     <Press accessibilityLabel={`${name}, ${whenOf(booking)}, ${label}`} onPress={() => open({ id: booking.id, name: 'booking' })} style={box.card}>
       <View style={box.row}>
-        <Tile icon={booking.kind === 'class' ? icons.clock : icons.coupon} size={48} />
+        <Photo style={styles.photo} uri={picture(activityOf(booking))?.image ?? ''} />
         <View style={box.fill}>
           <Label adjustsFontSizeToFit={false} style={text.strong}>{name}</Label>
           <Words style={text.small}>{whenOf(booking)} · {booking.venue.name}</Words>
@@ -199,4 +199,4 @@ function Rate({ id, onDone }: { id: string; onDone: () => Promise<void> }) {
   )
 }
 
-const styles = StyleSheet.create({ when: { fontSize: 20, fontWeight: '800' } })
+const styles = StyleSheet.create({ photo: { borderRadius: 14, height: 52, width: 60 }, when: { fontSize: 20, fontWeight: '800' } })

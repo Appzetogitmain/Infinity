@@ -1,32 +1,65 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Keyboard } from 'react-native'
+import type { GestureResponderEvent } from 'react-native'
 import { z } from 'zod'
-import { bookingSchema, membershipSchema } from '@shared/contracts/fitness'
+import { activitySchema, bookingSchema, membershipSchema } from '@shared/contracts/fitness'
+import type { ActivityId, Category } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import type { User } from '../../auth'
 import { TAB_SPACE } from '../../kit/look'
 import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { readSaved, storage } from '../../storage'
 
-export type Route = { name: 'classes' | 'bookings' | 'memberships' } | { name: 'venue' | 'booking' | 'membership'; id: string }
+export type Route =
+  | { name: 'bookings' | 'memberships' | 'gyms' | 'map' }
+  | { name: 'classes'; id?: Category }
+  | { name: 'venue' | 'booking' | 'membership'; id: string }
+const HEARTS = 'fitness:saved'
 const tabPages: Route['name'][] = ['classes', 'bookings', 'memberships']
 
+export type Props = {
+  user: User
+  onClose: () => void
+  /** Opens the location page of the app. */
+  onLocation: (event: GestureResponderEvent) => void
+  onNotifications: (event: GestureResponderEvent) => void
+}
+
+const activitiesSchema = z.array(activitySchema)
 const bookingsSchema = z.array(bookingSchema)
 const membershipsSchema = z.array(membershipSchema)
+const fetchActivities = () => api('/fitness/activities', activitiesSchema)
 const fetchBookings = () => api('/fitness/bookings', bookingsSchema)
 const fetchMemberships = () => api('/fitness/memberships', membershipsSchema)
 
 /** The open pages, and what the customer has booked and bought. */
-function useFitnessState(user: User, onClose: () => void) {
+function useFitnessState({ user, onClose, onLocation, onNotifications }: Props) {
   const pages = usePages<Route>()
   // Asked again every half minute: a place from the waitlist is offered for a short time, and no push tells of it yet.
   const bookings = useLoad(fetchBookings, 30_000, 'fitness:bookings')
   const memberships = useLoad(fetchMemberships, 60_000, 'fitness:memberships')
+  const activities = useLoad(fetchActivities, 0, 'fitness:activities')
+  // The hearts are kept on this phone only.
+  const [saved, setSaved] = useState<readonly string[]>([])
+  useEffect(() => {
+    void readSaved<string[]>(HEARTS).then((found) => setSaved(found ?? [])).catch(() => {})
+  }, [])
   const top = pages.pages.at(-1)
   const tab = top === undefined ? 'home' : pages.pages.length === 1 && tabPages.includes(top.name) ? top.name : ''
   return {
     ...pages,
+    activities: activities.data ?? [],
+    picture: (id: ActivityId) => activities.data?.find((one) => one.id === id),
+    saved,
+    toggleSaved: (id: string) => {
+      const next = saved.includes(id) ? saved.filter((one) => one !== id) : [...saved, id]
+      setSaved(next)
+      void storage.setItem(HEARTS, JSON.stringify(next)).catch(() => {})
+    },
+    onLocation,
+    onNotifications,
     bookings,
     memberships,
     tab,
@@ -45,8 +78,8 @@ function useFitnessState(user: User, onClose: () => void) {
 
 const FitnessContext = createContext<ReturnType<typeof useFitnessState> | undefined>(undefined)
 
-export function FitnessProvider({ user, onClose, children }: { user: User; onClose: () => void; children: ReactNode }) {
-  return <FitnessContext value={useFitnessState(user, onClose)}>{children}</FitnessContext>
+export function FitnessProvider({ children, ...props }: Props & { children: ReactNode }) {
+  return <FitnessContext value={useFitnessState(props)}>{children}</FitnessContext>
 }
 
 export function useFitness() {

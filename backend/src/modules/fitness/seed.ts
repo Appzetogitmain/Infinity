@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto'
-import { facilities } from '@contracts/fitness'
+import { readFile } from 'node:fs/promises'
+import { activityIds, categoryNames, facilities } from '@contracts/fitness'
 import { db } from '@/config/database'
+import { saveFile } from '@/core/media/files'
+import { saveAppSettings } from '@/core/settings/app-settings'
+import { ACTIVITIES, savedActivities } from './activities.service'
 import { DAY, MINUTE, addDays, dayIn } from './rules'
 
 /**
@@ -9,6 +13,7 @@ import { DAY, MINUTE, addDays, dayIn } from './rules'
  *   node scripts/with-db.mjs tsx src/modules/fitness/seed.ts
  *
  * Safe to run again: it adds the classes of new days, and never changes or deletes what is there.
+ * It also keeps the pictures of the activities (`images`) in this server's storage: run it once on every server.
  * It makes no bookings, memberships or payments. The photos are links to Unsplash, whose licence allows this use.
  */
 const TEST_PARTNER = '9999900003'
@@ -131,4 +136,20 @@ async function seed() {
   console.log(`Added ${added[0].count} venues, ${added[1].count} plans and ${added[2].count} classes`)
 }
 
-await seed().finally(() => db.$disconnect())
+/** Nobody: the sample data is not the work of one admin. */
+const NOBODY = '00000000-0000-0000-0000-000000000000'
+
+/** The files are always kept, because each server has its own storage. The list is saved only when there is none. */
+async function seedActivities() {
+  const keep = async (name: string) => saveFile('fitness/activities', await readFile(new URL(`images/${name}.webp`, import.meta.url)), '.webp')
+  const list = await Promise.all(
+    activityIds.map(async (id) => ({
+      id, name: id === 'gym' ? 'Gyms' : categoryNames[id], image: await keep(id), banner: await keep(`${id}-banner`), isActive: true,
+    }))
+  )
+  const isNew = !(await savedActivities())
+  if (isNew) await saveAppSettings({ [ACTIVITIES]: JSON.stringify(list) }, NOBODY)
+  console.log(isNew ? `Added ${list.length} activities` : 'The activities were saved before and stay as they are')
+}
+
+await seed().then(seedActivities).finally(() => db.$disconnect())

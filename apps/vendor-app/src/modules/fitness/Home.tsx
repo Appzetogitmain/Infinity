@@ -36,10 +36,10 @@ export function Home({ venue, onClass, onDoor, onMembers }: {
   return (
     <>
       <Kpis>
-        <Kpi icon={CalendarDays} label="Classes today" note="On your timetable" tone="blue" value={data?.summary.classesToday} />
-        <Kpi icon={ClipboardList} label="Bookings today" note="Classes and day passes" tone="violet" value={data?.summary.bookingsToday} />
-        <Kpi icon={DoorOpen} label="Visits today" note="Checked in so far" tone="green" value={data?.summary.visitsToday} />
-        <Kpi icon={Users} label="Active members" note={data ? `${data.summary.frozenMembers} frozen` : ''} tone="orange" value={data?.summary.activeMembers} />
+        <Kpi icon={CalendarDays} label="Classes today" note="On your timetable" value={data?.summary.classesToday} />
+        <Kpi icon={ClipboardList} label="Bookings today" note="Classes and day passes" value={data?.summary.bookingsToday} />
+        <Kpi icon={DoorOpen} label="Visits today" note="Checked in so far" value={data?.summary.visitsToday} />
+        <Kpi icon={Users} label="Active members" note={data ? `${data.summary.frozenMembers} frozen` : ''} value={data?.summary.activeMembers} />
       </Kpis>
       <Button icon={DoorOpen} label="Check someone in" onPress={onDoor} />
       {data && data.summary.endingSoon > 0 && (

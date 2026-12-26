@@ -1,17 +1,35 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeLook } from '../../kit/look'
-import { icons, Press } from '../../kit/parts'
+import { icons as common, Press } from '../../kit/parts'
 import { Icon } from '../../ui'
 
-export { Press, icons } from '../../kit/parts'
+export { Press } from '../../kit/parts'
 
-/** The violet of the Fitness card on the home page, and the greys all modules share. */
+export const icons = {
+  ...common,
+  back: require('./images/arrow-left.png'),
+  bell: require('../../images/bell.png'),
+  calendar: require('./images/calendar.png'),
+  card: require('../../images/card.png'),
+  dumbbell: require('./images/dumbbell.png'),
+  filter: require('./images/sliders.png'),
+  open: require('./images/arrow-up-right.png'),
+  scan: require('./images/scan.png'),
+} as const satisfies Record<string, number>
+
+/** The teal and lime of Fitness, and the greys all modules share. */
 export const v = {
-  violet: '#8839EF',
-  dark: '#6D28D9',
-  tint: '#F5F0FF',
+  teal: '#0B6B5E',
+  dark: '#07564C',
+  tint: '#E6F4EF',
+  /** Behind the next booking and the member card. */
+  deep: '#03272B',
+  lime: '#BEFF19',
+  /** The search box. */
+  field: '#F0F1F3',
   page: '#FFFFFF',
   white: '#FFFFFF',
   text: '#111827',
@@ -28,7 +46,7 @@ export const v = {
   star: '#F59E0B',
 }
 
-const look = makeLook({ ...v, accent: v.violet, done: [v.successText, v.successTint], emptyIcon: icons.store, off: [v.sub, v.chip], ring: '#DDD0FB' })
+const look = makeLook({ ...v, accent: v.teal, done: [v.successText, v.successTint], emptyIcon: icons.dumbbell, off: [v.sub, v.chip], ring: '#BFE3D8' })
 
 export const {
   Btn, CancelSheet, Chip, Failed, Field, Footer, Header, Loading, Notice, Option, Photo, SearchBox, SectionHead, Sheet, StatusPill, Stepper, TabBar,

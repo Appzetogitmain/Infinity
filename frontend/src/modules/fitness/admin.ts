@@ -1,6 +1,7 @@
 import { Building2, CalendarDays, LayoutDashboard, Settings, Users, Wallet } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { supportPage } from '../../admin/support'
+import { ActivitiesPage } from './admin/Activities'
 import { DashboardPage } from './admin/Dashboard'
 import { PayoutsPage } from './admin/Payouts'
 import { BookingsPage, MembershipsPage, WaitlistPage } from './admin/Sales'
@@ -24,6 +25,7 @@ export const fitnessAdmin: ModuleAdmin = {
       pages: [
         { slug: 'bookings', label: 'All Bookings', Content: BookingsPage },
         { slug: 'bookings/waitlist', label: 'Waitlist', Content: WaitlistPage },
+        { slug: 'activities', label: 'Activities & Pictures', Content: ActivitiesPage },
       ],
     },
     { label: 'Memberships', icon: Users, pages: [{ slug: 'memberships', label: 'All Memberships', Content: MembershipsPage }] },

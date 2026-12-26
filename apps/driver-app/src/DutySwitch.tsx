@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Animated, Linking, Pressable, StyleSheet, View, useAnimatedValue } from 'react-native'
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View, useAnimatedValue } from 'react-native'
 import { icons } from './modules/mobility/icons'
 import { Problem, SmallButton } from './parts'
 import { Label, color } from './ui'
@@ -65,9 +65,9 @@ export function DutyProblem({ duty, onChange }: { duty: Duty; onChange: (online:
   return (
     <>
       <Problem text={duty.error} />
-      {duty.isLocationOff && (
+      {duty.locationError && (
         <View style={styles.help}>
-          <SmallButton icon={icons.navigate} label="Phone settings" onPress={() => void Linking.openSettings()} />
+          <SmallButton icon={icons.navigate} label="Phone settings" onPress={duty.locationError.openSettings} />
           <SmallButton disabled={duty.busy} label="Try again" onPress={() => onChange(true)} />
         </View>
       )}

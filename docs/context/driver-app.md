@@ -20,7 +20,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 - Login by phone code. The driver is remembered on the phone.
 - Sign-up in 2 steps: driver and vehicle (Mini Cab, Bike, Auto). The answer comes from the admin panel, and a refused driver sees the reason and can apply again.
-- Online switch in the top bar, tapped or dragged. The app sends the location every 25 seconds while online. It cannot be switched off during a trip or delivery.
+- Online switch in the top bar, tapped or dragged. The app sends the location every 25 seconds while online. The position comes from GPS, or from the network when GPS is slow, as it is indoors (`src/position.ts`). It cannot be switched off during a trip or delivery.
 - Rides | Delivery (`src/mode.ts`), tapped or swiped, remembered on the phone. Rides: passenger and outstation trips. Delivery: Food, Grocery and parcels. The bottom bar, Home, the list (Trips or Orders), Earnings and Profile show only that half, and only its requests ring. A running trip or delivery chooses its half and holds it. Delivery draws a bike whatever the vehicle. A driver with no ride service is told so in Rides only.
 - Food and Grocery delivery (`src/delivery`): requests with accept and skip, one delivery at a time and none during a ride, the steps to the store and the customer with the items to check, cash and the 4-digit code, the way in Google Maps, calls, giving an order back, help requests, history, delivery pay and cash to hand in. A running delivery comes back after a restart.
 - A new request plays the order sound of the developer panel in a loop (`src/orderSound.ts`; Android module `OrderSound`), with vibration, while the app is open. iPhone only vibrates.
@@ -36,6 +36,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 2. Some phones stop background services to save battery. See on real phones whether the app has to ask to be left alone.
 3. Try a whole delivery on an Android phone with the real backend. Food and Grocery delivery, the Rides | Delivery switch and the new top bar were tried only in the browser preview with made-up answers, and the Android sound module was not run on a phone.
 4. The server has no rider balance for Food and Grocery yet: the app adds up the last 100 delivered orders of each and cannot take off cash already handed in.
+5. See on an Android phone what the app says when location is switched off or only approximate. Going online was tried on a phone on 2026-12-26 and works.
 
 ## Blocked
 
@@ -45,6 +46,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-26, Aman: going online should no longer fail indoors with "Could not find your location". The app asked only GPS; now it also asks the network (`src/position.ts`). The message says whether location is off, not allowed, only approximate or not found, and "Phone settings" opens the page that helps. Going online works on a phone with the new release build; the other messages were not tried there. Phones need this new build. The Customer app's taxi screens and the Vendor app still ask only GPS.
 - 2026-12-26, shubhamjamliya: the Rides / Delivery switch has a dark outline, around the switch and around the chosen side (`ModeSwitch.tsx`). Checked in the browser preview, not on a phone.
 - 2026-12-25, Aman: `StreetMap` shows Google's own map, with the map of pictures as fallback (`src/googleMap.ts`), for rides and deliveries. A build needs `GOOGLE_MAPS_ANDROID_API_KEY` in `backend/.env`; without it only the fallback shows. Run `npm install` again: `react-native-maps` is new. See decision 0005.
 - 2026-12-25, shubhamjamliya: new rides and deliveries also show as a card over other apps, sent by Firebase push, and an online driver's position keeps going while another app is in front (`src/requestCard.tsx`, `Request*.kt`, `LocationShareService.kt`). Needs `android/app/google-services.json` (not in Git) and the backend and migration deployed. The Android code compiles (checked when merged into `main`), but no APK was built and nothing was tried on a phone.
@@ -64,7 +66,3 @@ These parts use the backend and work in the browser preview. On an Android phone
 - 2026-12-24, Ankit: tried login and sign-up on an Android 14 phone with a backend on a PC and `infinity_dev`. Rides come next.
 - 2026-12-24, Aman: tried every screen in the browser preview against a local backend, and built the app for Android.
 - 2026-12-24, Aman: connected the app to the backend and added rides, earnings and help. The test approval button is gone: approve drivers in the admin panel. Added a browser preview (`npm run web`, port 5176). New native packages: run `npm install` and rebuild.
-- 2026-12-23, Ankit: redesigned the whole app with its own colours and splash. The login page has no logo. The Driver app no longer uses the shared purple on purpose.
-- 2026-12-23, Ankit: added the Infinity Driver logo as app icon and on the login screen. Tested all screens on an Android 14 phone.
-- 2026-12-23, Ankit: built login, sign-up, home and profile. The flow and field rules follow an earlier driver app. Its trip, location and ringing code will be adapted next.
-- 2026-12-23, Ankit: created this file from the state of the code.

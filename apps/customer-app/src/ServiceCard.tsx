@@ -15,7 +15,7 @@ export const services = [
   ['healthcare', 'Healthcare', 'Medical', 'Care', '#029481'],
   ['fitness', 'Fitness', 'Sports', 'Stay Fit', '#8839EF'],
   ['pet-care', 'Pet Care', 'Animal Services', 'Pet Care', '#E8476E'],
-  ['warehousing', 'Warehousing', 'Fulfillment', 'Wellness', '#464AF0'],
+  ['warehousing', 'Warehousing', 'Fulfillment', 'Warehousing', '#464AF0'],
   ['b2b', 'B2B Procurement', 'Business', 'Shop', '#019D88'],
   ['beauty', 'Beauty', 'Salon & Spa', 'Beauty', '#E13386'],
   ['laundry', 'Laundry', 'Lifestyle', 'Clean', '#6422CE'],

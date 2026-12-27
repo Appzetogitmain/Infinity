@@ -6,11 +6,12 @@
 
 - Public landing page at `/` (`src/landing`): one band draws the logo, carries the services and closes into the logo again. All words and the "In the app" marks (`ready`) are in `content.ts`: update them when a module is built. `phones.tsx` holds small copies of real app screens: update them when those screens change. The scripts for its pictures and fonts are in `design/landing`.
 - Admin panel: login, dashboard, categories and module pages
-- Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. The other 9 modules show "Coming soon".
+- Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. The other modules without a backend show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
 - Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
 - Developer panel: login, system health, module switches and keys
 - Developer panel page "Order Sounds": hear, choose, add and delete the sound that rings for a new order. Checked in a browser with stand-in API answers, not yet against the real server.
+- Beauty admin pages: dashboard, visits, salons with approval and commission, settings. Tried in a browser with stand-in API answers only.
 
 ## In progress
 
@@ -26,6 +27,7 @@
 
 ## Log
 
+- 2026-12-26, rituRajsinghchouhan: added the Beauty admin pages (`src/modules/beauty`).
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.
 - 2026-12-26, shubhamjamliya: the public page at "/" scrolls by itself and starts over at the end; a click or tap stops it and the next starts it (`landing/autoScroll.ts`). It waits for the visitor when the device asks for less motion.
 - 2026-12-26, shubhamjamliya: the developer panel has a "Website Sound" page: the sound added there plays in a loop on the public page at "/", where a speaker button stops it for that visitor (`landing/sound.ts`). A browser starts it only after the visitor's first click, tap or key press. Upload it on the live panel: a file uploaded from a PC stays on that PC. Not deployed, and not yet tried with a real upload.

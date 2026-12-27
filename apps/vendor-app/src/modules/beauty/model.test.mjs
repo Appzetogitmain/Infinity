@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as m from './model.ts'
+
+const item = (state) => ({ state })
+
+test('prices are read and shown in rupees', () => {
+  assert.equal(m.toPaise('499.5'), 49950)
+  assert.equal(m.toPaise('12a'), undefined)
+  assert.equal(m.toPaise(''), undefined)
+  assert.equal(m.rupees(49950), '₹499.50')
+  assert.equal(m.rupees(-10000), '−₹100')
+})
+
+test('dates and times are Indian', () => {
+  assert.equal(m.dateOf('2026-12-27T18:30:00Z'), '2026-12-28')
+  assert.equal(m.showTime('2026-12-28T04:30:00Z'), '10:00 am')
+  assert.equal(m.showTime('2026-12-28T06:35:00Z'), '12:05 pm')
+  assert.equal(m.addDays('2026-12-31', 1), '2027-01-01')
+  assert.equal(m.showDay('2026-12-28', '2026-12-28'), 'Today')
+  assert.equal(m.showDay('2026-12-29', '2026-12-28'), 'Tomorrow')
+  assert.equal(m.showDay('2027-01-04', '2026-12-28'), 'Mon, 4 Jan')
+})
+
+test('the salon answers new requests and new times from the customer only', () => {
+  assert.equal(m.isWaiting({ movedBy: '', status: 'requested' }), true)
+  assert.equal(m.isWaiting({ movedBy: 'customer', status: 'rescheduled' }), true)
+  assert.equal(m.isWaiting({ movedBy: 'salon', status: 'rescheduled' }), false)
+  assert.equal(m.isWaiting({ movedBy: '', status: 'confirmed' }), false)
+})
+
+test('a bill needs every service finished', () => {
+  assert.equal(m.canBill({ items: [item('done'), item('refused')], status: 'in_service' }), true)
+  assert.equal(m.canBill({ items: [item('done'), item('planned')], status: 'in_service' }), false)
+  assert.equal(m.canBill({ items: [item('done'), item('proposed')], status: 'in_service' }), false)
+  assert.equal(m.canBill({ items: [item('done')], status: 'completed' }), false)
+})
+
+test('hours go to the form and back', () => {
+  const week = { Monday: [{ close: '18:00', open: '10:00' }] }
+  assert.deepEqual(m.toForm(week).Tuesday, [])
+  assert.deepEqual(m.fromForm(m.toForm(week)), week)
+  assert.equal(m.maskTime('0930'), '09:30')
+  assert.equal(m.maskTime('09'), '09')
+})
+
+test('minutes and lists are read from text', () => {
+  assert.equal(m.toMinutes('45'), 45)
+  assert.equal(m.toMinutes(''), 0)
+  assert.ok(Number.isNaN(m.toMinutes('abc')))
+  assert.deepEqual(m.toList('Wax, Aloe gel, Wax, '), ['Wax', 'Aloe gel'])
+})
+
+test('a new salon is told what is missing', () => {
+  const service = { id: 's', isActive: true }
+  const person = { isActive: true, serviceIds: ['s'] }
+  assert.deepEqual(m.missingSteps({ chairs: [], services: [], staff: [] }), ['services', 'chairs', 'staff'])
+  assert.deepEqual(m.missingSteps({ chairs: [{ isActive: true }], services: [service], staff: [{ ...person, serviceIds: [] }] }), ['staff'])
+  assert.deepEqual(m.missingSteps({ chairs: [{ isActive: true }], services: [service], staff: [person] }), [])
+})

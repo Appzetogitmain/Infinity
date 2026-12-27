@@ -5,7 +5,7 @@
 ## Done
 
 - One app for every kind of vendor. The first screen has a button for each of the 11 businesses (all modules except Mobility, whose drivers use the Driver app). Every button leads to "Log in or sign up" with a phone number and code. The choice is kept on the phone until logout.
-- Food and Grocery then open their module. The other nine open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
+- Food, Grocery and Beauty then open their module. The other eight open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
 - Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
@@ -15,6 +15,7 @@
   - Insights: orders and sales by day, best-selling dishes, busiest hours and rates, counted on the phone from the orders of the last 30 days (500 at most).
   - More: restaurant info (accepting orders, breaks, opening hours for each day, closed days, cooking time, delivery distance), reviews, the coupons customers can use, earnings, documents, help and support, payout requests, monthly invoices and tax summary, outlets (add and switch), storefront, rules and policies, log out.
 - Seller (`src/modules/grocery`): the Grocery module. Its state is in [modules/M03-grocery.md](modules/M03-grocery.md).
+- Salon (`src/modules/beauty`): the Beauty module. Its state is in [modules/M11-beauty.md](modules/M11-beauty.md).
 - The look of the team's existing partner app: teal bars and a floating tab bar. Its colours and parts are in `src/theme.ts` and `src/ui.tsx`, not `shared/`.
 - New order sound, for restaurant and grocery: `src/useRing.ts` plays the sound chosen in the developer panel (`GET /sounds/order`, asked every minute) in a loop with vibration, until the order is answered, opened or the alert is closed. Without an answer it plays the sound in the app. Android: the `OrderSound` module (`OrderSoundPackage.kt`), which follows the ringer mode and keeps the downloaded sound; the browser preview does it in `web/react-native.js`. The grocery alert now shows over every page and no longer stops after a minute.
 - Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
@@ -32,7 +33,7 @@
 
 - Decide who pays for a coupon that a restaurant makes itself. Today the platform pays for every coupon. The page (`src/modules/food/offers/Coupons.tsx`) and its API (`partnerOfferRoutes`) are written, but not switched on.
 - Let a partner read the terms and the privacy policy from the login: the tick box is there, the texts cannot be opened yet.
-- Build the other nine businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
+- Build the other eight businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
 
 ## Blocked
 
@@ -47,6 +48,7 @@
 
 ## Log
 
+- 2026-12-26, rituRajsinghchouhan: "Beauty Partner" opens the new salon side instead of the registration form. It needs a backend with `/beauty` and its migration.
 - 2026-12-26, shubhamjamliya: a grocery seller now logs out from the More tab, with the same question as a restaurant; the login box left the Store tab.
 - 2026-12-26, shubhamjamliya: the main colour is now orange with charcoal top bars, in place of blue (`src/theme.ts`, `RequestOverlay.kt`). Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: redesigned the home page of the restaurant and the grocery store as a dashboard with counting numbers and a graph. The graph replaced "What you earned". Numbers start from zero once the splash has gone, and pages scroll without a scroll bar. No new library. Seen in the browser preview with made-up orders, not with the real server or on a phone.

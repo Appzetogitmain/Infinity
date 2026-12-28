@@ -57,6 +57,8 @@ npm run android
 
 To try an app in a browser instead, run `npm run web` in the app folder and open http://localhost:5174 (Customer), http://localhost:5175 (Vendor) or http://localhost:5176 (Driver). It uses the backend on your PC, and is a preview only: check real behaviour on a phone.
 
+On Windows, `start-all.bat` in the project root starts the backend, the web panels and the three apps in the browser, all in one terminal: type `.\start-all.bat` in the VS Code terminal and press Ctrl+C to stop. The web panels started this way use the backend on your PC. Install the packages of each first.
+
 The apps use the live API. To use the backend on your PC, change the address in the app's `src/api.ts` to `http://localhost:5000/api/v1` and run `adb reverse tcp:5000 tcp:5000`. Do not commit that change.
 
 The Customer and Driver apps log in through the API, so they need a backend with the phone login. While no SMS keys are saved, a backend that is not in production accepts the code `123456`. Food, rides and the Driver app also ask for the phone's location. Run `npm install` and `npm run android` again after pulling, because both apps have new native packages for location and payment.

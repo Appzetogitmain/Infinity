@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import {
+import { Bike, IndianRupee,
   Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
   Megaphone, ShoppingBag, Store, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
@@ -34,7 +34,7 @@ import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
-import { CancellationPage, FeeSettingsPage } from './admin/Settings'
+import { CancellationPage, DeliveryCommissionPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
@@ -102,6 +102,7 @@ export const foodAdmin: ModuleAdmin = {
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
+    ['DELIVERY FEE MANAGEMENT', ['User Side', 'Delivery Men']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
@@ -115,6 +116,8 @@ export const foodAdmin: ModuleAdmin = {
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
+    { slug: 'delivery-fee/user', label: 'User Side', icon: IndianRupee, Content: UserDeliveryFeePage },
+    { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', icon: Bike, Content: DeliveryCommissionPage },
   ],
   groups: [
     {
@@ -207,7 +210,7 @@ export const foodAdmin: ModuleAdmin = {
       icon: Map,
       pages: [
         { slug: 'zone-setup', label: 'Delivery Zones', Content: DeliveryZonesPage },
-        { slug: 'fee-settings', label: 'Delivery & Platform Fees', Content: FeeSettingsPage },
+        { slug: 'fee-settings', label: 'Platform Fees & Limits', Content: FeeSettingsPage },
       ],
     },
     {

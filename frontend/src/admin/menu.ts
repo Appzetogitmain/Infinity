@@ -69,7 +69,7 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
   {
     heading: 'Setup',
     links: [
-      { ...page('Categories'), icon: Tags },
+      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
       { ...page('Locations'), icon: MapPin },
       { ...page('Notifications'), icon: Bell },
       { ...page('Franchise'), icon: Building2 },

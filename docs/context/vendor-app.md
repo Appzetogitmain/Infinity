@@ -7,8 +7,8 @@
 - One app for every kind of vendor and one login: the phone number, then the code from the SMS (`src/auth`). No business is chosen there.
 - Sign-up (`src/signup`), after the login, on white pages with plain fields, no cards and no colour behind the title: 1. the partner's name, email and address; 2. the services, one or more of 11 (all modules except Mobility); 3. business name and offers for each service, then all the documents: those asked of everyone (PAN, masked Aadhaar, photo, bank proof, address proof) and those of the chosen services, such as the FSSAI licence for Food. One tap sends everything for approval. A paper two services need is sent once.
 - "My services" shows each one as under review, approved, or sent back with the reason. An approved Food or Grocery opens its module; Fitness, Pet Care and Beauty open their modules too, which still register and approve the business themselves; the other six say they open soon. A partner with one open business goes straight into it, and reaches the list from its More page. Someone whose business already ran is not asked to sign up again.
-- The restaurant and store forms are filled from the sign-up.
-- Fitness, Pet Care and Beauty have no way back to "My services" yet: their modules do not use `onServices`.
+- The restaurant, store and Pet Care forms are filled from the sign-up.
+- Beauty has no way back to "My services" yet: its module does not use `onServices`.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user, `onLogout`, `onServices` and `prefill`.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs: Home, Orders, Dining, Menu and Earnings. The More list opens from the profile button at the top right of every tab but Home.
   - The top bar of Home has the Online/Offline button. A break is started on Restaurant info. What is still to be paid to the restaurant is on the Earnings tab; Withdraw is under More.
@@ -60,6 +60,7 @@
 - 2026-12-28, ajaypanchal761: restaurant, Dining: "Make the bill" takes the name and the price of every dish, with a button to add more, and shows the sum, the GST of the admin and the total.
 - 2026-12-28, ajaypanchal761: restaurant, Dining: no Accept and Decline any more, a table is booked at once. Tabs Today, Upcoming and History; the eye on a card shows who booked. An open booking of an earlier day is in History and can still be billed there. The open tab asks for new bookings every 5 seconds.
 - 2026-12-28, ajaypanchal761: restaurant, Dining, Timings and seats: the form says from when to when customers can book, and warns when closing is set to 12:00 pm (noon) or opening to 12:00 am.
+- 2026-12-28, pet care developer: Pet Care starts with a welcome page, asks in short steps, fills in what the sign-up knows, and leaves prices until after the approval. It has "My services" now.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
 - 2026-12-28, rituRajsinghchouhan: Beauty owners choose photos from the gallery (`src/photo.ts`, `apiForm` in `src/api.ts`, new package `react-native-image-picker`). The app needs a new build. Tried in the browser, not on a phone.
 - 2026-12-28, pet care developer: Pet Care partners have pages for the same nine features. `WalkTrackService.kt` now also follows a pet trip. Logging out warns when farm notes were not sent. Seen in the browser preview, not on a phone.

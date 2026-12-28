@@ -16,7 +16,7 @@ import { driverRoutes } from './core/partners-kyc/drivers'
 import { partnerSignupRoutes } from './core/partners-kyc/partners.routes'
 import { paymentRoutes, paymentWebhook } from './core/payments/payments'
 import { walletRoutes } from './core/payments/withdrawals'
-import { requireModuleEnabled } from './core/settings/module-flags'
+import { getShownModules, requireModuleEnabled } from './core/settings/module-flags'
 import { staffRoutes } from './core/staff/staff.routes'
 import { adminSupportRoutes, supportRoutes } from './core/support/support.routes'
 import { errorHandler, notFound } from './middleware/errorHandler'
@@ -53,6 +53,10 @@ api.use('/payments', paymentRoutes)
 api.use('/places', placeRoutes)
 api.use('/sounds', soundRoutes)
 api.use('/wallet', walletRoutes)
+// Public: the apps ask which modules to show before anyone signs in.
+api.get('/modules', async (_req, res) => {
+  res.json({ success: true, data: { modules: await getShownModules() } })
+})
 for (const module of modules) {
   api.use(`/${module.id}`, requireModuleEnabled(module.id), module.routes)
 }

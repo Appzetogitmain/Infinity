@@ -13,13 +13,13 @@ import type { Basket } from './ShopParts'
 import { showDay, showWeight } from './model'
 import { Body, Btn, Failed, Footer, Header, Line, Loading, Photo, Photos, Pick, Press, SectionHead, Sheet, Stars, TextLink, Words, box, icons, k, text } from './parts'
 
-type Props = { id: string; pet: PetDto; user: User; basket: Basket | undefined; onAdd: (basket: Basket) => void; onBasket: () => void; onPet: () => void; onBack: () => void }
+type Props = { id: string; pet: PetDto | undefined; onAddPet: () => void; user: User; basket: Basket | undefined; onAdd: (basket: Basket) => void; onBasket: () => void; onPet: () => void; onBack: () => void }
 
 /** One product with everything that matters for this pet, and all its sellers. */
 export function ProductView({ id, pet, ...props }: Props) {
   // Asked again when the pet changes: a new allergy or weight changes the warnings and the suggested size.
-  const load = useCallback(() => api(`/pet-care/shop/products/${id}?petId=${pet.id}`, productPageSchema), [id, pet])
-  const { data, error, isLoading, reload } = useLoad(load, 0, `pet-care/shop/${id}/${pet.id}`)
+  const load = useCallback(() => api(`/pet-care/shop/products/${id}${pet ? `?petId=${pet.id}` : ''}`, productPageSchema), [id, pet])
+  const { data, error, isLoading, reload } = useLoad(load, 0, `pet-care/shop/${id}/${pet?.id ?? ''}`)
   if (!data || isLoading) return <><Header onBack={props.onBack} title="Product" />{error && !isLoading ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
   return <Product {...props} data={data} onReload={reload} pet={pet} />
 }
@@ -39,7 +39,7 @@ const fitsWords = ({ neckMm, petGrams, lengthCm }: VariantDto) =>
 const chewWords: Record<ProductDto['chewStrength'], string> = { '': '', light: 'For light chewers', medium: 'For medium chewers', strong: 'For strong chewers' }
 const missingWords = { length: 'length', neck: 'neck size', weight: 'weight' } as const
 
-function Product({ data, pet, user, basket, onAdd, onBasket, onPet, onBack, onReload }: Omit<Props, 'id'> & { data: ProductPage; onReload: () => Promise<unknown> }) {
+function Product({ data, pet, user, basket, onAdd, onAddPet, onBasket, onPet, onBack, onReload }: Omit<Props, 'id'> & { data: ProductPage; onReload: () => Promise<unknown> }) {
   const { product, suggestion, missing, warnings } = data
   const { variants } = product
   const offersOf = (variantId: string) => data.offers.find((one) => one.variantId === variantId)?.offers ?? []
@@ -54,13 +54,15 @@ function Product({ data, pet, user, basket, onAdd, onBasket, onPet, onBack, onRe
   const offer = offers.find(({ id, available }) => id === offerId && available > 0) ?? offers.find(({ available }) => available > 0)
   const ends = offer?.expiresOn && offer.expiresOn < data.soonBefore ? offer.expiresOn : ''
   const allergy = warnings.filter(({ kind }) => kind === 'allergy')
-  const isBlocked = data.needsVetNote && !data.vetNote
-  const isInBasket = basket?.petId === pet.id && basket.lines.some((line) => line.offerId === offer?.id)
+  const isBlocked = pet !== undefined && data.needsVetNote && !data.vetNote
+  const isInBasket = pet !== undefined && basket?.petId === pet.id && basket.lines.some((line) => line.offerId === offer?.id)
   const suggested = variants.find(({ id }) => id === suggestion?.variantId)
   const isFood = product.kind === 'food'
   const needsGuide = product.category === 'collar' || product.category === 'bed'
   const add = () => {
     if (!offer || !variant) return
+    // Asked only now. Then the page shows its size and warnings before anything is bought.
+    if (!pet) return onAddPet()
     setAsking(false)
     onAdd({ lines: [{ isRead: allergy.length > 0, name: variantWords(product.name, variant.name), offerId: offer.id, quantity: 1 }], petId: pet.id, seller: { id: offer.seller.id, name: offer.seller.name } })
   }
@@ -76,16 +78,16 @@ function Product({ data, pet, user, basket, onAdd, onBasket, onPet, onBack, onRe
         </View>
         <Warnings warnings={ends ? [...warnings, { kind: 'expires_soon', text: `The date on this pack is ${showDay(ends)}.` }] : warnings} />
         {product.safetyNote !== '' && <View style={box.card}><Words style={text.strong}>Safety</Words><Words>{product.safetyNote}</Words></View>}
-        {data.needsVetNote && <NoteCard note={data.vetNote} onSaved={onReload} pet={pet} user={user} />}
+        {pet && data.needsVetNote && <NoteCard note={data.vetNote} onSaved={onReload} pet={pet} user={user} />}
 
-        {suggestion && suggested && (
+        {pet && suggestion && suggested && (
           <View style={styles.tip}>
             <Words style={text.strong}>{suggested.name} fits {pet.name} best</Words>
             <Words>{suggestion.why}</Words>
             {variant?.id !== suggested.id && <TextLink label={`Choose ${suggested.name}`} onPress={() => setPicked({ id: suggested.id })} />}
           </View>
         )}
-        {missing && (
+        {pet && missing && (
           <View style={styles.tip}>
             <Words style={text.strong}>Which size fits {pet.name}?</Words>
             <Words>The profile has no {missingWords[missing]} yet. Add it, and we show you the right size.</Words>
@@ -137,7 +139,7 @@ function Product({ data, pet, user, basket, onAdd, onBasket, onPet, onBack, onRe
       <Footer problem="">
         {isInBasket
           ? <Btn icon={icons.bag} label="Go to the basket" onPress={onBasket} />
-          : <Btn disabled={!offer || isBlocked} label={isBlocked ? "Add the vet's note first" : offer ? `Add to basket · ${rupees(offer.pricePaise)}` : 'Not available'} onPress={() => (allergy.length ? setAsking(true) : add())} />}
+          : <Btn disabled={!offer || isBlocked} label={isBlocked ? "Add the vet's note first" : offer ? `${pet ? 'Add to basket' : 'Add your pet to buy'} · ${rupees(offer.pricePaise)}` : 'Not available'} onPress={() => (allergy.length ? setAsking(true) : add())} />}
       </Footer>
       {isAsking && (
         <Sheet footer={<Btn label="I know, add it anyway" onPress={add} tone="danger" />} onClose={() => setAsking(false)} title="Please read this first">

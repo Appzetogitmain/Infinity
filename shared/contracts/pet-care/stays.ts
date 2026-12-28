@@ -71,7 +71,8 @@ export const searchStaysSchema = z
   .object({
     ...days,
     kind: z.enum(stayKinds).default('boarding'),
-    petId: z.uuid(),
+    /** Left out by someone who only looks around: then nothing is said about vaccinations. */
+    petId: z.uuid().optional(),
     latitude: z.coerce.number().min(-90).max(90).optional(),
     longitude: z.coerce.number().min(-180).max(180).optional(),
     maxKm: z.coerce.number().min(1).max(200).default(50),

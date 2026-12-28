@@ -14,6 +14,7 @@ import { keepTimeLimits } from '../time-limits'
 import { transport } from '../transport.feature'
 import { cancelRefundOf, driveMinutes, drivenMeters, overlaps, searchEnd, waitFee } from '../transport.rules'
 import { onTripPaid } from '../transport.money'
+import { lastBody, told } from './told'
 
 /** Whole trips through the real routes, from the vehicle to the payout, with the acceptance tests of the PRD. */
 
@@ -21,6 +22,7 @@ vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).me
 type Card = { to: string[]; request: { title: string; accept: { path: string } } }
 const cards = vi.hoisted(() => ({ sent: [] as unknown[], closed: [] as string[][] }))
 vi.mock('@/core/notifications/push', () => ({
+  pushNotice: vi.fn(async () => undefined),
   pushRequest: async (build: () => Promise<unknown>) => void cards.sent.push(await build()),
   pushClosed: async (_key: string, to: () => Promise<string[]>) => void cards.closed.push(await to()),
 }))
@@ -536,5 +538,20 @@ describe('problems on the way', () => {
     later(1)
     expect(await late()).toBe(1)
     expect(await transport.going!(ids.asha!)).toMatchObject([{ label: 'Driver found', isCurrent: true }])
+  })
+})
+
+describe('messages to the phone of the owner', () => {
+  it('tell each step of a trip once', async () => {
+    const id = await taken()
+    for (let i = 0; i < 2; i++) await ok(id, 'arrive', { location: home.location })
+    await ok(id, 'receive', { ...checks, code: (await trip(id)).startCode, photo })
+    await ok(id, 'start', { isNeverAlone: true })
+    await ok(id, 'problem', { kind: 'unwell', note: 'He is panting' })
+    await ok(id, 'start', { isNeverAlone: true })
+    await ok(id, 'arrive', { location: clinic.location })
+    await ok(id, 'return', { code: (await trip(id)).returnCode, photo, note: '' })
+    expect(told(id)).toEqual(['Your trip has a driver', 'Your driver is at the pickup', 'Your trip has started', 'Please open the app now', 'Your trip goes on', 'Your driver is at the drop', 'Your trip is finished'])
+    expect(lastBody()).toBe('Please pay the rest in the app.')
   })
 })

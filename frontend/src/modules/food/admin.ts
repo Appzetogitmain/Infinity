@@ -1,6 +1,6 @@
 import {
   Activity, Bell, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
-  Megaphone, Settings, ShoppingBag, Store, Users, Utensils, Wallet,
+  Megaphone, Settings, ShoppingBag, Store, Utensils, Wallet,
 } from 'lucide-react'
 import { createElement } from 'react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
@@ -18,7 +18,6 @@ import { DocumentReviewsPage, PartnerDocumentsPage, SignUpDocumentsPage } from '
 import { LiveMapPage } from './admin/LiveMap'
 import { LiveOperationsPage } from './admin/LiveOperations'
 import { DeliveryZonesPage } from './admin/Zones'
-import { BlockedCustomersPage, CustomersPage } from './admin/Customers'
 import { DriversPage, DriverRequestsPage } from './admin/Drivers'
 import { AddonsPage, CombosPage, FoodApprovalsPage, ItemsPage, StockPage, Store99Page, VariantsPage } from './admin/Menu'
 import { ExpensesPage, OrderReportPage, TransactionHistoryPage } from './admin/OrderReports'
@@ -70,6 +69,11 @@ export const foodCaptainPages = {
   settlements: DriverSettlementsPage,
 }
 
+/** The pages about customers. They are in Global > Customers, because one account orders from every module. */
+export const foodCustomerPages = {
+  complaints: supportPage({ module: 'food', kind: 'complaint', title: 'Customer Complaints' }),
+}
+
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
   headings: [
@@ -77,7 +81,6 @@ export const foodAdmin: ModuleAdmin = {
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
-    ['CUSTOMER MANAGEMENT', ['Customers']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
@@ -135,16 +138,6 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'store-99', label: 'Store 99', Content: Store99Page },
         { slug: 'stock', label: 'Dish Availability', Content: StockPage },
         { slug: 'food-approval', label: 'Food Approvals', Content: FoodApprovalsPage },
-      ],
-    },
-    {
-      label: 'Customers',
-      icon: Users,
-      pages: [
-        { slug: 'customers', label: 'All Customers', Content: CustomersPage },
-        { slug: 'customers/complaints', label: 'Customer Complaints', Content: supportPage({ module: 'food', kind: 'complaint', title: 'Customer Complaints' }) },
-        { slug: 'customers/blocked', label: 'Blocked Customers', Content: BlockedCustomersPage },
-        { slug: 'support-deposits', label: 'Application Support Deposit', columns: 'Name;Contact;Amount;Status;Date;Action' },
       ],
     },
     {

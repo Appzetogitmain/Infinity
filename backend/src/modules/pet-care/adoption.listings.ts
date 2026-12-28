@@ -8,7 +8,7 @@ import { boxAround, metersBetween } from '@/core/location/geo'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { endOpen, lockListing, noteListing, type By, type Tx } from './adoption.moves'
-import { closeApplication } from './adoption.push'
+import { tellEnded } from './adoption.push'
 import { fits, hashOfPhoto, marksOf, wildIn } from './adoption.rules'
 import { adminListing, animalOf, listingParts, ownedListing, publicListing } from './adoption.view'
 import { plusMinutes, today } from './days'
@@ -161,7 +161,7 @@ export async function switchTo(providerId: string, actorId: string, id: string, 
     await tx.petAdoptionListing.update({ where: { id }, data: { status: to === 'closed' ? 'closed' : 'open', isReserved: to === 'reserved' } })
     await noteListing(tx, id, { ...by, from, to })
   })
-  for (const one of ended) void closeApplication(one)
+  tellEnded(ended)
   return getOwned(providerId, id)
 }
 
@@ -229,7 +229,7 @@ export async function decideReports(staffId: string, id: string, { decision, rea
     // The shelter reads the history, so it does not say there what was reported.
     await noteListing(tx, id, { actor: 'admin', actorId: staffId, from: row.hiddenAt ? 'hidden' : row.status, to: isRemoved ? 'removed' : 'checked', note: isRemoved ? reason : '' })
   })
-  for (const one of ended) void closeApplication(one)
+  tellEnded(ended)
   await recordAudit(staffId, `pet-care.adoption.report-${decision}`, 'pet_adoption_listing', id, { reason })
   return adminListing(await read(id))
 }

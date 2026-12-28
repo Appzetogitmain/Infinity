@@ -5,6 +5,7 @@ import { recordAudit } from '@/core/audit/audit'
 import type { PetShopOffer, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, dayOf, today } from './days'
+import { quietly, tellCustomer } from './notices'
 import { getSettings } from './settings.service'
 import { variantDto } from './shop.products'
 import { isFood, lockOffers, openBatches, piecesOf } from './shop.stock'
@@ -128,15 +129,26 @@ export async function changeBatch(providerId: string, id: string, { seenStock, .
   return read(found.offerId)
 }
 
+/** The parcel is with the customer, or on its way. */
+const withCustomer = ['shipped', 'delivered', 'return_requested', 'completed']
+/** Everyone who got pieces of a batch that was stopped, from any seller. */
+async function warn(batch: { variantId: string; code: string }) {
+  const sold = await db.petShopLineBatch.findMany({ where: { batch }, include: { line: { include: { shopOrder: { include: { order: true } } } } } })
+  const orders = new Map(sold.filter(({ line }) => withCustomer.includes(line.shopOrder.order.status)).map(({ line: { shopOrder } }) => [shopOrder.orderId, shopOrder.order.customerId]))
+  for (const [id, customerId] of orders) tellCustomer(customerId, id, 'Please stop using a product', 'Our team has stopped a product you bought. Open the app to see which one.')
+}
+
 /** Our team stops a batch, or lets it be sold again. It counts for every seller of the variant who has this batch. */
 export async function stopBatch(staffId: string, id: string, { isStopped, reason }: { isStopped: boolean; reason: string }) {
   const batch = await db.petShopBatch.findUnique({ where: { id } })
   if (!batch) throw ApiError.notFound('Batch')
   const same = { variantId: batch.variantId, code: batch.code }
+  const isNew = isStopped && !batch.isStopped
   await db.$transaction(async (tx) => {
     await lockOffers(tx, (await tx.petShopBatch.findMany({ where: same, select: { offerId: true } })).map(({ offerId }) => offerId))
     await tx.petShopBatch.updateMany({ where: same, data: { isStopped, stopReason: isStopped ? reason : '' } })
   })
   await recordAudit(staffId, isStopped ? 'pet-care.batch.stop' : 'pet-care.batch.release', 'pet_shop_batch', id, { reason, code: batch.code })
+  if (isNew) quietly(() => warn(same))
   return { id, isStopped }
 }

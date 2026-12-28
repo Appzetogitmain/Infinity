@@ -17,10 +17,11 @@ export type Route =
   | { name: 'book'; salon: SalonDto; picks: Choice[] }
   | { name: 'visit'; id: string }
   | { name: 'move'; id: string; isLong: boolean }
-  | { name: 'shop'; salon: Pick<SalonDto, 'id' | 'name'> }
+  | { name: 'shop'; salon: Pick<SalonDto, 'id' | 'name'>; tab?: 'plans' | 'products' | 'courses'; pick?: string }
   | { name: 'purchase'; id: string }
   | { name: 'repair'; id: string; service: string }
-  | { name: 'visits' | 'saved' | 'purchases' }
+  | { name: 'salons'; path: string }
+  | { name: 'visits' | 'market' | 'saved' | 'profile' | 'purchases' }
   | { name: 'addresses' | 'new-address' }
 
 const listSchema = z.array(salonSchema)

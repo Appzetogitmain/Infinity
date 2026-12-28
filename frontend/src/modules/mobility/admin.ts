@@ -1,5 +1,5 @@
 import {
-  Activity, ChartNoAxesCombined, FileText, Headset, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Users, Wallet,
+  Activity, ChartNoAxesCombined, FileText, Headset, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
@@ -22,12 +22,14 @@ export const mobilityCaptainPages = {
 }
 
 /* The menu of the Aodo Taxi admin. A page without `Content` has no backend yet and says so. */
+/** The pages about customers who ride. They are in Global > Customers. */
+export const mobilityCustomerPages = { balances: PassengersPage }
+
 export const mobilityAdmin: ModuleAdmin = {
   id: 'mobility',
   headings: [
     ['', ['Dashboard']],
     ['OPERATIONS', ['Live Operations', 'Trip Management', 'Self-drive Rental']],
-    ['PEOPLE', ['Passenger Management']],
     ['PRICING', ['Pricing & Service Areas']],
     ['MONEY', ['Finance & Payments', 'Marketing & Promotions']],
     ['HELP', ['Support & Safety']],
@@ -63,15 +65,6 @@ export const mobilityAdmin: ModuleAdmin = {
         { slug: 'rental/vehicles', label: 'Vehicles & Packages', Content: RentalVehiclesPage },
         { slug: 'rental/stores', label: 'Service Stores', Content: RentalStoresPage },
         { slug: 'rental/quotes', label: 'Rental Quotes', Content: RentalQuotesPage },
-      ],
-    },
-    {
-      label: 'Passenger Management',
-      icon: Users,
-      pages: [
-        { slug: 'passengers', label: 'All Passengers', Content: PassengersPage },
-        { slug: 'passengers/deletion-requests', label: 'Account Deletion Requests', columns: 'Passenger;Phone;Requested;Reason;Action' },
-        { slug: 'passengers/bulk-upload', label: 'Bulk Passenger Upload', columns: 'File;Uploaded;Rows;Status', action: 'Upload' },
       ],
     },
     {
@@ -122,7 +115,6 @@ export const mobilityAdmin: ModuleAdmin = {
       icon: ChartNoAxesCombined,
       pages: [
         { slug: 'finance/earnings', label: 'Finance Report', Content: EarningsPage },
-        { slug: 'passengers', label: 'Passenger Report', Content: PassengersPage },
       ],
     },
     {

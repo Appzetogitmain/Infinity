@@ -14,6 +14,7 @@ import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, plusMinutes, today } from './days'
+import { moment, stepNotice, tellCustomer } from './notices'
 import { bookingFlow as flow, type Actor } from './pet-care.flow'
 import { agreed, freeStarts, openPackage, type NewTime } from './photography.catalog'
 import { closeShoot, tellShoot } from './photography.push'
@@ -128,6 +129,7 @@ export const lockOrder = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM ord
 type Move = { id: string; to: BookingState; actor: Actor; actorId?: string | undefined; reason?: string; save?: (tx: Tx, row: ShootRow) => Promise<Data> }
 /** Changes the status when this person may do so, together with what belongs to it. */
 export async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('shoot', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -140,9 +142,11 @@ export async function move({ id, to, actor, actorId, reason, save }: Move) {
       const data = (await save?.(tx, { ...row, order: before })) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
-      await tx.petShoot.update({ where: { orderId: id }, data })
+      const after = await tx.petShoot.update({ where: { orderId: id }, data })
+      notice.saved(before, { at: after.startsAt, payBy: after.payBy, isDue: shootBill(to, after).duePaise > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
 }
 /** Someone else did it at this very moment. */
 export const ignoreConflict = (error: unknown) => {
@@ -228,7 +232,7 @@ export async function slotsFor(id: string, whose: Whose, day: string) {
 /** Bad weather outdoors. Free for both, and the other one sees it at once in the app. */
 export async function changeDate(id: string, whose: { customerId: string } | { providerId: string }, { startsAt: wanted, weather }: MoveShoot) {
   const by = 'customerId' in whose ? 'customer' : 'partner'
-  const { providerId } = await find(id, whose)
+  const { providerId, order } = await find(id, whose)
   const { freeCancelHours } = await getSettings()
   const startsAt = new Date(wanted)
   await db.$transaction(async (tx) => {
@@ -248,6 +252,7 @@ export async function changeDate(id: string, whose: { customerId: string } | { p
       data: { startsAt, endsAt: plusMinutes(startsAt, length), cancelRule: ruleAfterMove(row, by, now, freeCancelHours), ...(row.payBy ? { payBy: earlier(row.payBy, startsAt) } : {}) },
     })
   })
+  if (by === 'partner') tellCustomer(order.customerId, id, 'Your photo session has a new date', `${moment(startsAt)}.`)
   return read(id, whose)
 }
 
@@ -278,8 +283,10 @@ export async function start(actorId: string, providerId: string, id: string, { c
     if (!isWaiting(statusOf(row), row) || dueNow(row) || today(row.startsAt) > today()) throw notNow()
     return { arrivedAt: new Date(), deliverBy: dateOf(addDays(today(), termsOf(row).deliveryDays)) }
   }
-  if (found.isRepeat) await change(id, (_tx, row) => arrive(row))
-  else await move({ id, to: 'checked_in', actor: 'partner', actorId, save: (_tx, row) => arrive(row) })
+  if (found.isRepeat) {
+    await change(id, (_tx, row) => arrive(row))
+    tellCustomer(found.order.customerId, id, 'Your photo session has started', 'We tell you when there are photos to choose from.')
+  } else await move({ id, to: 'checked_in', actor: 'partner', actorId, save: (_tx, row) => arrive(row) })
   return read(id, { providerId })
 }
 
@@ -329,7 +336,7 @@ export async function finish(providerId: string, id: string) {
 
 /** One short second try, or a part of the money back. Nothing happens before the owner says yes. */
 export async function offer(providerId: string, id: string, input: OfferShoot) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
   const startsAt = input.way === 'repeat' ? new Date(input.startsAt) : null
   await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${providerId}::uuid FOR UPDATE`
@@ -342,6 +349,7 @@ export async function offer(providerId: string, id: string, input: OfferShoot) {
     const until = plusMinutes(new Date(), SHOOT_OFFER_HOURS * HOUR)
     await tx.petShoot.update({ where: { orderId: id }, data: { offer: input.way, offerStartsAt: startsAt, offerUntil: startsAt ? earlier(until, startsAt) : until } })
   })
+  tellCustomer(order.customerId, id, 'Please answer your photographer', 'There is an offer for your session in the app.')
   return read(id, { providerId })
 }
 

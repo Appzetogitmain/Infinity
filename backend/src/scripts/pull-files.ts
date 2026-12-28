@@ -25,11 +25,18 @@ const columns = await Promise.all([
   db.groceryStore.findMany({ select: { image: true } }),
   db.groceryCategory.findMany({ select: { image: true } }),
   db.groceryProduct.findMany({ select: { image: true } }),
+  db.beautySalon.findMany({ select: { photos: true } }),
+  db.beautyService.findMany({ select: { image: true } }),
+  db.beautyStaff.findMany({ select: { photo: true } }),
+  db.beautyPlan.findMany({ select: { image: true } }),
+  db.beautyProduct.findMany({ select: { image: true } }),
+  db.beautyCourse.findMany({ select: { image: true } }),
 ])
 const paths = new Set(
   columns
     .flat()
-    .flatMap((row) => Object.values(row))
+    .flatMap((row): (string | string[])[] => Object.values(row))
+    .flat()
     .filter((value) => value.startsWith(FILE_PREFIX) && placeOf(value))
 )
 

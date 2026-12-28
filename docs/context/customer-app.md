@@ -38,6 +38,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: the Beauty salon page shows all photos of the salon and those of services, packages and courses. The salon page is a service menu of cards in cream, dark green and gold, with a cart, and tabs that stay at the top (`SalonPage.tsx`, `SalonParts.tsx`). Beauty has its own green look with serif titles (`modules/beauty/parts.tsx`; `heading` in `kit/look.tsx`) and a bar at the bottom: Home, Bookings, Shop, Profile (`NavBar.tsx`), also on the salon page. Shop has the products, courses and packages of all salons nearby (`Market.tsx`); it needs a backend with `GET /beauty/market`. The wishlist opens from the first page and the profile.
 - 2026-12-28, pet care developer: Pet Care has packs, sitting, training, a shop, transport, photo sessions, adoption, insurance and farm animals. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, ratneshranve: on Node 22 `npm test` fails here with "Unknown file extension .ts", for every module. `node --experimental-strip-types --test` works, as in the script of the Vendor app. Not changed.
 - 2026-12-28, ratneshranve: notifications (`src/notices.ts`, `NoticesPackage.kt`), for every module. They need `android/app/google-services.json` for `com.infinity.customer` (not in Git); without it the app works and gets none. New package `qrcode-generator` (no native code). Run `npm install` and rebuild. The Android code compiles; not tried on a phone. iPhone has no notifications yet.

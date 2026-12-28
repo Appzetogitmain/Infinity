@@ -13,6 +13,7 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, plusMinutes, today } from './days'
 import { cancelRefund, heldOf, walkTotal } from './money'
+import { stepNotice } from './notices'
 import { isLive, nextWalkStates, payableWalk, walkFlow as flow, type Actor } from './pet-care.flow'
 import { visible } from './providers.service'
 import { closeWalk, tellWalk } from './push'
@@ -126,6 +127,7 @@ async function lock(tx: Tx, id: string) {
 
 type Move = { id: string; to: WalkState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: WalkRow) => Promise<Prisma.PetWalkUncheckedUpdateInput> }
 async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('walk', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -136,9 +138,12 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
       const data = (await save?.(tx, row)) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
-      await tx.petWalk.update({ where: { orderId: id }, data: { ...data, paymentStatus: walkBill(row, to).paymentStatus } })
+      const { duePaise, paymentStatus } = walkBill(row, to)
+      await tx.petWalk.update({ where: { orderId: id }, data: { ...data, paymentStatus } })
+      notice.saved(before, { at: row.startsAt, isDue: duePaise > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
 }
 
 async function cancel(id: string, by: 'customer' | 'admin', actorId: string, reason: string, keepFee = false) {

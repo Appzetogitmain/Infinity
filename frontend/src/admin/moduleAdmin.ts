@@ -28,4 +28,6 @@ export type ModuleAdmin = {
   groups: ModuleGroup[]
   /** Sidebar headings, each with the labels of the links and groups under it. "" is no heading. */
   headings?: [heading: string, labels: string[]][]
+  /** Without headings: each group is a heading with its pages listed, not a button that opens them. */
+  listGroups?: boolean
 }

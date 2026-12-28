@@ -2,7 +2,7 @@
 
 Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
-**Status:** In progress. All 15 features are built. [Release 1](../../modules/M08-pet-care.md#release-1-plan), boarding and daycare are on `main`; the rest waits in a pull request. Nothing works with the real server until the five migrations run there. [How to test it](../../modules/M08-pet-care-testing.md).
+**Status:** In progress. All 15 features are built. [Release 1](../../modules/M08-pet-care.md#release-1-plan) and everything after it are on `main`. The push messages to customers wait on the branch `feature/M08-pet-care-notifications`. Nothing works with the real server until the five migrations run there. [How to test it](../../modules/M08-pet-care-testing.md).
 
 ## Done
 
@@ -18,6 +18,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 - Pet transport with checked vehicles, codes, a live map, another vehicle, and bringing the pet back
 - Photo sessions, adoption with review of every listing, insurance as a referral with consent, and visits of vets to farm animals that also work without a network
 - A job each minute for the time limits
+- Push messages to customers at each important step of every feature, also when a time limit ends something. All words are in `notices.ts`. They hold no names, addresses, codes, amounts or health details, and nobody is told what they did themselves
 - Unit tests of the rules and of whole journeys (`backend/src/modules/pet-care/tests`). They use a stand-in for the database (`memory-db.ts`)
 - Tried in a browser with that stand-in: a clinic visit and a dog walk from request to cash and review, a problem report, a boarding stay from request to review with an emergency and two vet bills, a daycare trial day, and the admin pages. The Vendor app also builds for Android
 - Of the later features, every request form of the Customer app was sent there, the work pages of eight kinds of partners and all admin pages were opened, and the main steps were done. Photos, voice, the camera, a real database, a real payment and a phone were not part of it
@@ -30,7 +31,8 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 - Run the five migrations with the next deploy, after a backup, then follow [the test guide](../../modules/M08-pet-care-testing.md) with the real database, on phones, with an online payment, a walk and a trip outdoors
 - An admin sets the prices of walks and of transport. They are 0, so neither is offered until then
-- Push messages to customers, with `pushNotice` of core, which exists since 2026-12-28. Pet Care does not use it yet, so they see news only while the app is open
+- Try the push messages on a phone. They need the Firebase file of the Customer app (`google-services.json`, not in Git) and the Firebase service account in the developer panel. Without them nothing is sent, and nothing else changes
+- Reminders before a visit, a vaccination or an adoption follow-up. Only steps are told today
 - Photos and tracking for the Vendor app on iOS
 - The Pet Care words in the language lists of the Vendor app. Farm vets see English until then
 - The open questions: helpline number, travel fee, lawyer for the insurance texts, how long adoption answers are kept
@@ -44,6 +46,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 ## Log
 
+- 2026-12-28, pet care developer: customers get a push at each important step. No table, contract, app or core file changed. A new status needs its words in `notices.ts`; a test fails when the end of an order has none.
 - 2026-12-28, pet care developer: built packs, sitting, training, shop, transport, photography, adoption, insurance and farm animals, with the migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest`, which only add. Each feature plugs in with one `<feature>.feature.ts`. After pulling, run `npx prisma generate` in `backend`.
 - 2026-12-28, pet care developer: built daycare (step 10 of Release 2) with the migration `20261231090000_pet_daycare`, which adds one table and one column.
 - 2026-12-28, pet care developer: Release 1 is merged. Built boarding (steps 7 to 9 of Release 2) with the migration `20261230090000_pet_stays`. Vaccinations now have a fixed code, because boarding checks them. After pulling, run `npx prisma generate` in `backend`.

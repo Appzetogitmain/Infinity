@@ -1,6 +1,6 @@
 import {
   Activity, BarChart3, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
-  ShoppingBasket, Store, Users, Wallet,
+  ShoppingBasket, Store, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
@@ -9,7 +9,6 @@ import { BusinessSetupPage } from './admin/BusinessSetup'
 import {
   CategoriesPage, LowStockPage, OutOfStockPage, PriceAdjustmentPage, ProductApprovalsPage, ProductsPage, StockPage,
 } from './admin/Catalog'
-import { CustomersPage } from './admin/Customers'
 import { FeedbackPage } from './admin/Feedback'
 import {
   DeliveryCashLimitPage, 
@@ -54,8 +53,12 @@ export const groceryCaptainPages = {
   orderHelp: supportPage({ module: 'grocery', kind: 'order_help', title: 'Grocery Order Help' }),
 }
 
+/** The pages about customers. They are in Global > Customers, because one account orders from every module. */
+export const groceryCustomerPages = { subscribers: SubscribersPage }
+
 export const groceryAdmin: ModuleAdmin = {
   id: 'grocery',
+  listGroups: true,
   links: [
     {
       slug: '',
@@ -114,14 +117,6 @@ export const groceryAdmin: ModuleAdmin = {
         { slug: 'stock', label: 'Stock Overview', Content: StockPage },
         { slug: 'stock/low', label: 'Low Stock Alert', Content: LowStockPage },
         { slug: 'stock/out', label: 'Out of Stock', Content: OutOfStockPage },
-      ],
-    },
-    {
-      label: 'Customer Management',
-      icon: Users,
-      pages: [
-        { slug: 'customers', label: 'Customer List', Content: CustomersPage },
-        { slug: 'subscribed-mail-list', label: 'Subscribed Users', Content: SubscribersPage },
       ],
     },
     {

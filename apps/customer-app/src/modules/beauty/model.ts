@@ -157,3 +157,22 @@ export const nameOf = ({ service, optionId, addonIds }: Omit<Choice, 'staff'>) =
 /** The price differs with the person, so nobody chosen means "from". */
 export const isFromPrice = ({ service, staff }: Choice) => !staff && (service.levelExtraPaise.senior > 0 || service.levelExtraPaise.expert > 0)
 export const duration = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`)
+
+/** Those that take bookings and have the best reviews. Without reviews the nearest one, as the server sent them. */
+export const popularFirst = (salons: readonly SalonDto[]) =>
+  [...salons].sort((a, b) => Number(b.isAcceptingBookings) - Number(a.isAcceptingBookings) || b.rating - a.rating || b.ratingCount - a.ratingCount)
+
+const tabPages = ['visits', 'market', 'profile'] as const
+/** Pages to look around. The others are steps with a button of their own at the bottom. */
+const barPages: readonly string[] = [...tabPages, 'saved', 'salon', 'salons', 'shop', 'purchases']
+/** The bar at the bottom: which button is on, and whether its own page is in front. Undefined on a page without the bar. */
+export function barOf(pages: readonly { name: string }[]) {
+  const front = pages.at(-1)
+  if (front && !barPages.includes(front.name)) return undefined
+  const tab = tabPages.find((name) => name === pages[0]?.name) ?? 'home'
+  return { isRoot: pages.length === (tab === 'home' ? 0 : 1), tab }
+}
+
+/** Up to two letters for a person without a photo: "Asha Rao" is AR. */
+export const initialsOf = (name: string) =>
+  name.split(/\s+/).map((word) => word.charAt(0).toUpperCase()).filter((letter) => letter && !/[\d()[\].,-]/.test(letter)).slice(0, 2).join('')

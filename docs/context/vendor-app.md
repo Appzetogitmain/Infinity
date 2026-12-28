@@ -55,6 +55,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: Beauty owners choose photos from the gallery (`src/photo.ts`, `apiForm` in `src/api.ts`, new package `react-native-image-picker`). The app needs a new build. Tried in the browser, not on a phone.
 - 2026-12-28, pet care developer: Pet Care partners have pages for the same nine features. `WalkTrackService.kt` now also follows a pet trip. Logging out warns when farm notes were not sent. Seen in the browser preview, not on a phone.
 - 2026-12-28, ratneshranve: Fitness has an onboarding for 16 services, and tabs that follow from them. A phone that was invited as staff finds the invitation there, also without a business of its own. So `src/signup/load.ts` counts an invitation as a running business: staff send no papers. `Form.tsx` in Fitness makes a form from a list of fields; other modules could use it if it moves to a shared place.
 - 2026-12-28, ratneshranve: new native module `Desk` (`DeskPackage.kt`): a QR scanner of Google and the phone's photo chooser, without new permissions. Only Fitness uses it (`src/modules/fitness/desk.ts`); other modules can. Rebuild the app. The Android code compiles; not tried on a phone.

@@ -18,6 +18,7 @@ import { bookingFlow as flow, nextBookingStates, payableBooking, type Actor } fr
 import { healthOf, sealed } from './pets.service'
 import { visible } from './providers.service'
 import { finishUsed, giveTime, missLesson, reserveLesson, useLesson } from './packs.service'
+import { stepNotice, tellCustomer } from './notices'
 import { closeRequest, tellBooking } from './push'
 import { getSettings } from './settings.service'
 
@@ -123,6 +124,7 @@ type Move = { id: string; to: BookingState; actor: Actor; actorId?: string; reas
 
 /** Changes the status when this person may do so, together with what belongs to it. */
 async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('booking', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -138,8 +140,10 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
       if (row.packId && (to === 'declined' || (to === 'cancelled' && (actor === 'partner' || actor === 'system' || isMissed)))) await giveTime(tx, row.packId)
       const after = await tx.petBooking.findUniqueOrThrow({ where: { orderId: id }, include: bookingParts })
       await tx.petBooking.update({ where: { orderId: id }, data: { paymentStatus: billOf(after).paymentStatus } })
+      notice.saved(before, { at: row.startsAt, isDue: billOf(after).duePaise > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
   if (to !== 'checked_in' && to !== 'in_service' && to !== 'completed') void closeRequest(id)
 }
 
@@ -291,13 +295,14 @@ export async function noShow(actorId: string, providerId: string, id: string) {
 }
 
 export async function addExtra(providerId: string, id: string, { name, amountPaise }: z.infer<typeof addExtraSchema>) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     if (!isThere(row)) throw ApiError.conflict('Add an extra while the pet is with you.', 'NOT_CHECKED_IN')
     if (row.lines.length >= 40) throw ApiError.conflict('This bill has too many lines.', 'TOO_MANY_LINES')
     await tx.petBillLine.create({ data: { orderId: id, kind: 'extra', name, amountPaise, status: 'proposed' } })
   })
+  tellCustomer(order.customerId, id, 'Please answer about an extra', 'It is done only if you agree in the app.')
   return getForPartner(providerId, id)
 }
 

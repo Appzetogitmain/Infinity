@@ -18,6 +18,7 @@ import { petCareRoutes } from '../pet-care.routes'
 import { lateDaysOf, lateOffOf, shootRefund } from '../photography.rules'
 import { onShootPaid, shootDue } from '../photography.service'
 import { keepTimeLimits } from '../time-limits'
+import { told } from './told'
 
 /** Whole photo sessions through the real routes, from the search to the payout, with the acceptance tests of the PRD. */
 
@@ -28,7 +29,7 @@ vi.mock('@/core/media/files', async (original) => {
 })
 afterAll(() => rm(storage.root, { force: true, recursive: true }))
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -583,5 +584,12 @@ describe('marketing', () => {
     await call('asha', 'put', `/shoots/${id}/marketing`, { isAllowed: false })
     expect(await list()).toEqual([])
     expect((await show(id)).code).toBe('NOT_ALLOWED')
+  })
+})
+
+describe('messages to the phone of the owner', () => {
+  it('tell each step up to the photos, and those only once', async () => {
+    const id = await delivered()
+    expect(told(id)).toEqual(['Your photo session is accepted', 'Your photo session has started', 'Choose your photos', 'Your photos are ready'])
   })
 })

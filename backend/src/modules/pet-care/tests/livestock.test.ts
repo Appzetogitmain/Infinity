@@ -13,11 +13,12 @@ import { farmPrice, suggestedStart, travelMinutes, waitingUntil } from '../lives
 import { onVisitPaid, visitDue } from '../livestock.service'
 import { petCareRoutes } from '../pet-care.routes'
 import { keepTimeLimits } from '../time-limits'
+import { lastBody, told } from './told'
 
 /** Farm visits through the real routes, from the search to the payout, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -485,5 +486,16 @@ describe('admin and first pages', () => {
     expect(await work()).toMatchObject([{ id, needsAnswer: false, isToday: false }])
     clock(day, '07:00')
     expect(await work()).toMatchObject([{ id, isToday: true }])
+  })
+})
+
+describe('messages to the phone of the farmer', () => {
+  it('tell the exact time, the arrival and the end', async () => {
+    const id = await confirmed('09:30')
+    expect(lastBody()).toMatch(/9:30 am\.$/)
+    clock(day, '09:35')
+    await partner(id, 'arrive', { at: at('09:35'), location: farm })
+    await partner(id, 'finish', { at: at('09:50'), advice: '', followUpOn: null })
+    expect(told(id)).toEqual(['Your farm visit is confirmed', 'The vet has arrived', 'Your farm visit is finished'])
   })
 })

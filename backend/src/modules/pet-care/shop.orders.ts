@@ -8,6 +8,7 @@ import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, plusMinutes, today } from './days'
+import { stepNotice } from './notices'
 import { nextProductStates, productFlow as flow, type Actor } from './pet-care.flow'
 import { reviewOf } from './reviews.service'
 import { getSettings } from './settings.service'
@@ -97,6 +98,7 @@ type Move = { id: string; to: ShopOrderState; actor: Actor; actorId?: string; re
 /** Money can go back here. */
 const mayRefund: readonly ShopOrderState[] = ['cancelled', 'rejected', 'returned', 'completed']
 export async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('shop', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -108,8 +110,10 @@ export async function move({ id, to, actor, actorId, reason, save }: Move) {
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       await tx.petShopOrder.update({ where: { orderId: id }, data })
+      notice.saved(before, { isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
   if (['packed', 'cancelled', 'rejected'].includes(to)) void closeShopOrder(id)
 }
 /** Someone else did it at this very moment. */

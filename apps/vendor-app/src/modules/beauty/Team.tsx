@@ -8,6 +8,7 @@ import { salonPath } from './data'
 import type { Setup } from './data'
 import { addDays, fromForm, levelNames, plural, showDay, toForm } from './model'
 import { DayStepper, HoursEditor, problemsIn, ToggleRow, useAct, useToday } from './parts'
+import { Photos, usePhotos } from './Photos'
 
 /** The people and the chairs. Both are needed for every booking. */
 export function Team({ setup, onStaff, onChair }: { setup: Setup; onStaff: (staff?: OwnedStaffDto) => void; onChair: (chair?: ChairDto) => void }) {
@@ -83,7 +84,7 @@ export function StaffForm({ salonId, staff, setup, onBack, onDone }: { salonId: 
   const [name, setName] = useState(staff?.name ?? '')
   const [about, setAbout] = useState(staff?.about ?? '')
   const [qualification, setQualification] = useState(staff?.qualification ?? '')
-  const [photo, setPhoto] = useState(staff?.photo ?? '')
+  const photo = usePhotos([staff?.photo ?? ''])
   const [gender, setGender] = useState<StaffInput['gender'] | undefined>(staff?.gender)
   const [level, setLevel] = useState(staff?.level ?? 'junior')
   const [serviceIds, setServices] = useState<readonly string[]>(staff?.serviceIds ?? [])
@@ -96,7 +97,7 @@ export function StaffForm({ salonId, staff, setup, onBack, onDone }: { salonId: 
 
   const send = async () => {
     const week = ownHours ? fromForm(hours) : null
-    const checked = staffInputSchema.safeParse({ about, gender, hours: week, isActive, level, name, qualification, photo: photo.trim(), serviceIds })
+    const checked = staffInputSchema.safeParse({ about, gender, hours: week, isActive, level, name, qualification, photo: photo.list[0] ?? '', serviceIds })
     // Days off that are over are not kept.
     const days = staffAvailabilitySchema.safeParse({ exceptions: leave.filter(({ date }) => date >= today), hours: week })
     if (!checked.success || !days.success) {
@@ -121,7 +122,7 @@ export function StaffForm({ salonId, staff, setup, onBack, onDone }: { salonId: 
       <Choices label="Experience" onPress={setLevel} options={staffLevels.map((one) => [one, levelNames[one]] as const)} value={level} />
       <Input label="About (optional)" maxLength={300} multiline onChangeText={setAbout} value={about} />
       <Input error={errors.qualification} label="Qualification (needed for laser)" maxLength={120} onChangeText={setQualification} placeholder="Certified laser technician" value={qualification} />
-      <Input autoCapitalize="none" error={errors.photo && 'The photo link must start with https://'} keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} onChangeText={setPhoto} value={photo} />
+      <Photos error={errors.photo && 'Please add this photo again.'} label="Photo (optional)" photos={photo} />
       <Card title="What can this person do?">
         {known.length ? (
           <>
@@ -155,7 +156,7 @@ export function StaffForm({ salonId, staff, setup, onBack, onDone }: { salonId: 
       <Box>
         <ToggleRow onChange={setActive} title="Works here" value={isActive} />
       </Box>
-      <Button busy={busy} label="Save" onPress={() => void send()} />
+      <Button busy={busy} disabled={photo.busy} label="Save" onPress={() => void send()} />
     </Page>
   )
 }

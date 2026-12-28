@@ -4,11 +4,10 @@ import { appointmentSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { SlotDto, SlotListDto } from '@shared/contracts/beauty'
 import { api } from '../../api'
 import { newId } from '../../kit/format'
-import { Chip, Chips, Failed, Footer, Header, Loading, Words, box, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
-import { Button, themed } from '../../ui'
 import { gap } from './layout'
 import { byDayPart, dateOf, monthsFrom, nextDays, showDay, showMonth, showTime, showWhen } from './model'
+import { Button, Chip, Chips, Failed, Footer, Header, Loading, Words, box, text, themed } from './parts'
 import { useAction, useBeauty } from './store'
 
 /** The days that are shown. The server says when a day is too far ahead. */

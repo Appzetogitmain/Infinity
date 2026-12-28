@@ -16,11 +16,12 @@ import { petCareRoutes } from '../pet-care.routes'
 import { onShopPaid, settleShop, shopDue } from '../shop.orders'
 import { allergyMatch, fitsPet, isFor, suggestSize, takeFrom, termsOf } from '../shop.rules'
 import { keepTimeLimits } from '../time-limits'
+import { lastBody, told } from './told'
 
 /** The pet shop through the real routes, from the shared product to the payout, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 const files = vi.hoisted(() => ({ saved: [] as string[] }))
 vi.mock('../files', async (original) => ({
   ...(await original<object>()),
@@ -646,5 +647,29 @@ describe('the seller', () => {
     const id = await placed(await sell(seller, variants[0]!.id, 20_000, 1), 25_000)
     expect((await call('asha', 'post', '/incidents', { orderId: id, kind: 'other', note: 'Where is it?' })).status).toBe(201)
     expect((await call('admin', 'get', '/admin/incidents')).data[0].subject).toBe('Shop order')
+  })
+})
+
+describe('messages to the phone of the buyer', () => {
+  it('tell the way of a parcel and of its return', async () => {
+    const product = await add(food)
+    const offer = await sell(seller, product.variants[0]!.id, 90_000, 5, later(300))
+    const id = await arrived(offer, 95_000)
+    const lineId = (await see(id)).lines[0]!.id
+    await ok('asha', 'post', `/shop/orders/${id}/return`, { kind: 'return', lineId, quantity: 1, reason: 'not_needed', isUnused: true })
+    await seller('post', `/orders/${id}/answer-return`, { action: 'approve' })
+    await seller('post', `/orders/${id}/answer-return`, { action: 'received' })
+    expect(told(id)).toEqual(['Your order is placed', 'Your order is packed', 'Your order is on its way', 'Your order has arrived', 'You can send it back', 'Your return is finished'])
+    expect(lastBody()).toContain('Your refund is in your balance.')
+  })
+  it('warn everybody who got a stopped batch, once, and not who still waits', async () => {
+    const product = await add(food)
+    const offer = await sell(seller, product.variants[0]!.id, 90_000, 9, later(300), 'B7')
+    const [here, onTheWay, waiting] = [await arrived(offer, 95_000), await shipped(offer, 95_000), await placed(offer, 95_000)]
+    const stop = () => admin('post', `/batches/${offer.batches[0]!.id}/stop`, { isStopped: true, reason: 'Pets became ill' })
+    expect([(await stop()).status, (await stop()).status]).toEqual([200, 200])
+    await vi.waitFor(() => expect(told(here)).toContain('Please stop using a product'))
+    const warned = [here, onTheWay, waiting].map((id) => told(id).filter((title) => title === 'Please stop using a product').length)
+    expect(warned).toEqual([1, 1, 0])
   })
 })

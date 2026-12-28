@@ -15,11 +15,12 @@ import { sitting } from '../sitting.feature'
 import { lostVisits, meetsItself, sittingEarned, visitTimes } from '../sitting.rules'
 import { due, onPaid, settlePaid } from '../sitting.service'
 import { keepTimeLimits } from '../time-limits'
+import { lastBody, told } from './told'
 
 /** Whole sittings through the real routes, from the search to the payout, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -609,5 +610,36 @@ describe('when something goes wrong', () => {
     expect((await desk(id, 'end', { note: 'The sitter is gone' })).code).toBe('KEY_OUT')
     expect((await desk(id, 'end', { note: 'The sitter is gone', isKeyBack: true })).data).toMatchObject({ status: 'completed', refundPaise: 60_000 })
     expect((await earned('mira')).soldPaise).toBe(30_000)
+  })
+})
+
+describe('messages to the phone of the owner', () => {
+  it('tell each visit once, and the end', async () => {
+    const id = await confirmed()
+    await doVisit(id, 0)
+    await doVisit(id, 1)
+    await doVisit(id, 2)
+    await partner('mira', id, 'ready', { note: 'All well.' })
+    await owner(id, 'confirm')
+    const visits = days.flatMap(() => ['A visit has started', 'A visit is finished'])
+    expect(told(id)).toEqual(['Your sitting is accepted', 'Your sitting is confirmed', ...visits, 'Your sitting has ended'])
+  })
+  it('ask once who is at the door, and for help when it stays closed', async () => {
+    const id = await confirmed()
+    clock(first, '09:05')
+    for (let i = 0; i < 2; i++) expect((await checkIn(id, 0, 'mira', { location: null })).code).toBe('NO_LOCATION')
+    await partner('mira', id, `visits/${await visitId(id, 0)}/no-entry`, { note: 'Nobody opens.' })
+    expect(told(id).slice(2)).toEqual(['Is your sitter at the door?', 'Please open the app now'])
+  })
+  it('ask the owner about another sitter only when that one said yes', async () => {
+    const id = await confirmed()
+    expect((await partner('mira', id, 'replacements', { sitterId: sitters.noor, reason: 'I am ill' })).status).toBe(201)
+    expect(told(id).at(-1)).toBe('Your sitter cannot go on')
+    const [offer] = (await call('noor', 'get', `/partner/providers/${sitters.noor}/sitting-offers`)).data
+    await call('noor', 'post', `/partner/providers/${sitters.noor}/sitting-offers/${offer.id}/accept`)
+    expect(told(id).slice(2)).toEqual(['Your sitter cannot go on', 'Is another sitter all right for you?'])
+    expect(lastBody()).toBe('Please answer in the app. Nobody else comes without your yes.')
+    await call('noor', 'post', `/partner/providers/${sitters.noor}/sitting-offers/${offer.id}/decline`)
+    expect(told(id).at(-1)).toBe('The other sitter cannot come')
   })
 })

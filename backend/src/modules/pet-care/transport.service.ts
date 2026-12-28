@@ -11,6 +11,7 @@ import { plusMinutes } from './days'
 import { emergency } from './discover.service'
 import { report } from './incidents.service'
 import { heldOf } from './money'
+import { moment, tellCustomer } from './notices'
 import { isLive } from './pet-care.flow'
 import { getSettings } from './settings.service'
 import { agreedWait, cancelRefundOf, drivenMeters, dropWait, isFreeToCancel, pickupWait, searchEnd } from './transport.rules'
@@ -123,17 +124,21 @@ const mustBe = (row: TripRow, ...allowed: readonly WalkState[]) => {
 
 /** The driver stands at the pickup, or at the drop. The waiting is counted from here, so the phone has to be there. */
 export async function arrive(providerId: string, id: string, location: Point) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
+  let place = ''
   await change(id, async (_tx, row, status) => {
     if (row.providerId !== providerId) throw conflict('This trip went to another driver.', 'CHANGED')
     const isPickup = status === 'assigned'
     if (!isPickup && (!isLive(status) || row.backAt)) throw conflict()
-    const place = isPickup ? pickupOf(row) : { latitude: row.dropLatitude, longitude: row.dropLongitude }
-    if (metersBetween(location, place) > NEAR_METERS) throw conflict(`You are not at the ${isPickup ? 'pickup' : 'drop'} yet.`, 'NOT_THERE')
+    const spot = isPickup ? pickupOf(row) : { latitude: row.dropLatitude, longitude: row.dropLongitude }
+    if (metersBetween(location, spot) > NEAR_METERS) throw conflict(`You are not at the ${isPickup ? 'pickup' : 'drop'} yet.`, 'NOT_THERE')
     const now = new Date()
     if (isPickup && now < plusMinutes(row.startsAt, -60)) throw conflict('It is too early. Come at the time that was agreed.', 'TOO_EARLY')
+    // Tapped again: it was told already.
+    if (!(isPickup ? row.pickupArrivedAt : row.dropArrivedAt)) place = isPickup ? 'pickup' : 'drop'
     return isPickup ? { pickupArrivedAt: row.pickupArrivedAt ?? now } : { dropArrivedAt: row.dropArrivedAt ?? now }
   })
+  if (place) tellCustomer(order.customerId, id, `Your driver is at the ${place}`, 'The code for the driver is in the app.')
   return getForPartner(providerId, id)
 }
 
@@ -191,7 +196,7 @@ const ended = async (tx: Tx, id: string) =>
 
 /** Nobody was at the drop for as long as the owner agreed to. The owner gets a new code: the one of the receiver no longer counts. */
 export async function bringBack(actorId: string, providerId: string, id: string) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
   await change(id, async (_tx, row, status) => {
     if (row.providerId !== providerId) throw conflict('This trip went to another driver.', 'CHANGED')
     if (!isLive(status) || row.backAt) throw conflict()
@@ -200,6 +205,7 @@ export async function bringBack(actorId: string, providerId: string, id: string)
     return { backAt: now, dropWaitPaise: dropWait(row, now), backPaise: row.backFeePaise, returnCode: newCode(), returnCodeAttempts: 0 }
   })
   await recordAudit(actorId, 'pet-care.trip.back', 'order', id, {})
+  tellCustomer(order.customerId, id, 'Your pet is being brought back', 'Nobody was at the drop. There is a new code for you in the app.')
   return getForPartner(providerId, id)
 }
 
@@ -243,6 +249,7 @@ export async function problem(actorId: string, providerId: string, id: string, {
     await db.petTrip.updateMany({ where: { orderId: id, providerId, needsVehicleAt: null }, data: { needsVehicleAt: new Date() } })
   }
   if (tripStatus(row) === 'in_progress') await move({ id, to: 'incident', actor: 'partner', actorId, holder: providerId }).catch(ignoreConflict)
+  else if (tripStatus(row) !== 'incident') tellCustomer(row.order.customerId, id, 'Please open the app now', 'There is news about your trip.')
   return getForPartner(providerId, id)
 }
 
@@ -320,6 +327,7 @@ export async function assignForAdmin(staffId: string, id: string, vehicleId: str
       if (now !== 'assigned') throw conflict()
       return { ...(await assignTo(tx, trip, target)), ...(trip.providerId && trip.providerId !== target.providerId ? { passedBy: [...trip.passedBy, trip.providerId] } : {}) }
     })
+    if (row.providerId !== target.providerId) tellCustomer(row.order.customerId, id, 'Your trip has a new driver', `${moment(row.startsAt)}.`)
   } else await askNext(id, vehicle)
   if (status === 'requested') quietly(closeForAll(id))
   await recordAudit(staffId, 'pet-care.trip.assign', 'order', id, { vehicleId, providerId: target.providerId })
@@ -341,6 +349,7 @@ export async function takeOver(actorId: string, providerId: string, id: string, 
     }
   })
   await recordAudit(actorId, 'pet-care.trip.take-over', 'order', id, {})
+  tellCustomer(asked.order.customerId, id, 'Another driver has taken over', 'Open the app to see who it is.')
   return getForPartner(providerId, id)
 }
 /** The one who was asked cannot come. Our team still sees that a vehicle is needed. */

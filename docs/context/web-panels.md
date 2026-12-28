@@ -30,8 +30,9 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: the sidebar module box is its own list (`src/admin/ModuleSwitcher.tsx`) with an icon and colour for each module, and the sidebar shows no scrollbar.
 - 2026-12-28, pet care developer: Pet Care pages for packs, sitting, training, transport, photo sessions, farm visits, shop, adoption and insurance, and a pause for partners. Checked in a browser with a stand-in for the database.
-- 2026-12-28, shubhamjamliya: the sidebar module box has no Global entry, shows each module in its own colour, and in Global opens the last module used. Not tried in a browser yet.
+- 2026-12-28, shubhamjamliya: the sidebar module box has no Global entry, shows each module in its own colour, and in Global opens the last module used.
 - 2026-12-28, ratneshranve: Fitness: admin pages for services, trainers, packages, coupons and reports, and `/vendor` pages for services, bookings and reports. The menu of `/vendor` follows from the services and the role. The admin pages were not tried with a real admin login.
 - 2026-12-28, ratneshranve: `/vendor` has a login by phone and code (`src/vendor`) and the whole panel for owners of a gym (`src/modules/fitness/vendor`). Another module is plugged in in `VendorPanel.tsx`. `ImageField` of `src/admin/look.tsx` takes `upload`, for pages outside the admin panel. Seen in a browser with made-up answers.
 - 2026-12-28, shubhamjamliya: customer pages left the Food, Grocery and Taxi menus for Global; old addresses redirect. Closed menu buttons are back everywhere except Grocery.

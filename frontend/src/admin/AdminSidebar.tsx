@@ -1,8 +1,9 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { links, moduleColours, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
+import { links, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
+import { lookOf, ModuleSwitcher } from './ModuleSwitcher'
 import { moduleAdmins, pathOf } from './modules'
 
 type Props = {
@@ -73,6 +74,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
     onClose()
   }
 
+  const NarrowIcon = activeModule ? lookOf(activeModule.id).icon : Settings
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
     ? [{ heading: '', entries: links }, ...sections.map((section) => ({ heading: section.heading, entries: section.links }))]
@@ -209,38 +211,14 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
             onClick={onToggleCollapse}
             aria-label="Switch admin module"
             title="Switch admin module"
-            className="flex h-10 w-full items-center justify-center rounded-lg border border-[#262626] bg-[#111111] text-neutral-300 hover:text-white"
+            className={`flex h-10 w-full items-center justify-center rounded-lg border ${activeModule ? lookOf(activeModule.id).box : 'border-[#262626] bg-[#111111] text-neutral-300 hover:text-white'}`}
           >
-            <Settings size={16} />
+            <NarrowIcon size={16} />
           </button>
         ) : (
           <>
-            {/* The modules, each in its own colour. "Global" is the button below. */}
-            {boxModule && (
-              <div className={`relative mb-2 flex h-7 rounded-md border text-xs font-bold ${moduleColours[boxModule.id] ?? 'border-neutral-600 bg-neutral-600 text-white'}`}>
-                <Settings className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
-                {!activeModule && (
-                  <button type="button" onClick={() => openModule(boxModule.id)} className="min-w-0 flex-1 truncate pl-8 text-left">
-                    {moduleNames[boxModule.id] ?? boxModule.name}
-                  </button>
-                )}
-                {/* In a module the whole box is the list. In Global only the arrow is, and the name opens the last module. */}
-                <select
-                  aria-label="Switch admin module"
-                  value={activeModule?.id ?? ''}
-                  onChange={(e) => openModule(e.target.value)}
-                  className={`cursor-pointer appearance-none rounded-md bg-transparent focus:ring-2 focus:ring-white/60 focus:outline-none [&>option]:bg-[#111111] [&>option]:text-white ${activeModule ? 'w-full pr-8 pl-8' : 'w-9 text-transparent'}`}
-                >
-                  {!activeModule && <option value="" disabled hidden />}
-                  {modules.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {moduleNames[m.id] ?? m.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2" />
-              </div>
-            )}
+            {/* The modules, each with its icon and colour. "Global" is the button below. */}
+            {boxModule && <ModuleSwitcher modules={modules} activeId={activeId} shown={boxModule} onOpen={openModule} />}
             <Link
               to="/admin"
               onClick={onClose}
@@ -273,7 +251,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
         )}
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-3 pb-6 [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] [scrollbar-color:#ffffff29_transparent] [scrollbar-width:thin]">
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-3 pb-6 [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {!shown.length && (
           <div className="px-3 py-12">
             <p className="text-sm font-medium text-neutral-100">No menu items found</p>

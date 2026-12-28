@@ -1,0 +1,107 @@
+import {
+  Boxes, Building2, Car, Check, ChevronDown, Dumbbell, HeartPulse, House, PawPrint, Shirt, ShoppingBasket, Sparkles,
+  UtensilsCrossed, Warehouse, Wrench, type LucideIcon,
+} from 'lucide-react'
+import { useState } from 'react'
+import { moduleNames } from './menu'
+
+type Look = { icon: LucideIcon; box: string; row: string; ink: string }
+
+/** Icon and colour of each module. `box` is the closed box, `row` its hover in the list, `ink` its icon there. */
+const looks: Record<string, Look> = {
+  mobility: { icon: Car, box: 'border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300', row: 'hover:bg-yellow-400 hover:text-black focus-visible:bg-yellow-400 focus-visible:text-black', ink: 'text-yellow-400' },
+  food: { icon: UtensilsCrossed, box: 'border-orange-600 bg-orange-600 text-white hover:bg-orange-500', row: 'hover:bg-orange-600 focus-visible:bg-orange-600', ink: 'text-orange-500' },
+  grocery: { icon: ShoppingBasket, box: 'border-green-600 bg-green-600 text-white hover:bg-green-500', row: 'hover:bg-green-600 focus-visible:bg-green-600', ink: 'text-green-500' },
+  'home-services': { icon: House, box: 'border-blue-600 bg-blue-600 text-white hover:bg-blue-500', row: 'hover:bg-blue-600 focus-visible:bg-blue-600', ink: 'text-blue-400' },
+  repairs: { icon: Wrench, box: 'border-slate-600 bg-slate-600 text-white hover:bg-slate-500', row: 'hover:bg-slate-600 focus-visible:bg-slate-600', ink: 'text-slate-400' },
+  healthcare: { icon: HeartPulse, box: 'border-teal-600 bg-teal-600 text-white hover:bg-teal-500', row: 'hover:bg-teal-600 focus-visible:bg-teal-600', ink: 'text-teal-400' },
+  fitness: { icon: Dumbbell, box: 'border-violet-600 bg-violet-600 text-white hover:bg-violet-500', row: 'hover:bg-violet-600 focus-visible:bg-violet-600', ink: 'text-violet-400' },
+  'pet-care': { icon: PawPrint, box: 'border-amber-700 bg-amber-700 text-white hover:bg-amber-600', row: 'hover:bg-amber-700 focus-visible:bg-amber-700', ink: 'text-amber-500' },
+  warehousing: { icon: Warehouse, box: 'border-cyan-700 bg-cyan-700 text-white hover:bg-cyan-600', row: 'hover:bg-cyan-700 focus-visible:bg-cyan-700', ink: 'text-cyan-400' },
+  b2b: { icon: Building2, box: 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-500', row: 'hover:bg-indigo-600 focus-visible:bg-indigo-600', ink: 'text-indigo-400' },
+  beauty: { icon: Sparkles, box: 'border-pink-600 bg-pink-600 text-white hover:bg-pink-500', row: 'hover:bg-pink-600 focus-visible:bg-pink-600', ink: 'text-pink-400' },
+  laundry: { icon: Shirt, box: 'border-sky-600 bg-sky-600 text-white hover:bg-sky-500', row: 'hover:bg-sky-600 focus-visible:bg-sky-600', ink: 'text-sky-400' },
+}
+const plain: Look = { icon: Boxes, box: 'border-neutral-600 bg-neutral-600 text-white hover:bg-neutral-500', row: 'hover:bg-neutral-600', ink: 'text-neutral-300' }
+
+export const lookOf = (id: string) => looks[id] ?? plain
+
+type Props = {
+  modules: { id: string; name: string }[]
+  /** The module that is open. None in Global. */
+  activeId?: string
+  /** What the box shows: the open module, or in Global the one to go back to. */
+  shown: { id: string; name: string }
+  onOpen: (id: string) => void
+}
+
+/** In a module the whole box opens the list. In Global the name goes back to the module, and the arrow opens the list. */
+export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
+  const [isOpen, setOpen] = useState(false)
+  const { icon: Icon, box } = lookOf(shown.id)
+  const name = (module: { id: string; name: string }) => moduleNames[module.id] ?? module.name
+  const choose = (id: string) => {
+    setOpen(false)
+    onOpen(id)
+  }
+  const toggle = { type: 'button', 'aria-label': 'Switch admin module', 'aria-expanded': isOpen, onClick: () => setOpen(!isOpen) } as const
+  const label = (
+    <>
+      <Icon size={16} className="shrink-0" />
+      <span className="truncate">{name(shown)}</span>
+    </>
+  )
+  const arrow = <ChevronDown size={16} className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+
+  return (
+    <div
+      className="relative mb-2"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setOpen(false)
+      }}
+    >
+      <div className={`flex h-9 overflow-hidden rounded-lg border text-sm font-bold shadow-sm ${box}`}>
+        {activeId ? (
+          <button {...toggle} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-left">
+            {label}
+            <span className="ml-auto">{arrow}</span>
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={() => choose(shown.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-left">
+              {label}
+            </button>
+            <button {...toggle} className="flex w-10 items-center justify-center border-l border-black/20">
+              {arrow}
+            </button>
+          </>
+        )}
+      </div>
+      {isOpen && (
+        <ul className="absolute inset-x-0 top-10 z-20 max-h-[60dvh] space-y-0.5 overflow-y-auto rounded-lg border border-neutral-700 bg-[#111111] p-1 shadow-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {modules.map((module) => {
+            const { icon: RowIcon, box: chosen, row, ink } = lookOf(module.id)
+            const isActive = module.id === activeId
+            return (
+              <li key={module.id}>
+                <button
+                  type="button"
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => choose(module.id)}
+                  className={`group flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-sm font-bold ${isActive ? chosen : `text-white ${row}`}`}
+                >
+                  <RowIcon size={16} className={`shrink-0 ${isActive ? '' : `${ink} group-hover:text-current group-focus-visible:text-current`}`} />
+                  <span className="truncate">{name(module)}</span>
+                  {isActive && <Check size={16} className="ml-auto shrink-0" />}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}

@@ -44,7 +44,19 @@ model Order {
   grocery        GroceryOrder?
   taxi           TaxiRide?
   taxiRental     TaxiRental?
+  petBooking     PetBooking?
+  petWalk        PetWalk?
+  petStay        PetStay?
+  petPack        PetPack?
+  petSitting     PetSitting?
+  petTrip        PetTrip?
+  petShoot       PetShoot?
+  petFarmVisit   PetFarmVisit?
+  petShopOrder   PetShopOrder?
   payments       Payment[]
+  fitnessBooking FitnessBooking?
+  fitnessMember  FitnessMembership?
+  fitnessPackage FitnessPackage?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

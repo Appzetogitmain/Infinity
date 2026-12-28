@@ -1,0 +1,192 @@
+/// Pet transport (M08-F12). Money is whole paise. A "day" column is a day in India.
+
+/// A vehicle of a partner that is fit for pets. It gets offers only after our team approved it.
+model PetVehicle {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  providerId     String      @map("provider_id") @db.Uuid
+  provider       PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  name           String
+  /// In capitals and without spaces.
+  plate          String
+  isClosedCabin  Boolean     @default(false) @map("is_closed_cabin")
+  hasAc          Boolean     @default(false) @map("has_ac")
+  /// Fresh air reaches the back.
+  hasAirFlow     Boolean     @default(false) @map("has_air_flow")
+  /// How many crates of each size it carries.
+  cratesSmall    Int         @default(0) @map("crates_small")
+  cratesMedium   Int         @default(0) @map("crates_medium")
+  cratesLarge    Int         @default(0) @map("crates_large")
+  cratesGiant    Int         @default(0) @map("crates_giant")
+  photo          String      @default("")
+  /// "pending", "approved" or "refused".
+  approvalStatus String      @default("pending") @map("approval_status")
+  refusalReason  String      @default("") @map("refusal_reason")
+  /// Changes each time the partner changes the vehicle, so an answer to the older version is refused.
+  requestedAt    DateTime    @default(now()) @map("requested_at") @db.Timestamptz(3)
+  /// The partner's own switch.
+  isActive       Boolean     @default(true) @map("is_active")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  trips          PetTrip[]
+
+  @@unique([providerId, plate])
+  @@index([approvalStatus, requestedAt])
+  @@map("pet_vehicles")
+}
+
+/// The trip part of an order. The status and the customer are in "orders", whose total is the price at ordering.
+/// The final bill is the sum of the columns base, km, crate, waits and back.
+model PetTrip {
+  orderId            String            @id @map("order_id") @db.Uuid
+  order              Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  petId              String            @map("pet_id") @db.Uuid
+  pet                PetProfile        @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// Empty until a driver takes it.
+  providerId         String?           @map("provider_id") @db.Uuid
+  provider           PetProvider?      @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  vehicleId          String?           @map("vehicle_id") @db.Uuid
+  vehicle            PetVehicle?       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  /// Partners who gave it up. They are not asked again.
+  passedBy           String[]          @default([]) @map("passed_by") @db.Uuid
+  customerName       String            @map("customer_name")
+  customerPhone      String            @map("customer_phone")
+  pickup             Json
+  pickupLatitude     Float             @map("pickup_latitude")
+  pickupLongitude    Float             @map("pickup_longitude")
+  drop               Json
+  dropLatitude       Float             @map("drop_latitude")
+  dropLongitude      Float             @map("drop_longitude")
+  startsAt           DateTime          @map("starts_at") @db.Timestamptz(3)
+  /// The vehicle is taken until about then.
+  endsAt             DateTime          @map("ends_at") @db.Timestamptz(3)
+  /// False: as soon as possible.
+  isPlanned          Boolean           @map("is_planned")
+  /// By road, about.
+  meters             Int
+  minutes            Int
+  travelsAlong       Boolean           @default(false) @map("travels_along")
+  isOwnCarrier       Boolean           @default(false) @map("is_own_carrier")
+  /// "small", "medium", "large" or "giant".
+  crateSize          String            @map("crate_size")
+  /// Sealed.
+  handlingNote       String            @default("") @map("handling_note")
+  /// The owner said that the health papers are there.
+  hasPapers          Boolean           @default(false) @map("has_papers")
+  receiverName       String            @map("receiver_name")
+  receiverPhone      String            @map("receiver_phone")
+  /// "back" or "contact", when nobody is at the drop.
+  absentPlan         String            @map("absent_plan")
+  waitMinutes        Int               @map("wait_minutes")
+  contactName        String            @default("") @map("contact_name")
+  contactPhone       String            @default("") @map("contact_phone")
+  /// Nobody took it by then: unfilled.
+  searchUntil        DateTime          @map("search_until") @db.Timestamptz(3)
+  assignedAt         DateTime?         @map("assigned_at") @db.Timestamptz(3)
+  startCode          String            @map("start_code")
+  startCodeAttempts  Int               @default(0) @map("start_code_attempts")
+  /// A new one when the pet is brought back, so the one of the receiver does not end the trip.
+  returnCode         String            @map("return_code")
+  returnCodeAttempts Int               @default(0) @map("return_code_attempts")
+  swapCode           String            @default("") @map("swap_code")
+  swapCodeAttempts   Int               @default(0) @map("swap_code_attempts")
+  /// The driver stands at the pickup, and later at the drop.
+  pickupArrivedAt    DateTime?         @map("pickup_arrived_at") @db.Timestamptz(3)
+  dropArrivedAt      DateTime?         @map("drop_arrived_at") @db.Timestamptz(3)
+  /// The crate, the air flow and the water were checked.
+  crateCheckedAt     DateTime?         @map("crate_checked_at") @db.Timestamptz(3)
+  receivedAt         DateTime?         @map("received_at") @db.Timestamptz(3)
+  startedAt          DateTime?         @map("started_at") @db.Timestamptz(3)
+  /// Nobody was at the drop, and the pet goes back to the pickup.
+  backAt             DateTime?         @map("back_at") @db.Timestamptz(3)
+  returnedAt         DateTime?         @map("returned_at") @db.Timestamptz(3)
+  startPhoto         String            @default("") @map("start_photo")
+  returnPhoto        String            @default("") @map("return_photo")
+  returnNote         String            @default("") @map("return_note")
+  /// Counted at the end, so it stays when the route is deleted.
+  drivenMeters       Int               @default(0) @map("driven_meters")
+  /// The vehicle failed with the pet on board.
+  needsVehicleAt     DateTime?         @map("needs_vehicle_at") @db.Timestamptz(3)
+  /// Who was asked to take the pet over. The trip is theirs only when the pet is.
+  nextProviderId     String?           @map("next_provider_id") @db.Uuid
+  nextVehicleId      String?           @map("next_vehicle_id") @db.Uuid
+  basePaise          Int               @map("base_paise")
+  kmPaise            Int               @map("km_paise")
+  cratePaise         Int               @map("crate_paise")
+  pickupWaitPaise    Int               @default(0) @map("pickup_wait_paise")
+  dropWaitPaise      Int               @default(0) @map("drop_wait_paise")
+  /// The way back, only when the pet was brought back.
+  backPaise          Int               @default(0) @map("back_paise")
+  /// The prices as they were agreed.
+  backFeePaise       Int               @map("back_fee_paise")
+  waitRatePaise      Int               @map("wait_rate_paise")
+  freeWaitMinutes    Int               @map("free_wait_minutes")
+  cancelFeePaise     Int               @map("cancel_fee_paise")
+  /// Set when a driver takes it.
+  commissionBps      Int               @default(0) @map("commission_bps")
+  /// "due", "paid" or "not_needed".
+  paymentStatus      String            @default("due") @map("payment_status")
+  paidOnlinePaise    Int               @default(0) @map("paid_online_paise")
+  paidCashPaise      Int               @default(0) @map("paid_cash_paise")
+  refundPaise        Int               @default(0) @map("refund_paise")
+  cancelReason       String            @default("") @map("cancel_reason")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  points             PetTripPoint[]
+  events             PetTripEvent[]
+  handovers          PetTripHandover[]
+
+  @@index([providerId, startsAt])
+  @@index([petId])
+  @@index([vehicleId])
+  @@index([nextProviderId])
+  @@index([nextVehicleId])
+  @@index([searchUntil])
+  @@map("pet_trips")
+}
+
+/// Where a trip was. The owner reads it only during the trip, and it is deleted some days later. The time is part of
+/// the key, so a place that is sent twice is saved once.
+model PetTripPoint {
+  orderId   String   @map("order_id") @db.Uuid
+  trip      PetTrip  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  at        DateTime @db.Timestamptz(3)
+  latitude  Float
+  longitude Float
+
+  @@id([orderId, at])
+  @@index([at])
+  @@map("pet_trip_points")
+}
+
+/// A water break or a stop. The phone makes the id.
+model PetTripEvent {
+  id      String   @id @db.Uuid
+  orderId String   @map("order_id") @db.Uuid
+  trip    PetTrip  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// "water" or "stop".
+  kind    String
+  note    String   @default("")
+  at      DateTime @db.Timestamptz(3)
+
+  @@index([orderId, at])
+  @@map("pet_trip_events")
+}
+
+/// The pet went to another vehicle on the way.
+model PetTripHandover {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  trip           PetTrip  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  fromProviderId String   @map("from_provider_id") @db.Uuid
+  toProviderId   String   @map("to_provider_id") @db.Uuid
+  fromName       String   @map("from_name")
+  toName         String   @map("to_name")
+  /// Cash the first driver took and still has.
+  cashPaise      Int      @default(0) @map("cash_paise")
+  photo          String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([fromProviderId])
+  @@map("pet_trip_handovers")
+}

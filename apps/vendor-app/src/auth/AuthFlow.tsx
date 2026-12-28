@@ -1,50 +1,25 @@
 /**
- * Everything a partner sees before the app opens: the kind of partner, the mobile number, then the code from the SMS.
- *
- * In `App.tsx`:
- *
- *   import { AuthFlow } from './src/auth/index' // not './src/auth': that is the file `src/auth.ts`
- *   import type { PartnerType } from './src/partners'
- *
- *   {user === undefined ? (
- *     null
- *   ) : user && type ? (
- *     <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
- *   ) : (
- *     <AuthFlow
- *       onDone={(next, kind) => {
- *         setUser(next)
- *         chooseType(kind)
- *       }}
- *       user={user}
- *     />
- *   )}
- *
- * The login is saved by `checkOtp` in `src/auth.ts`, as before. The kind is saved by `chooseType` in `App.tsx`, as before.
- * With `user` given (logged in, "Choose another kind") only the first screen is shown and the number is not asked again.
+ * The one login of every partner: the mobile number, then the code from the SMS.
+ * What they sell is chosen after it, in `src/signup`. The login is saved by `checkOtp` in `src/auth.ts`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native'
 import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native'
 import { OTP_LENGTH, phoneSchema } from '@shared/contracts/accounts'
 import { ApiRequestError } from '@shared/contracts/http'
-import { Send, User as UserIcon } from 'lucide-react-native'
+import { Handshake, Send, User as UserIcon } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { checkOtp, sendOtp } from '../auth'
 import type { User } from '../auth'
-import type { PartnerType } from '../partners'
 import { colors } from '../theme'
 import { Button, Link, Text } from '../ui'
 import { messageOf, useBusy } from '../useLoad'
-import { KindStep } from './KindStep'
-import { commonPhoto, kinds } from './kinds'
+import { commonPhoto } from './kinds'
 import { Centered, CodeBoxes, ErrorText, Hero, PhoneField, Sheet, Steps, StepTitle, TermsCheck, TimerPill, TrustNote, prettyPhone } from './ui'
 
 export type AuthFlowProps = {
-  /** Someone who is logged in already and only has to choose the kind of partner. Leave out, or null, for a full login. */
-  user?: User | null | undefined
-  /** Called once, when the partner is logged in and the kind is known. */
-  onDone: (user: User, partnerType: PartnerType) => void
+  /** Called once, when the partner is logged in. */
+  onDone: (user: User) => void
 }
 
 const validPhone = /^[6-9]\d{9}$/
@@ -52,10 +27,9 @@ const validPhone = /^[6-9]\d{9}$/
 const HOLD_SECONDS = 30
 const RETRY_SECONDS = 5
 
-export function AuthFlow({ user, onDone }: AuthFlowProps) {
+export function AuthFlow({ onDone }: AuthFlowProps) {
   const { bottom } = useSafeAreaInsets()
   const { height } = useWindowDimensions()
-  const [kind, setKind] = useState<PartnerType>()
   const [isCodeStep, setIsCodeStep] = useState(false)
   const [phone, setPhone] = useState('')
   const [agreed, setAgreed] = useState(false)
@@ -121,31 +95,23 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
     place.current.action = y + tall
   }
 
-  /** One step back: the code to the number, the number to the kinds. Not while the server is being asked. */
+  /** One step back: from the code to the number. Not while the server is being asked. */
   const goBack = useCallback(() => {
     if (busy) return
     setError('')
     setCode('')
-    if (isCodeStep) setIsCodeStep(false)
-    else setKind(undefined)
-  }, [busy, isCodeStep])
+    setIsCodeStep(false)
+  }, [busy])
 
   // The phone's back button steps back through the flow instead of closing the app. A browser has no such button.
   useEffect(() => {
-    if (!kind || Platform.OS === 'web') return
+    if (!isCodeStep || Platform.OS === 'web') return
     const button = BackHandler.addEventListener('hardwareBackPress', () => {
       goBack()
       return true
     })
     return () => button.remove()
-  }, [kind, goBack])
-
-  const choose = (next: PartnerType) => {
-    if (!user) return setKind(next)
-    if (isDone.current) return
-    isDone.current = true
-    onDone(user, next)
-  }
+  }, [isCodeStep, goBack])
 
   /** Starts the countdown to the next send. */
   const hold = (seconds: number, to: string, state: { failed?: boolean; unsure?: boolean } = {}) => {
@@ -185,13 +151,13 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
   }
 
   const verify = () => {
-    if (!kind || code.length !== OTP_LENGTH || isDone.current) return
+    if (code.length !== OTP_LENGTH || isDone.current) return
     void run(async () => {
       setError('')
       try {
         const found = await checkOtp(sent.to, code)
         isDone.current = true
-        onDone(found, kind)
+        onDone(found)
       } catch (e) {
         // A refused code is cleared for the next try. With no connection it stays, to send it again.
         if (e instanceof ApiRequestError) setCode('')
@@ -201,9 +167,6 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
     })
   }
 
-  if (!kind) return <KindStep onChoose={choose} signedIn={Boolean(user)} />
-
-  const { name, photo, pitch } = kinds[kind]
   const held = sent.failed && phone === sent.to && wait > 0
   const canSend = validPhone.test(phone) && agreed && !held
 
@@ -221,10 +184,10 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
         {isCodeStep ? (
           <Hero height={Math.round(height * 0.32)} image={commonPhoto} onBack={goBack} subtitle="One quick step and you are in." title="Verify Your Number" />
         ) : (
-          <Hero height={Math.round(height * 0.46)} image={photo} leaves onBack={goBack} subtitle={pitch} title={name} />
+          <Hero height={Math.round(height * 0.46)} icon={Handshake} image={commonPhoto} leaves subtitle="One login for every service you offer." title="Join as a Partner" />
         )}
         <Sheet bottom={bottom} onLayout={sheetLaidOut}>
-          <Steps at={isCodeStep ? 2 : 1} />
+          <Steps at={isCodeStep ? 1 : 0} />
           {isCodeStep ? (
             <View key="code" onLayout={formLaidOut} style={styles.form}>
               <StepTitle title={`Enter the ${OTP_LENGTH}-digit Code`}>
@@ -283,10 +246,7 @@ export function AuthFlow({ user, onDone }: AuthFlowProps) {
               <View onLayout={actionLaidOut} style={styles.action}>
                 <Button busy={busy} disabled={!canSend} icon={Send} label={busy ? 'Sending...' : held ? `Try again in ${wait}s` : 'Send OTP'} onPress={() => send(false)} />
               </View>
-              <TrustNote>New here? You will fill in your registration after the code. Already registered? The code logs you in.</TrustNote>
-              <Centered>
-                <Link disabled={busy} label="Choose another business" onPress={goBack} />
-              </Centered>
+              <TrustNote>New here? After the code you add your details and choose your services. Already a partner? The code logs you in.</TrustNote>
             </View>
           )}
         </Sheet>

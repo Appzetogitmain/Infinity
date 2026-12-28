@@ -1,3 +1,4 @@
+import { driverServices } from '@contracts/accounts'
 import type { z } from 'zod'
 import type { PassengerDto, reportRangeSchema, ReviewDto, TaxiConfig, TaxiDriverDto, TaxiReport } from '@contracts/mobility'
 import { db } from '@/config/database'
@@ -46,7 +47,7 @@ export async function report({ from, to }: z.infer<typeof reportRangeSchema>): P
     ridesIn('searching'),
     ridesIn('accepted', 'arriving', 'started', 'arrived'),
     ridesIn('scheduled'),
-    db.driver.count({ where: { isOnline: true, status: 'approved', services: { isEmpty: false } } }),
+    db.driver.count({ where: { isOnline: true, status: 'approved', services: { hasSome: [...driverServices] } } }),
     db.driver.count({ where: { status: 'pending' } }),
     db.taxiSos.count({ where: { status: { not: 'resolved' } } }),
     db.taxiTicket.count({ where: { status: { not: 'closed' } } }),
@@ -88,7 +89,7 @@ export async function listDrivers(): Promise<TaxiDriverDto[]> {
     phone: account.phone,
     vehicleType: driver.vehicleType,
     vehicleNumber: driver.vehicleNumber,
-    services: driver.services,
+    services: driverServices.filter((job) => driver.services.includes(job)),
     isOnline: driver.isOnline,
     location: latitude === null || longitude === null ? null : { latitude, longitude },
     locatedAt: driver.locatedAt?.toISOString() ?? null,

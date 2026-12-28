@@ -22,16 +22,19 @@ import { clearUser, loadUser, saveUser } from './src/auth'
 import type { User } from './src/auth'
 import { applyLanguage, t } from './src/language'
 import { BeautyModule } from './src/modules/beauty'
+import { FitnessModule } from './src/modules/fitness'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
 import { MobilityModule } from './src/modules/mobility'
+import { PetCareModule } from './src/modules/pet-care'
+import { useNotices } from './src/notices'
 import { AT_HOME, lineOf, metresBetween, titleOf, upToBuilding } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
 
 /** Modules whose card opens. */
-const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'beauty']
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -72,6 +75,7 @@ export default function App() {
 
   // Once the home page has settled.
   const isHome = !!user && !login
+  useNotices(isHome)
   useEffect(() => {
     if (!isHome) return
     const timer = setTimeout(warmGrocery, 1500)
@@ -160,6 +164,15 @@ export default function App() {
         </View>
       )}
       {user && module === 'mobility' && <MobilityModule onClose={closeModule} user={user} />}
+      {user && module === 'pet-care' && <PetCareModule onClose={closeModule} user={user} />}
+      {user && module === 'fitness' && (
+        <FitnessModule
+          onClose={closeModule}
+          onLocation={(event) => open('location', event)}
+          onNotifications={(event) => open('notifications', event)}
+          user={user}
+        />
+      )}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} user={user} />
       )}

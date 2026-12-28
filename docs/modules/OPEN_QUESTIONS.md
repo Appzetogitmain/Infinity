@@ -12,6 +12,7 @@ Each question must be answered before work on that module starts. Write the answ
   - 2026-12-23: Mini Cab, Bike and Auto. Deliveries come later.
 - [x] One Driver app or a separate app for deliveries?
   - 2026-12-24: one app, rides first. An admin approves a driver for each service, so food deliveries can be added later.
+  - 2026-12-28: changed. An admin approves the captain once; the captain switches rides, outstation, parcel, Food and Grocery delivery on and off in the Captain app.
 - [x] Cash only, or online payment too?
   - 2026-12-24: online payment too, with Razorpay, built in core for every module.
 
@@ -47,13 +48,69 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M07: Fitness & Sports
 
-- [ ] Are gym memberships sold by us (payments) or only listed?
-- [ ] Who owns progress/assessment data and is it shared with trainers?
+- [x] Are gym memberships sold by us (payments) or only listed?
+  - Sold in the app, as the developer was told on 2026-12-26. The PM still has to confirm it.
+- [x] Who owns progress/assessment data and is it shared with trainers?
+  - 2026-12-28: the customer. Trainers read it and add to it only while the customer shares it, as the brief of that day says. The PM still has to confirm it.
 
 ## M08: Pet Care & Animal Services
 
-- [ ] Is pet food a marketplace (multi-seller) or single-brand inventory?
-- [ ] Insurance: referral link only or a licensed distribution flow?
+- [x] Is pet food a marketplace (multi-seller) or single-brand inventory?
+  - 2026-12-26: multi-seller, as the PRD suggests. Sellers offer their price and stock on a shared product record. Told by the pet care developer.
+- [x] Insurance: referral link only or a licensed distribution flow?
+  - 2026-12-26: follow the PRD, so referral only. We show the partner's information and pass on contact details with consent. No payment in our app. Told by the pet care developer.
+- [x] When does the owner pay for a visit, grooming or a walk? The PRD does not say.
+  - 2026-12-26: online after the partner confirms, or cash at the visit. Told by the pet care developer.
+- [x] What is refunded when the owner cancels less than 6 hours before a service? The PRD gives only "full refund" for more than 6 hours.
+  - 2026-12-26: everything except the visit fee, the same as for a pet refused for safety. Told by the pet care developer.
+- [x] What is refunded when the owner does not come (no-show)? The PRD does not say.
+  - 2026-12-28: the same as a late cancel. Told by the pet care developer.
+- [x] Who sets the price of a walk? A walk is offered to several walkers before one takes it, so it needs one price.
+  - 2026-12-28: our admins, as for taxi fares. Told by the pet care developer.
+- [x] Release 2, step 7: which vaccinations must be valid for boarding and daycare? The PRD says only "valid vaccination".
+  - 2026-12-28: rabies for dogs and cats, and a partner may ask for more. Told by the pet care developer. A vet has not confirmed the list yet.
+- [x] Release 2, step 9: a weekly payment of a long stay is not made. What happens to the pet?
+  - 2026-12-28: remind the owner for 2 days, then our team calls. The pet stays in care, and the partner is still paid for each night. Told by the pet care developer.
+- [x] Release 2, step 9: how long is the grace time at pickup, and what does being late cost?
+  - 2026-12-28: 1 hour, then a fee the partner sets, and one night after closing time if there is space. Told by the pet care developer.
+- [x] Release 2, step 9: who pays the vet in an emergency?
+  - 2026-12-28: the partner pays up to the owner's limit and adds it to the bill with the receipt. Above the limit the owner must agree first. Told by the pet care developer.
+- [x] Release 2, step 9: the PRD lets the owner confirm the return. What if they never do?
+  - 2026-12-28: the stay completes by itself after 24 hours. Told by the pet care developer.
+- [x] Release 2, step 11: what is given back for unused days or lessons of a pack?
+  - 2026-12-28: before the end date, the unused ones at the price paid for each. After it, nothing. Told by the pet care developer.
+- [x] Release 2, step 11: the PRD has no status flow for buying a pack.
+  - 2026-12-28: awaiting_payment → active → finished, with cancelled and expired. Told by the pet care developer.
+- [x] Release 2, step 13: may trainers upload homework videos? They take much room on our server.
+  - 2026-12-28: first written homework, photos and a link to a video. Told by the pet care developer.
+- [x] Release 2, step 11: whose fault costs the time of a pack?
+  - 2026-12-28: when the partner cancels, does not answer or does not come, the owner keeps the day or lesson and gets at least 14 more days. Told by the pet care developer.
+- [x] Release 2, step 12: a sitter cannot go on. What happens?
+  - 2026-12-28: that sitter names another one, who agrees first, and then the owner. Without a new one the owner ends it and gets back every visit that was not done. Told by the pet care developer.
+- [x] Release 2, step 12: until when can the owner report damage?
+  - 2026-12-28: 7 days after the end. Our team settles it out of the pay of the sitter. Told by the pet care developer.
+- [x] Release 2, step 13: what does a missed lesson cost?
+  - 2026-12-28: the first in a plan nothing, then each uses one lesson. The number is a setting. Told by the pet care developer.
+- [x] Food: what if the seller packs and never sends, or never answers a return?
+  - 2026-12-28: cancelled with a full refund after 7 days; a return is approved after 3 days without an answer, and paid back after 14 more. Told by the pet care developer.
+- [x] Food: who pays for sending a return?
+  - 2026-12-28: the buyer, unless it was damaged or wrong. Told by the pet care developer.
+- [x] Transport: Driver app or Vendor app?
+  - 2026-12-28: the Vendor app, as a Pet Care partner, until the dispatch of core knows pet tags (X-12). Told by the pet care developer.
+- [x] Transport: how is the fare made?
+  - 2026-12-28: base price and price per km, set by our admins, for the straight line times 1.3, shown before ordering. Bringing the pet back costs the way once more. Told by the pet care developer.
+- [x] Photography: how much is paid before?
+  - 2026-12-28: 30% within 24 hours after the yes. When the pet does not take part: a free second try, or half of the price back. Told by the pet care developer.
+- [x] Photography: how long are the photos kept?
+  - 2026-12-28: 365 days after the delivery, with a warning 14 days before. Told by the pet care developer.
+- [x] Adoption: how many applications, and is there an identity check?
+  - 2026-12-28: at most 10 open ones for each customer. No identity paper: the applicant confirms being an adult. Told by the pet care developer.
+- [x] Insurance: how long is a contact kept?
+  - 2026-12-28: 180 days, then the details are deleted. Withdrawing deletes them at once. Told by the pet care developer.
+- [ ] Farm animals: is the helpline number 1962 right in every state where we work?
+- [ ] Farm animals: a visit is refused because it is not safe. Is keeping the travel fee as well as the visit fee right? The PRD says only the visit fee. Built with both.
+- [ ] Insurance: a lawyer has to read the consent and the general words.
+- [ ] Adoption: how long may answers of people who were not chosen be kept? The shelter does not see them any more, but they are not deleted yet.
 
 ## M09: Warehousing & Fulfilment
 

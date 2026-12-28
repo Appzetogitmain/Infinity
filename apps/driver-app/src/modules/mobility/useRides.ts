@@ -24,20 +24,26 @@ export const refuseOffer = (id: string) =>
 export const giveBack = (id: string, reason: string) =>
   api(`${root}/rides/${id}/give-back`, z.null(), { body: { reason }, method: 'POST' })
 
-/** The trip `id`, or the one the driver is on. Without a trip, the rides offered to an online driver. */
-async function fetchNow(id: string | undefined, isOnline: boolean) {
-  const ride = id
-    ? await loadTrip(id).catch((e: unknown) => {
-        // Our team gave the trip to someone else.
-        if (e instanceof ApiRequestError && e.status === 404) return null
-        throw e
-      })
-    : await api(`${root}/rides/current`, rideSchema.nullable())
-  const offers = ride || !isOnline ? [] : await api(`${root}/offers`, z.array(rideOfferSchema))
-  return { offers, ride }
+/**
+ * What the driver sees now. A trip that is over makes room for one accepted since, on the card over other apps.
+ * `ride` stays undefined when the one on the screen is still right.
+ */
+async function fetchNow(id: string | undefined, { isOnline, isDone, isSettled }: { isOnline: boolean; isDone: boolean; isSettled: boolean }) {
+  const current = !id || isDone ? await api(`${root}/rides/current`, rideSchema.nullable()) : null
+  if (current) return { offers: [], ride: current }
+  if (id && !isSettled) {
+    const ride = await loadTrip(id).catch((e: unknown) => {
+      // Our team gave the trip to someone else.
+      if (e instanceof ApiRequestError && e.status === 404) return null
+      throw e
+    })
+    return { offers: [], ride }
+  }
+  const offers = isOnline ? await api(`${root}/offers`, z.array(rideOfferSchema)) : []
+  return { offers, ride: id ? undefined : null }
 }
 
-/** The trip on the screen and, without one, the rides offered to an online driver. */
+/** The trip on the screen and, unless one runs, the rides offered to an online driver. */
 export function useRides(isOnline: boolean) {
   const [ride, setRide] = useState<RideDto | null>(null)
   const [offers, setOffers] = useState<RideOfferDto[]>([])
@@ -45,18 +51,19 @@ export function useRides(isOnline: boolean) {
   const [isReady, setIsReady] = useState(false) // whether a ride runs is known, or could not be asked
   const latest = useRef(0)
   const id = ride?.id
-  /** A finished trip stays until the driver closes it. */
-  const isSettled = ride !== null && isOver(ride) && !isUnpaid(ride)
+  const isDone = ride !== null && isOver(ride)
+  /** It does not change any more. It stays until the driver closes it or takes the next one. */
+  const isSettled = isDone && !isUnpaid(ride)
 
   const refresh = useCallback(() => {
     const turn = ++latest.current // an answer that comes late never replaces a newer one
-    return fetchNow(id, isOnline).then(
+    return fetchNow(id, { isDone, isOnline, isSettled }).then(
       (now) => {
         if (turn !== latest.current) return
-        if (id && !now.ride) {
+        if (id && now.ride === null) {
           Alert.alert('This trip is not yours any more', 'Our team gave it to another driver. You get new rides as before.')
         }
-        setRide(now.ride)
+        if (now.ride !== undefined) setRide(now.ride)
         setOffers(now.offers)
         setError('')
       },
@@ -64,14 +71,13 @@ export function useRides(isOnline: boolean) {
         if (turn === latest.current) setError(messageOf(e))
       }
     ).finally(() => setIsReady(true))
-  }, [id, isOnline])
+  }, [id, isDone, isOnline, isSettled])
 
   useEffect(() => {
-    if (isSettled) return
     void refresh()
     const timer = setInterval(() => void refresh(), REFRESH)
     return () => clearInterval(timer)
-  }, [isSettled, refresh])
+  }, [refresh])
 
   /** Shows this trip, or none, without waiting for the next refresh. */
   const show = useCallback((next: RideDto | null) => {

@@ -34,7 +34,7 @@ const previewApi = {
   name: 'preview-api',
   transform: (code, id) =>
     id.endsWith('/src/api.ts')
-      ? { code: code.replace('https://infinitysuperaap.com/api/v1', '/api/v1'), map: null }
+      ? { code: code.replace('https://infinitysuperapp.com/api/v1', '/api/v1'), map: null }
       : undefined,
 }
 

@@ -369,7 +369,7 @@ const notHeld = (order: FoodOrderDto): FoodOrderDto => ({
 
 /** Accepted orders near the driver that nobody has taken, nearest first. None while the driver holds one. */
 export async function offers(accountId: string) {
-  const { latitude, longitude, locatedAt, vehicleType } = await readyDriver(accountId)
+  const { latitude, longitude, locatedAt, vehicleType } = await readyDriver(accountId, 'food')
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
@@ -393,7 +393,7 @@ export async function offers(accountId: string) {
 
 /** Only one driver gets the order, even when several tap at the same moment. */
 export async function accept(accountId: string, id: string) {
-  const { vehicleType } = await readyDriver(accountId)
+  const { vehicleType } = await readyDriver(accountId, 'food')
   if ((await refusedOrders(vehicleType, [id])).has(id)) {
     throw ApiError.conflict('This bulk order needs a different vehicle.', 'VEHICLE_NOT_ALLOWED')
   }

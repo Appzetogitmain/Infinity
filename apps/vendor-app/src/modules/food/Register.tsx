@@ -5,6 +5,7 @@ import type { CreateRestaurant, OwnedRestaurantDto } from '@shared/contracts/foo
 import { ApiRequestError } from '@shared/contracts/http'
 import { MapPin } from 'lucide-react-native'
 import { api } from '../../api'
+import type { Prefill } from '../../signup/model'
 import { locate } from '../../location'
 import { Button, Card, Choices, Input, Page, Text, useSay } from '../../ui'
 import { messageOf, useBusy } from '../../useLoad'
@@ -33,11 +34,13 @@ type Name = (typeof groups)[number][1][number][0]
 const yesNo = [['yes', 'Yes'], ['no', 'No']] as const
 
 /** The form for a new restaurant. Until it is approved, the owner can correct it and send it again. */
-export function Register({ phone, ownerName = '', shop, onDone, onBack, children }: {
+export function Register({ phone, ownerName = '', shop, prefill, onDone, onBack, children }: {
   /** The number the partner logged in with: the first guess for the restaurant's phone. */
   phone: string
   ownerName?: string
   shop?: OwnedRestaurantDto | undefined
+  /** From the partner's sign-up, for a restaurant that is new. */
+  prefill?: Prefill | undefined
   onDone: (id: string) => Promise<void>
   onBack?: (() => void) | undefined
   /** Shown under the form, such as the login with "Log out". */
@@ -45,17 +48,17 @@ export function Register({ phone, ownerName = '', shop, onDone, onBack, children
 }) {
   const say = useSay()
   const [values, setValues] = useState<Record<Name, string>>({
-    addressLine: shop?.addressLine ?? '',
+    addressLine: shop?.addressLine ?? prefill?.addressLine ?? '',
     area: shop?.area ?? '',
-    city: shop?.city ?? '',
+    city: shop?.city ?? prefill?.city ?? '',
     cuisines: shop?.cuisines.join(', ') ?? '',
-    fssaiNumber: shop?.fssaiNumber ?? '',
-    gstNumber: shop?.gstNumber ?? '',
-    name: shop?.name ?? '',
-    ownerName: shop?.ownerName ?? ownerName,
+    fssaiNumber: shop?.fssaiNumber ?? prefill?.fssaiNumber ?? '',
+    gstNumber: shop?.gstNumber ?? prefill?.gstNumber ?? '',
+    name: shop?.name ?? prefill?.businessName ?? '',
+    ownerName: shop?.ownerName ?? prefill?.ownerName ?? ownerName,
     phone: shop?.phone ?? phone,
-    pincode: shop?.pincode ?? '',
-    state: shop?.state ?? '',
+    pincode: shop?.pincode ?? prefill?.pincode ?? '',
+    state: shop?.state ?? prefill?.state ?? '',
   })
   const [isPureVeg, setPureVeg] = useState(shop?.isPureVeg ?? false)
   const [priceIncludesGst, setIncludes] = useState(shop?.priceIncludesGst ?? false)

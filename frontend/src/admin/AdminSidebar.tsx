@@ -1,7 +1,7 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { groups, links, moduleNames, type AdminGroup, type AdminLink } from './menu'
+import { links, moduleColours, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
 import { moduleAdmins, pathOf } from './modules'
 
@@ -24,7 +24,12 @@ function moduleSections(admin: ModuleAdmin, name: string): Section[] {
     icon,
     items: pages.map((p) => ({ to: pathOf(admin.id, p.slug), label: p.label })),
   }))
-  if (!admin.headings) return [{ heading: '', entries: top }, { heading: name, entries: folders }]
+  if (!admin.headings) {
+    const groups = admin.listGroups
+      ? folders.map((folder) => ({ heading: folder.label, entries: [{ ...folder, listed: true }] }))
+      : [{ heading: name, entries: folders }]
+    return [{ heading: '', entries: top }, ...groups]
+  }
 
   const all: Entry[] = [...top, ...folders]
   const listed = admin.headings.flatMap(([, labels]) => labels)
@@ -36,6 +41,9 @@ function moduleSections(admin: ModuleAdmin, name: string): Section[] {
   sections.at(-1)?.entries.push(...all.filter((entry) => !listed.includes(entry.label)))
   return sections
 }
+
+/** The module last opened, so the box in Global leads back to it. */
+const LAST_MODULE = 'infinity.admin.module'
 
 const row =
   'flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-base font-bold focus-visible:outline-2 focus-visible:outline-white'
@@ -52,9 +60,22 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const text = narrow ? '' : query.trim().toLowerCase()
   const matches = (label: string) => label.toLowerCase().includes(text)
 
+  const [lastId, setLastId] = useState(() => localStorage.getItem(LAST_MODULE))
+  const activeId = activeModule?.id
+  if (activeId && activeId !== lastId) setLastId(activeId)
+  useEffect(() => {
+    if (lastId) localStorage.setItem(LAST_MODULE, lastId)
+  }, [lastId])
+  /** What the box shows: the module that is open, or in Global the one to go back to. */
+  const boxModule = activeModule ?? modules.find((m) => m.id === lastId) ?? modules[0]
+  const openModule = (id: string) => {
+    void navigate(pathOf(id, ''))
+    onClose()
+  }
+
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
-    ? [{ heading: '', entries: links }, { heading: 'Management', entries: groups }]
+    ? [{ heading: '', entries: links }, ...sections.map((section) => ({ heading: section.heading, entries: section.links }))]
     : admin
       ? moduleSections(admin, activeModule.name)
       : [{ heading: '', entries: [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }] }]
@@ -97,29 +118,31 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const renderGroup = (group: AdminGroup) => {
     const { label, icon: Icon, items } = group
     const current = holds(group)
-    const isOpen = !narrow && (Boolean(text) || openGroup === label)
+    const isOpen = !narrow && (group.listed || Boolean(text) || openGroup === label)
     return (
       <div key={label}>
-        <button
-          type="button"
-          title={label}
-          aria-expanded={isOpen}
-          onClick={() => {
-            if (narrow) onToggleCollapse()
-            setChoice({ label: isOpen ? '' : label, path: pathname })
-          }}
-          className={`${row} w-full border-transparent text-left hover:bg-[#111111] ${current ? 'text-white' : 'text-neutral-100'} ${narrow ? 'justify-center' : ''}`}
-        >
-          <Icon size={16} className={`shrink-0 ${current ? 'text-white' : 'text-neutral-300'}`} />
-          {!narrow && (
-            <>
-              <span className="flex-1 truncate">{label}</span>
-              <ChevronDown size={16} className={`shrink-0 text-neutral-300 ${isOpen ? '' : '-rotate-90'}`} />
-            </>
-          )}
-        </button>
+        {(narrow || !group.listed) && (
+          <button
+            type="button"
+            title={label}
+            aria-expanded={isOpen}
+            onClick={() => {
+              if (narrow) onToggleCollapse()
+              setChoice({ label: isOpen ? '' : label, path: pathname })
+            }}
+            className={`${row} w-full border-transparent text-left hover:bg-[#111111] ${current ? 'text-white' : 'text-neutral-100'} ${narrow ? 'justify-center' : ''}`}
+          >
+            <Icon size={16} className={`shrink-0 ${current ? 'text-white' : 'text-neutral-300'}`} />
+            {!narrow && (
+              <>
+                <span className="flex-1 truncate">{label}</span>
+                <ChevronDown size={16} className={`shrink-0 text-neutral-300 ${isOpen ? '' : '-rotate-90'}`} />
+              </>
+            )}
+          </button>
+        )}
         {isOpen && (
-          <div className="my-1 ml-5 space-y-1 pl-3">
+          <div className={group.listed ? 'ml-2.5 space-y-0.5' : 'my-1 ml-5 space-y-1 pl-3'}>
             {items.map((item) => {
               const active = item.to === pathname
               return (
@@ -192,27 +215,32 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
           </button>
         ) : (
           <>
-            {/* Moves between the whole platform ("Global") and a module. */}
-            <div className="relative mb-2">
-              <Settings className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-white" />
-              <select
-                aria-label="Switch admin module"
-                value={activeModule?.id ?? ''}
-                onChange={(e) => {
-                  void navigate(e.target.value ? pathOf(e.target.value, '') : '/admin')
-                  onClose()
-                }}
-                className="h-7 w-full cursor-pointer appearance-none rounded-md border border-orange-600 bg-orange-600 pr-8 pl-8 text-xs font-bold text-white hover:bg-orange-500 focus:ring-2 focus:ring-white/60 focus:outline-none [&>option]:bg-[#111111] [&>option]:text-white"
-              >
-                <option value="">Global</option>
-                {modules.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {moduleNames[m.id] ?? m.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-white" />
-            </div>
+            {/* The modules, each in its own colour. "Global" is the button below. */}
+            {boxModule && (
+              <div className={`relative mb-2 flex h-7 rounded-md border text-xs font-bold ${moduleColours[boxModule.id] ?? 'border-neutral-600 bg-neutral-600 text-white'}`}>
+                <Settings className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+                {!activeModule && (
+                  <button type="button" onClick={() => openModule(boxModule.id)} className="min-w-0 flex-1 truncate pl-8 text-left">
+                    {moduleNames[boxModule.id] ?? boxModule.name}
+                  </button>
+                )}
+                {/* In a module the whole box is the list. In Global only the arrow is, and the name opens the last module. */}
+                <select
+                  aria-label="Switch admin module"
+                  value={activeModule?.id ?? ''}
+                  onChange={(e) => openModule(e.target.value)}
+                  className={`cursor-pointer appearance-none rounded-md bg-transparent focus:ring-2 focus:ring-white/60 focus:outline-none [&>option]:bg-[#111111] [&>option]:text-white ${activeModule ? 'w-full pr-8 pl-8' : 'w-9 text-transparent'}`}
+                >
+                  {!activeModule && <option value="" disabled hidden />}
+                  {modules.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {moduleNames[m.id] ?? m.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2" />
+              </div>
+            )}
             <Link
               to="/admin"
               onClick={onClose}

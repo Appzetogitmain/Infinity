@@ -7,6 +7,7 @@ import type { OwnedStoreDto, RegisterStore } from '@shared/contracts/grocery/par
 import { ApiRequestError } from '@shared/contracts/http'
 import { api, photoUrl } from '../../api'
 import { locate } from '../../location'
+import type { Prefill } from '../../signup/model'
 import { Box, Button, Choices, Input, Page, Strong, Text } from '../../ui'
 import { messageOf } from '../../useLoad'
 import { inForm, toPaise, toTime } from './model'
@@ -39,23 +40,25 @@ type Name = (typeof fields)[number][0]
  * The form for a new store, and for changing one. A new store is hidden from customers
  * until an admin switches it on.
  */
-export function StoreForm({ phone, ownerName, store, onDone, onBack, children }: {
+export function StoreForm({ phone, ownerName, store, prefill, onDone, onBack, children }: {
   phone: string
   ownerName: string
   store?: OwnedStoreDto | undefined
+  /** From the partner's sign-up, for a store that is new. */
+  prefill?: Prefill | undefined
   onDone: (id: string) => Promise<void>
   onBack?: (() => void) | undefined
   children?: ReactNode
 }) {
   const [values, setValues] = useState<Record<Name, string>>({
-    addressLine: store?.addressLine ?? '',
+    addressLine: store?.addressLine ?? prefill?.addressLine ?? '',
     area: store?.area ?? '',
-    city: store?.city ?? '',
-    name: store?.name ?? '',
-    ownerName: store?.ownerName ?? ownerName,
+    city: store?.city ?? prefill?.city ?? '',
+    name: store?.name ?? prefill?.businessName ?? '',
+    ownerName: store?.ownerName ?? prefill?.ownerName ?? ownerName,
     phone: store?.phone ?? phone,
-    pincode: store?.pincode ?? '',
-    state: store?.state ?? '',
+    pincode: store?.pincode ?? prefill?.pincode ?? '',
+    state: store?.state ?? prefill?.state ?? '',
   })
   const [storeType, setType] = useState(store?.storeType ?? 'grocery')
   const [image, setImage] = useState(store?.image ?? '')

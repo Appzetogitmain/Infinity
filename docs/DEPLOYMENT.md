@@ -13,7 +13,7 @@ The main page `/` opens the admin panel for now. `www` redirects to the main dom
 
 PostgreSQL, Redis and the API are reachable only inside Docker.
 
-Our server is a Hostinger KVM 4 and the domain is `infinitysuperaap.com`.
+Our server is a Hostinger KVM 4 and the domain is `infinitysuperapp.com`.
 
 **This server also runs Nginx for another live site. Do not remove or stop Nginx.** Docker listens only on the local port 8090, and Nginx passes our domain to it.
 
@@ -63,12 +63,12 @@ unset ADMIN_PASSWORD
 sudo cp nginx-infinity.conf /etc/nginx/sites-available/infinity.conf
 sudo ln -s /etc/nginx/sites-available/infinity.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx --redirect -d infinitysuperaap.com -d www.infinitysuperaap.com
+sudo certbot --nginx --redirect -d infinitysuperapp.com -d www.infinitysuperapp.com
 ```
 
 If `nginx -t` shows an error, do not reload. Remove the link in `sites-enabled` and fix it first.
 
-Check `https://infinitysuperaap.com/api/v1/health`. It should say `"status":"ok"`. Then sign in at `https://infinitysuperaap.com/admin`, and check that the other site still opens.
+Check `https://infinitysuperapp.com/api/v1/health`. It should say `"status":"ok"`. Then sign in at `https://infinitysuperapp.com/admin`, and check that the other site still opens.
 
 **A server used only for Infinity:** remove the `COMPOSE_FILE` line from `.env` and skip the Nginx and HTTPS step. Docker then uses ports 80 and 443 itself and gets the certificates.
 

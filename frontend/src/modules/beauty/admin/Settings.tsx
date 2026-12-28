@@ -11,6 +11,8 @@ type Line = [name: Name, label: string, note: string, limits: [min: number, max:
 const percents: Line[] = [
   ['newCustomerBps', 'Commission on the first visit (%)', 'The first completed visit of a customer to a salon.', [0, 100]],
   ['repeatCustomerBps', 'Commission on later visits (%)', 'A salon can also have its own commission, on the page All Salons.', [0, 100]],
+  ['productBps', 'Commission on products (%)', 'Taken when the product is handed over.', [0, 100]],
+  ['courseBps', 'Commission on courses (%)', 'Taken when the course is over.', [0, 100]],
   ['lateFeeBps', 'Late cancellation fee (%)', 'Kept when a customer cancels late or does not come. Never more than was paid.', [0, 100]],
 ]
 const numbers: Line[] = [
@@ -20,6 +22,7 @@ const numbers: Line[] = [
   ['moveAnswerMinutes', 'Time for the customer to accept a new time (minutes)', 'After that the visit is cancelled and refunded.', [5, 1440]],
   ['patchTestHours', 'Patch test before the visit (hours)', 'For services that need one.', [0, 168]],
   ['maxDaysAhead', 'Book ahead (days)', '', [1, 180]],
+  ['bridalDaysAhead', 'Book ahead for bridal (days)', 'Weddings are planned long before.', [1, 540]],
 ]
 const isPercent = (name: Name) => percents.some(([one]) => one === name)
 

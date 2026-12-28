@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as m from './model.ts'
+
+test('days and times are those of India', () => {
+  assert.equal(m.today(new Date('2026-12-31T18:30:00Z')), '2027-01-01')
+  assert.deepEqual(m.daysFrom('2026-12-31', 2), ['2026-12-31', '2027-01-01'])
+  assert.equal(m.showDay('2026-12-24', '2026-12-24'), 'Today')
+  assert.equal(m.showDay('2026-12-25', '2026-12-24'), 'Fri 25 Dec')
+  assert.equal(m.fullDay('2027-02-04'), '4 Feb 2027')
+  assert.equal(m.showTime('2026-12-24T06:30:00Z'), '12:00 pm')
+})
+
+test('a membership pays for the customer and not for guests', () => {
+  assert.equal(m.totalOf(20000, 0, false), 20000)
+  assert.equal(m.totalOf(20000, 0, true), 0)
+  assert.equal(m.totalOf(20000, 2, true), 40000)
+  assert.equal(m.guestProblem(['Ravi', ' ']), 'Enter the name of each guest.')
+  assert.equal(m.guestProblem([]), '')
+})
+
+test('only a membership that is valid on the day of the class pays for it', () => {
+  const session = { venue: { id: 'gym' }, startsAt: '2027-01-10T04:00:00Z' }
+  const member = { venue: { id: 'gym' }, status: 'active', plan: { includesClasses: true }, startDay: '2027-01-01', endDay: '2027-01-31', freeze: null }
+  assert.equal(m.coveringMembership([member], session), member)
+  for (const wrong of [
+    { venue: { id: 'other' } }, { status: 'expired' }, { plan: { includesClasses: false } }, { startDay: '2027-01-11' }, { endDay: '2027-01-09' },
+    { freeze: { from: '2027-01-10', to: '2027-01-10' } },
+  ]) assert.equal(m.coveringMembership([{ ...member, ...wrong }], session), undefined, JSON.stringify(wrong))
+})
+
+test('bookings that are still to come go first', () => {
+  const one = (id, status, startsAt) => ({ id, status, startsAt })
+  const { upcoming, past } = m.splitBookings([
+    one('a', 'completed', '2027-01-01'), one('b', 'confirmed', '2027-01-09'), one('c', 'waitlisted', '2027-01-08'), one('d', 'cancelled', '2027-01-05'),
+  ])
+  assert.deepEqual(upcoming.map(({ id }) => id), ['c', 'b'])
+  assert.deepEqual(past.map(({ id }) => id), ['d', 'a'])
+})
+
+test('the time to pay counts down to nothing', () => {
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  assert.equal(m.timeLeft('2027-01-01T00:09:05Z', now), '9:05')
+  assert.equal(m.timeLeft('2027-01-01T00:00:00Z', now), '')
+})
+
+test('a renewal starts the day after, or today when it ended before', () => {
+  const at = (status, endDay) => m.renewalDay({ endDay, status }, 30, '2027-01-10')
+  assert.equal(at('active', '2027-01-20'), '2027-01-21')
+  assert.equal(at('active', '2027-02-08'), '2027-02-09')
+  assert.equal(at('active', '2027-02-09'), undefined)
+  assert.equal(at('expired', '2026-12-01'), '2027-01-10')
+  assert.equal(at('cancelled', '2027-01-20'), undefined)
+})
+
+test('the big card says what to do next', () => {
+  const at = (status, more = {}) => m.nextStep({ isOffered: false, kind: 'class', session: null, status, ...more }).button
+  assert.equal(at('confirmed'), 'Check in')
+  assert.equal(at('confirmed', { session: { isOnline: true } }), 'Join')
+  assert.equal(at('awaiting_payment'), 'Pay now')
+  assert.equal(at('waitlisted'), 'View')
+  assert.equal(at('waitlisted', { isOffered: true }), 'Take it')
+  assert.equal(m.nextStep({ isOffered: false, kind: 'day_pass', session: null, status: 'confirmed' }).title, 'NEXT VISIT')
+  assert.equal(m.activityOf({ session: null }), 'gym')
+  assert.deepEqual(['training', 'court', 'yoga'].map((category) => m.activityOf({ session: { category } })), ['trainer', 'court', 'yoga'])
+  assert.equal(m.agesOf({ maxAge: 12, minAge: 6 }), 'Ages 6 to 12')
+  assert.equal(m.agesOf({ maxAge: null, minAge: null }), '')
+})
+
+test('venues are sorted, and those without a value go last', () => {
+  const list = [{ id: 'a', distanceKm: 5, fromPaise: null, rating: 0 }, { id: 'b', distanceKm: null, fromPaise: 900, rating: 4.5 }, { id: 'c', distanceKm: 1, fromPaise: 1200, rating: 4.9 }]
+  const ids = (sort) => m.sortVenues(list, sort).map(({ id }) => id).join('')
+  assert.deepEqual([ids('near'), ids('rating'), ids('price')], ['cab', 'cba', 'bca'])
+})
+
+test('the map shows all places', () => {
+  const view = m.viewOf([{ latitude: 22.6, longitude: 75.8 }, { latitude: 22.8, longitude: 75.9 }])
+  assert.ok(Math.abs(view.latitude - 22.7) < 1e-9 && view.zoom > 9 && view.zoom < 12)
+  assert.equal(m.viewOf([{ latitude: 22.6, longitude: 75.8 }]).zoom, 14)
+})
+
+test('the calendar has whole weeks around today', () => {
+  const weeks = m.calendarWeeks('2026-12-26')
+  assert.deepEqual([weeks.length, weeks[0][0], weeks[0][6], weeks[4][6]], [5, '2026-12-20', '2026-12-26', '2027-01-23'])
+  assert.equal(m.monthOf('2027-01-02'), 'January 2027')
+  assert.deepEqual(m.dayParts('2027-01-01'), ['Fri', '1'])
+})
+
+test('classes are searched, filtered and sorted', () => {
+  const one = (id, more) => ({ id, name: 'Yoga', trainerName: 'Meera', venue: { name: 'Prana' }, level: 'all', startsAt: '2027-01-01T04:00:00Z', pricePaise: 20000, placesLeft: 3, waiting: 0, distanceKm: 2, ...more })
+  const list = [
+    one('a', { level: 'advanced', startsAt: '2027-01-01T09:00:00Z', pricePaise: 0 }), one('b', { trainerName: 'Rohan', placesLeft: 0, distanceKm: 1 }),
+    one('c', { startsAt: '2027-01-01T05:00:00Z', waiting: 1, distanceKm: null }),
+  ]
+  const ids = (more) => m.pickClasses(list, { level: '', onlyFree: false, onlyOpen: false, search: '', sort: 'time', ...more }).map(({ id }) => id).join('')
+  assert.equal(ids({}), 'bca')
+  assert.equal(ids({ sort: 'near' }), 'bac')
+  assert.equal(ids({ sort: 'price' }), 'abc')
+  assert.equal(ids({ search: ' rohan' }), 'b')
+  assert.equal(ids({ level: 'beginner' }), 'bc')
+  assert.equal(ids({ onlyFree: true }), 'a')
+  assert.equal(ids({ onlyOpen: true }), 'a')
+})
+
+test('a cancelled booking no longer counts as booked', () => {
+  const at = (status) => ({ session: { id: 's' }, status })
+  assert.equal(m.bookingOf([at('cancelled'), at('expired'), { session: null, status: 'confirmed' }], 's'), undefined)
+  assert.equal(m.bookingOf([at('cancelled'), at('waitlisted')], 's').status, 'waitlisted')
+})

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { bookVisitSchema, chairInputSchema, closeBillSchema, patchTestSchema, salonStepSchema, serviceInputSchema } from '@contracts/beauty'
+import { buySchema, bookVisitSchema, chairInputSchema, courseInputSchema, planInputSchema, closeBillSchema, patchTestSchema, salonStepSchema, serviceInputSchema } from '@contracts/beauty'
 import { assertTransition, defineOrderFlow } from '@/core/orders/order-flow'
 import { beautyFlow, customerCanCancel, flowFrom } from '../beauty.flow'
-import { allergyMatches, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, settle, workOf } from '../rules'
+import { HOME, planVisit, takenBy } from '../planner.service'
+import { advanceOf, allergyMatches, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, shareValue, withoutClinicWords, workOf } from '../rules'
 
 const service = serviceInputSchema.parse({
   category: 'hair',
@@ -82,6 +83,25 @@ describe('money', () => {
     expect(lateFee({ ...terms, paidPaise: 0 }, startAt)).toBe(0)
     expect(lateFee({ ...terms, paidPaise: 10_000 }, startAt)).toBe(10_000)
   })
+  it('keeps the advance of a wedding when that is more than the fee', () => {
+    const late = new Date('2026-12-28T06:00:01Z')
+    expect(lateFee({ ...terms, paidPaise: 40_000, advancePaise: 40_000 }, late)).toBe(40_000)
+    expect(lateFee({ ...terms, advancePaise: 10_000 }, late)).toBe(25_000)
+    expect(advanceOf([{ pricePaise: 100_000, advanceBps: 3_000 }, { pricePaise: 50_000, advanceBps: 0 }])).toBe(30_000)
+  })
+  it('splits the price of a package over its visits without losing a paisa', () => {
+    expect(shareValue(100, [1, 1, 1])).toEqual([33, 34, 33])
+    expect(shareValue(90_000, [50_000, 50_000, 0])).toEqual([45_000, 45_000, 0])
+    expect(shareValue(100, [0, 0]).reduce((a, b) => a + b)).toBe(100)
+  })
+  it('lets a package pay the service and a membership lower the rest', () => {
+    expect(priceWithPlan(110_000, 90_000, true, 0)).toBe(20_000)
+    expect(priceWithPlan(110_000, 90_000, true, 1_000)).toBe(18_000)
+    expect(priceWithPlan(110_000, 90_000, false, 1_000)).toBe(99_000)
+  })
+  it('takes no commission on the travel charge', () => {
+    expect(settle(110_000, 110_000, 1_000, 10_000)).toMatchObject({ commissionPaise: 10_000, salonPaise: 100_000 })
+  })
   it('settles a visit paid online, at the salon, and one that became cheaper', () => {
     expect(settle(100_000, 100_000, 1_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 10_000, salonPaise: 90_000 })
     expect(settle(100_000, 0, 1_000)).toEqual({ collectPaise: 100_000, refundPaise: 0, commissionPaise: 10_000, salonPaise: -10_000 })
@@ -89,7 +109,32 @@ describe('money', () => {
   })
 })
 
+describe('a visit at home', () => {
+  const HOUR = 3_600_000
+  const work = { minutes: 60, gapMinutes: 0, finishMinutes: 0, cleanupMinutes: 0, isGapFree: false }
+  const open = [{ start: 0, end: 10 * HOUR }]
+  const places = [{ id: HOME, open, busy: [] }]
+  const asha = { id: 'asha', open, busy: [{ start: 2 * HOUR, end: 3 * HOUR }] }
+  const ravi = { id: 'ravi', open, busy: [] }
+
+  it('is done by one person, who can do everything', () => {
+    // Asha is free for the first service only, so Ravi does both.
+    const placed = planVisit([{ work, people: [asha, ravi], places }, { work, people: [asha, ravi], places }], HOUR, true)!
+    expect(placed.map(({ personId }) => personId)).toEqual(['ravi', 'ravi'])
+    expect(planVisit([{ work, people: [asha], places }, { work, people: [ravi], places }], 5 * HOUR, true)).toBeNull()
+  })
+  it('takes the way there and back, and no chair', () => {
+    const placed = planVisit([{ work, people: [ravi], places }, { work, people: [ravi], places }], HOUR, true)!
+    expect(takenBy(placed, 30)).toEqual([{ resourceId: 'ravi', start: HOUR / 2, end: 3.5 * HOUR }])
+  })
+})
+
 describe('safety', () => {
+  it('lets a clinic say laser, but not promise to heal', () => {
+    expect(medicalWord(withoutClinicWords('Laser hair removal'))).toBeUndefined()
+    expect(medicalWord(withoutClinicWords('Laser that heals acne'))).toBeTruthy()
+    expect(placesFor('laser', [{ kind: 'chair' }])).toEqual([])
+  })
   it('finds products that match an allergy', () => {
     expect(allergyMatches('Allergic to ammonia and latex', ['Ammonia colour', 'Aloe gel'])).toEqual(['Ammonia colour'])
     expect(allergyMatches('', ['Aloe gel'])).toEqual([])
@@ -117,6 +162,23 @@ describe('what the apps send', () => {
   it('fills in what was left out', () => {
     expect(bookVisitSchema.parse(visit)).toMatchObject({ items: [{ addonIds: [], staffId: null }], health: { allergies: '' }, mayKeepNotes: false })
     expect(closeBillSchema.parse({})).toEqual({ paidBy: null, suggestedNextDate: null })
+  })
+  it('needs an address for a visit at home', () => {
+    expect(bookVisitSchema.safeParse({ ...visit, place: 'home' }).success).toBe(false)
+    const address = { line: '1 Test Road', city: 'Indore', pincode: '452001', location: { latitude: 22.7, longitude: 75.8 } }
+    expect(bookVisitSchema.safeParse({ ...visit, place: 'home', address }).success).toBe(true)
+  })
+  it('checks packages, courses and orders', () => {
+    const plan = { kind: 'package', name: 'Glow', pricePaise: 90_000, validDays: 90, sessions: [{ serviceId: id, optionId: 'a', count: 3 }] }
+    expect(planInputSchema.safeParse(plan).success).toBe(true)
+    expect(planInputSchema.safeParse({ ...plan, discountBps: 500 }).success).toBe(false)
+    expect(planInputSchema.safeParse({ ...plan, sessions: [...plan.sessions, ...plan.sessions] }).success).toBe(false)
+    const course = { name: 'Makeup basics', startDate: '2027-02-01', endDate: '2027-01-01', seats: 10, pricePaise: 0 }
+    expect(courseInputSchema.safeParse(course).success).toBe(false)
+    const line = { productId: id, quantity: 1 }
+    const order = { kind: 'product', salonId: id, expectedTotalPaise: 100, payBy: 'salon', lines: [line] }
+    expect(buySchema.safeParse(order).success).toBe(true)
+    expect(buySchema.safeParse({ ...order, lines: [line, line] }).success).toBe(false)
   })
   it('needs a reason to decline, and cannot complete a visit by a step', () => {
     expect(salonStepSchema.safeParse({ to: 'declined' }).success).toBe(false)

@@ -62,7 +62,7 @@ function List({ salons, start, onDone }: { salons: OwnedSalonDto[]; start: Tab; 
             <Cell>{salon.area || salon.city}</Cell>
             <Cell>{salon.ratingCount ? `${salon.rating.toFixed(1)} (${salon.ratingCount})` : 'New'}</Cell>
             <Cell>{salon.commissionBps === null ? 'Standard' : `${inForm(salon.commissionBps)}%`}</Cell>
-            <Cell><Pill tone={approvalTones[salon.status]}>{words(salon.status)}</Pill></Cell>
+            <Cell><Pill tone={approvalTones[salon.status]}>{words(salon.status)}</Pill>{salon.clinicStatus === 'pending' && <><br /><span className="text-xs text-amber-700">Check the laser licence</span></>}</Cell>
             <Cell>
               <Switch on={salon.isActive} label={`${salon.name} is on`} disabled={busy} onChange={(isActive) => void send(`/salons/${salon.id}`, 'PATCH', { isActive })} />
             </Cell>
@@ -90,6 +90,7 @@ function Details({ salon, busy, error, onClose, onSend }: {
     ['Serves', salon.serves === 'all' ? 'Everyone' : words(salon.serves)],
     ['Prices', salon.fromPaise === null ? 'No services yet' : `From ${rupees(salon.fromPaise)}`],
     ['Bookings', `${salon.isAcceptingBookings ? 'Takes bookings' : 'Takes no bookings now'}, ${salon.autoConfirm ? 'confirmed at once' : 'answered by the salon'}`],
+    ['Home visits', salon.offersHome ? `Up to ${salon.homeRadiusKm} km, ${salon.travelPaise ? `travel ${rupees(salon.travelPaise)}` : 'no travel charge'}` : 'No'],
     ['Registered', when(salon.createdAt)],
   ]
   return (
@@ -112,6 +113,7 @@ function Details({ salon, busy, error, onClose, onSend }: {
         {salon.rejectionReason && <span>{salon.rejectionReason}</span>}
         <Decide busy={busy} isApproved={salon.status === 'approved'} onDecide={(decision) => void onSend(`/salons/${salon.id}/decision`, 'POST', decision)} />
       </div>
+      <Clinic salon={salon} busy={busy} onSend={onSend} />
       <Field label="Commission of this salon (%)" note="Leave empty for the standard commission of the settings.">
         <input type="number" min={0} max={100} step={0.01} value={commission} onChange={(e) => setCommission(e.target.value)} className={box} />
       </Field>
@@ -120,5 +122,27 @@ function Details({ salon, busy, error, onClose, onSend }: {
       </button>
       <ActionError error={error} />
     </Window>
+  )
+}
+
+/** The licence for laser. Customers can only book laser once it is approved. */
+function Clinic({ salon: { id, clinic, clinicStatus, clinicReason }, busy, onSend }: {
+  salon: OwnedSalonDto
+  busy: boolean
+  onSend: (path: string, method: 'POST' | 'PATCH', body: object) => Promise<boolean>
+}) {
+  if (!clinic || !clinicStatus) return null
+  return (
+    <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+      <h3 className="font-semibold">Clinic licence for laser</h3>
+      <p>Licence {clinic.licenceNumber}, valid until {clinic.licenceUntil}</p>
+      <p>{clinic.practitioner}, {clinic.qualification}, registration {clinic.registrationNumber}</p>
+      {clinic.document && <a className="text-blue-600 underline" href={clinic.document} target="_blank" rel="noreferrer">Open the licence</a>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Pill tone={approvalTones[clinicStatus]}>{words(clinicStatus)}</Pill>
+        {clinicReason && <span>{clinicReason}</span>}
+        <Decide busy={busy} isApproved={clinicStatus === 'approved'} onDecide={(decision) => void onSend(`/salons/${id}/clinic`, 'POST', decision)} />
+      </div>
+    </section>
   )
 }

@@ -1,4 +1,5 @@
 import { beautyAdmin } from '../modules/beauty/admin'
+import { fitnessAdmin } from '../modules/fitness/admin'
 import { foodAdmin } from '../modules/food/admin'
 import { groceryAdmin } from '../modules/grocery/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
@@ -9,6 +10,7 @@ import type { ModuleAdmin } from './moduleAdmin'
 export const moduleAdmins: Record<string, ModuleAdmin> = {
   [beautyAdmin.id]: beautyAdmin,
   [foodAdmin.id]: foodAdmin,
+  [fitnessAdmin.id]: fitnessAdmin,
   [groceryAdmin.id]: groceryAdmin,
   [mobilityAdmin.id]: mobilityAdmin,
   [petCareAdmin.id]: petCareAdmin,

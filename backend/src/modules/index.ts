@@ -3,6 +3,7 @@ import { isProduction } from '@/config/env'
 import { templateModule } from './_template/template.module'
 import { beautyModule } from './beauty/beauty.module'
 import { foodModule } from './food/food.module'
+import { fitnessModule } from './fitness/fitness.module'
 import { groceryModule } from './grocery/grocery.module'
 import { mobilityModule } from './mobility/mobility.module'
 import { petCareModule } from './pet-care/pet-care.module'
@@ -10,6 +11,7 @@ import { petCareModule } from './pet-care/pet-care.module'
 /** Add each new module here. Its routes appear under /api/v1/<id>. */
 export const modules: ModuleDefinition[] = [
   foodModule,
+  fitnessModule,
   groceryModule,
   mobilityModule,
   beautyModule,

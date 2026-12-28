@@ -209,6 +209,15 @@ export async function rejectBid(customerId: string, orderId: string, driverId: s
   if (count) await askDrivers(orderId)
 }
 
+/** The ride was taken or cancelled, so its card leaves the phones of the drivers who were asked. */
+export const closeCards = (orderId: string, exceptDriverId?: string) =>
+  pushClosed(orderId, async () => {
+    const offers = await db.taxiOffer.findMany({
+      where: { orderId, ...(exceptDriverId ? { driverId: { not: exceptDriverId } } : {}) }, select: { driverId: true },
+    })
+    return offers.map((offer) => offer.driverId)
+  })
+
 async function assign(driverId: string, orderId: string, actorId: string, from: 'offered' | 'bid') {
   const ride = await db.taxiRide.findFirst({
     where: { orderId, ...(from === 'bid' ? { order: { customerId: actorId } } : {}) },
@@ -254,11 +263,7 @@ async function assign(driverId: string, orderId: string, actorId: string, from: 
     if (error instanceof ApiError && ['ORDER_CHANGED', 'INVALID_TRANSITION'].includes(error.code)) throw taken()
     throw error
   }
-  // The others' cards go away.
-  void pushClosed(orderId, async () => {
-    const others = await db.taxiOffer.findMany({ where: { orderId, driverId: { not: driverId } }, select: { driverId: true } })
-    return others.map((offer) => offer.driverId)
-  })
+  void closeCards(orderId, driverId)
 }
 
 export async function refuse(driverId: string, orderId: string) {
@@ -292,8 +297,8 @@ export async function giveBack(driverId: string, orderId: string, reason: string
   await askDrivers(orderId)
 }
 
-const cancelBySystem = (id: string, reason: string) =>
-  changeOrderStatus({
+async function cancelBySystem(id: string, reason: string) {
+  await changeOrderStatus({
     module, flow, id, to: 'cancelled', reason,
     alsoSave: async (tx) => {
       await tx.taxiRide.update({
@@ -303,6 +308,8 @@ const cancelBySystem = (id: string, reason: string) =>
       await tx.taxiOffer.updateMany({ where: { orderId: id, status: open }, data: { status: 'closed' } })
     },
   })
+  void closeCards(id)
+}
 
 /** Runs every few seconds in the worker: old offers, next rounds, searches without a driver and scheduled rides. */
 export async function sweep() {

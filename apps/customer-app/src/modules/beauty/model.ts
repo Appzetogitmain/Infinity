@@ -1,4 +1,4 @@
-import type { AppointmentDto, AppointmentItemDto, BeautyState, SalonDto, ServiceCategory, ServiceDto, SlotDto, StaffDto, VisitItem } from '@shared/contracts/beauty'
+import type { AppointmentDto, AppointmentItemDto, BeautyState, PlanDto, SaleDto, SalonDto, ServiceCategory, ServiceDto, SlotDto, StaffDto, VisitItem } from '@shared/contracts/beauty'
 import type { WeekHours, Weekday } from '@shared/contracts/booking'
 
 /** Words, prices and times of salon visits. No screens here. */
@@ -15,11 +15,17 @@ export const dateOf = (at: number | string) => new Date(new Date(at).getTime() +
 export const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 export const nextDays = (today: string, count: number) => Array.from({ length: count }, (_, i) => addDays(today, i))
 
+/** The months with a day that can be chosen, as "2026-12". */
+export const monthsFrom = (today: string, count: number) => [...new Set(nextDays(today, count).map((day) => day.slice(0, 7)))]
+export const showMonth = (month: string) => `${months[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`
+
 export function showDay(date: string, today: string) {
   if (date === today) return 'Today'
   if (date === addDays(today, 1)) return 'Tomorrow'
   const day = new Date(`${date}T00:00:00Z`)
-  return `${weekdays[day.getUTCDay()]!.slice(0, 3)}, ${day.getUTCDate()} ${months[day.getUTCMonth()]}`
+  // Far ahead the year is not clear by itself.
+  const year = date > addDays(today, 300) ? ` ${day.getUTCFullYear()}` : ''
+  return `${weekdays[day.getUTCDay()]!.slice(0, 3)}, ${day.getUTCDate()} ${months[day.getUTCMonth()]}${year}`
 }
 const clock = (hour: number, minute: number) => `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`
 export function showTime(iso: string) {
@@ -48,7 +54,7 @@ export function byDayPart(slots: readonly SlotDto[]) {
 /* ---------- Words ---------- */
 
 export const categoryNames: Record<ServiceCategory, string> = {
-  grooming: 'Grooming', hair: 'Hair', hair_treatment: 'Hair treatment', makeup: 'Makeup', nails: 'Nails', skin: 'Skin', spa: 'Spa',
+  bridal: 'Bridal', grooming: 'Grooming', hair: 'Hair', hair_treatment: 'Hair treatment', laser: 'Laser', makeup: 'Makeup', nails: 'Nails', skin: 'Skin', spa: 'Spa',
 }
 export const servesNames: Record<SalonDto['serves'], string> = { all: 'For everyone', men: 'For men', women: 'For women' }
 export const levelNames = { expert: 'Expert', junior: 'Junior', senior: 'Senior' } as const
@@ -62,20 +68,20 @@ export const servicesFor = <T extends Pick<ServiceDto, 'forWhom'>>(services: rea
 export const asksWho = (services: readonly Pick<ServiceDto, 'forWhom'>[]) => services.some(({ forWhom }) => forWhom !== 'all')
 
 /** What is happening with a visit, in words for the customer. */
-export function describe({ status, movedBy, items }: Pick<AppointmentDto, 'status' | 'movedBy' | 'items'>): string {
+export function describe({ status, movedBy, items, place }: Pick<AppointmentDto, 'status' | 'movedBy' | 'items' | 'place'>): string {
   if (status === 'rescheduled') return movedBy === 'salon' ? 'The salon asks for a new time' : 'Waiting for the salon to accept the new time'
   if (items.some(({ state }) => state === 'proposed')) return 'The salon suggests a change'
   const names: Record<Exclude<BeautyState, 'rescheduled'>, string> = {
     awaiting_payment: 'Waiting for your payment',
     cancelled: 'Cancelled',
-    checked_in: 'You are at the salon',
+    checked_in: place === 'home' ? 'The professional is with you' : 'You are at the salon',
     completed: 'Completed',
     confirmed: 'Confirmed',
     declined: 'The salon could not take this booking',
     expired: 'Not paid in time',
     in_service: 'In progress',
     no_show: 'Missed',
-    on_the_way: 'On the way',
+    on_the_way: 'On the way to you',
     requested: 'Waiting for the salon to accept',
   }
   return names[status]
@@ -92,6 +98,41 @@ export function cancelNote({ cancelFeePaise, paidPaise }: Pick<AppointmentDto, '
 }
 export const canRepair = ({ repairUntil, state }: Pick<AppointmentItemDto, 'repairUntil' | 'state'>, now: number) =>
   state === 'done' && repairUntil !== null && Date.parse(repairUntil) > now
+
+/* ---------- Packages, products and courses ---------- */
+
+const saleWords: Record<SaleDto['status'], string> = {
+  active: 'Active',
+  awaiting_payment: 'Waiting for your payment',
+  cancelled: 'Cancelled',
+  completed: 'Completed',
+  enrolled: 'Your seat is booked',
+  expired: 'Not paid in time',
+  placed: 'The salon is packing it',
+  ready: 'Ready: collect it at the salon',
+}
+export const describeSale = ({ status, kind }: Pick<SaleDto, 'status' | 'kind'>) =>
+  kind === 'product' && status === 'completed' ? 'Collected' : kind === 'plan' && status === 'completed' ? 'Used up or over' : saleWords[status]
+export const isSaleOpen = ({ status }: Pick<SaleDto, 'status'>) => !['completed', 'cancelled', 'expired'].includes(status)
+
+/** What comes back when a purchase is cancelled now. Empty when it cannot be cancelled. */
+export function saleCancelNote({ cancelRefundPaise, paidPaise, kind }: Pick<SaleDto, 'cancelRefundPaise' | 'paidPaise' | 'kind'>, rupees: (paise: number) => string) {
+  if (cancelRefundPaise === null) return ''
+  if (!paidPaise) return 'Cancelling now is free.'
+  if (!cancelRefundPaise) return 'It is too late for money back. Your seat goes to someone else if you cancel.'
+  return `If you cancel now, ${rupees(cancelRefundPaise)} goes to your wallet${kind === 'plan' && cancelRefundPaise < paidPaise ? ' for the visits you did not use' : ''}.`
+}
+/** How much a package saves. 0 when it saves nothing. */
+export const savingOf = ({ worthPaise, pricePaise }: Pick<PlanDto, 'worthPaise' | 'pricePaise'>) => Math.max(0, worthPaise - pricePaise)
+export const percent = (bps: number) => `${bps / 100}%`
+
+/** Packages that can pay for one of these services, or make them cheaper. */
+export const plansFor = (sales: readonly SaleDto[], picks: readonly Pick<Choice, 'service' | 'optionId'>[]) =>
+  sales.filter(
+    ({ kind, status, sessions, discountBps }) =>
+      kind === 'plan' && status === 'active' &&
+      (discountBps > 0 || sessions.some(({ left, serviceId, optionId }) => left > 0 && picks.some((pick) => pick.service.id === serviceId && pick.optionId === optionId)))
+  )
 
 /* ---------- Choosing services ---------- */
 

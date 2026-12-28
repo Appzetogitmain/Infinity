@@ -7,8 +7,10 @@ import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { parse } from '@/utils/parse'
 import * as booking from './booking.service'
 import { tellSalon } from './push'
+import * as sales from './sales.service'
 import * as salons from './salons.service'
 import { getSettings, saveSettings } from './settings.service'
+import * as shops from './shop.service'
 import * as visits from './visits.service'
 import { adminScope, customerScope, getVisit, listVisits, ownerScope } from './visits.view'
 
@@ -39,9 +41,10 @@ const askSalon = <T extends c.AppointmentDto>(visit: T) => {
 const customerRoutes = Router()
   .get('/salons', send((req) => salons.browse(parse(c.browseSalonsSchema, req.query))))
   .get('/salons/:id', send((req) => salons.page(id(req))))
+  .get('/salons/:id/shop', send((req) => shops.publicShop(id(req))))
   .get('/salons/:id/reviews', send((req) => salons.reviews(id(req))))
   .post('/slots/search', send((req) => booking.searchSlots(parse(c.slotSearchSchema, req.body))))
-  .use(['/appointments', '/repairs', '/favorites'], requireAccount('customer'))
+  .use(['/appointments', '/repairs', '/favorites', '/sales'], requireAccount('customer'))
   .get('/favorites', send((_req, res) => salons.favorites(me(res))))
   .put('/favorites/:id', send((req, res) => salons.saveFavorite(me(res), id(req))))
   .delete('/favorites/:id', send((req, res) => salons.removeFavorite(me(res), id(req))))
@@ -49,6 +52,12 @@ const customerRoutes = Router()
     '/appointments',
     send(async (req, res) => askSalon(await booking.book(me(res), parse(c.bookVisitSchema, req.body), key(req))), 201)
   )
+  // The same search, with the package of this customer.
+  .post('/appointments/slots', send((req, res) => booking.searchSlots(parse(c.slotSearchSchema, req.body), me(res))))
+  .post('/sales', send((req, res) => sales.buy(me(res), parse(c.buySchema, req.body), key(req)), 201))
+  .get('/sales', send((req, res) => sales.listSales(sales.saleOfCustomer(me(res)), parse(c.listSalesSchema, req.query))))
+  .get('/sales/:id', send((req, res) => sales.getSale(sales.saleOfCustomer(me(res)), id(req))))
+  .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsCustomer(me(res), id(req), parse(c.cancelVisitSchema, req.body ?? {}).reason)))
   .get('/appointments', send((req, res) => listVisits(customerScope(me(res)), parse(c.listVisitsSchema, req.query))))
   .get('/appointments/:id', send((req, res) => visits.customerVisit(me(res), id(req))))
   .get(
@@ -94,6 +103,18 @@ const salonRoutes = Router({ mergeParams: true })
   .use(ownsSalon)
   .put('/', send((req, res) => salons.resubmit(me(res), shop(req), parse(c.salonInputSchema, req.body))))
   .patch('/', send((req) => salons.updateOwn(shop(req), parse(c.salonUpdateSchema, req.body))))
+  .put('/clinic', send((req, res) => salons.saveClinic(me(res), shop(req), parse(c.clinicInputSchema, req.body))))
+  .get('/shop', send((req) => shops.ownShop(shop(req))))
+  .post('/plans', send((req) => shops.savePlan(shop(req), parse(c.planInputSchema, req.body)), 201))
+  .put('/plans/:id', send((req) => shops.savePlan(shop(req), parse(c.planInputSchema, req.body), id(req))))
+  .post('/products', send((req) => shops.saveProduct(shop(req), parse(c.productInputSchema, req.body)), 201))
+  .put('/products/:id', send((req) => shops.saveProduct(shop(req), parse(c.productInputSchema, req.body), id(req))))
+  .post('/courses', send((req) => shops.saveCourse(shop(req), parse(c.courseInputSchema, req.body)), 201))
+  .put('/courses/:id', send((req) => shops.saveCourse(shop(req), parse(c.courseInputSchema, req.body), id(req))))
+  .get('/sales', send((req) => sales.listSales(sales.saleOfSalon(shop(req)), parse(c.listSalesSchema, req.query))))
+  .post('/sales/:id/ready', send((req, res) => sales.markReady(me(res), shop(req), id(req))))
+  .post('/sales/:id/hand-over', send((req, res) => sales.handOver(me(res), shop(req), id(req), parse(c.handOverSchema, req.body ?? {}).paidBy)))
+  .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsSalon(me(res), shop(req), id(req), parse(c.endSaleSchema, req.body).reason)))
   .get('/services', send((req) => salons.listServices(shop(req))))
   .post('/services', send((req) => salons.createService(shop(req), parse(c.serviceInputSchema, req.body)), 201))
   .put('/services/:id', send((req) => salons.updateService(shop(req), id(req), parse(c.serviceInputSchema, req.body))))
@@ -159,6 +180,9 @@ const adminRoutes = Router()
   .get('/salons', send((req) => salons.listAll(parse(statusFilter, req.query).status)))
   .patch('/salons/:id', send((req, res) => salons.updateAsAdmin(id(req), staff(res), parse(c.adminSalonUpdateSchema, req.body))))
   .post('/salons/:id/decision', send((req, res) => salons.decide(id(req), staff(res), parse(decisionSchema, req.body))))
+  .post('/salons/:id/clinic', send((req, res) => salons.decideClinic(id(req), staff(res), parse(decisionSchema, req.body))))
+  .get('/sales', send((req) => sales.listSales(sales.anySale, parse(c.listSalesSchema, req.query))))
+  .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsAdmin(staff(res), id(req), parse(c.endSaleSchema, req.body).reason)))
   .get('/visits', send((req) => listVisits(adminScope, parse(c.listVisitsSchema, req.query))))
   .get('/visits/:id', send((req) => getVisit(adminScope, id(req))))
   .post(

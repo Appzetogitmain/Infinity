@@ -39,6 +39,7 @@ model Order {
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   events         OrderEvent[]
   beauty         BeautyAppointment?
+  beautySale     BeautySale?
   food           FoodOrder?
   grocery        GroceryOrder?
   taxi           TaxiRide?
@@ -47,6 +48,8 @@ model Order {
   petWalk        PetWalk?
   petStay        PetStay?
   payments       Payment[]
+  fitnessBooking FitnessBooking?
+  fitnessMember  FitnessMembership?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

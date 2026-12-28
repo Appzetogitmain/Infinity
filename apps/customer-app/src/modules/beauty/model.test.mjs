@@ -70,3 +70,25 @@ test('services are shown for women, men or everyone', () => {
   assert.equal(m.asksWho(services), true)
   assert.equal(m.asksWho([services[2]]), false)
 })
+
+test('a wedding is planned by month', () => {
+  assert.deepEqual(m.monthsFrom('2026-12-28', 40), ['2026-12', '2027-01', '2027-02'])
+  assert.equal(m.showMonth('2027-01'), 'Jan 2027')
+  assert.equal(m.showDay('2027-12-20', '2026-12-28'), 'Mon, 20 Dec 2027')
+})
+
+test('a package is offered when it helps', () => {
+  const plan = (left, discountBps = 0, status = 'active') => ({ discountBps, kind: 'plan', sessions: [{ left, optionId: 'short', serviceId: 's1' }], status })
+  assert.equal(m.plansFor([plan(1), plan(0), plan(0, 1000), plan(1, 0, 'completed')], [pick]).length, 2)
+  assert.equal(m.savingOf({ pricePaise: 80000, worthPaise: 100000 }), 20000)
+  assert.equal(m.savingOf({ pricePaise: 80000, worthPaise: 0 }), 0)
+})
+
+test('says what cancelling a purchase gives back', () => {
+  const rupees = (paise) => `₹${paise / 100}`
+  const note = (cancelRefundPaise, paidPaise, kind = 'plan') => m.saleCancelNote({ cancelRefundPaise, kind, paidPaise }, rupees)
+  assert.equal(note(null, 100), '')
+  assert.equal(note(0, 0, 'product'), 'Cancelling now is free.')
+  assert.equal(note(40000, 80000), 'If you cancel now, ₹400 goes to your wallet for the visits you did not use.')
+  assert.match(note(0, 50000, 'course'), /too late/)
+})

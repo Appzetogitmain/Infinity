@@ -62,9 +62,9 @@ export const partsDone = ({ status }: Pick<RideDto, 'status'>) =>
 
 type Spot = Pick<Place, 'latitude' | 'longitude'>
 const spot = ({ latitude, longitude }: Spot) => `${latitude},${longitude}`
-/** Opens the way in Google Maps, or in the browser when it is not installed. */
-export const wayTo = (target: Spot, stops: Spot[] = []) =>
-  `https://www.google.com/maps/dir/?api=1&destination=${spot(target)}&travelmode=driving${
+/** Opens the way in Google Maps, or in the browser when it is not installed. A bike gets the way for two wheels. */
+export const wayTo = (kind: RideDto['vehicleKind'], target: Spot, stops: Spot[] = []) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${spot(target)}&travelmode=${kind === 'bike' ? 'two-wheeler' : 'driving'}${
     stops.length ? `&waypoints=${encodeURIComponent(stops.map(spot).join('|'))}` : ''
   }`
 export const targetOf = (ride: RideDto) =>

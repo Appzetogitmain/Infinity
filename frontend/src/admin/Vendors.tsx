@@ -8,8 +8,10 @@ import { SupportTickets } from './support'
 import { api } from './support/parts'
 import { AdminPage } from './ui'
 
-/** Food, Grocery and Pet Care have their own approval pages, and drivers register in the Driver app. */
-const businesses = modules.map(({ id }) => id).filter((id) => !['mobility', 'food', 'grocery', 'pet-care'].includes(id))
+/** Food, Grocery, Fitness and Pet Care have their own approval pages, and drivers register in the Driver app. */
+const businesses = modules
+  .map(({ id }) => id)
+  .filter((id) => !['mobility', 'food', 'grocery', 'fitness', 'pet-care'].includes(id))
 const listSchema = z.array(supportTicketSchema)
 
 /** The registrations that partners send from the Vendor app for a business whose module is not built yet. */
@@ -22,7 +24,7 @@ export function Vendors() {
     <AdminPage eyebrow="Global" title="Vendors">
       <p className="text-sm text-neutral-500">
         New partners of these businesses, and messages from the contact form. Open one to answer: the partner reads it in the Vendor app.
-        Restaurants, Grocery sellers and Pet Care partners are approved on their own pages.
+        Restaurants, Grocery sellers, gyms and Pet Care partners are approved on their own pages.
       </p>
       <div role="group" aria-label="Business" className="flex flex-wrap gap-2">
         {businesses.map((id) => {

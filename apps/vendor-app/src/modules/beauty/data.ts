@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { appointmentSchema, chairSchema, ownedStaffSchema, serviceSchema } from '@shared/contracts/beauty'
+import { appointmentSchema, chairSchema, ownedStaffSchema, saleSchema, serviceSchema } from '@shared/contracts/beauty'
 import type { AppointmentDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
@@ -34,6 +34,13 @@ export function useWaiting(salonId: string) {
     return [...asked, ...moved].filter(isWaiting)
   }, [salonId])
   return useLoad(load, 10_000)
+}
+
+export const saleList = z.array(saleSchema)
+/** Products that wait to be packed. */
+export function useToPack(salonId: string) {
+  const load = useCallback(() => api(`${salonPath(salonId)}/sales?kind=product&status=placed`, saleList), [salonId])
+  return useLoad(load, 30_000)
 }
 
 /** The visits of one day, from the morning on. */

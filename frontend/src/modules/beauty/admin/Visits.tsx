@@ -112,6 +112,7 @@ function Details({ visit, onClose, onDone }: { visit: AppointmentDto; onClose: (
     >
       <p><Pill tone={visitTone(visit.status)}>{words(visit.status)}</Pill> {visit.reason}</p>
       <p>{visit.customer.name || 'Customer'} {visit.customer.phone}{visit.isWalkIn ? ' · Walk-in' : ''}{visit.isRepair ? ' · Free repair' : ''}</p>
+      {visit.address && <p>At home: {[visit.address.line, visit.address.landmark, visit.address.city, visit.address.pincode].filter(Boolean).join(', ')}</p>}
       <ul className="divide-y divide-slate-100">
         {visit.items.map((item) => (
           <li key={item.id} className="flex justify-between gap-4 py-2">
@@ -119,11 +120,11 @@ function Details({ visit, onClose, onDone }: { visit: AppointmentDto; onClose: (
               <span className="font-medium">{item.name}</span> ({[item.option, ...item.addons].join(', ')})<br />
               <span className="text-xs text-slate-500">{when(item.startAt)} · {item.staff.name} · {words(item.state)}</span>
             </span>
-            <span>{rupees(item.pricePaise)}</span>
+            <span>{rupees(item.pricePaise)}{item.isFromPlan ? ' (package)' : ''}</span>
           </li>
         ))}
       </ul>
-      <p>Total {rupees(visit.totalPaise)} · Paid {rupees(visit.paidPaise)} · Refunded {rupees(visit.refundPaise)} · {visit.payBy === 'online' ? 'Pays online' : 'Pays at the salon'}</p>
+      <p>Total {rupees(visit.totalPaise)}{visit.travelPaise > 0 && ` with ${rupees(visit.travelPaise)} travel`}{visit.advancePaise > 0 && ` · Advance ${rupees(visit.advancePaise)}`} · Paid {rupees(visit.paidPaise)} · Refunded {rupees(visit.refundPaise)} · {visit.payBy === 'online' ? 'Pays online' : 'Pays at the salon'}</p>
       {isOpen && (
         <Field label="Reason to cancel" note="The customer gets back everything that was paid. Both sides see the reason.">
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={box} />

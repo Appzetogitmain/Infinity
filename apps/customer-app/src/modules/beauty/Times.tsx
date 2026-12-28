@@ -8,33 +8,44 @@ import { Chip, Chips, Failed, Footer, Header, Loading, Words, box, text } from '
 import { useLoad } from '../../kit/useLoad'
 import { Button, themed } from '../../ui'
 import { gap } from './layout'
-import { byDayPart, dateOf, nextDays, showDay, showTime, showWhen } from './model'
+import { byDayPart, dateOf, monthsFrom, nextDays, showDay, showMonth, showTime, showWhen } from './model'
 import { useAction, useBeauty } from './store'
 
 /** The days that are shown. The server says when a day is too far ahead. */
 const DAYS = 60
+/** Weddings are planned long before. */
+const LONG_DAYS = 540
 
 /** Picks a day and then one of its free times. `load` must be stable (useCallback). */
-export function TimePicker({ load, picked, onPick }: { load: (date: string) => Promise<SlotListDto>; picked: SlotDto | undefined; onPick: (slot: SlotDto | undefined) => void }) {
+export function TimePicker({ load, picked, onPick, isLong = false }: {
+  load: (date: string) => Promise<SlotListDto>
+  picked: SlotDto | undefined
+  onPick: (slot: SlotDto | undefined) => void
+  /** Far ahead: the month is chosen first. */
+  isLong?: boolean
+}) {
   const [today] = useState(() => dateOf(Date.now()))
   const [date, setDate] = useState(today)
+  const days = nextDays(today, isLong ? LONG_DAYS : DAYS)
+  const shown = isLong ? days.filter((day) => day.startsWith(date.slice(0, 7))) : days
+  const pick = (day: string) => {
+    setDate(day)
+    onPick(undefined)
+  }
   const loadDay = useCallback(() => load(date), [load, date])
   const { data, error, isLoading, reload } = useLoad(loadDay)
   return (
     <View style={gap}>
       <Words style={text.strong}>Choose a day</Words>
+      {isLong && (
+        <Chips>
+          {monthsFrom(today, LONG_DAYS).map((month) => (
+            <Chip key={month} label={showMonth(month)} on={date.startsWith(month)} onPress={() => pick(days.find((day) => day.startsWith(month))!)} />
+          ))}
+        </Chips>
+      )}
       <Chips>
-        {nextDays(today, DAYS).map((day) => (
-          <Chip
-            key={day}
-            label={showDay(day, today)}
-            on={day === date}
-            onPress={() => {
-              setDate(day)
-              onPick(undefined)
-            }}
-          />
-        ))}
+        {shown.map((day) => <Chip key={day} label={showDay(day, today)} on={day === date} onPress={() => pick(day)} />)}
       </Chips>
       {isLoading ? (
         <Loading />
@@ -57,7 +68,7 @@ export function TimePicker({ load, picked, onPick }: { load: (date: string) => P
 }
 
 /** Another time for a visit that is confirmed. */
-export function MovePage({ id }: { id: string }) {
+export function MovePage({ id, isLong }: { id: string; isLong: boolean }) {
   const { back } = useBeauty()
   const { busy, error, run } = useAction()
   const [slot, setSlot] = useState<SlotDto>()
@@ -73,7 +84,7 @@ export function MovePage({ id }: { id: string }) {
     <>
       <Header onBack={back} title="Choose another time" />
       <ScrollView contentContainerStyle={box.content}>
-        <TimePicker key={turn} load={load} onPick={setSlot} picked={slot} />
+        <TimePicker isLong={isLong} key={turn} load={load} onPick={setSlot} picked={slot} />
       </ScrollView>
       <Footer problem={error}>
         <Button busy={busy} disabled={!slot} label={slot ? `Move to ${showWhen(slot.startAt, today)}` : 'Choose a time'} onPress={() => void move()} />

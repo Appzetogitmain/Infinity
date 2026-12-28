@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BackHandler } from 'react-native'
 import { appointmentSchema, ownedSalonSchema } from '@shared/contracts/beauty'
 import type { AppointmentDto, ChairDto, OwnedSalonDto, OwnedStaffDto, ServiceDto } from '@shared/contracts/beauty'
 import { CalendarDays, House, Menu, Scissors, UsersRound } from 'lucide-react-native'
@@ -9,14 +8,17 @@ import { api, photoUrl } from '../../api'
 import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Link, Loading, MenuRow, Page, Row, Sheet, Strong, Tabs, Tag, Text, Thumb, Toasts } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { useRing } from '../../useRing'
-import { salonPath, useDay, useSetup, useWaiting } from './data'
+import { ClinicPage } from './Clinic'
+import { salonPath, useDay, useSetup, useToPack, useWaiting } from './data'
 import type { Setup } from './data'
 import { categoryNames, dateOf, fromPrice, missingSteps, plural, rupees } from './model'
 import { CloseDayPage, More, ReviewsPage, SalesPage, SettingsPage } from './More'
 import type { MorePage } from './More'
-import { DayStepper, useAct, useToday } from './parts'
+import { OrdersPage } from './Orders'
+import { DayStepper, useAct, useBack, useToday } from './parts'
 import { SalonForm } from './SalonForm'
 import { ServiceForm } from './ServiceForm'
+import { ShopPage } from './Shop'
 import { ChairSheet, StaffForm, Team } from './Team'
 import { VisitCard } from './VisitCard'
 import { VisitPage } from './VisitPage'
@@ -45,17 +47,6 @@ export function BeautyPartner(props: { user: User; onLogout: () => void }) {
       <Owner {...props} />
     </Toasts>
   )
-}
-
-function useBack(onBack: (() => void) | undefined) {
-  useEffect(() => {
-    if (!onBack) return
-    const button = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack()
-      return true
-    })
-    return () => button.remove()
-  }, [onBack])
 }
 
 /** Finds the salons and shows what fits: the form, the answer of the admin, or the salon. */
@@ -130,6 +121,7 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
   const { act, busy } = useAct()
   const setup = useSetup(salon.id)
   const waiting = useWaiting(salon.id)
+  const toPack = useToPack(salon.id)
   const today = useToday()
   const day = useDay(salon.id, tab === 'home' ? today : date)
   const asked = waiting.data ?? []
@@ -172,7 +164,10 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
     if (over.name === 'closeDay') return <CloseDayPage onBack={close} onDone={salonSaved} onOpen={(id) => setOver({ id, name: 'visit' })} salon={salon} />
     if (over.name === 'sales') return <SalesPage onBack={close} salon={salon} />
     if (over.name === 'reviews') return <ReviewsPage onBack={close} salon={salon} />
+    if (over.name === 'clinic') return <ClinicPage onBack={close} onDone={async () => { await reload(); close() }} salon={salon} />
+    if (over.name === 'orders') return <OrdersPage onBack={() => { void toPack.reload(); close() }} salonId={salon.id} />
     if (over.name !== 'addSalon' && setup.data) {
+      if (over.name === 'shop') return <ShopPage onBack={close} salonId={salon.id} services={setup.data.services} />
       if (over.name === 'visit') return <VisitPage id={over.id} key={over.id} onBack={close} onChanged={refresh} salonId={salon.id} setup={setup.data} />
       if (over.name === 'walkIn') return <WalkInPage onBack={close} onBooked={(id) => { refresh(); setOver({ id, name: 'visit' }) }} salonId={salon.id} setup={setup.data} />
       if (over.name === 'service') return <ServiceForm onBack={close} onDone={setupDone} salonId={salon.id} serves={salon.serves} service={over.service} services={setup.data.services} />
@@ -193,7 +188,7 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
     <Page
       bar={<Tabs badges={{ home: asked.length }} onChange={setTab} tabs={tabs} value={tab} />}
       key={tab}
-      onRefresh={async () => { await Promise.all([reload(), setup.reload(), waiting.reload(), day.reload()]) }}
+      onRefresh={async () => { await Promise.all([reload(), setup.reload(), waiting.reload(), day.reload(), toPack.reload()]) }}
       overlay={
         isLeaving ? (
           <Sheet onClose={stay} title="Log out of this phone?">
@@ -230,6 +225,12 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
             </>
           )}
           {waiting.error && <Text tone="danger">{waiting.error}</Text>}
+          {toPack.data && toPack.data.length > 0 && (
+            <Box alert onPress={() => setOver({ name: 'orders' })}>
+              <Strong>{plural(toPack.data.length, 'product order')} to pack</Strong>
+              <Text size="caption" tone="muted">Tap to see what customers will collect.</Text>
+            </Box>
+          )}
           <Button label="Walk-in customer" onPress={() => setOver({ name: 'walkIn' })} />
           <Heading>Today</Heading>
         </>
@@ -266,7 +267,7 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
 
 const steps = {
   chairs: ['Add a chair', 'team', 'Every visit needs a place'],
-  rooms: ['Add a room', 'team', 'Spa services are only booked in a room'],
+  rooms: ['Add a room', 'team', 'Spa and laser are only booked in a room'],
   services: ['Add your services', 'services', 'With prices and times'],
   staff: ['Add staff and what they can do', 'team', 'Nobody can be booked yet'],
 } as const

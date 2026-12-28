@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Linking } from 'react-native'
 import { appointmentSchema, clientNoteSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { AppointmentDto, AppointmentItemDto, SalonStep, VisitItem } from '@shared/contracts/beauty'
-import { CalendarClock, NotebookPen, Phone } from 'lucide-react-native'
+import { CalendarClock, MapPin, NotebookPen, Phone } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Card, Choices, Failed, Fill, Heading, Input, Link, Loading, Page, Row, Sheet, Strong, Tag, Text, useNow, useSay } from '../../ui'
@@ -60,6 +60,7 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
   const today = dateOf(now)
   const isToday = dateOf(visit.startAt) === today
   const canDrop = canPropose(status)
+  const { address } = visit
 
   const overlay = () => {
     if (!open) return undefined
@@ -102,12 +103,14 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
           <Tag label={statusNames[status]} tone={statusTone(status)} />
         </Row>
         <Text>{visit.customer.name || 'Customer'}{visit.isWalkIn ? ' · Walk-in' : ''}{visit.isRepair ? ' · Free repair' : ''}{visit.isForChild ? ' · Child with an adult' : ''}</Text>
+        {address && <Text>At home: {[address.line, address.landmark, address.city, address.pincode].filter(Boolean).join(', ')}</Text>}
         {visit.answerBy && isWaiting(visit) && <Text tone="danger">Answer by {showTime(visit.answerBy)}, or it is cancelled.</Text>}
         {status === 'rescheduled' && visit.movedBy === 'salon' && <Text tone="muted">Waiting for the customer to accept the new time.</Text>}
         {visit.reason ? <Text tone="muted">Reason: {visit.reason}</Text> : null}
         {visit.note ? <Text tone="muted">Note: {visit.note}</Text> : null}
         <Row>
           {visit.customer.phone ? <Button icon={Phone} label="Call" onPress={() => void Linking.openURL(`tel:+91${visit.customer.phone}`)} tone="soft" /> : null}
+          {address && <Button icon={MapPin} label="Map" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${address.location.latitude},${address.location.longitude}`)} tone="soft" />}
           {visit.mayKeepNotes && <Button icon={NotebookPen} label="Notes" onPress={() => setOpen({ name: 'note' })} tone="soft" />}
         </Row>
       </Box>
@@ -120,11 +123,13 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
       )}
       {status === 'confirmed' && (
         <>
-          {isToday && <Button busy={busy} label="Customer has arrived" onPress={() => step({ to: 'checked_in' })} />}
+          {isToday && <Button busy={busy} label={address ? 'I am on the way' : 'Customer has arrived'} onPress={() => step({ to: address ? 'on_the_way' : 'checked_in' })} />}
           <Button disabled={busy} icon={CalendarClock} label="Another time or person" onPress={() => setOpen({ name: 'move' })} tone="soft" />
           {Date.parse(visit.startAt) < now && <Button disabled={busy} label="Customer did not come" onPress={() => step({ to: 'no_show' })} tone="danger" />}
         </>
       )}
+
+      {status === 'on_the_way' && <Button busy={busy} label="I am at the customer" onPress={() => step({ to: 'checked_in' })} />}
 
       <HealthCard visit={visit} />
 
@@ -139,8 +144,8 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
               <Fill><Strong>{item.name}</Strong></Fill>
               <Tag label={label} tone={tone} />
             </Row>
-            <Text size="caption" tone="muted">{[item.option, ...item.addons].join(', ')} · {rupees(item.pricePaise)}</Text>
-            <Text size="caption" tone="muted">{showTime(item.startAt)} – {showTime(item.endAt)} · {item.staff.name} · {item.chair}</Text>
+            <Text size="caption" tone="muted">{[item.option, ...item.addons].join(', ')} · {rupees(item.pricePaise)}{item.isFromPlan ? ' · paid with a package' : ''}</Text>
+            <Text size="caption" tone="muted">{showTime(item.startAt)} – {showTime(item.endAt)} · {item.staff.name}{item.chair ? ` · ${item.chair}` : ''}</Text>
             {item.allergyWarnings.length > 0 && <Text tone="danger">Allergy: this service uses {item.allergyWarnings.join(', ')}.</Text>}
             {item.needsPatchTest && <Text size="caption" tone={needsTest ? 'danger' : 'muted'}>Patch test: {item.patchTest ? patchNames[item.patchTest.result] : 'not done yet'}</Text>}
             {item.state === 'planned' && canDrop && (
@@ -167,6 +172,8 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
       {canPropose(status) && <Button disabled={busy} label="Add a service" onPress={() => setOpen({ name: 'add' })} tone="soft" />}
 
       <Card title="Bill">
+        {visit.travelPaise > 0 && <Row><Fill><Text tone="muted">Of it, travel</Text></Fill><Text tone="muted">{rupees(visit.travelPaise)}</Text></Row>}
+        {visit.advancePaise > 0 && <Row><Fill><Text tone="muted">Advance</Text></Fill><Text tone="muted">{rupees(visit.advancePaise)}</Text></Row>}
         <Row><Fill><Text>Total</Text></Fill><Strong>{rupees(visit.totalPaise)}</Strong></Row>
         <Row><Fill><Text tone="muted">Paid</Text></Fill><Text tone="muted">{rupees(visit.paidPaise)}</Text></Row>
         {visit.duePaise > 0 && <Row><Fill><Text>To collect</Text></Fill><Strong>{rupees(visit.duePaise)}</Strong></Row>}
@@ -178,7 +185,7 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
           {!canBill(visit) && <Text size="caption" tone="muted">Finish every service first, or take it off.</Text>}
         </>
       )}
-      {(status === 'confirmed' || status === 'checked_in') && <Link danger disabled={busy} label="Cancel this visit" onPress={() => setOpen({ name: 'cancel' })} />}
+      {(status === 'confirmed' || status === 'on_the_way' || status === 'checked_in') && <Link danger disabled={busy} label="Cancel this visit" onPress={() => setOpen({ name: 'cancel' })} />}
     </Page>
   )
 }

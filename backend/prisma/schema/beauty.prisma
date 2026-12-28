@@ -30,6 +30,16 @@ model BeautySalon {
   rejectionReason     String              @default("") @map("rejection_reason")
   /// Empty: the commission of the settings.
   commissionBps       Int?                @map("commission_bps")
+  /// Visits at the home of the customer.
+  offersHome          Boolean             @default(false) @map("offers_home")
+  travelPaise         Int                 @default(0) @map("travel_paise")
+  homeRadiusKm        Int                 @default(5) @map("home_radius_km")
+  travelMinutes       Int                 @default(30) @map("travel_minutes")
+  /// The licence for laser, as in clinicInputSchema. The status is "", "pending", "approved" or "rejected".
+  clinic              Json?
+  clinicUntil         DateTime?           @map("clinic_until") @db.Date
+  clinicStatus        String              @default("") @map("clinic_status")
+  clinicReason        String              @default("") @map("clinic_reason")
   ratingSum           Int                 @default(0) @map("rating_sum")
   ratingCount         Int                 @default(0) @map("rating_count")
   createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -41,6 +51,10 @@ model BeautySalon {
   notes               BeautyClientNote[]
   reviews             BeautyReview[]
   favorites           BeautyFavorite[]
+  plans               BeautyPlan[]
+  products            BeautyProduct[]
+  courses             BeautyCourse[]
+  sales               BeautySale[]
 
   @@index([ownerId])
   @@index([status, latitude])
@@ -62,25 +76,27 @@ model BeautyChair {
 }
 
 model BeautyStaff {
-  id         String                  @id @default(uuid(7)) @db.Uuid
-  salonId    String                  @map("salon_id") @db.Uuid
-  salon      BeautySalon             @relation(fields: [salonId], references: [id], onDelete: Restrict)
-  name       String
-  photo      String                  @default("")
-  gender     String
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  salonId       String                  @map("salon_id") @db.Uuid
+  salon         BeautySalon             @relation(fields: [salonId], references: [id], onDelete: Restrict)
+  name          String
+  photo         String                  @default("")
+  gender        String
   /// "junior", "senior" or "expert".
-  level      String                  @default("junior")
-  about      String                  @default("")
+  level         String                  @default("junior")
+  about         String                  @default("")
+  /// Laser is only done by somebody with one.
+  qualification String                  @default("")
   /// The services this person can do.
-  serviceIds String[]                @default([]) @map("service_ids") @db.Uuid
+  serviceIds    String[]                @default([]) @map("service_ids") @db.Uuid
   /// Empty: the opening hours of the salon.
-  hours      Json?
+  hours         Json?
   /// Leave and days with other hours.
-  exceptions Json                    @default("[]")
-  isActive   Boolean                 @default(true) @map("is_active")
-  createdAt  DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
-  items      BeautyAppointmentItem[]
+  exceptions    Json                    @default("[]")
+  isActive      Boolean                 @default(true) @map("is_active")
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  items         BeautyAppointmentItem[]
 
   @@index([salonId])
   @@map("beauty_staff")
@@ -107,6 +123,10 @@ model BeautyService {
   safetyCheck     String                  @default("none") @map("safety_check")
   products        String[]                @default([])
   repairDays      Int                     @default(0) @map("repair_days")
+  isAtHome        Boolean                 @default(false) @map("is_at_home")
+  /// Paid when booking, and kept after the free days.
+  advanceBps      Int                     @default(0) @map("advance_bps")
+  freeCancelDays  Int                     @default(0) @map("free_cancel_days")
   comboOf         String[]                @default([]) @map("combo_of") @db.Uuid
   isActive        Boolean                 @default(true) @map("is_active")
   sortOrder       Int                     @default(0) @map("sort_order")
@@ -132,6 +152,15 @@ model BeautyAppointment {
   endAt             DateTime                @map("end_at") @db.Timestamptz(3)
   /// "online" or "salon".
   payBy             String                  @map("pay_by")
+  /// "salon" or "home", with the address as in addressSchema.
+  place             String                  @default("salon")
+  address           Json?
+  travelPaise       Int                     @default(0) @map("travel_paise")
+  travelMinutes     Int                     @default(0) @map("travel_minutes")
+  /// Must be paid when booking.
+  advancePaise      Int                     @default(0) @map("advance_paise")
+  /// What packages paid to the salon for this visit. Not in the total.
+  planPaise         Int                     @default(0) @map("plan_paise")
   /// Paid through the app.
   paidPaise         Int                     @default(0) @map("paid_paise")
   /// Taken at the salon when the bill was closed, and how.
@@ -174,14 +203,17 @@ model BeautyAppointmentItem {
   service        BeautyService     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   staffId        String            @map("staff_id") @db.Uuid
   staff          BeautyStaff       @relation(fields: [staffId], references: [id], onDelete: Restrict)
-  chairId        String            @map("chair_id") @db.Uuid
-  chair          BeautyChair       @relation(fields: [chairId], references: [id], onDelete: Restrict)
+  /// Empty: at the home of the customer.
+  chairId        String?           @map("chair_id") @db.Uuid
+  chair          BeautyChair?      @relation(fields: [chairId], references: [id], onDelete: Restrict)
   name           String
   optionId       String            @map("option_id")
   option         String
   addonIds       String[]          @default([]) @map("addon_ids")
   addons         String[]          @default([])
   pricePaise     Int               @map("price_paise")
+  /// The visit of a package that pays for it (beauty_sessions).
+  sessionId      String?           @map("session_id") @db.Uuid
   /// Minutes, gap, finish and clean-up, as in core/booking.
   work           Json
   startAt        DateTime          @map("start_at") @db.Timestamptz(3)
@@ -245,6 +277,129 @@ model BeautyFavorite {
 
   @@id([customerId, salonId])
   @@map("beauty_favorites")
+}
+
+/// A package or a membership. Sessions as in planInputSchema.
+model BeautyPlan {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  salonId     String      @map("salon_id") @db.Uuid
+  salon       BeautySalon @relation(fields: [salonId], references: [id], onDelete: Restrict)
+  /// "package" or "membership".
+  kind        String
+  name        String
+  description String      @default("")
+  image       String      @default("")
+  pricePaise  Int         @map("price_paise")
+  validDays   Int         @map("valid_days")
+  discountBps Int         @default(0) @map("discount_bps")
+  sessions    Json
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([salonId])
+  @@map("beauty_plans")
+}
+
+model BeautyProduct {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  salonId     String      @map("salon_id") @db.Uuid
+  salon       BeautySalon @relation(fields: [salonId], references: [id], onDelete: Restrict)
+  name        String
+  brand       String      @default("")
+  size        String      @default("")
+  description String      @default("")
+  image       String      @default("")
+  pricePaise  Int         @map("price_paise")
+  /// What is left. An order takes it at once.
+  stock       Int
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([salonId])
+  @@map("beauty_products")
+}
+
+/// Training at the salon.
+model BeautyCourse {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  salonId        String      @map("salon_id") @db.Uuid
+  salon          BeautySalon @relation(fields: [salonId], references: [id], onDelete: Restrict)
+  name           String
+  description    String      @default("")
+  image          String      @default("")
+  startDate      DateTime    @map("start_date") @db.Date
+  endDate        DateTime    @map("end_date") @db.Date
+  timing         String      @default("")
+  certificate    String      @default("")
+  seats          Int
+  pricePaise     Int         @map("price_paise")
+  freeCancelDays Int         @default(0) @map("free_cancel_days")
+  isActive       Boolean     @default(true) @map("is_active")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([salonId])
+  @@map("beauty_courses")
+}
+
+/// Something a customer bought besides a visit. The status is in orders. Names and prices are copied.
+model BeautySale {
+  orderId         String          @id @map("order_id") @db.Uuid
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  salonId         String          @map("salon_id") @db.Uuid
+  salon           BeautySalon     @relation(fields: [salonId], references: [id], onDelete: Restrict)
+  number          String          @unique
+  /// "plan", "product" or "course".
+  kind            String
+  name            String
+  /// The plan or the course.
+  itemId          String?         @map("item_id") @db.Uuid
+  /// Product id, name, quantity and price of each line.
+  lines           Json
+  /// "online" or "salon".
+  payBy           String          @map("pay_by")
+  paidPaise       Int             @default(0) @map("paid_paise")
+  collectedPaise  Int             @default(0) @map("collected_paise")
+  collectedBy     String          @default("") @map("collected_by")
+  refundPaise     Int             @default(0) @map("refund_paise")
+  commissionPaise Int             @default(0) @map("commission_paise")
+  validDays       Int             @default(0) @map("valid_days")
+  discountBps     Int             @default(0) @map("discount_bps")
+  /// Until when a seat in a course can be given back for the full price.
+  freeCancelUntil DateTime?       @map("free_cancel_until") @db.Timestamptz(3)
+  startsAt        DateTime?       @map("starts_at") @db.Timestamptz(3)
+  expiresAt       DateTime?       @map("expires_at") @db.Timestamptz(3)
+  answerBy        DateTime?       @map("answer_by") @db.Timestamptz(3)
+  reason          String          @default("")
+  completedAt     DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions        BeautySession[]
+
+  @@index([salonId, createdAt])
+  @@index([kind, itemId])
+  @@index([answerBy])
+  @@index([expiresAt])
+  @@map("beauty_sales")
+}
+
+/// One paid visit of a plan. The salon gets its money when it is used, and the customer when it is given back.
+model BeautySession {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  saleId     String     @map("sale_id") @db.Uuid
+  sale       BeautySale @relation(fields: [saleId], references: [orderId], onDelete: Restrict)
+  serviceId  String     @map("service_id") @db.Uuid
+  optionId   String     @map("option_id")
+  name       String
+  option     String
+  valuePaise Int        @map("value_paise")
+  /// "free", "held" by a booking, "used", "lost", "expired" or "refunded".
+  state      String     @default("free")
+
+  @@index([saleId, state])
+  @@map("beauty_sessions")
 }
 
 model BeautySetting {

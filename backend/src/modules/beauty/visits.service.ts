@@ -8,19 +8,20 @@ import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { freeTime, lockCalendar, takeTime } from '@/core/booking/calendar'
-import { placeVisit, spansOf, type Placed, type Work } from '@/core/booking/slots'
+import { spansOf, type Placed, type Work } from '@/core/booking/slots'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { balanceOf, postEntry } from '@/core/payments/wallet'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { beautyFlow as flow } from './beauty.flow'
-import { answerTime, linesOf, toItem } from './booking.service'
-import { dayOf, loadSalon, pricesOf, resourcesOf, sum, takenBy, toLines, toSteps, wholeDay } from './planner.service'
+import { answerTime, awayOf, daysAhead, linesOf, toItem } from './booking.service'
+import { clinicReason, dayOf, HOME, loadSalon, planVisit, pricesOf, resourcesOf, sum, takenBy, toLines, toSteps, wholeDay } from './planner.service'
 import { closeSalonCard, tellSalon } from './push'
-import { settle, shareOf } from './rules'
+import { lateFee, settle, shareOf } from './rules'
+import { freeSessions, planEnd, shopTotals, useSessions } from './sales.service'
 import { getSettings } from './settings.service'
 import {
-  adminScope, customerScope, dueOf, feeNow, findVisit, getVisit, isLive, listVisits, ownerScope, visitParts, type VisitRow,
+  adminScope, customerScope, dueOf, feeNow, findVisit, getVisit, isLive, listVisits, ownerScope, payFirst, visitParts, type VisitRow,
 } from './visits.view'
 
 const module = 'beauty'
@@ -62,9 +63,17 @@ async function end(orderId: string, { to, actorId, reason, byCustomer = false }:
       await tx.beautyAppointment.update({ where: { orderId }, data: { refundPaise, reason, answerBy: null } })
       await freeTime(tx, orderId)
       await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `beauty-refund:${orderId}` })
+      // A visit of a package is lost in the same cases in which money would be kept.
+      const items = row.items.filter(isLive)
+      const isLate = isCharged && before.status === 'confirmed' && lateFee({ ...row, totalPaise: 10_000, paidPaise: 10_000 }, new Date()) > 0
+      if (!isLate) await freeSessions(tx, items)
+      else {
+        const { paise, commissionPaise } = await useSessions(tx, items, 'lost', row.salon.ownerId, await commissionFor(row, tx))
+        await tx.beautyAppointment.update({ where: { orderId }, data: { planPaise: paise, commissionPaise } })
+      }
       if (keptPaise) {
         const commissionPaise = shareOf(keptPaise, await commissionFor(row, tx))
-        await tx.beautyAppointment.update({ where: { orderId }, data: { commissionPaise } })
+        await tx.beautyAppointment.update({ where: { orderId }, data: { commissionPaise: { increment: commissionPaise } } })
         await postEntry(tx, {
           accountId: row.salon.ownerId, amountPaise: keptPaise - commissionPaise, kind: 'beauty.late-fee', reference: `beauty-fee:${orderId}`,
         })
@@ -115,7 +124,7 @@ const ignoreConflict = (error: unknown) => {
 export async function settlePaid(orderId: string) {
   try {
     const row = await db.beautyAppointment.findUniqueOrThrow({ where: { orderId }, include: { order: true } })
-    if (row.order.status !== 'awaiting_payment' || row.paidPaise < Number(row.order.totalPaise)) return
+    if (row.order.status !== 'awaiting_payment' || row.paidPaise < payFirst(row, Number(row.order.totalPaise))) return
     const salon = await loadSalon(row.salonId)
     const answerBy = salon.autoConfirm ? null : await answerTime(salon, row.startAt)
     await changeOrderStatus({
@@ -145,10 +154,11 @@ async function move(row: VisitRow, { by, actorId }: Mover, { startAt: at, staffI
   const startAt = new Date(at)
   if (startAt.getTime() < Date.now()) throw ApiError.validation({ startAt: 'This time is over.' })
   const settings = await getSettings()
-  if (startAt.getTime() > Date.now() + (settings.maxDaysAhead + 1) * DAY) {
-    throw ApiError.validation({ startAt: `You can book up to ${settings.maxDaysAhead} days ahead.` })
-  }
   const items = row.items.filter((item) => item.state === 'planned')
+  const ahead = daysAhead(items.map(({ service }) => service.category), settings)
+  if (startAt.getTime() > Date.now() + (ahead + 1) * DAY) throw ApiError.validation({ startAt: `You can book up to ${ahead} days ahead.` })
+  const until = await planEnd(items)
+  if (until && startAt >= until) throw ApiError.validation({ startAt: 'The package that pays for this visit ends before.' })
   if (
     items.some((item) => item.needsPatchTest && !item.patchResult) &&
     startAt.getTime() < Date.now() + settings.patchTestHours * 3_600_000
@@ -156,7 +166,10 @@ async function move(row: VisitRow, { by, actorId }: Mover, { startAt: at, staffI
     throw ApiError.validation({ startAt: `This service needs a patch test ${settings.patchTestHours} hours before.` })
   }
   const salon = await loadSalon(row.salonId)
+  const noClinic = items.some(({ service }) => service.category === 'laser') && clinicReason(salon, dayOf(startAt))
+  if (noClinic) throw ApiError.validation({ startAt: noClinic })
   const lines = linesOf(salon, items, staffId)
+  const travelMinutes = awayOf(row)?.travelMinutes
   // A customer who moves to a salon that confirms by itself needs no answer.
   const answerBy =
     by === 'customer' ? await answerTime(salon, startAt) : new Date(Math.min(Date.now() + settings.moveAnswerMinutes * 60_000, startAt.getTime()))
@@ -166,10 +179,10 @@ async function move(row: VisitRow, { by, actorId }: Mover, { startAt: at, staffI
     alsoSave: async (tx) => {
       await lock(tx, orderId)
       await lockCalendar(tx, resourcesOf(salon))
-      const placed = placeVisit(await toSteps(salon, lines, dayOf(startAt), tx, orderId), startAt.getTime())
+      const placed = planVisit(await toSteps(salon, lines, dayOf(startAt), tx, orderId, travelMinutes), startAt.getTime(), row.place === 'home')
       if (!placed) throw refuse('This time is not free. Please choose another one.', 'SLOT_TAKEN')
       await freeTime(tx, orderId)
-      await takeTime(tx, module, orderId, takenBy(placed))
+      await takeTime(tx, module, orderId, takenBy(placed, travelMinutes))
       for (const [i, item] of items.entries()) await saveTime(tx, item.id, placed[i]!)
       await tx.beautyAppointment.update({
         where: { orderId },
@@ -184,7 +197,7 @@ async function move(row: VisitRow, { by, actorId }: Mover, { startAt: at, staffI
 const saveTime = (tx: Tx, id: string, placed: Placed) =>
   tx.beautyAppointmentItem.update({
     where: { id },
-    data: { staffId: placed.personId, chairId: placed.placeId, startAt: new Date(placed.start), endAt: new Date(placed.end) },
+    data: { staffId: placed.personId, chairId: placed.placeId === HOME ? null : placed.placeId, startAt: new Date(placed.start), endAt: new Date(placed.end) },
   })
 
 const confirmMove = (orderId: string, actorId?: string) =>
@@ -229,6 +242,10 @@ export async function salonStep(ownerId: string, salonId: string, orderId: strin
     if (status === 'awaiting_payment') throw refuse('The customer has not paid yet.')
     await confirmMove(orderId, ownerId)
     void closeSalonCard(orderId)
+  } else if (step.to === 'on_the_way') {
+    if (row.place !== 'home') throw refuse('This visit is at the salon.')
+    if (dayOf(row.startAt) !== dayOf(new Date())) throw refuse('Leave on the day of the visit.')
+    await changeOrderStatus({ module, flow, id: orderId, to: 'on_the_way', actorId: ownerId })
   } else if (step.to === 'checked_in') {
     if (dayOf(row.startAt) !== dayOf(new Date())) throw refuse('A customer can check in on the day of the visit.')
     await changeOrderStatus({ module, flow, id: orderId, to: 'checked_in', actorId: ownerId })
@@ -250,16 +267,17 @@ const itemOf = (row: VisitRow, itemId: string) => {
 
 /** Counts the bill again from its services, and the time from the services that are left. */
 async function recount(tx: Tx, orderId: string) {
+  const visit = await tx.beautyAppointment.findUniqueOrThrow({ where: { orderId } })
   const items = (await tx.beautyAppointmentItem.findMany({ where: { appointmentId: orderId } })).filter(isLive)
-  await tx.order.update({ where: { id: orderId }, data: { totalPaise: sum(items.map((item) => item.pricePaise)) } })
+  await tx.order.update({ where: { id: orderId }, data: { totalPaise: sum(items.map((item) => item.pricePaise)) + visit.travelPaise } })
   await freeTime(tx, orderId)
-  const spans = items
+  const placed = items
     .filter((item) => item.state !== 'done')
-    .flatMap((item) => {
+    .map((item) => {
       const { personBusy, placeBusy } = spansOf(item.work as Work, item.startAt.getTime())
-      return takenBy([{ personId: item.staffId, placeId: item.chairId, start: 0, end: 0, personBusy, placeBusy }])
+      return { personId: item.staffId, placeId: item.chairId ?? HOME, start: 0, end: 0, personBusy, placeBusy }
     })
-  await takeTime(tx, module, orderId, spans)
+  await takeTime(tx, module, orderId, takenBy(placed, awayOf(visit)?.travelMinutes))
   if (items.length) {
     await tx.beautyAppointment.update({
       where: { orderId },
@@ -282,8 +300,9 @@ export async function dropItem(ownerId: string, salonId: string, orderId: string
   }
   await db.$transaction(async (tx) => {
     await lock(tx, orderId)
-    await lockCalendar(tx, [item.staffId, item.chairId])
+    await lockCalendar(tx, [item.staffId, ...(item.chairId ? [item.chairId] : [])])
     await changeItem(tx, itemId, 'planned', { state: 'refused', record: reason })
+    await freeSessions(tx, [item])
     // An answer to a proposal that replaces it makes no sense any more.
     await tx.beautyAppointmentItem.updateMany({ where: { replacesId: itemId, state: 'proposed' }, data: { state: 'refused' } })
     await recount(tx, orderId)
@@ -362,18 +381,21 @@ async function planExtra(tx: Tx, row: VisitRow, input: z.infer<typeof proposeIte
   await lockCalendar(tx, resourcesOf(salon))
   const replaced = input.replacesId ? itemOf(row, input.replacesId) : null
   const live = row.items.filter((item) => isLive(item) && item.id !== replaced?.id)
+  const isHome = row.place === 'home'
+  // Nobody else travels to a home for one more service.
+  const staffId = input.staffId ?? replaced?.staffId ?? (isHome ? row.items[0]!.staffId : null)
   // Only the last service can get longer without moving the others.
   const last = Math.max(0, ...live.map((item) => spansOf(item.work as Work, item.startAt.getTime()).clean))
   if (replaced && live.some((item) => item.startAt > replaced.startAt && item.state !== 'done')) {
-    const line = toLines(salon, [{ ...input, staffId: input.staffId ?? replaced.staffId }])[0]!
+    const line = toLines(salon, [{ ...input, staffId }], isHome)[0]!
     const next = Math.min(...live.filter((item) => item.startAt > replaced.startAt).map((item) => item.startAt.getTime()))
     if (spansOf(line.work, replaced.startAt.getTime()).clean > next) {
       throw refuse('This takes longer than there is time before the next service. Move the next service first.', 'NO_TIME')
     }
   }
   const start = replaced ? replaced.startAt.getTime() : Math.max(last, Math.ceil(Date.now() / 60_000) * 60_000, row.startAt.getTime())
-  const lines = toLines(salon, [{ ...input, staffId: input.staffId ?? replaced?.staffId ?? null }])
-  const steps = await toSteps(salon, lines, dayOf(new Date(start)), tx, row.orderId)
+  const lines = toLines(salon, [{ ...input, staffId }], isHome)
+  const steps = await toSteps(salon, lines, dayOf(new Date(start)), tx, row.orderId, awayOf(row)?.travelMinutes)
   // The other services of this visit still take their time.
   for (const { people, places } of steps) {
     for (const item of live.filter((one) => one.state !== 'done')) {
@@ -384,7 +406,7 @@ async function planExtra(tx: Tx, row: VisitRow, input: z.infer<typeof proposeIte
       if (place) place.busy = [...place.busy, ...placeBusy]
     }
   }
-  const placed = placeVisit(steps, start)
+  const placed = planVisit(steps, start, isHome)
   if (!placed) throw refuse('There is no free time for this. Choose another person or a shorter service.', 'NO_TIME')
   return { line: lines[0]!, placed: placed[0]!, pricePaise: pricesOf(lines, placed)[0]! }
 }
@@ -417,7 +439,10 @@ async function acceptItem(orderId: string, itemId: string) {
     if (item.state !== 'proposed') throw refuse('This was already answered.', 'ORDER_CHANGED')
     const plan = { serviceId: item.serviceId, optionId: item.optionId, addonIds: item.addonIds, staffId: item.staffId, replacesId: item.replacesId }
     const { placed } = await planExtra(tx, row, plan)
-    if (item.replacesId) await changeItem(tx, item.replacesId, 'planned', { state: 'refused', record: 'Replaced by another choice.' })
+    if (item.replacesId) {
+      await changeItem(tx, item.replacesId, 'planned', { state: 'refused', record: 'Replaced by another choice.' })
+      await freeSessions(tx, [itemOf(row, item.replacesId)])
+    }
     // The price stays the one the customer said yes to.
     await changeItem(tx, itemId, 'proposed', { state: 'planned' })
     await saveTime(tx, itemId, placed)
@@ -445,15 +470,18 @@ export async function closeBill(ownerId: string, salonId: string, orderId: strin
         throw refuse('Finish every service first, or take it off the visit.', 'NOT_FINISHED')
       }
       const totalPaise = Number(row.order.totalPaise)
-      const bill = settle(totalPaise, row.paidPaise, await commissionFor(row, tx))
+      const bps = await commissionFor(row, tx)
+      const bill = settle(totalPaise, row.paidPaise, bps, row.travelPaise)
       if (bill.collectPaise && !input.paidBy) throw ApiError.validation({ paidBy: 'Choose how the customer paid the rest.' })
+      const plan = await useSessions(tx, row.items.filter(isLive), 'used', row.salon.ownerId, bps)
       await tx.beautyAppointment.update({
         where: { orderId },
         data: {
+          planPaise: plan.paise,
           collectedPaise: bill.collectPaise,
           collectedBy: bill.collectPaise ? input.paidBy! : '',
           refundPaise: bill.refundPaise,
-          commissionPaise: bill.commissionPaise,
+          commissionPaise: bill.commissionPaise + plan.commissionPaise,
           completedAt: new Date(),
           suggestedNextDate: input.suggestedNextDate ? new Date(input.suggestedNextDate) : null,
         },
@@ -511,22 +539,26 @@ export async function saveNote(ownerId: string, salonId: string, orderId: string
 export async function salonDay(salonId: string, date: string): Promise<SalonDayDto> {
   const { start, end: until } = wholeDay(date)
   const within = { gte: new Date(start), lt: new Date(until) }
-  const [bills, noShows] = await Promise.all([
+  const [bills, noShows, shop] = await Promise.all([
     db.beautyAppointment.aggregate({
       where: { salonId, completedAt: within, order: { status: 'completed' } },
       _count: true,
-      _sum: { paidPaise: true, refundPaise: true, collectedPaise: true, commissionPaise: true },
+      _sum: { paidPaise: true, refundPaise: true, collectedPaise: true, commissionPaise: true, planPaise: true },
     }),
     db.beautyAppointment.count({ where: { salonId, startAt: within, order: { status: 'no_show' } } }),
+    shopTotals(salonId, within),
   ])
-  const { paidPaise, refundPaise, collectedPaise, commissionPaise } = bills._sum
-  const onlinePaise = (paidPaise ?? 0) - (refundPaise ?? 0)
-  const salonPaise = collectedPaise ?? 0
+  const { paidPaise, refundPaise, collectedPaise } = bills._sum
+  const planPaise = bills._sum.planPaise ?? 0
+  const onlinePaise = (paidPaise ?? 0) - (refundPaise ?? 0) + planPaise + shop.onlinePaise
+  const salonPaise = (collectedPaise ?? 0) + shop.salonPaise
+  const commissionPaise = (bills._sum.commissionPaise ?? 0) + shop.commissionPaise
   return {
-    date, noShows, visits: bills._count, onlinePaise, salonPaise,
+    date, noShows, visits: bills._count, onlinePaise, salonPaise, planPaise,
+    shopPaise: shop.onlinePaise + shop.salonPaise,
     salesPaise: onlinePaise + salonPaise,
-    commissionPaise: commissionPaise ?? 0,
-    balancePaise: onlinePaise - (commissionPaise ?? 0),
+    commissionPaise,
+    balancePaise: onlinePaise - commissionPaise,
   }
 }
 export const ownerBalance = async (ownerId: string) => ({ balancePaise: await balanceOf(ownerId) })

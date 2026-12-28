@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
-import { beautyReviewSchema, salonPageSchema, serviceCategories } from '@shared/contracts/beauty'
+import { beautyReviewSchema, salonPageSchema, serviceCategories, shopSchema } from '@shared/contracts/beauty'
 import type { ServiceDto, StaffDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
@@ -9,7 +9,7 @@ import { Chip, Chips, Failed, Footer, Header, Option, Photo, Press, Sheet, Skele
 import { useLoad } from '../../kit/useLoad'
 import { Button, color, themed } from '../../ui'
 import { gap } from './layout'
-import { MAX_ITEMS, asksWho, categoryNames, dateOf, duration, genderNames, hoursOn, isFromPrice, levelNames, minutesOf, nameOf, priceOf, servesNames, servicesFor, showDay, totalOf } from './model'
+import { MAX_ITEMS, asksWho, categoryNames, dateOf, duration, genderNames, hoursOn, isFromPrice, levelNames, minutesOf, nameOf, percent, priceOf, servesNames, servicesFor, showDay, totalOf } from './model'
 import type { Choice } from './model'
 import { Heart, Rating } from './SalonCard'
 import { useBeauty } from './store'
@@ -24,6 +24,8 @@ export function SalonPage({ id }: { id: string }) {
   const { data, error, reload } = useLoad(load, 0, `beauty-salon-${id}`)
   const loadReviews = useCallback(() => api(`/beauty/salons/${id}/reviews`, reviewsSchema), [id])
   const { data: reviews } = useLoad(loadReviews, 0, `beauty-reviews-${id}`)
+  const loadShop = useCallback(() => api(`/beauty/salons/${id}/shop`, shopSchema), [id])
+  const { data: shop } = useLoad(loadShop, 0, `beauty-shop-${id}`)
   const [picks, setPicks] = useState<Choice[]>([])
   const [choosing, setChoosing] = useState<ServiceDto>()
   const [who, setWho] = useState<'women' | 'men'>()
@@ -41,6 +43,7 @@ export function SalonPage({ id }: { id: string }) {
   const { salon, services, staff } = data
   const doers = (service: ServiceDto) => staff.filter(({ serviceIds }) => serviceIds.includes(service.id))
   const { latitude, longitude } = salon.location
+  const shopParts = shop ? [shop.plans.length && 'packages', shop.products.length && 'products', shop.courses.length && 'courses'].filter(Boolean) : []
   const shown = servicesFor(services, who)
 
   return (
@@ -55,11 +58,19 @@ export function SalonPage({ id }: { id: string }) {
           </View>
           <Words>{[salon.addressLine, salon.area, salon.city].filter(Boolean).join(', ')}</Words>
           <Words>{servesNames[salon.serves]} · Usually today {hoursOn(salon.hours, today)}</Words>
+          {salon.offersHome && <Words>Also comes to your home, up to {salon.homeRadiusKm} km{salon.travelPaise ? ` · travel ${rupees(salon.travelPaise)}` : ' · no travel charge'}</Words>}
+          {salon.isClinic && <Words>Clinic with a checked licence</Words>}
           {salon.description ? <Words>{salon.description}</Words> : null}
           <TextLink label="Show on the map" onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`)} />
           {!salon.isAcceptingBookings && <Words style={text.error}>This salon is not taking bookings right now.</Words>}
         </View>
 
+        {shopParts.length > 0 && (
+          <Press onPress={() => open({ name: 'shop', salon })} style={box.card}>
+            <Words style={text.strong}>Also from this salon</Words>
+            <Words style={styles.price}>See {shopParts.join(', ')}</Words>
+          </Press>
+        )}
         {salon.serves === 'all' && asksWho(services) && (
           <Chips>
             <Chip label="All" on={!who} onPress={() => setWho(undefined)} />
@@ -83,6 +94,8 @@ export function SalonPage({ id }: { id: string }) {
                       <Words style={styles.price}>{service.options.length > 1 ? 'From ' : ''}{rupees(from)} · {duration(Math.min(...service.options.map(({ id: optionId }) => minutesOf({ addonIds: [], optionId, service }))))}</Words>
                       {salon.serves === 'all' && service.forWhom !== 'all' && <Words style={text.small}>{servesNames[service.forWhom]}</Words>}
                       {service.description ? <Words style={text.small}>{service.description}</Words> : null}
+                      {salon.offersHome && service.isAtHome && <Words style={text.small}>Also at your home</Words>}
+                      {service.advanceBps > 0 && <Words style={text.small}>{percent(service.advanceBps)} is paid when booking</Words>}
                       {service.comboOf.length > 0 && <Words style={text.small}>Includes {service.comboOf.map((part) => services.find((one) => one.id === part)?.name).filter(Boolean).join(', ')}</Words>}
                       {service.needsPatchTest && <Words style={text.small}>Needs a patch test at the salon before</Words>}
                     </View>

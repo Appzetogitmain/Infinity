@@ -1,10 +1,13 @@
 import { z } from 'zod'
 import { locationSchema, phoneSchema } from '../accounts'
+import { addressSchema } from '../addresses'
 import { dayExceptionsSchema, weekHoursSchema } from '../booking'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 
-/** Contracts for Beauty, Salon & Spa (M11), release 1. Money is whole paise; percentages are bps: 1550 is 15.5%. */
+export * from './shop'
+
+/** Contracts for Beauty, Salon & Spa (M11). What a salon sells besides visits is in shop.ts. Money is whole paise; percentages are bps: 1550 is 15.5%. */
 const price = paiseSchema.max(10_000_000, 'This price is too high.')
 const bps = z.number().int().min(0).max(10_000)
 const text = (max: number) => z.string().trim().max(max)
@@ -15,10 +18,10 @@ export const approvalStatuses = ['pending', 'approved', 'rejected'] as const
 export const genders = ['men', 'women', 'all'] as const
 export const staffLevels = ['junior', 'senior', 'expert'] as const
 export type StaffLevel = (typeof staffLevels)[number]
-/** The kinds of service at the salon: F01, F10, F02, F03, F06, F07 and F05. */
-export const serviceCategories = ['hair', 'hair_treatment', 'skin', 'makeup', 'nails', 'grooming', 'spa'] as const
+/** The kinds of service: F01, F10, F02, F03, F08, F06, F07, F05 and F13. */
+export const serviceCategories = ['hair', 'hair_treatment', 'skin', 'makeup', 'bridal', 'nails', 'grooming', 'spa', 'laser'] as const
 export type ServiceCategory = (typeof serviceCategories)[number]
-/** A spa service is only done in a room, skin care in both, and everything else at a chair. */
+/** Spa and laser are only done in a room, skin care and bridal in both, and everything else at a chair. */
 export const placeKinds = ['chair', 'room'] as const
 export type PlaceKind = (typeof placeKinds)[number]
 /** What the professional confirms: clean tools before the start, or a new blade before the end. */
@@ -49,6 +52,11 @@ export const beautySettingsSchema = z
     patchTestHours: z.number().int().min(0).max(168).default(24),
     slotStepMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(30)]).default(15),
     maxDaysAhead: z.number().int().min(1).max(180).default(60),
+    /** Weddings are planned long before. */
+    bridalDaysAhead: z.number().int().min(1).max(540).default(365),
+    /** Commission on products and courses. A visit of a package has the commission of a visit. */
+    productBps: bps.default(0),
+    courseBps: bps.default(0),
   })
   .strict()
 export type BeautySettings = z.infer<typeof beautySettingsSchema>
@@ -70,6 +78,15 @@ const salonDetails = {
     .default(''),
   serves: z.enum(genders),
 }
+/** Visits at the home of the customer (F09). The salon sets how far it goes and what the way costs. */
+const homeVisits = {
+  offersHome: z.boolean(),
+  /** One amount for each visit, on its own line of the bill. */
+  travelPaise: paiseSchema.max(1_000_000, 'This price is too high.'),
+  homeRadiusKm: z.number().int().min(1).max(50),
+  /** Kept free before and after the visit. */
+  travelMinutes: minutes(180),
+}
 const salonOperations = {
   description: text(500),
   photos: z.array(imageSchema.refine((image) => image !== '', 'Add a photo.')).max(10),
@@ -77,6 +94,7 @@ const salonOperations = {
   exceptions: dayExceptionsSchema,
   /** Off: the salon answers every booking itself. */
   autoConfirm: z.boolean(),
+  ...homeVisits,
 }
 export const salonInputSchema = z.object({
   ...salonDetails,
@@ -86,6 +104,18 @@ export const salonInputSchema = z.object({
 })
 export type SalonInput = z.infer<typeof salonInputSchema>
 export const salonUpdateSchema = z.object({ ...salonOperations, isAcceptingBookings: z.boolean() }).partial().strict()
+
+/** The licence for laser and other clinic treatments (F13). An admin checks it. */
+export const clinicInputSchema = z.object({
+  licenceNumber: text(60).min(3, 'Enter the licence number.'),
+  licenceUntil: z.iso.date(),
+  practitioner: text(80).min(2, 'Enter who is responsible.'),
+  qualification: text(120).min(2, 'Enter the qualification.'),
+  registrationNumber: text(60).min(2, 'Enter the registration number.'),
+  /** A link to the licence. */
+  document: imageSchema.default(''),
+})
+export type ClinicInput = z.infer<typeof clinicInputSchema>
 export const adminSalonUpdateSchema = z
   /** Null: the commission of the settings. */
   .object({ isActive: z.boolean(), commissionBps: bps.nullable() })
@@ -111,6 +141,11 @@ export const salonSchema = z.object({
   isAcceptingBookings: z.boolean(),
   /** The lowest price of its services. Null: none yet. */
   fromPaise: z.number().int().nullable(),
+  offersHome: z.boolean(),
+  travelPaise: z.number().int(),
+  homeRadiusKm: z.number().int(),
+  /** Has a checked licence that is still valid. */
+  isClinic: z.boolean(),
   distanceKm: z.number().nullable(),
 })
 export type SalonDto = z.infer<typeof salonSchema>
@@ -124,6 +159,11 @@ export const ownedSalonSchema = salonSchema.extend({
   status: z.enum(approvalStatuses),
   rejectionReason: z.string(),
   commissionBps: z.number().int().nullable(),
+  travelMinutes: z.number().int(),
+  clinic: clinicInputSchema.nullable(),
+  /** Empty: no licence was sent. */
+  clinicStatus: z.enum(['', ...approvalStatuses]),
+  clinicReason: z.string(),
   createdAt: z.iso.datetime(),
 })
 export type OwnedSalonDto = z.infer<typeof ownedSalonSchema>
@@ -137,6 +177,8 @@ export const browseSalonsSchema = z
     category: z.enum(serviceCategories).optional(),
     serves: z.enum(genders).optional(),
     minRating: z.coerce.number().min(0).max(5).optional(),
+    /** Only salons that come to the customer. */
+    atHome: z.enum(['true', 'false']).optional(),
   })
   .refine((q) => (q.latitude === undefined) === (q.longitude === undefined), {
     path: ['latitude'],
@@ -185,6 +227,11 @@ export const serviceInputSchema = z
     products: z.array(text(80).min(1)).max(30).default([]),
     /** Days after the visit in which a repair is free. 0: none. */
     repairDays: z.number().int().min(0).max(30).default(0),
+    /** Can also be done at the home of the customer. */
+    isAtHome: z.boolean().default(false),
+    /** The part that is paid when booking, such as for a wedding. Kept when the customer cancels later than the days below. */
+    advanceBps: bps.default(0),
+    freeCancelDays: z.number().int().min(0).max(180).default(0),
     /** This service is a combo of these. Its price is never above their sum. */
     comboOf: z.array(z.uuid()).max(6).refine(unique, 'A service is in the combo twice.').default([]),
     isActive: z.boolean().default(true),
@@ -194,6 +241,8 @@ export const serviceInputSchema = z
     path: ['gapMinutes'],
     message: 'Enter the waiting time, or leave the work after it empty.',
   })
+  .refine((s) => s.advanceBps > 0 || s.freeCancelDays === 0, { path: ['freeCancelDays'], message: 'Enter the advance first.' })
+  .refine((s) => !(s.isAtHome && s.category === 'laser'), { path: ['isAtHome'], message: 'Laser is only done at the clinic.' })
   .refine((s) => s.comboOf.length !== 1, { path: ['comboOf'], message: 'A combo has at least two services.' })
 export type ServiceInput = z.infer<typeof serviceInputSchema>
 export const serviceSchema = z.object({
@@ -215,6 +264,9 @@ export const serviceSchema = z.object({
   safetyCheck: z.enum(safetyChecks),
   products: z.array(z.string()),
   repairDays: z.number().int(),
+  isAtHome: z.boolean(),
+  advanceBps: z.number().int(),
+  freeCancelDays: z.number().int(),
   comboOf: z.array(z.uuid()),
   isActive: z.boolean(),
   sortOrder: z.number().int(),
@@ -233,6 +285,8 @@ export const staffInputSchema = z.object({
   gender: z.enum(['male', 'female', 'other']),
   level: z.enum(staffLevels).default('junior'),
   about: text(300).default(''),
+  /** Needed for laser, such as "Certified laser technician". */
+  qualification: text(120).default(''),
   /** The services this person can do. */
   serviceIds: z.array(z.uuid()).max(300).refine(unique, 'A service is in the list twice.').default([]),
   /** Null: the opening hours of the salon. */
@@ -248,6 +302,7 @@ export const staffSchema = z.object({
   gender: z.enum(['male', 'female', 'other']),
   level: z.enum(staffLevels),
   about: z.string(),
+  qualification: z.string(),
   serviceIds: z.array(z.uuid()),
 })
 export type StaffDto = z.infer<typeof staffSchema>
@@ -276,14 +331,22 @@ export const visitItemSchema = z.object({
   staffId: z.uuid().nullable().default(null),
 })
 export type VisitItem = z.infer<typeof visitItemSchema>
+export const visitPlaces = ['salon', 'home'] as const
 const visit = { salonId: z.uuid(), items: z.array(visitItemSchema).min(1, 'Choose a service.').max(8) }
+const terms = {
+  place: z.enum(visitPlaces).default('salon'),
+  /** A package or membership of the customer that pays for services or makes them cheaper. */
+  saleId: z.uuid().nullable().default(null),
+}
 
-export const slotSearchSchema = z.object({ ...visit, date: z.iso.date() })
+export const slotSearchSchema = z.object({ ...visit, ...terms, date: z.iso.date() })
 export const slotSchema = z.object({
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   /** The price can differ with the experience of the person. */
   totalPaise: z.number().int(),
+  /** The part that must be paid when booking. */
+  advancePaise: z.number().int(),
   staffIds: z.array(z.uuid()),
 })
 export type SlotDto = z.infer<typeof slotSchema>
@@ -304,6 +367,9 @@ export const healthAnswersSchema = z.object({
 export const bookVisitSchema = z
   .object({
     ...visit,
+    ...terms,
+    /** Only for a visit at home. */
+    address: addressSchema.nullable().default(null),
     startAt: z.iso.datetime(),
     payBy: z.enum(['online', 'salon']),
     /** What the customer saw. A different price now is refused. */
@@ -315,6 +381,7 @@ export const bookVisitSchema = z
     /** The salon may keep notes about hair, skin and style for the next visit. */
     mayKeepNotes: z.boolean().default(false),
   })
+  .refine((b) => b.place === 'salon' || b.address, { path: ['address'], message: 'Choose your address.' })
   .refine((b) => !b.isForChild || b.adultPresent, { path: ['adultPresent'], message: 'An adult must be with the child.' })
 export type BookVisit = z.infer<typeof bookVisitSchema>
 
@@ -378,6 +445,8 @@ export const appointmentItemSchema = z.object({
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   pricePaise: z.number().int(),
+  /** One visit of a package pays for it. */
+  isFromPlan: z.boolean(),
   state: z.enum(itemStates),
   replacesId: z.uuid().nullable(),
   needsPatchTest: z.boolean(),
@@ -401,6 +470,12 @@ export const appointmentSchema = z.object({
   customer: z.object({ name: z.string(), phone: z.string() }),
   isWalkIn: z.boolean(),
   isRepair: z.boolean(),
+  place: z.enum(visitPlaces),
+  address: addressSchema.nullable(),
+  /** Part of the total. */
+  travelPaise: z.number().int(),
+  /** Paid when booking, and kept when the customer cancels late. Part of the total. */
+  advancePaise: z.number().int(),
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   items: z.array(appointmentItemSchema),
@@ -440,6 +515,8 @@ export type ListVisits = z.infer<typeof listVisitsSchema>
 /** What the salon may do to a visit. Starting and ending happen on each service. */
 export const salonStepSchema = z.discriminatedUnion('to', [
   z.object({ to: z.literal('confirmed') }),
+  /** Only for a visit at home. */
+  z.object({ to: z.literal('on_the_way') }),
   z.object({ to: z.literal('checked_in') }),
   z.object({ to: z.literal('no_show') }),
   z.object({ to: z.literal('declined'), reason: text(300).min(3, 'Enter a reason.') }),
@@ -475,6 +552,9 @@ export const salonDaySchema = z.object({
   date: z.iso.date(),
   visits: z.number().int(),
   salesPaise: z.number().int(),
+  /** Parts of the sales: visits of packages, and products and courses. */
+  planPaise: z.number().int(),
+  shopPaise: z.number().int(),
   /** Paid through the app, and at the salon. Together they are the sales. */
   onlinePaise: z.number().int(),
   salonPaise: z.number().int(),

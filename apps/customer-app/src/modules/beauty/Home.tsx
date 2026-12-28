@@ -24,6 +24,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<ServiceCategory>()
   const [serves, setServes] = useState<'women' | 'men'>()
+  const [atHome, setAtHome] = useState(false)
   const [today] = useState(() => dateOf(Date.now()))
   useEffect(() => {
     const timer = setTimeout(() => setSearch(typed.trim()), 400)
@@ -39,6 +40,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   if (search) query.set('search', search)
   if (category) query.set('category', category)
   if (serves) query.set('serves', serves)
+  if (atHome) query.set('atHome', 'true')
   const path = `/beauty/salons?${query.toString()}`
   const load = useCallback(() => api(path, listSchema), [path])
   const { data: salons, error, isLoading, reload } = useLoad(load, 0, path)
@@ -54,6 +56,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
         right={
           <>
             <IconButton icon={icons.heart} label="Saved salons" onPress={() => open({ name: 'saved' })} />
+            <IconButton icon={icons.bag} label="Your packages, products and courses" onPress={() => open({ name: 'purchases' })} />
             <IconButton icon={icons.receipt} label="Your visits" onPress={() => open({ name: 'visits' })} />
           </>
         }
@@ -75,6 +78,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
           {serveOptions.map(([id, label]) => (
             <Chip key={id} label={label} on={serves === id} onPress={() => setServes(serves === id ? undefined : id)} />
           ))}
+          <Chip label="At my home" on={atHome} onPress={() => setAtHome(!atHome)} />
         </Chips>
         {isLoading ? (
           <SkeletonList heights={[230, 230]} />

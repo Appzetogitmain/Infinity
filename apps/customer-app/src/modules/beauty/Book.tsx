@@ -1,22 +1,25 @@
 import { useCallback, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import { appointmentSchema, bookVisitSchema, slotListSchema } from '@shared/contracts/beauty'
+import { appointmentSchema, bookVisitSchema, saleSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { SalonDto, ServiceCategory, SlotDto } from '@shared/contracts/beauty'
+import { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
-import { BillCard, Chip, Chips, Field, Footer, Header, Option, Words, box, text } from '../../kit/parts'
+import { BillCard, Chip, Chips, Field, Footer, Header, Option, TextLink, Words, box, text } from '../../kit/parts'
 import { payOnline } from '../../kit/pay'
+import { useLoad } from '../../kit/useLoad'
 import { Button } from '../../ui'
-import { dateOf, nameOf, showWhen, toItem } from './model'
+import { dateOf, nameOf, percent, plansFor, showWhen, toItem } from './model'
 import type { Choice } from './model'
 import { useAction, useBeauty } from './store'
 import { TimePicker } from './Times'
 
+const salesSchema = z.array(saleSchema)
 const skins = [['', 'Not sure'], ['normal', 'Normal'], ['dry', 'Dry'], ['oily', 'Oily'], ['combination', 'Combination'], ['sensitive', 'Sensitive']] as const
 
 /** The time, a few questions about health, and how to pay. */
 export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] }) {
-  const { back, reset, user } = useBeauty()
+  const { back, book: addresses, open, reset, user } = useBeauty()
   const { busy, error, run } = useAction()
   const [today] = useState(() => dateOf(Date.now()))
   const [slot, setSlot] = useState<SlotDto>()
@@ -27,13 +30,31 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
   const [adultPresent, setAdult] = useState(false)
   const [mayKeepNotes, setKeep] = useState(false)
   const [payBy, setPayBy] = useState<'online' | 'salon'>('salon')
+  const [isHome, setHome] = useState(false)
+  const [saleId, setSale] = useState<string | null>(null)
+  const loadSales = useCallback(() => api(`/beauty/sales?kind=plan&status=active&salonId=${salon.id}`, salesSchema), [salon.id])
+  const plans = plansFor(useLoad(loadSales).data ?? [], picks)
+  const place = isHome ? 'home' : 'salon'
+  const address = addresses?.address
+  /** The times and the price are different now. */
+  const change = (set: () => void) => {
+    set()
+    setSlot(undefined)
+    setTurn((now) => now + 1)
+  }
+  const services = picks.map(({ service }) => service)
+  const advanceNames = services.filter(({ advanceBps }) => advanceBps > 0)
+  const freeDays = Math.max(0, ...advanceNames.map(({ freeCancelDays }) => freeCancelDays))
   /** The same booking sent again has the same key, so it is never booked twice. */
   const sent = useRef({ body: '', key: '' })
   const has = (...kinds: ServiceCategory[]) => picks.some(({ service }) => kinds.includes(service.category))
 
   const load = useCallback(
-    (date: string) => api('/beauty/slots/search', slotListSchema, { body: { date, items: picks.map(toItem), salonId: salon.id }, method: 'POST' }),
-    [picks, salon.id]
+    (date: string) =>
+      api(saleId ? '/beauty/appointments/slots' : '/beauty/slots/search', slotListSchema, {
+        body: { date, items: picks.map(toItem), place, saleId, salonId: salon.id }, method: 'POST',
+      }),
+    [picks, place, saleId, salon.id]
   )
 
   const book = async () => {
@@ -41,7 +62,8 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
     const worked = await run(async () => {
       if (isForChild && !adultPresent) throw new Error('An adult must be with the child.')
       const body = bookVisitSchema.parse({
-        adultPresent, health, isForChild, items: picks.map(toItem), mayKeepNotes, note, payBy, salonId: salon.id,
+        adultPresent, health, isForChild, items: picks.map(toItem), mayKeepNotes, note, payBy, place, saleId, salonId: salon.id,
+        address: isHome ? address : null,
         expectedTotalPaise: slot.totalPaise,
         startAt: slot.startAt,
       })
@@ -52,10 +74,14 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
       if (visit.status === 'awaiting_payment') await payOnline(visit.id, user.phone).catch(() => {})
       reset({ id: visit.id, name: 'visit' })
     })
-    if (worked || (isForChild && !adultPresent)) return
+    if (worked || (isForChild && !adultPresent) || (isHome && !address)) return
     setSlot(undefined)
     setTurn((now) => now + 1) // the time or the price may have changed: ask again
   }
+
+  const advancePaise = slot?.advancePaise ?? 0
+  const nowPaise = !slot ? 0 : payBy === 'online' ? slot.totalPaise : advancePaise
+  const later = isHome ? 'at the visit' : 'at the salon'
 
   return (
     <>
@@ -69,13 +95,41 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
             </View>
           ))}
         </View>
-        <TimePicker key={turn} load={load} onPick={setSlot} picked={slot} />
+        {salon.offersHome && services.every(({ isAtHome }) => isAtHome) && (
+          <View accessibilityRole="radiogroup" style={box.card}>
+            <Words style={text.strong}>Where?</Words>
+            <Option label="At the salon" on={!isHome} onPress={() => change(() => setHome(false))} role="radio" />
+            <Option label="At my home" on={isHome} onPress={() => change(() => setHome(true))} price={salon.travelPaise ? `+ ${rupees(salon.travelPaise)} travel` : 'No travel charge'} role="radio" />
+            {isHome && (
+              <>
+                <Words>{address ? [address.line, address.landmark, address.city].filter(Boolean).join(', ') : 'Where should we come?'}</Words>
+                <TextLink label={address ? 'Change the address' : 'Add your address'} onPress={() => open({ name: 'addresses' })} />
+              </>
+            )}
+          </View>
+        )}
+        {plans.length > 0 && (
+          <View accessibilityRole="radiogroup" style={box.card}>
+            <Words style={text.strong}>Use your package?</Words>
+            {plans.map((plan) => (
+              <Option
+                key={plan.id}
+                label={[plan.name, plan.discountBps > 0 && `${percent(plan.discountBps)} off other services`].filter(Boolean).join(' · ')}
+                on={saleId === plan.id}
+                onPress={() => change(() => setSale(plan.id))}
+                role="radio"
+              />
+            ))}
+            <Option label="No, pay the normal price" on={!saleId} onPress={() => change(() => setSale(null))} role="radio" />
+          </View>
+        )}
+        <TimePicker isLong={has('bridal')} key={turn} load={load} onPick={setSlot} picked={slot} />
         {slot && (
           <>
             <View style={box.card}>
               <Words style={text.strong}>For your safety</Words>
               <Field label="Allergies (leave empty for none)" maxLength={300} onChangeText={(allergies) => setHealth({ ...health, allergies })} placeholder="Latex, ammonia" value={health.allergies} />
-              {has('skin', 'makeup') && (
+              {has('skin', 'makeup', 'bridal', 'laser') && (
                 <>
                   <Words style={text.small}>Skin type</Words>
                   <Chips>
@@ -85,7 +139,7 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
                 </>
               )}
               {has('hair', 'hair_treatment') && <Field label="Hair colour or henna in the last months?" maxLength={300} onChangeText={(pastColour) => setHealth({ ...health, pastColour })} value={health.pastColour} />}
-              <Option label="This visit is for a child" on={isForChild} onPress={() => setChild(!isForChild)} role="checkbox" />
+              {!has('laser') && <Option label="This visit is for a child" on={isForChild} onPress={() => setChild(!isForChild)} role="checkbox" />}
               {isForChild && <Option label="An adult will be there" on={adultPresent} onPress={() => setAdult(!adultPresent)} role="checkbox" />}
               <Option label="The salon may keep notes about my hair, skin and style" on={mayKeepNotes} onPress={() => setKeep(!mayKeepNotes)} role="checkbox" />
               <Field label="Note for the salon (optional)" maxLength={500} multiline onChangeText={setNote} value={note} {...(has('spa') ? { placeholder: 'Soft or firm pressure, or parts to leave out' } : {})} />
@@ -93,18 +147,31 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
             {slot.totalPaise > 0 && (
               <View accessibilityRole="radiogroup" style={box.card}>
                 <Words style={text.strong}>How do you want to pay?</Words>
-                <Option label="At the salon" on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
-                <Option label="Online now" on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
+                <Option label={advancePaise ? `${rupees(advancePaise)} now, the rest ${later}` : isHome ? 'At the visit' : 'At the salon'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
+                <Option label={advancePaise ? 'Everything now' : 'Online now'} on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
+                {advancePaise > 0 && (
+                  <Words style={text.small}>
+                    {freeDays ? `Cancel free of charge until ${freeDays} days before. After that the salon keeps the advance.` : 'If you cancel late, the salon keeps the advance.'}
+                  </Words>
+                )}
               </View>
             )}
-            <BillCard lines={[]} total={payBy === 'online' ? 'To pay now' : 'To pay at the salon'} totalPaise={slot.totalPaise} />
+            <BillCard
+              lines={[
+                ['Services', slot.totalPaise - (isHome ? salon.travelPaise : 0)],
+                ['Travel', isHome ? salon.travelPaise : 0],
+                [`To pay ${later}`, nowPaise ? slot.totalPaise - nowPaise : 0],
+              ]}
+              total={nowPaise ? 'To pay now' : `To pay ${later}`}
+              totalPaise={nowPaise || slot.totalPaise}
+            />
           </>
         )}
       </ScrollView>
       <Footer problem={error}>
         <Button
           busy={busy}
-          disabled={!slot}
+          disabled={!slot || (isHome && !address)}
           label={slot ? `Book ${showWhen(slot.startAt, today)} · ${rupees(slot.totalPaise)}` : 'Choose a time'}
           onPress={() => void book()}
         />

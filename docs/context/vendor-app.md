@@ -49,6 +49,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: the salon side has home visits, advance, packages, products, courses, orders and the clinic licence. Tried only in the browser with stand-in answers.
 - 2026-12-26, ajaypanchal761: the cards on the home of the restaurant and the grocery store are all white with dark numbers and orange icons; `heroTone` and `statTones` are gone from `src/theme.ts`. The Online/Offline button has no shadow.
 - 2026-12-26, ajaypanchal761: no page has a charcoal top bar any more: the title, back button and filters stand on the light page (`Page` in `src/ui.tsx`). `Choices` for the top of a page is now `inBar`, not `dark`. Only the login photo, the new order alert and the tab bar stay dark.
 - 2026-12-26, ajaypanchal761: restaurant: the Online/Offline button took the place of the wallet in the top bar of Home, and the card "Accepting orders" with "Take a break" is gone (a break is still on Restaurant info). The tab Insights is now Earnings; Insights opens from More and from "Full report". The wallet chip is removed, so the money of the splash flies to the corner. The grocery store is unchanged.

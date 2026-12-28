@@ -37,6 +37,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: migration `20261229100000_beauty_release_2` is written for Beauty and not applied. Only Beauty tables; the `Order` model has one more relation, without a column. The worker has a new job `beauty.sweep-sales`.
 - 2026-12-28, rituRajsinghchouhan: migration `20261228100000_beauty_rooms` is written for Beauty and not applied. Only Beauty tables; `core/booking` did not change.
 - 2026-12-26, rituRajsinghchouhan: added `core/booking` (hours, free times, calendar) with its tables, for every module that sells time. Migration `20261227100000_beauty` is not applied yet.
 - 2026-12-26, shubhamjamliya: the website sound is kept in `app_settings` (`LANDING_SOUND`), with no database change: `/developer/landing-sound` to set, switch and delete it, and the open `GET /sounds/landing` that the website asks every 30 seconds (`core/media/sounds.ts`). Up to 5 MB.

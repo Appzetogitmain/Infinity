@@ -7,6 +7,7 @@ import { ApiRequestError } from '@shared/contracts/http'
 import { z } from 'zod'
 import { api } from '../../api'
 import type { User } from '../../auth'
+import { useAddressBook } from '../../kit/addressBook'
 import { usePages } from '../../kit/pages'
 import { messageOf } from '../../kit/useLoad'
 import type { Choice } from './model'
@@ -15,9 +16,12 @@ export type Route =
   | { name: 'salon'; id: string }
   | { name: 'book'; salon: SalonDto; picks: Choice[] }
   | { name: 'visit'; id: string }
-  | { name: 'move'; id: string }
+  | { name: 'move'; id: string; isLong: boolean }
+  | { name: 'shop'; salon: Pick<SalonDto, 'id' | 'name'> }
+  | { name: 'purchase'; id: string }
   | { name: 'repair'; id: string; service: string }
-  | { name: 'visits' | 'saved' }
+  | { name: 'visits' | 'saved' | 'purchases' }
+  | { name: 'addresses' | 'new-address' }
 
 const listSchema = z.array(salonSchema)
 
@@ -48,6 +52,7 @@ export function useAction() {
 /** The open pages and the saved salons. */
 function useBeautyState(user: User, onClose: () => void) {
   const pages = usePages<Route>()
+  const book = useAddressBook(user.place)
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
     // Without an answer the hearts are empty. Tapping one still works.
@@ -74,7 +79,7 @@ function useBeautyState(user: User, onClose: () => void) {
     },
     [saved]
   )
-  return useMemo(() => ({ ...pages, onClose, saved, toggleSaved, user }), [pages, onClose, saved, toggleSaved, user])
+  return useMemo(() => ({ ...pages, book, onClose, saved, toggleSaved, user }), [pages, book, onClose, saved, toggleSaved, user])
 }
 
 const BeautyContext = createContext<ReturnType<typeof useBeautyState> | undefined>(undefined)

@@ -20,6 +20,7 @@ test('dates and times are Indian', () => {
   assert.equal(m.showDay('2026-12-28', '2026-12-28'), 'Today')
   assert.equal(m.showDay('2026-12-29', '2026-12-28'), 'Tomorrow')
   assert.equal(m.showDay('2027-01-04', '2026-12-28'), 'Mon, 4 Jan')
+  assert.equal(m.showDay('2027-12-20', '2026-12-28'), 'Mon, 20 Dec 2027')
 })
 
 test('the salon answers new requests and new times from the customer only', () => {
@@ -69,4 +70,23 @@ test('spa needs a room, and skin care takes a room or a chair', () => {
   assert.deepEqual(missing('skin', 'room'), [])
   assert.deepEqual(missing('skin', 'chair'), [])
   assert.deepEqual(missing('makeup', 'room'), ['chairs'])
+})
+
+test('laser needs a room, and bridal takes a room or a chair', () => {
+  const staff = [{ isActive: true, serviceIds: ['s'] }]
+  const missing = (category, kind) => m.missingSteps({ chairs: [{ isActive: true, kind }], services: [{ category, id: 's', isActive: true }], staff })
+  assert.deepEqual(missing('laser', 'chair'), ['rooms'])
+  assert.deepEqual(missing('laser', 'room'), [])
+  assert.deepEqual(missing('bridal', 'room'), [])
+  assert.deepEqual(missing('bridal', 'chair'), [])
+})
+
+test('numbers, percentages and dates are read from text', () => {
+  assert.equal(m.toBps('12.5'), 1250)
+  assert.equal(m.toBps(''), 0)
+  assert.ok(Number.isNaN(m.toBps('x')))
+  assert.equal(m.toCount('12'), 12)
+  assert.ok(Number.isNaN(m.toCount('')))
+  assert.equal(m.maskDate('20270201'), '2027-02-01')
+  assert.equal(m.maskDate('2027-0'), '2027-0')
 })

@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { appointmentSchema, salonDaySchema, slotListSchema } from '@contracts/beauty'
+import { appointmentSchema, salonDaySchema, saleSchema, slotListSchema } from '@contracts/beauty'
 import { weekdays } from '@contracts/booking'
 import { app } from '@/app'
 import { db } from '@/config/database'
@@ -149,5 +149,134 @@ describe('Beauty visits', () => {
     await call('post', `/appointments/${id}/review`, customer, { rating: 1 }).expect(409)
     const day = await call('get', `/partner/salons/${salonId}/day?date=${dateOf(new Date())}`, owner).expect(200)
     expect(salonDaySchema.parse(day.body.data)).toMatchObject({ visits: 1, salesPaise: 50_000, salonPaise: 50_000 })
+  })
+})
+
+describe('Beauty packages, products, courses, home and laser', () => {
+  const base = () => `/partner/salons/${salonId}`
+  const buy = (auth: Auth, body: object) => call('post', '/sales', { ...auth, 'Idempotency-Key': randomUUID() }, { salonId, ...body })
+  const pay = (auth: Auth, orderId: string) => request(app).post('/api/v1/payments/wallet').set(auth).send({ orderId })
+  const accountIdOf = async (auth: Auth) =>
+    (await db.accountSession.findFirstOrThrow({ where: { tokenHash: hashToken(auth.Authorization!.slice(7)) } })).accountId
+  const giveMoney = async (auth: Auth, amountPaise: number) =>
+    db.walletEntry.create({ data: { accountId: await accountIdOf(auth), amountPaise, kind: 'topup', reference: `test:${randomUUID()}` } })
+  const balance = async (auth: Auth) =>
+    (await db.walletEntry.aggregate({ where: { accountId: await accountIdOf(auth) }, _sum: { amountPaise: true } }))._sum.amountPaise ?? 0
+
+  it('sells a package, pays a visit with it and gives the rest back', async () => {
+    const buyer = await login('customer')
+    await giveMoney(buyer, 80_000)
+    const plan = await call('post', `${base()}/plans`, owner, {
+      kind: 'package', name: 'Two haircuts', pricePaise: 80_000, validDays: 30, sessions: [{ serviceId, optionId: 'cut', count: 2 }],
+    }).expect(201)
+    const planId = plan.body.data.id as string
+    await buy(buyer, { kind: 'plan', planId, expectedTotalPaise: 1 }).expect(409)
+    const saleId = (await buy(buyer, { kind: 'plan', planId, expectedTotalPaise: 80_000 }).expect(201)).body.data.id as string
+    await pay(buyer, saleId).expect(200)
+    const sale = saleSchema.parse((await call('get', `/sales/${saleId}`, buyer).expect(200)).body.data)
+    expect(sale).toMatchObject({ status: 'active', cancelRefundPaise: 80_000, sessions: [{ left: 2, booked: 0, used: 0 }] })
+    await call('get', `/sales/${saleId}`, customer).expect(404)
+
+    const asked = { salonId, items: items(), date: tomorrow, saleId }
+    const [slot] = slotListSchema.parse((await call('post', '/appointments/slots', buyer, asked).expect(200)).body.data).slots
+    expect(slot!.totalPaise).toBe(0)
+    await call('post', '/appointments/slots', customer, asked).expect(409)
+    const visit = await call('post', '/appointments', { ...buyer, 'Idempotency-Key': randomUUID() }, {
+      salonId, items: items(), saleId, startAt: slot!.startAt, payBy: 'salon', expectedTotalPaise: 0,
+    }).expect(201)
+    const visitId = visit.body.data.id as string
+    await call('post', `/sales/${saleId}/cancel`, buyer, {}).expect(409)
+
+    const path = `${base()}/visits/${visitId}`
+    const before = await balance(owner)
+    await db.beautyAppointment.update({ where: { orderId: visitId }, data: { startAt: new Date() } })
+    const arrived = await call('post', `${path}/status`, owner, { to: 'checked_in' }).expect(200)
+    const itemId = appointmentSchema.parse(arrived.body.data).items[0]!.id
+    await call('post', `${path}/items/${itemId}/start`, owner, {}).expect(200)
+    await call('post', `${path}/items/${itemId}/finish`, owner, {}).expect(200)
+    await call('post', `${path}/bill`, owner, {}).expect(200)
+    expect((await balance(owner)) - before).toBe(40_000)
+
+    const ended = await call('post', `/sales/${saleId}/cancel`, buyer, {}).expect(200)
+    expect(saleSchema.parse(ended.body.data)).toMatchObject({ status: 'cancelled', refundPaise: 40_000 })
+    expect(await balance(buyer)).toBe(40_000)
+  })
+
+  it('sells the last product once, and puts a cancelled one back', async () => {
+    const product = await call('post', `${base()}/products`, owner, { name: 'Shampoo', pricePaise: 30_000, stock: 1 }).expect(201)
+    const order = { kind: 'product', payBy: 'salon', expectedTotalPaise: 30_000, lines: [{ productId: product.body.data.id, quantity: 1 }] }
+    const other = await login('customer')
+    const answers = await Promise.all([buy(customer, order), buy(other, order)])
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+    const winner = answers.findIndex(({ status }) => status === 201)
+    await call('post', `/sales/${answers[winner]!.body.data.id}/cancel`, [customer, other][winner]!, {}).expect(200)
+    const again = (await buy(customer, order).expect(201)).body.data.id as string
+    await call('post', `${base()}/sales/${again}/ready`, owner).expect(200)
+    await call('post', `${base()}/sales/${again}/hand-over`, owner, {}).expect(422)
+    const done = await call('post', `${base()}/sales/${again}/hand-over`, owner, { paidBy: 'cash' }).expect(200)
+    expect(saleSchema.parse(done.body.data)).toMatchObject({ status: 'completed', paidPaise: 30_000, duePaise: 0 })
+  })
+
+  it('gives the last seat of a course to one person', async () => {
+    const course = await call('post', `${base()}/courses`, owner, {
+      name: 'Makeup basics', startDate: addDays(tomorrow, 5), endDate: addDays(tomorrow, 9), seats: 1, pricePaise: 0,
+    }).expect(201)
+    const seat = { kind: 'course', courseId: course.body.data.id, expectedTotalPaise: 0 }
+    const answers = await Promise.all([buy(customer, seat), buy(await login('customer'), seat)])
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+  })
+
+  it('goes to a home nearby with a travel charge, and keeps the way free', async () => {
+    const service = await call('post', `${base()}/services`, owner, {
+      category: 'bridal', name: 'Bridal makeup', isAtHome: true, advanceBps: 5_000, freeCancelDays: 7,
+      options: [{ id: 'one', label: 'Full', pricePaise: 100_000, minutes: 60 }],
+    }).expect(201)
+    const id = service.body.data.id as string
+    const person = await call('post', `${base()}/staff`, owner, { name: 'Mira', gender: 'female', serviceIds: [id] }).expect(201)
+    const asked = { salonId, items: [{ serviceId: id, optionId: 'one' }], place: 'home', date: tomorrow }
+    await call('post', '/slots/search', {}, asked).expect(409)
+    await call('patch', base(), owner, { offersHome: true, travelPaise: 10_000, homeRadiusKm: 5, travelMinutes: 30 }).expect(200)
+    const [first] = slotListSchema.parse((await call('post', '/slots/search', {}, asked).expect(200)).body.data).slots
+    expect(first).toMatchObject({ totalPaise: 110_000, advancePaise: 50_000 })
+    const address = (latitude: number) => ({ line: '2 Test Road', city: 'Indore', pincode: '452001', location: { latitude, longitude: 75.86 } })
+    const bride = await login('customer')
+    await giveMoney(bride, 50_000)
+    const bookHome = (latitude: number) =>
+      call('post', '/appointments', { ...bride, 'Idempotency-Key': randomUUID() }, {
+        salonId, items: asked.items, place: 'home', address: address(latitude), startAt: first!.startAt, payBy: 'salon', expectedTotalPaise: 110_000,
+      })
+    await bookHome(23.5).expect(422)
+    const booked = appointmentSchema.parse((await bookHome(22.73).expect(201)).body.data)
+    expect(booked).toMatchObject({ status: 'awaiting_payment', place: 'home', duePaise: 50_000, travelPaise: 10_000 })
+    const [row] = await db.bookedTime.findMany({ where: { orderId: booked.id } })
+    expect(row).toMatchObject({ resourceId: person.body.data.id })
+    expect(row!.endAt.getTime() - row!.startAt.getTime()).toBe(120 * 60_000)
+
+    await pay(bride, booked.id).expect(200)
+    const confirmed = appointmentSchema.parse((await call('get', `/appointments/${booked.id}`, bride).expect(200)).body.data)
+    // Tomorrow is inside the seven days, so the advance stays with the salon.
+    expect(confirmed).toMatchObject({ status: 'confirmed', duePaise: 60_000, cancelFeePaise: 50_000 })
+    const before = await balance(owner)
+    await call('post', `/appointments/${booked.id}/cancel`, bride, {}).expect(200)
+    expect((await balance(owner)) - before).toBe(50_000)
+    expect(await balance(bride)).toBe(0)
+  })
+
+  it('offers laser only with a checked licence and a qualified person', async () => {
+    const laser = { category: 'laser', name: 'Laser hair removal', options: [{ id: 'arm', label: 'Arms', pricePaise: 90_000, minutes: 30 }] }
+    await call('post', `${base()}/services`, owner, laser).expect(422)
+    await call('put', `${base()}/clinic`, owner, {
+      licenceNumber: 'TEST-1', licenceUntil: addDays(tomorrow, 100), practitioner: 'Dr Test', qualification: 'MD', registrationNumber: 'R-1',
+    }).expect(200)
+    await call('post', `/admin/salons/${salonId}/clinic`, admin, { decision: 'approve' }).expect(200)
+    const service = await call('post', `${base()}/services`, owner, laser).expect(201)
+    expect(service.body.data.needsPatchTest).toBe(true)
+    const serviceIds = [service.body.data.id as string]
+    const search = { salonId, items: [{ serviceId: serviceIds[0], optionId: 'arm' }], date: addDays(tomorrow, 1) }
+    await call('post', `${base()}/staff`, owner, { name: 'Nobody', gender: 'other', serviceIds }).expect(201)
+    await call('post', '/slots/search', {}, search).expect(422)
+    await call('post', `${base()}/staff`, owner, { name: 'Tara', gender: 'female', qualification: 'Laser technician', serviceIds }).expect(201)
+    const found = slotListSchema.parse((await call('post', '/slots/search', {}, search).expect(200)).body.data)
+    expect(found.slots.length).toBeGreaterThan(0)
   })
 })

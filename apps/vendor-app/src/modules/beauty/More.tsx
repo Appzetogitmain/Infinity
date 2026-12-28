@@ -1,18 +1,22 @@
 import { useCallback, useState } from 'react'
 import { affectedVisitsSchema, beautyReviewSchema, ownedSalonSchema, salonDaySchema, salonUpdateSchema } from '@shared/contracts/beauty'
 import type { OwnedSalonDto } from '@shared/contracts/beauty'
-import { CalendarOff, ChartColumn, Clock, LogOut, Plus, Star, Store } from 'lucide-react-native'
+import { CalendarOff, ChartColumn, Clock, LogOut, PackageOpen, Plus, ShieldCheck, ShoppingBag, Star, Store } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Text } from '../../ui'
 import { colors } from '../../theme'
 import { useLoad } from '../../useLoad'
 import { salonPath } from './data'
-import { dateOf, fromForm, plural, rupees, showDay, toForm } from './model'
+import { dateOf, fromForm, inForm, plural, rupees, showDay, toCount, toForm, toPaise } from './model'
 import { DayStepper, HoursEditor, problemsIn, ToggleRow, useAct, useToday } from './parts'
 import { VisitCard } from './VisitCard'
 
-export type MorePage = 'settings' | 'closeDay' | 'sales' | 'reviews' | 'addSalon'
+export type MorePage = 'settings' | 'closeDay' | 'sales' | 'reviews' | 'shop' | 'orders' | 'clinic' | 'addSalon'
+
+const clinicSub: Record<OwnedSalonDto['clinicStatus'], string> = {
+  '': 'Needed before you can offer laser', approved: 'Approved', pending: 'We are checking it', rejected: 'Please correct it',
+}
 
 export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
   salon: OwnedSalonDto
@@ -27,11 +31,14 @@ export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
       <Heading>Your business</Heading>
       <Box>
         <MenuRow icon={ChartColumn} onPress={() => onOpen('sales')} sub="Sales, commission and your balance" title="Sales by day" />
+        <MenuRow icon={PackageOpen} onPress={() => onOpen('orders')} sub="Sold packages, products and courses" title="Orders" />
         <MenuRow icon={Star} onPress={() => onOpen('reviews')} sub={salon.ratingCount ? `${salon.rating.toFixed(1)} from ${plural(salon.ratingCount, 'rating')}` : 'Not rated yet'} title="Reviews" />
       </Box>
       <Heading>Your salon</Heading>
       <Box>
-        <MenuRow icon={Clock} onPress={() => onOpen('settings')} sub="Bookings, opening hours, photo and text" title="Salon settings" />
+        <MenuRow icon={Clock} onPress={() => onOpen('settings')} sub="Bookings, home visits, opening hours and photo" title="Salon settings" />
+        <MenuRow icon={ShoppingBag} onPress={() => onOpen('shop')} sub="What customers can buy besides visits" title="Packages, products and courses" />
+        <MenuRow icon={ShieldCheck} onPress={() => onOpen('clinic')} sub={clinicSub[salon.clinicStatus]} title="Clinic licence for laser" />
         <MenuRow icon={CalendarOff} onPress={() => onOpen('closeDay')} sub="A holiday, or when something goes wrong" title="Close a day" />
         <MenuRow icon={Plus} onPress={() => onOpen('addSalon')} sub="Register one more salon" title="Add a branch" />
       </Box>
@@ -58,11 +65,18 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
   const [photos, setPhotos] = useState(salon.photos.join('\n'))
   const [hours, setHours] = useState(() => toForm(salon.hours))
   const [exceptions, setExceptions] = useState(salon.exceptions)
+  const [offersHome, setHome] = useState(salon.offersHome)
+  const [travel, setTravel] = useState(inForm(salon.travelPaise))
+  const [radius, setRadius] = useState(String(salon.homeRadiusKm))
+  const [way, setWay] = useState(String(salon.travelMinutes))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const today = useToday()
   const send = async () => {
     const checked = salonUpdateSchema.safeParse({
-      autoConfirm, description, isAcceptingBookings, hours: fromForm(hours),
+      autoConfirm, description, isAcceptingBookings, offersHome, hours: fromForm(hours),
+      homeRadiusKm: toCount(radius),
+      travelMinutes: toCount(way),
+      travelPaise: toPaise(travel || '0') ?? NaN,
       exceptions: exceptions.filter(({ date }) => date >= today),
       photos: photos.split(/\s+/).filter(Boolean),
     })
@@ -79,6 +93,16 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
       <Box>
         <ToggleRow note="Off: customers see that you take no bookings now." onChange={setAccepting} title="Take bookings" value={isAcceptingBookings} />
         <ToggleRow note={autoConfirm ? 'A free time is confirmed at once.' : 'You answer every booking yourself. Without an answer it is declined.'} onChange={setAuto} title="Confirm by itself" value={autoConfirm} />
+      </Box>
+      <Box>
+        <ToggleRow note="Customers can book the services you mark for it at their home." onChange={setHome} title="Visits at home" value={offersHome} />
+        {offersHome && (
+          <>
+            <Input error={errors.travelPaise && 'Enter a price, or 0.'} keyboardType="decimal-pad" label="Travel charge for each visit (₹, 0 is free)" maxLength={8} onChangeText={setTravel} value={travel} />
+            <Input error={errors.homeRadiusKm && 'Enter 1 to 50 km.'} keyboardType="number-pad" label="How far do you go? (km)" maxLength={2} onChangeText={setRadius} value={radius} />
+            <Input error={errors.travelMinutes && 'Enter 0 to 180 minutes.'} keyboardType="number-pad" label="Time for the way, before and after (minutes)" maxLength={3} onChangeText={setWay} value={way} />
+          </>
+        )}
       </Box>
       <Input label="About the salon" maxLength={500} multiline onChangeText={setDescription} value={description} />
       <Input autoCapitalize="none" error={Object.keys(errors).some((path) => path.startsWith('photos')) ? 'Each link must start with https://. At most 10.' : undefined} label="Photo links, one on each line" multiline onChangeText={setPhotos} value={photos} />
@@ -145,7 +169,7 @@ export function SalesPage({ salon, onBack }: { salon: OwnedSalonDto; onBack: () 
   const load = useCallback(() => api(`${salonPath(salon.id)}/day?date=${date}`, salonDaySchema), [salon.id, date])
   const { data: day, error, reload, isLoading } = useLoad(load)
   const balance = useLoad(fetchBalance)
-  const lines = day && ([['Sales', day.salesPaise], ['Paid in the app', day.onlinePaise], ['Paid at the salon', day.salonPaise], ['Commission', -day.commissionPaise]] as const)
+  const lines = day && ([['Sales', day.salesPaise], ['Paid in the app', day.onlinePaise], ['Paid at the salon', day.salonPaise], ['Of it, visits of packages', day.planPaise], ['Of it, products and courses', day.shopPaise], ['Commission', -day.commissionPaise]] as const).filter(([name, paise]) => paise !== 0 || !name.startsWith('Of it'))
   return (
     <Page onBack={onBack} title="Sales by day">
       <Card title="Your balance">

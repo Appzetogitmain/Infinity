@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
+import { useCallback, useEffect, useState } from 'react'
+import { BackHandler, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
 import type { Weekday } from '@shared/contracts/booking'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native'
@@ -12,6 +12,18 @@ import type { HoursForm, Slot } from './model'
 
 /** The date now, also when the page stays open past midnight. */
 export const useToday = () => dateOf(useNow(60_000))
+
+/** The back button of the phone. The page that opened last gets it first. */
+export function useBack(onBack: (() => void) | undefined) {
+  useEffect(() => {
+    if (!onBack) return
+    const button = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack()
+      return true
+    })
+    return () => button.remove()
+  }, [onBack])
+}
 
 /** The reason of a wrong field says more than "correct the fields". */
 export const reasonOf = (error: unknown) =>

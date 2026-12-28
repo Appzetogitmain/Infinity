@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { AppointmentDto, OwnedSalonDto } from '@shared/contracts/beauty'
+import type { AppointmentDto, OwnedSalonDto, SaleDto } from '@shared/contracts/beauty'
 import type { Tone } from '../../../admin/look'
 import { adminSession } from '../../../shell/session'
 
@@ -17,6 +17,8 @@ export const visitTone = (status: AppointmentDto['status']): Tone => {
   if (status === 'checked_in' || status === 'in_service' || status === 'on_the_way') return 'blue'
   return ['awaiting_payment', 'requested', 'rescheduled'].includes(status) ? 'amber' : 'red'
 }
+export const saleTone = (status: SaleDto['status']): Tone =>
+  status === 'completed' ? 'green' : status === 'cancelled' || status === 'expired' ? 'red' : status === 'awaiting_payment' ? 'amber' : 'blue'
 /** An admin can end a visit until the work has started. */
 export const canCancel = (status: AppointmentDto['status']) =>
   ['awaiting_payment', 'requested', 'confirmed', 'rescheduled', 'on_the_way', 'checked_in'].includes(status)

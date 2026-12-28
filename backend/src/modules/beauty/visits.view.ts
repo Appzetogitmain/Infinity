@@ -26,9 +26,14 @@ export const adminScope: Scope = { viewer: 'admin', where: {} }
 /** A service that belongs to the bill. */
 export const isLive = ({ state }: { state: string }) => state !== 'proposed' && state !== 'refused'
 
-/** What is still to be paid. */
-export function dueOf(visit: { paidPaise: number; collectedPaise: number }, totalPaise: number, status: string) {
-  const isOpen = ['awaiting_payment', 'requested', 'confirmed', 'rescheduled', 'checked_in', 'in_service'].includes(status)
+/** What must be paid before the visit is booked: everything, or only the advance. */
+export const payFirst = (visit: { payBy: string; advancePaise: number }, totalPaise: number) =>
+  visit.payBy === 'online' ? totalPaise : visit.advancePaise
+
+/** What is still to be paid now. */
+export function dueOf(visit: { paidPaise: number; collectedPaise: number; payBy: string; advancePaise: number }, totalPaise: number, status: string) {
+  if (status === 'awaiting_payment') return Math.max(0, payFirst(visit, totalPaise) - visit.paidPaise)
+  const isOpen = ['requested', 'confirmed', 'rescheduled', 'on_the_way', 'checked_in', 'in_service'].includes(status)
   return isOpen ? Math.max(0, totalPaise - visit.paidPaise - visit.collectedPaise) : 0
 }
 
@@ -54,6 +59,10 @@ function toDto(row: VisitRow, person: { name: string; phone: string } | undefine
     customer: row.isWalkIn ? { name: row.walkInName, phone: row.walkInPhone } : { name: person?.name ?? '', phone: person?.phone ?? '' },
     isWalkIn: row.isWalkIn,
     isRepair: row.repairOfItemId !== null,
+    place: row.place as AppointmentDto['place'],
+    address: row.address as AppointmentDto['address'],
+    travelPaise: row.travelPaise,
+    advancePaise: row.advancePaise,
     startAt: row.startAt.toISOString(),
     endAt: row.endAt.toISOString(),
     items: row.items.map((item) => ({
@@ -64,10 +73,11 @@ function toDto(row: VisitRow, person: { name: string; phone: string } | undefine
       option: item.option,
       addons: item.addons,
       staff: { id: item.staff.id, name: item.staff.name },
-      chair: item.chair.name,
+      chair: item.chair?.name ?? '',
       startAt: item.startAt.toISOString(),
       endAt: item.endAt.toISOString(),
       pricePaise: item.pricePaise,
+      isFromPlan: item.sessionId !== null,
       state: item.state as AppointmentDto['items'][number]['state'],
       replacesId: item.replacesId,
       needsPatchTest: item.needsPatchTest,

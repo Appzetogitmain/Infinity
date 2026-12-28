@@ -6,7 +6,7 @@ import { api } from '../../api'
 import { Box, Button, Card, Choices, Fill, Input, Link, Page, Row, Text, useSay } from '../../ui'
 import { useBusy } from '../../useLoad'
 import { salonPath } from './data'
-import { categoryNames, exampleNames, inForm, newId, servesNames, toList, toMinutes, toPaise } from './model'
+import { categoryNames, exampleNames, inForm, newId, servesNames, toBps, toList, toMinutes, toPaise } from './model'
 import { problemsIn, reasonOf, ToggleRow } from './parts'
 
 type Line = { id: string; label: string; price: string; minutes: string }
@@ -55,10 +55,13 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
   const [comboOf, setCombo] = useState<readonly string[]>(service?.comboOf ?? [])
   const [flags, setFlags] = useState({
     isActive: service?.isActive ?? true,
+    isAtHome: service?.isAtHome ?? false,
     isGapFree: service?.isGapFree ?? false,
     needsPatchTest: service?.needsPatchTest ?? false,
   })
   const [texts, setTexts] = useState({
+    advance: String((service?.advanceBps ?? 0) / 100),
+    freeDays: String(service?.freeCancelDays ?? 0),
     cleanup: String(service?.cleanupMinutes ?? 0),
     description: service?.description ?? '',
     expert: inForm(service?.levelExtraPaise.expert ?? 0),
@@ -80,6 +83,9 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
       const checked = serviceInputSchema.safeParse({
         ...flags, category, comboOf, forWhom, safetyCheck,
         addons: addons.map(fromLine),
+        advanceBps: toBps(texts.advance),
+        freeCancelDays: toMinutes(texts.freeDays),
+        isAtHome: flags.isAtHome && category !== 'laser',
         cleanupMinutes: toMinutes(texts.cleanup),
         description: texts.description,
         finishMinutes: toMinutes(texts.finish),
@@ -108,6 +114,9 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
     <Page onBack={onBack} title={service ? 'Change service' : 'New service'}>
       <Choices label="Kind" onPress={setCategory} options={serviceCategories.map((one) => [one, categoryNames[one]] as const)} value={category} />
       {category === 'spa' && <Text size="caption" tone="muted">Spa services are only booked in a room. Add your rooms under Team.</Text>}
+      {category === 'bridal' && <Text size="caption" tone="muted">Customers can book a wedding many months ahead. Set the advance under Booking.</Text>}
+      {category === 'laser' && <Text size="caption" tone="muted">Needs an approved clinic licence, a room, and a person with a qualification. A patch test is always asked for.</Text>}
+      {errors.category ? <Text tone="danger">{errors.category}</Text> : null}
       <Input error={errors.name} label="Name" maxLength={80} placeholder={exampleNames[category]} {...type('name')} />
       <Input error={errors.description} label="Description (optional)" maxLength={500} multiline {...type('description')} />
       <Choices label="For whom?" onPress={setForWhom} options={kinds.map((one) => [one, servesNames[one]] as const)} value={forWhom} />
@@ -130,6 +139,12 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
           </Fill>
         </Row>
       </Card>
+      <Card title="Booking">
+        <Input error={errors.advanceBps && 'Enter 0 to 100.'} keyboardType="decimal-pad" label="Advance paid when booking (%, 0 is none)" maxLength={5} {...type('advance')} />
+        <Input error={errors.freeCancelDays && (toBps(texts.advance) ? 'Enter 0 to 180 days.' : errors.freeCancelDays)} keyboardType="number-pad" label="Free to cancel until this many days before" maxLength={3} {...type('freeDays')} />
+        <Text size="caption" tone="muted">Who cancels later loses the advance to you.</Text>
+        {category !== 'laser' && <ToggleRow note="Also switch on visits at home in the salon settings." onChange={(isAtHome) => setFlags({ ...flags, isAtHome })} title="Can be done at the customer's home" value={flags.isAtHome} />}
+      </Card>
       <Card title="Time in the calendar">
         <Input error={errors.gapMinutes} keyboardType="number-pad" label="Waiting time, such as colour that works in (minutes)" maxLength={3} {...type('gap')} />
         <Input error={errors.finishMinutes} keyboardType="number-pad" label="Work after the waiting time (minutes)" maxLength={3} {...type('finish')} />
@@ -137,7 +152,7 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
         <Input error={errors.cleanupMinutes} keyboardType="number-pad" label="Cleaning up afterwards (minutes)" maxLength={3} {...type('cleanup')} />
       </Card>
       <Card title="Safety">
-        <ToggleRow note="Customers can then only book some time ahead, so the test can be done." onChange={(needsPatchTest) => setFlags({ ...flags, needsPatchTest })} title="Needs a patch test" value={flags.needsPatchTest} />
+        <ToggleRow note="Customers can then only book some time ahead, so the test can be done." onChange={(needsPatchTest) => setFlags({ ...flags, needsPatchTest })} title="Needs a patch test" value={flags.needsPatchTest || category === 'laser'} />
         <Choices label="What does the staff confirm?" onPress={setCheck} options={safetyChecks.map((one) => [one, checkNames[one]] as const)} value={category === 'nails' ? 'tools' : safetyCheck} />
         <Input error={errors.products} label="Products used, with commas between them" multiline placeholder="Ammonia colour, Aloe gel" {...type('products')} />
         <Input error={errors.repairDays && 'Enter 0 to 30 days.'} keyboardType="number-pad" label="Free repair for this many days (0 is none)" maxLength={2} {...type('repair')} />

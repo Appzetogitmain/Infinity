@@ -1,5 +1,5 @@
 import type {
-  AppointmentDto, AppointmentItemDto, BeautyState, ChairDto, OwnedStaffDto, ServiceCategory, ServiceDto, StaffLevel, VisitItem,
+  AppointmentDto, AppointmentItemDto, BeautyState, ChairDto, OwnedStaffDto, SaleDto, SaleState, ServiceCategory, ServiceDto, StaffLevel, VisitItem,
 } from '@shared/contracts/beauty'
 import type { WeekHours, Weekday } from '@shared/contracts/booking'
 
@@ -37,7 +37,9 @@ export function showDay(date: string, today: string) {
   if (date === addDays(today, 1)) return 'Tomorrow'
   if (date === addDays(today, -1)) return 'Yesterday'
   const day = new Date(`${date}T00:00:00Z`)
-  return `${shortDays[day.getUTCDay()]}, ${day.getUTCDate()} ${months[day.getUTCMonth()]}`
+  // Far ahead the year is not clear by itself.
+  const year = date > addDays(today, 300) ? ` ${day.getUTCFullYear()}` : ''
+  return `${shortDays[day.getUTCDay()]}, ${day.getUTCDate()} ${months[day.getUTCMonth()]}${year}`
 }
 export function showTime(iso: string) {
   const at = new Date(new Date(iso).getTime() + IST)
@@ -49,7 +51,7 @@ export function showTime(iso: string) {
 
 export const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const satisfies readonly Weekday[]
 export const categoryNames: Record<ServiceCategory, string> = {
-  grooming: 'Grooming', hair: 'Hair', hair_treatment: 'Hair treatment', makeup: 'Makeup', nails: 'Nails', skin: 'Skin', spa: 'Spa',
+  bridal: 'Bridal', grooming: 'Grooming', hair: 'Hair', hair_treatment: 'Hair treatment', laser: 'Laser', makeup: 'Makeup', nails: 'Nails', skin: 'Skin', spa: 'Spa',
 }
 export const servesNames = { all: 'Everyone', men: 'Men', women: 'Women' } as const
 export const levelNames: Record<StaffLevel, string> = { expert: 'Expert', junior: 'Junior', senior: 'Senior' }
@@ -87,6 +89,34 @@ export const canBill = ({ status, items }: Pick<AppointmentDto, 'status' | 'item
   status === 'in_service' && items.filter(isLive).every(({ state }) => state === 'done') && !items.some(({ state }) => state === 'proposed')
 
 export const canPropose = (status: BeautyState) => status === 'confirmed' || status === 'checked_in' || status === 'in_service'
+
+/* ---------- Packages, products and courses ---------- */
+
+export const saleNames: Record<SaleState, string> = {
+  active: 'Active',
+  awaiting_payment: 'Waiting for payment',
+  cancelled: 'Cancelled',
+  completed: 'Completed',
+  enrolled: 'Seat booked',
+  expired: 'Not paid in time',
+  placed: 'To pack',
+  ready: 'To collect',
+}
+export function saleTone(status: SaleState) {
+  if (status === 'cancelled' || status === 'expired') return 'danger' as const
+  if (status === 'placed' || status === 'awaiting_payment') return 'warning' as const
+  return status === 'completed' ? ('success' as const) : ('info' as const)
+}
+export const isSaleOpen = ({ status }: Pick<SaleDto, 'status'>) => !['completed', 'cancelled', 'expired'].includes(status)
+/** Whole numbers only. Anything else becomes NaN, which the contract refuses. */
+export const toCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : NaN)
+/** "12.5" percent → 1250. An empty field is 0. */
+export const toBps = (text: string) => (text.trim() === '' ? 0 : /^\d{1,3}(\.\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text) * 100) : NaN)
+/** Puts the lines in while someone types: 20270201 becomes 2027-02-01. */
+export function maskDate(text: string) {
+  const digits = text.replace(/\D/g, '').slice(0, 8)
+  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)].filter(Boolean).join('-')
+}
 
 /* ---------- Choosing a service ---------- */
 
@@ -126,7 +156,7 @@ export const toMinutes = (text: string) => (/^\d{1,3}$/.test(text.trim()) ? Numb
 
 /** An example of a name for each kind of service. */
 export const exampleNames: Record<ServiceCategory, string> = {
-  grooming: 'Beard styling', hair: 'Haircut', hair_treatment: 'Hair spa', makeup: 'Party makeup', nails: 'Manicure', skin: 'Facial', spa: 'Body massage',
+  bridal: 'Bridal makeup', grooming: 'Beard styling', hair: 'Haircut', hair_treatment: 'Hair spa', laser: 'Laser hair removal', makeup: 'Party makeup', nails: 'Manicure', skin: 'Facial', spa: 'Body massage',
 }
 
 type SetupParts = {
@@ -134,15 +164,17 @@ type SetupParts = {
   staff: readonly OwnedStaffDto[]
   chairs: readonly Pick<ChairDto, 'isActive' | 'kind'>[]
 }
-/** What is still missing before customers can book. Spa needs a room, skin care takes both, the rest needs a chair. */
+/** What is still missing before customers can book. Spa and laser need a room, skin care and bridal take both, the rest needs a chair. */
 export function missingSteps({ services, staff, chairs }: SetupParts) {
   const missing: ('services' | 'chairs' | 'rooms' | 'staff')[] = []
   const has = (kind: ChairDto['kind']) => chairs.some((one) => one.isActive && one.kind === kind)
   const offered = services.filter(({ isActive }) => isActive)
   if (!offered.length) missing.push('services')
-  const needsChair = offered.length ? offered.some(({ category }) => category !== 'spa' && !(category === 'skin' && has('room'))) : !has('room')
+  const onlyRoom = (category: ServiceCategory) => category === 'spa' || category === 'laser'
+  const inBoth = (category: ServiceCategory) => category === 'skin' || category === 'bridal'
+  const needsChair = offered.length ? offered.some(({ category }) => !onlyRoom(category) && !(inBoth(category) && has('room'))) : !has('room')
   if (needsChair && !has('chair')) missing.push('chairs')
-  if (offered.some(({ category }) => category === 'spa') && !has('room')) missing.push('rooms')
+  if (offered.some(({ category }) => onlyRoom(category)) && !has('room')) missing.push('rooms')
   if (!offered.some(({ id }) => doersOf(staff, id).length)) missing.push('staff')
   return missing
 }

@@ -37,6 +37,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: Beauty has bridal, visits at home, packages, products, courses and laser. It needs a backend with the third Beauty migration. Tried only in the browser with stand-in answers.
 - 2026-12-26, rituRajsinghchouhan: the Beauty card opens the new Beauty module. It needs a backend with `/beauty` and its migration.
 - 2026-12-26, Ankit: a release build now clears the copied pictures first (`android/app/build.gradle`). App Builder keeps the build folder, so `banner-kitchen` from Grocery was there as .jpg and .webp, and the build failed. The Vendor and Driver apps do not have this yet.
 - 2026-12-26, ajaypanchal761: the Warehousing card shows a warehouse with a forklift and the badge "Warehousing". Before, it had a stethoscope and "Wellness". The picture has no words in it, because the card writes them.

@@ -9,6 +9,7 @@ import type { User } from '../../auth'
 import type { SavedAddress } from '../../kit/addressBook'
 import { newId, rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import { DayChips } from './Provider'
 import { WalkMap } from './WalkMap'
 import { cancelWords, dayName, halfHours, showClock, showTime, today, walkEventWords, walkStep, walkSteps, walkTotal, walkWords } from './model'
@@ -22,9 +23,11 @@ const fetchPrices = () => api('/pet-care/walks/prices', pricesSchema)
 const LEAD = 20 * 60_000
 
 /** Asks for a walk. Walkers nearby see it, and the first one who accepts comes. */
-export function RequestWalk({ dogs, address, onAddress, onBack, onDone }: { dogs: PetDto[]; address: SavedAddress | undefined; onAddress: () => void; onBack: () => void; onDone: (id: string) => Promise<void> }) {
+export function RequestWalk({ dogs, address, onAddDog, onAddress, onBack, onDone }: { dogs: PetDto[]; onAddDog: () => void; address: SavedAddress | undefined; onAddress: () => void; onBack: () => void; onDone: (id: string) => Promise<void> }) {
   const { data: prices, error, reload } = useLoad(fetchPrices)
-  const [petIds, setPetIds] = useState<string[]>(dogs[0] ? [dogs[0].id] : [])
+  const [chosen, setChosen] = useState<string[]>()
+  // A dog that was added from here is taken at once.
+  const petIds = chosen ?? (dogs[0] ? [dogs[0].id] : [])
   const [length, setLength] = useState<WalkMinutes>()
   const [day, setDay] = useState(today())
   const [picked, setPicked] = useState('')
@@ -41,6 +44,7 @@ export function RequestWalk({ dogs, address, onAddress, onBack, onDone }: { dogs
 
   const ask = async () => {
     if (!price) return
+    if (!dogs.length) return onAddDog()
     if (!petIds.length) return setProblem('Choose a dog.')
     if (!time) return setProblem('Choose a time.')
     if (!address) return setProblem('Choose where the walker should come to.')
@@ -64,11 +68,11 @@ export function RequestWalk({ dogs, address, onAddress, onBack, onDone }: { dogs
     }
   }
   if (!prices) return <><Header onBack={onBack} title="Dog walking" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
-  if (!price || !dogs.length) {
+  if (!price) {
     return (
       <>
         <Header onBack={onBack} title="Dog walking" />
-        <Notice body={dogs.length ? 'We are still looking for walkers in your city.' : 'Add your dog to My pets first. Only dogs are walked.'} title={dogs.length ? 'Walks open here soon' : 'Who goes for a walk?'} />
+        <Notice body="We are still looking for walkers in your city." title="Walks open here soon" />
       </>
     )
   }
@@ -76,6 +80,7 @@ export function RequestWalk({ dogs, address, onAddress, onBack, onDone }: { dogs
     <>
       <Header onBack={onBack} title="Dog walking" />
       <Body hasFooter>
+        <Cover about="A walker comes to your door, and you follow them on the map" picture="walking" title="Happy paws, every day" />
         {dogs.length > 1 && (
           <View>
             <SectionHead title="Who goes for a walk?" />
@@ -84,7 +89,7 @@ export function RequestWalk({ dogs, address, onAddress, onBack, onDone }: { dogs
                 key={dog.id}
                 label={dog.name}
                 on={petIds.includes(dog.id)}
-                onPress={() => setPetIds((now) => (now.includes(dog.id) ? now.filter((id) => id !== dog.id) : now.length < MAX_WALK_PETS ? [...now, dog.id] : now))}
+                onPress={() => setChosen(petIds.includes(dog.id) ? petIds.filter((id) => id !== dog.id) : petIds.length < MAX_WALK_PETS ? [...petIds, dog.id] : petIds)}
                 role="checkbox"
               />
             ))}
@@ -114,7 +119,7 @@ export function RequestWalk({ dogs, address, onAddress, onBack, onDone }: { dogs
         <Words style={text.small}>You pay after a walker accepts, online or in cash. {cancelWords(price.freeCancelHours, price.visitFeePaise > 0 ? rupees(price.visitFeePaise) : '')}</Words>
       </Body>
       <Footer problem={problem}>
-        <Btn busy={busy} label={time ? `Ask for ${dayName(day)}, ${showClock(time)} · ${rupees(totalPaise)}` : 'Choose a time'} onPress={() => void ask()} />
+        <Btn busy={busy} label={!dogs.length ? `Add your dog · ${rupees(walkTotal(price, 1))}` : time ? `Ask for ${dayName(day)}, ${showClock(time)} · ${rupees(totalPaise)}` : 'Choose a time'} onPress={() => void ask()} />
       </Footer>
     </>
   )

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import { AskTrip } from './TransportForm'
 import { Trip } from './TransportTrip'
 import { tripWords } from './TransportWords'
@@ -33,11 +34,9 @@ export function TransportPages(props: FeatureProps) {
           <Header onBack={onBack} title="Pet transport" />
           {!trips ? (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />) : (
             <Body>
-              <View style={box.card}>
-                <Words style={text.strong}>A vehicle that is made ready for pets</Words>
-                <Words>Our team checks every vehicle. The driver checks the crate and the fresh air before your pet goes in, and you follow the trip on the map.</Words>
-                <Btn label="Ask for a trip" onPress={() => open({ name: 'ask' })} />
-              </View>
+              <Cover about="To the vet, the groomer or a new home, with a live map" picture="transport" title="A safe ride for your pet" />
+              <Words>Our team checks every vehicle. The driver checks the crate and the fresh air before your pet goes in.</Words>
+              <Btn label="Ask for a trip" onPress={() => open({ name: 'ask' })} />
               {trips.length === 0 ? <Notice body="Your trips are listed here." title="No trips yet" /> : <SectionHead title="Your trips" />}
               {trips.map(({ drop, id, pet, startsAt, status }) => (
                 <Press accessibilityLabel={`Trip for ${pet.name}, ${tripWords[status].label}`} accessibilityRole="button" key={id} onPress={() => open({ id, name: 'trip' })} style={box.card}>

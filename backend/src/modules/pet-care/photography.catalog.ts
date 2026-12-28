@@ -111,9 +111,9 @@ const photographerOf = (row: PetProvider) => ({
 const isPhotographer = { works: { has: 'photography' } }
 
 export async function find(customerId: string, { petId, latitude, longitude, place, style }: z.infer<typeof findShootsSchema>): Promise<PhotographerCard[]> {
-  const pet = await pets.get(customerId, petId)
+  const pet = petId ? await pets.get(customerId, petId) : null
   const from = { latitude, longitude }
-  const rows = await db.petProvider.findMany({ where: { AND: [visible(), isPhotographer, { isAccepting: true, species: { has: pet.species } }, boxAround(from, NEAR_KM)] }, take: 300 })
+  const rows = await db.petProvider.findMany({ where: { AND: [visible(), isPhotographer, { isAccepting: true, ...(pet ? { species: { has: pet.species } } : {}) }, boxAround(from, NEAR_KM)] }, take: 300 })
   const ids = rows.map(({ id }) => id)
   const wanted = { ...(place ? { place } : {}), ...(style ? { style } : {}) }
   const [packages, photos] = await Promise.all([

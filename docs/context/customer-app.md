@@ -38,6 +38,7 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: Pet Care has a new first page, a page with all services and a bar at the bottom, in teal after a given design, and shows every service without a pet. Seen on a phone. Looking at the shop, stays and photographers without a pet needs the new server.
 - 2026-12-28, shubhamjamliya: Home, search and All Services leave out modules an admin hid (`GET /modules`, read when the screen is made). Without an answer all are shown. Not tried on a phone.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
 - 2026-12-28, rituRajsinghchouhan: the Beauty salon page shows all photos of the salon and those of services, packages and courses. The salon page is a service menu of cards in cream, dark green and gold, with a cart, and tabs that stay at the top (`SalonPage.tsx`, `SalonParts.tsx`). Beauty has its own green look with serif titles (`modules/beauty/parts.tsx`; `heading` in `kit/look.tsx`) and a bar at the bottom: Home, Bookings, Shop, Profile (`NavBar.tsx`), also on the salon page. Shop has the products, courses and packages of all salons nearby (`Market.tsx`); it needs a backend with `GET /beauty/market`. The wishlist opens from the first page and the profile.

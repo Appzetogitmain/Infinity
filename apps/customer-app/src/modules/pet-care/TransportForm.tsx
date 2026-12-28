@@ -33,7 +33,7 @@ const lineOf = ({ city, line }: Address) => [line, city].filter(Boolean).join(',
 type Props = FeatureProps & { onDone: (id: string) => Promise<void> }
 
 /** Asks for a trip. Drivers whose vehicle is checked for pets see it, and the first one who accepts comes. */
-export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pet, pets, user }: Props) {
+export function AskTrip({ address, onAddPet, onAddress, onBack, onDone, onPet, onPetId, pet, pets, user }: Props) {
   const { data: options, error: failed, reload } = useLoad(fetchOptions)
   const [choosing, setChoosing] = useState(false)
   const [drop, setDrop] = useState<Address>()
@@ -71,7 +71,7 @@ export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pe
     return (
       <>
         <Header onBack={onBack} title="Ask for a trip" />
-        <Notice body={options ? 'Add your pet first.' : 'We are still looking for vehicles that are fit for pets in your city.'} title={options ? 'Who travels?' : 'Pet transport is not open here yet'} />
+        <Notice {...(options ? { action: { label: 'Add your pet', onPress: onAddPet } } : {})} body={options ? 'The size of the crate and the vehicle depend on your pet.' : 'We are still looking for vehicles that are fit for pets in your city.'} title={options ? 'Who travels?' : 'Pet transport is not open here yet'} />
       </>
     )
   }

@@ -10,6 +10,7 @@ import type { User } from '../../auth'
 import { rupees } from '../../kit/format'
 import { Stack, usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import { Booking } from './Booking'
 import { Find } from './Find'
 import { Book, BookForm, Provider } from './Provider'
@@ -29,7 +30,7 @@ const fetchAll = async () => {
 }
 
 /** Training: an assessment, a plan the owner says yes to, its lessons, and what was learned. */
-export function TrainingPages({ user, pets, pet, onPetId, onPet, near, address, onAddress, startId, onBack, onChanged }: FeatureProps) {
+export function TrainingPages({ user, pets, pet, onPetId, onPet, onAddPet, near, address, onAddress, startId, onBack, onChanged }: FeatureProps) {
   const { pages, open, back, reset } = usePages<Route>()
   const all = useLoad(fetchAll, 15_000)
   const [bookedPetId, setBookedPetId] = useState('')
@@ -63,15 +64,14 @@ export function TrainingPages({ user, pets, pet, onPetId, onPet, near, address, 
         />
       )
     }
-    if (!shownPet) return null
     if (page.name === 'find') {
       return <Find near={near} onBack={back} onOpen={(id) => {
         setBookedPetId('')
         open({ id, name: 'provider' })
-      }} onPetId={onPetId} petId={pet?.id ?? shownPet.id} pets={pets} work="training" />
+      }} onPetId={onPetId} petId={pet?.id} pets={pets} work="training" />
     }
-    if (page.name === 'provider') return <Provider id={page.id} onBack={back} onBook={(serviceId) => open({ id: page.id, name: 'book', serviceId })} pet={shownPet} />
-    if (page.name !== 'book') return null
+    if (page.name === 'provider') return <Provider id={page.id} onBack={back} onBook={(serviceId) => (shownPet ? open({ id: page.id, name: 'book', serviceId }) : onAddPet())} pet={shownPet} />
+    if (page.name !== 'book' || !shownPet) return null
     return <Book address={address} id={page.id} onAddress={onAddress} onBack={back} onDone={booked} onPet={() => onPet(shownPet.id)} pet={shownPet} serviceId={page.serviceId} user={user} />
   }
   return (
@@ -102,6 +102,7 @@ function MyTraining({ all: { data, error, reload }, onBack, onFind, onPlan, onBo
     <>
       <Header onBack={onBack} title="Training" />
       <Body>
+        <Cover about="An assessment first, then a plan with lessons and homework" picture="training" title="Good habits, step by step" />
         {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
         {now.map((plan) => <PlanRow key={plan.id} onPress={() => onPlan(plan.id)} plan={plan} />)}
         {visits.length > 0 && <SectionHead title="Assessments" />}

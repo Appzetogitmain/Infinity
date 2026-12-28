@@ -1,9 +1,8 @@
 import { View } from 'react-native'
 import type { SalonDto } from '@shared/contracts/beauty'
 import { rupees } from '../../kit/format'
-import { IconButton, Photo, Press, Words, box, icons, text } from '../../kit/parts'
-import { Icon, color, themed } from '../../ui'
 import { servesNames } from './model'
+import { Icon, IconButton, Photo, Press, Words, box, color, icons, text, themed } from './parts'
 import { useBeauty } from './store'
 
 export function Rating({ salon }: { salon: Pick<SalonDto, 'rating' | 'ratingCount'> }) {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buySchema, bookVisitSchema, chairInputSchema, courseInputSchema, planInputSchema, closeBillSchema, patchTestSchema, salonStepSchema, serviceInputSchema } from '@contracts/beauty'
+import { beautyBannersSchema, buySchema, bookVisitSchema, chairInputSchema, courseInputSchema, planInputSchema, closeBillSchema, patchTestSchema, salonStepSchema, serviceInputSchema } from '@contracts/beauty'
 import { assertTransition, defineOrderFlow } from '@/core/orders/order-flow'
 import { beautyFlow, customerCanCancel, flowFrom } from '../beauty.flow'
+import { photoEnding } from '../photos'
 import { HOME, planVisit, takenBy } from '../planner.service'
-import { advanceOf, allergyMatches, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, shareValue, withoutClinicWords, workOf } from '../rules'
+import { advanceOf, allergyMatches, bestOffer, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, shareValue, withoutClinicWords, workOf } from '../rules'
 
 const service = serviceInputSchema.parse({
   category: 'hair',
@@ -190,5 +191,36 @@ describe('what the apps send', () => {
     expect(serviceInputSchema.safeParse({ ...input, finishMinutes: 10 }).success).toBe(false)
     expect(serviceInputSchema.safeParse({ ...input, comboOf: [id] }).success).toBe(false)
     expect(serviceInputSchema.safeParse(input).success).toBe(true)
+  })
+})
+
+describe('offers and banners', () => {
+  const services = [{ id: 's', options: [{ id: 'a', pricePaise: 90_000 }] }]
+  const sessions = [{ serviceId: 's', optionId: 'a', count: 5 }]
+  it('says the most that a package saves, never rounded up', () => {
+    expect(bestOffer([], services)).toBe(0)
+    expect(bestOffer([{ pricePaise: 380_000, discountBps: 0, sessions }], services)).toBe(1_500) // 15.55%
+    expect(bestOffer([{ pricePaise: 500_000, discountBps: 1_000, sessions }], services)).toBe(1_000)
+    expect(bestOffer([{ pricePaise: 1, discountBps: 0, sessions: [...sessions, { serviceId: 'gone', optionId: 'a', count: 1 }] }], services)).toBe(0)
+  })
+  it('a banner has a picture and opens something that exists', () => {
+    const banner = { id: '01a2bb6f-558d-73ed-b1a2-1e1b09771f30', image: 'https://example.com/a.jpg' }
+    expect(beautyBannersSchema.safeParse([banner]).success).toBe(true)
+    expect(beautyBannersSchema.safeParse([banner, banner]).success).toBe(false)
+    expect(beautyBannersSchema.safeParse([{ ...banner, image: '' }]).success).toBe(false)
+    expect(beautyBannersSchema.safeParse([{ ...banner, linkType: 'category', linkValue: 'spa' }]).success).toBe(true)
+    expect(beautyBannersSchema.safeParse([{ ...banner, linkType: 'category', linkValue: 'food' }]).success).toBe(false)
+    expect(beautyBannersSchema.safeParse([{ ...banner, linkType: 'salon', linkValue: '' }]).success).toBe(false)
+  })
+})
+
+describe('photos', () => {
+  const bytes = (text: string) => Uint8Array.from(text, (one) => one.charCodeAt(0))
+  it('go by their bytes, not by their name', () => {
+    expect(photoEnding(bytes('\xff\xd8\xff\xe0'))).toBe('.jpg')
+    expect(photoEnding(bytes('\x89PNG\r\n\x1a\n....'))).toBe('.png')
+    expect(photoEnding(bytes('RIFF....WEBPVP8 '))).toBe('.webp')
+    expect(photoEnding(bytes('<svg onload="x">'))).toBeUndefined()
+    expect(photoEnding(bytes(''))).toBeUndefined()
   })
 })

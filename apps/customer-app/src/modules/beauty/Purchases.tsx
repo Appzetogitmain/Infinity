@@ -4,12 +4,11 @@ import { saleSchema } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { BillCard, CancelSheet, Failed, Header, IconButton, Loading, Notice, Press, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { payFromBalance, payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
-import { Button, color, themed } from '../../ui'
 import { gap } from './layout'
 import { dateOf, describeSale, isSaleOpen, percent, saleCancelNote, showDay, showTime } from './model'
+import { BillCard, Button, CancelSheet, Failed, Header, IconButton, Loading, Notice, Press, SkeletonList, TextLink, Words, box, color, icons, text, themed } from './parts'
 import { useAction, useBeauty } from './store'
 
 const listSchema = z.array(saleSchema)

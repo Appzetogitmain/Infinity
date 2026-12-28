@@ -10,6 +10,7 @@ import { useLoad } from '../../useLoad'
 import { salonPath } from './data'
 import { dateOf, fromForm, inForm, plural, rupees, showDay, toCount, toForm, toPaise } from './model'
 import { DayStepper, HoursEditor, problemsIn, ToggleRow, useAct, useToday } from './parts'
+import { MAX_PHOTOS, Photos, usePhotos } from './Photos'
 import { VisitCard } from './VisitCard'
 
 export type MorePage = 'settings' | 'closeDay' | 'sales' | 'reviews' | 'shop' | 'orders' | 'clinic' | 'addSalon'
@@ -62,7 +63,7 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
   const [isAcceptingBookings, setAccepting] = useState(salon.isAcceptingBookings)
   const [autoConfirm, setAuto] = useState(salon.autoConfirm)
   const [description, setDescription] = useState(salon.description)
-  const [photos, setPhotos] = useState(salon.photos.join('\n'))
+  const photos = usePhotos(salon.photos, MAX_PHOTOS)
   const [hours, setHours] = useState(() => toForm(salon.hours))
   const [exceptions, setExceptions] = useState(salon.exceptions)
   const [offersHome, setHome] = useState(salon.offersHome)
@@ -78,7 +79,7 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
       travelMinutes: toCount(way),
       travelPaise: toPaise(travel || '0') ?? NaN,
       exceptions: exceptions.filter(({ date }) => date >= today),
-      photos: photos.split(/\s+/).filter(Boolean),
+      photos: photos.list,
     })
     if (!checked.success) return setErrors({ ...problemsIn(checked.error), all: 'Please correct the fields above.' })
     setErrors({})
@@ -105,7 +106,7 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
         )}
       </Box>
       <Input label="About the salon" maxLength={500} multiline onChangeText={setDescription} value={description} />
-      <Input autoCapitalize="none" error={Object.keys(errors).some((path) => path.startsWith('photos')) ? 'Each link must start with https://. At most 10.' : undefined} label="Photo links, one on each line" multiline onChangeText={setPhotos} value={photos} />
+      <Photos error={Object.keys(errors).some((path) => path.startsWith('photos')) ? 'Please add this photo again.' : undefined} label="Photos of the salon" photos={photos} />
       <Heading>Opening hours</Heading>
       <HoursEditor errors={errors} form={hours} onChange={setHours} />
       {closed.length > 0 && (
@@ -120,7 +121,7 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
       )}
       <Text size="caption" tone="muted">Name, address and phone of an approved salon are changed by our support.</Text>
       {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
-      <Button busy={busy} label="Save" onPress={() => void send()} />
+      <Button busy={busy} disabled={photos.busy} label="Save" onPress={() => void send()} />
     </Page>
   )
 }

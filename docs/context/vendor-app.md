@@ -49,6 +49,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: Beauty owners choose photos from the gallery (`src/photo.ts`, `apiForm` in `src/api.ts`, new package `react-native-image-picker`). The app needs a new build. Tried in the browser, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: the salon side has home visits, advance, packages, products, courses, orders and the clinic licence. Tried only in the browser with stand-in answers.
 - 2026-12-26, ajaypanchal761: the cards on the home of the restaurant and the grocery store are all white with dark numbers and orange icons; `heroTone` and `statTones` are gone from `src/theme.ts`. The Online/Offline button has no shadow.
 - 2026-12-26, ajaypanchal761: no page has a charcoal top bar any more: the title, back button and filters stand on the light page (`Page` in `src/ui.tsx`). `Choices` for the top of a page is now `inBar`, not `dark`. Only the login photo, the new order alert and the tab bar stay dark.

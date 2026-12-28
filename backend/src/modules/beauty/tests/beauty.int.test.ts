@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { appointmentSchema, salonDaySchema, saleSchema, slotListSchema } from '@contracts/beauty'
+import { appointmentSchema, marketSchema, salonDaySchema, saleSchema, slotListSchema } from '@contracts/beauty'
 import { weekdays } from '@contracts/booking'
 import { app } from '@/app'
 import { db } from '@/config/database'
@@ -74,6 +74,15 @@ const book = (auth: Auth, startAt: string, key: string = randomUUID()) =>
   })
 
 describe('Beauty visits', () => {
+  it('shows the banners that an admin switched on', async () => {
+    const banner = (isActive: boolean) => ({ id: randomUUID(), image: 'https://example.com/a.jpg', title: 'Relax', linkType: 'category', linkValue: 'spa', isActive })
+    const list = [banner(true), banner(false)]
+    await call('put', '/admin/banners', owner, list).expect(401)
+    await call('put', '/admin/banners', admin, list).expect(200)
+    const { body } = await call('get', '/banners').expect(200)
+    expect(body.data.map(({ id }: { id: string }) => id)).toEqual([list[0]!.id])
+    await call('put', '/admin/banners', admin, []).expect(200)
+  })
   it('hides a salon until an admin approves it', async () => {
     await call('get', `/salons/${salonId}`).expect(404)
     await call('post', `/admin/salons/${salonId}/decision`, owner, { decision: 'approve' }).expect(401)
@@ -215,6 +224,20 @@ describe('Beauty packages, products, courses, home and laser', () => {
     await call('post', `${base()}/sales/${again}/hand-over`, owner, {}).expect(422)
     const done = await call('post', `${base()}/sales/${again}/hand-over`, owner, { paidBy: 'cash' }).expect(200)
     expect(saleSchema.parse(done.body.data)).toMatchObject({ status: 'completed', paidPaise: 30_000, duePaise: 0 })
+  })
+
+  it('shows what the salons near a customer sell, and nothing that is switched off', async () => {
+    const add = async (name: string, isActive: boolean) =>
+      (await call('post', `${base()}/products`, owner, { name, pricePaise: 20_000, stock: 3, isActive }).expect(201)).body.data.id as string
+    const [shown, hidden] = [await add('Hair oil', true), await add('Old hair oil', false)]
+    const read = async (latitude: number) =>
+      marketSchema.parse((await call('get', `/market?latitude=${latitude}&longitude=75.86`).expect(200)).body.data)
+    const near = await read(22.72)
+    const ids = near.products.map(({ id }) => id)
+    expect(ids).toContain(shown)
+    expect(ids).not.toContain(hidden)
+    expect(near.salons.map(({ id }) => id)).toContain(salonId)
+    expect((await read(25)).products.map(({ id }) => id)).not.toContain(shown)
   })
 
   it('gives the last seat of a course to one person', async () => {

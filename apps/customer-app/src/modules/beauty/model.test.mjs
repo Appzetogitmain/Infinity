@@ -92,3 +92,23 @@ test('says what cancelling a purchase gives back', () => {
   assert.equal(note(40000, 80000), 'If you cancel now, ₹400 goes to your wallet for the visits you did not use.')
   assert.match(note(0, 50000, 'course'), /too late/)
 })
+
+test('the bar at the bottom shows only on the main pages', () => {
+  assert.deepEqual(m.barOf([]), { isRoot: true, tab: 'home' })
+  assert.deepEqual(m.barOf([{ name: 'market' }]), { isRoot: true, tab: 'market' })
+  assert.deepEqual(m.barOf([{ name: 'salon' }]), { isRoot: false, tab: 'home' })
+  assert.deepEqual(m.barOf([{ name: 'market' }, { name: 'shop' }]), { isRoot: false, tab: 'market' })
+  assert.equal(m.barOf([{ name: 'salon' }, { name: 'book' }]), undefined)
+})
+
+test('popular salons have the best reviews and take bookings', () => {
+  const salon = (id, rating, ratingCount, isAcceptingBookings = true) => ({ id, isAcceptingBookings, rating, ratingCount })
+  const list = [salon('near', 0, 0), salon('closed', 5, 9, false), salon('good', 4.6, 3), salon('known', 4.6, 80)]
+  assert.deepEqual(m.popularFirst(list).map(({ id }) => id), ['known', 'good', 'near', 'closed'])
+})
+
+test('a person without a photo has initials', () => {
+  assert.equal(m.initialsOf('Asha Rao'), 'AR')
+  assert.equal(m.initialsOf('Asha (Demo)'), 'A')
+  assert.equal(m.initialsOf('  '), '')
+})

@@ -1,5 +1,6 @@
-import { CalendarDays, LayoutDashboard, Scissors, Settings, ShoppingBag } from 'lucide-react'
+import { CalendarDays, Image, LayoutDashboard, Scissors, Settings, ShoppingBag } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
+import { BannersPage } from './admin/Banners'
 import { SalesPage } from './admin/Sales'
 import { SalonRequestsPage, SalonsPage } from './admin/Salons'
 import { SettingsPage } from './admin/Settings'
@@ -12,12 +13,14 @@ export const beautyAdmin: ModuleAdmin = {
     ['', ['Dashboard']],
     ['OPERATIONS', ['Visits', 'Packages, products, courses']],
     ['PEOPLE', ['Salons']],
+    ['CUSTOMER APP', ['Banners']],
     ['SYSTEM', ['Settings']],
   ],
   links: [
     { slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage },
     { slug: 'visits', label: 'Visits', icon: CalendarDays, Content: VisitsPage },
     { slug: 'sales', label: 'Packages, products, courses', icon: ShoppingBag, Content: SalesPage },
+    { slug: 'banners', label: 'Banners', icon: Image, Content: BannersPage },
     { slug: 'settings', label: 'Settings', icon: Settings, Content: SettingsPage },
   ],
   groups: [

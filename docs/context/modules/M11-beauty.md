@@ -25,10 +25,13 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 ## Next
 
 - Push release 2 and read the result of `tests/beauty.int.test.ts` on GitHub
-- Review and apply the migrations `20261227100000_beauty`, `20261228100000_beauty_rooms` and `20261229100000_beauty_release_2`: backup first
+- The three Beauty migrations are applied to `infinity_dev` (2026-12-28)
+- Before the launch: switch off or remove the three demo salons of `src/scripts/seed-beauty.ts`. Customers of the live site see them too
 - Try with two test phones: a visit, an advance, a package with a refund, a product, and an online payment
 - A push message when a product is ready: the customer only sees it in the app
-- Photo upload for partners: photos and the licence are links now
+- The clinic licence is still a link: an uploaded photo is public, and a licence should be private
+- Uploaded photos are files of the server that got them, while the database is shared: a photo uploaded through a local backend does not show on the live site. `npm run files:pull` brings photos to a PC
+- Try the photo picker on a real phone. It needs a new build of the Vendor app (`react-native-image-picker`)
 - A Withdraw page for salon owners: they only see their balance
 
 ## Blocked
@@ -40,6 +43,10 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: `GET /beauty/market` gives the products, courses and packages of the nearest 60 salons, for the new Shop tab of the Customer app.
+- 2026-12-28, rituRajsinghchouhan: new look for Beauty in the Customer app: a first page with a hero, filters, a grid of salons and banners. An admin uploads the banners under Beauty > Banners (`/beauty/admin/banners`, kept in `beauty_settings` under the key `banners`, no migration). A banner changes no price. "Save up to" on a salon is worked out from its packages and memberships (`bestOffer`).
+- 2026-12-28, rituRajsinghchouhan: salon owners upload photos of the salon, services, staff, packages, products and courses (`POST /beauty/partner/photos`, `photos.ts`). The Customer app shows them all. The demo salons have photos (links to Unsplash).
+- 2026-12-28, rituRajsinghchouhan: added `src/scripts/seed-beauty.ts` and ran it on `infinity_dev`: three demo salons in Indore, owned by the vendor test phone. Fixed the shop routes, which had no contracts under `npm run dev` (`export *`).
 - 2026-12-28, rituRajsinghchouhan: added release 2: bridal, home visits, packages, memberships, products, laser and courses. New migration `20261229100000_beauty_release_2` (new tables and columns, `chair_id` of a visit may be empty), not applied. Run `npx prisma generate` after pulling.
 - 2026-12-28, rituRajsinghchouhan: added makeup, spa and hair treatment, rooms next to chairs, and women's and men's services. New migration `20261228100000_beauty_rooms` (one column), not applied. Run `npx prisma generate` after pulling.
 - 2026-12-26, rituRajsinghchouhan: wrote the first release: API, Customer app, Vendor app and admin pages. The migration is not applied, so the apps get errors from the server until it is.

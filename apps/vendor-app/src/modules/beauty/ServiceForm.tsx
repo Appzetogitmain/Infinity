@@ -8,6 +8,7 @@ import { useBusy } from '../../useLoad'
 import { salonPath } from './data'
 import { categoryNames, exampleNames, inForm, newId, servesNames, toBps, toList, toMinutes, toPaise } from './model'
 import { problemsIn, reasonOf, ToggleRow } from './parts'
+import { Photos, usePhotos } from './Photos'
 
 type Line = { id: string; label: string; price: string; minutes: string }
 const toLine = ({ id, label, pricePaise, minutes }: ServiceDto['options'][number]): Line => ({ id, label, minutes: String(minutes), price: inForm(pricePaise) })
@@ -67,12 +68,12 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
     expert: inForm(service?.levelExtraPaise.expert ?? 0),
     finish: String(service?.finishMinutes ?? 0),
     gap: String(service?.gapMinutes ?? 0),
-    image: service?.image ?? '',
     name: service?.name ?? '',
     products: service?.products.join(', ') ?? '',
     repair: String(service?.repairDays ?? 0),
     senior: inForm(service?.levelExtraPaise.senior ?? 0),
   })
+  const photo = usePhotos([service?.image ?? ''])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const kinds = genders.filter((one) => serves === 'all' || one === 'all' || one === serves)
   const type = (name: keyof typeof texts) => ({ onChangeText: (text: string) => setTexts((now) => ({ ...now, [name]: text })), value: texts[name] })
@@ -90,7 +91,7 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
         description: texts.description,
         finishMinutes: toMinutes(texts.finish),
         gapMinutes: toMinutes(texts.gap),
-        image: texts.image.trim(),
+        image: photo.list[0] ?? '',
         levelExtraPaise: { expert: toPaise(texts.expert || '0') ?? NaN, senior: toPaise(texts.senior || '0') ?? NaN },
         name: texts.name,
         options: options.map(fromLine),
@@ -164,12 +165,12 @@ export function ServiceForm({ salonId, serves, service, services, onBack, onDone
           {errors.comboOf ? <Text tone="danger">{errors.comboOf}</Text> : null}
         </Card>
       )}
-      <Input autoCapitalize="none" error={errors.image && 'The photo link must start with https://'} keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} {...type('image')} />
+      <Photos error={errors.image && 'Please add this photo again.'} label="Photo (optional)" photos={photo} />
       <Box>
         <ToggleRow onChange={(isActive) => setFlags({ ...flags, isActive })} title="Customers can book this" value={flags.isActive} />
       </Box>
       {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
-      <Button busy={busy} label="Save" onPress={() => void send()} />
+      <Button busy={busy} disabled={photo.busy} label="Save" onPress={() => void send()} />
     </Page>
   )
 }

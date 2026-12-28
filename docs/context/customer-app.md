@@ -37,6 +37,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: the Beauty salon page shows all photos of the salon and those of services, packages and courses. The salon page is a service menu of cards in cream, dark green and gold, with a cart, and tabs that stay at the top (`SalonPage.tsx`, `SalonParts.tsx`). Beauty has its own green look with serif titles (`modules/beauty/parts.tsx`; `heading` in `kit/look.tsx`) and a bar at the bottom: Home, Bookings, Shop, Profile (`NavBar.tsx`), also on the salon page. Shop has the products, courses and packages of all salons nearby (`Market.tsx`); it needs a backend with `GET /beauty/market`. The wishlist opens from the first page and the profile.
 - 2026-12-28, rituRajsinghchouhan: Beauty has bridal, visits at home, packages, products, courses and laser. It needs a backend with the third Beauty migration. Tried only in the browser with stand-in answers.
 - 2026-12-26, rituRajsinghchouhan: the Beauty card opens the new Beauty module. It needs a backend with `/beauty` and its migration.
 - 2026-12-26, Ankit: a release build now clears the copied pictures first (`android/app/build.gradle`). App Builder keeps the build folder, so `banner-kitchen` from Grocery was there as .jpg and .webp, and the build failed. The Vendor and Driver apps do not have this yet.

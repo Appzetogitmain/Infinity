@@ -27,6 +27,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: the Beauty admin has a page Banners for the pictures on the first page of Beauty in the Customer app.
 - 2026-12-28, rituRajsinghchouhan: Beauty admin: a page for packages, products and courses, the check of a clinic licence for laser, and three new settings.
 - 2026-12-26, rituRajsinghchouhan: added the Beauty admin pages (`src/modules/beauty`).
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.

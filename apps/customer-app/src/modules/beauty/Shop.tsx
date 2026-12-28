@@ -1,15 +1,15 @@
 import { useCallback, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { buySchema, saleSchema, shopSchema } from '@shared/contracts/beauty'
 import type { SalonDto } from '@shared/contracts/beauty'
 import type { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
-import { Chip, Chips, Failed, Footer, Header, Notice, Option, Photo, SkeletonList, Stepper, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
-import { Button, color, themed } from '../../ui'
 import { dateOf, percent, savingOf, showDay } from './model'
+import { Button, Chip, Chips, Failed, Footer, Header, Notice, Option, Photo, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed } from './parts'
 import { useAction, useBeauty } from './store'
 
 const tabs = [['plans', 'Packages'], ['products', 'Products'], ['courses', 'Courses']] as const
@@ -17,16 +17,17 @@ type Tab = (typeof tabs)[number][0]
 /** Of each kind of order, not only what all of them share. */
 type WithoutSalon<T> = T extends unknown ? Omit<T, 'salonId'> : never
 
-/** Packages, memberships, products and courses of one salon. */
-export function ShopPage({ salon }: { salon: Pick<SalonDto, 'id' | 'name'> }) {
+/** Packages, memberships, products and courses of one salon. `pick` is the one the customer already chose. */
+export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 'name'>; start?: Tab | undefined; pick?: string | undefined }) {
   const { back, open, reset, user } = useBeauty()
   const { busy, error, run } = useAction()
   const load = useCallback(() => api(`/beauty/salons/${salon.id}/shop`, shopSchema), [salon.id])
   const { data: shop, error: problem, reload } = useLoad(load, 0, `beauty-shop-${salon.id}`)
-  const [picked, setTab] = useState<Tab>()
-  const [chosenId, setChosen] = useState('')
-  const [cart, setCart] = useState<Record<string, number>>({})
+  const [picked, setTab] = useState(start)
+  const [chosenId, setChosen] = useState(pick ?? '')
+  const [cart, setCart] = useState<Record<string, number>>(pick && start === 'products' ? { [pick]: 1 } : {})
   const [payBy, setPayBy] = useState<'online' | 'salon'>('salon')
+  const insets = useSafeAreaInsets()
   const [today] = useState(() => dateOf(Date.now()))
   /** The same order sent again has the same key, so it is never bought twice. */
   const sent = useRef({ body: '', key: '' })
@@ -67,6 +68,7 @@ export function ShopPage({ salon }: { salon: Pick<SalonDto, 'id' | 'name'> }) {
 
         {tab === 'plans' && shop.plans.map((plan) => (
           <View key={plan.id} style={box.card}>
+            {plan.image ? <Photo icon={icons.store} style={styles.wide} uri={plan.image} /> : null}
             <View style={box.between}>
               <Words style={[text.strong, styles.shrink]}>{plan.name}</Words>
               <Words style={text.strong}>{rupees(plan.pricePaise)}</Words>
@@ -112,6 +114,7 @@ export function ShopPage({ salon }: { salon: Pick<SalonDto, 'id' | 'name'> }) {
 
         {tab === 'courses' && shop.courses.map((course) => (
           <View key={course.id} style={box.card}>
+            {course.image ? <Photo icon={icons.store} style={styles.wide} uri={course.image} /> : null}
             <View style={box.between}>
               <Words style={[text.strong, styles.shrink]}>{course.name}</Words>
               <Words style={text.strong}>{course.pricePaise ? rupees(course.pricePaise) : 'Free'}</Words>
@@ -133,13 +136,16 @@ export function ShopPage({ salon }: { salon: Pick<SalonDto, 'id' | 'name'> }) {
         <TextLink label="What I bought before" onPress={() => open({ name: 'purchases' })} />
       </ScrollView>
       {tab === 'products' && lines.length > 0 && (
-        <Footer problem={error}>
-          <Button
-            busy={busy}
-            label={`${payBy === 'online' ? 'Pay' : 'Order'} · ${rupees(cartPaise)}`}
-            onPress={() => void buy({ expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy })}
-          />
-        </Footer>
+        // The bar below already keeps free the room at the bottom of the phone.
+        <SafeAreaInsetsContext value={{ ...insets, bottom: 0 }}>
+          <Footer problem={error}>
+            <Button
+              busy={busy}
+              label={`${payBy === 'online' ? 'Pay' : 'Order'} · ${rupees(cartPaise)}`}
+              onPress={() => void buy({ expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy })}
+            />
+          </Footer>
+        </SafeAreaInsetsContext>
       )}
     </>
   )
@@ -149,4 +155,5 @@ const styles = themed(() => ({
   good: { color: color.success },
   photo: { alignItems: 'center', backgroundColor: color.field, borderRadius: 14, height: 64, justifyContent: 'center', width: 64 },
   shrink: { flexShrink: 1 },
+  wide: { alignItems: 'center', aspectRatio: 2.4, backgroundColor: color.field, borderRadius: 14, justifyContent: 'center', width: '100%' },
 }))

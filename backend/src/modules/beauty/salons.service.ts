@@ -20,13 +20,14 @@ import type {
   StaffDto,
   StaffInput,
 } from '@contracts/beauty'
+import { serviceCategories } from '@contracts/beauty'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { dateOf } from '@/core/booking/hours'
 import { boxAround, metersBetween } from '@/core/location/geo'
-import { Prisma, type BeautyChair, type BeautySalon, type BeautyService, type BeautyStaff } from '@/generated/prisma/client'
+import { Prisma, type BeautyChair, type BeautyPlan, type BeautySalon, type BeautyService, type BeautyStaff } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { canServe, fromPrice, medicalWord, withoutClinicWords } from './rules'
+import { bestOffer, canServe, fromPrice, medicalWord, withoutClinicWords } from './rules'
 
 /* ---------- What the apps see ---------- */
 
@@ -75,15 +76,21 @@ const toOwnedStaffDto = (row: BeautyStaff): OwnedStaffDto => ({
 })
 const toChairDto = ({ id, name, kind, isActive }: BeautyChair): ChairDto => ({ id, name, kind: kind as ChairDto['kind'], isActive })
 
-type SalonRow = BeautySalon & { services: Pick<BeautyService, 'options'>[] }
-const withPrices = { services: { where: { isActive: true }, select: { options: true } } } as const
+type SalonRow = BeautySalon & {
+  services: Pick<BeautyService, 'id' | 'category' | 'options'>[]
+  plans: Pick<BeautyPlan, 'pricePaise' | 'discountBps' | 'sessions'>[]
+}
+const activePlans = { where: { isActive: true }, select: { pricePaise: true, discountBps: true, sessions: true } } as const
+const withPrices = { services: { where: { isActive: true }, select: { id: true, category: true, options: true } }, plans: activePlans } as const
 
 /** The licence for laser is checked and still valid. */
 const isClinic = (row: BeautySalon) =>
   row.clinicStatus === 'approved' && row.clinicUntil !== null && row.clinicUntil.toISOString().slice(0, 10) >= dateOf(new Date())
 
 function toSalonDto(row: SalonRow, distanceKm: number | null = null): SalonDto {
-  const prices = row.services.map((service) => fromPrice(service.options as ServiceDto['options']))
+  const services = row.services.map(({ id, category, options }) => ({ id, category, options: options as ServiceDto['options'] }))
+  const prices = services.map(({ options }) => fromPrice(options))
+  const clinic = isClinic(row)
   return {
     id: row.id,
     name: row.name,
@@ -104,8 +111,11 @@ function toSalonDto(row: SalonRow, distanceKm: number | null = null): SalonDto {
     offersHome: row.offersHome,
     travelPaise: row.travelPaise,
     homeRadiusKm: row.homeRadiusKm,
-    isClinic: isClinic(row),
+    isClinic: clinic,
     distanceKm,
+    // Laser cannot be booked without a valid licence.
+    categories: serviceCategories.filter((one) => (one !== 'laser' || clinic) && services.some(({ category }) => category === one)),
+    offerBps: bestOffer(row.plans as unknown as Parameters<typeof bestOffer>[0], services),
   }
 }
 const toOwnedDto = (row: SalonRow): OwnedSalonDto => ({
@@ -171,6 +181,7 @@ export async function page(id: string): Promise<SalonPageDto> {
     include: {
       services: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
       staff: { where: { isActive: true }, orderBy: { name: 'asc' } },
+      plans: activePlans,
     },
   })
   if (!row) throw ApiError.notFound('Salon')

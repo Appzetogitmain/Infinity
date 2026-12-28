@@ -166,7 +166,15 @@ export default function App() {
       {user && module === 'grocery' && (
         <GroceryModule covered={(page ?? notifications) !== undefined} onClose={closeModule} onLocation={(event) => open('location', event)} user={user} />
       )}
-      {user && module === 'beauty' && <BeautyModule onClose={closeModule} user={user} />}
+      {user && module === 'beauty' && (
+        <BeautyModule
+          onClose={closeModule}
+          onLocation={(event) => open('location', event)}
+          onNotifications={(event) => open('notifications', event)}
+          unread={countUnread(user)}
+          user={user}
+        />
+      )}
       {user && page?.name === 'profile' && (
         <ProfileScreen
           from={page.from}

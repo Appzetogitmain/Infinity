@@ -59,6 +59,8 @@ const Text = ({ style, ...props }: TextProps) => <NativeText {...props} style={[
 
 /** The colours of one module that has a look of its own. */
 export type Palette = {
+  /** Letters of its own for the titles of pages, sheets and notices. Without it: those of the app. */
+  heading?: Pick<TextStyle, 'fontFamily' | 'fontWeight'>
   /** The colour of the module: buttons, links and what is switched on. */
   accent: string
   /** A darker one that can be read as text on the page. */
@@ -133,7 +135,7 @@ export function makeLook(p: Palette) {
       justifyContent: 'center',
       width: 44,
     },
-    headerTitle: { color: p.text, flex: 1, fontSize: 20, fontWeight: '700' },
+    headerTitle: { color: p.text, flex: 1, fontSize: 20, fontWeight: '700', ...p.heading },
 
     btn: {
       alignItems: 'center',
@@ -187,7 +189,7 @@ export function makeLook(p: Palette) {
 
     notice: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 32 },
     noticeIcon: { alignItems: 'center', backgroundColor: p.tint, borderRadius: 32, height: 64, justifyContent: 'center', width: 64 },
-    noticeTitle: { color: p.text, fontSize: 18, fontWeight: '600', lineHeight: 24, marginTop: 16, textAlign: 'center' },
+    noticeTitle: { color: p.text, fontSize: 18, fontWeight: '600', lineHeight: 24, marginTop: 16, textAlign: 'center', ...p.heading },
     noticeBody: { fontSize: 14, lineHeight: 20, marginTop: 8, textAlign: 'center' },
     noticeButton: {
       alignItems: 'center',
@@ -203,7 +205,7 @@ export function makeLook(p: Palette) {
 
     sectionHead: { alignItems: 'center', flexDirection: 'row', marginBottom: 12, marginTop: 8 },
     sectionIcon: { alignItems: 'center', backgroundColor: p.tint, borderRadius: 8, height: 28, justifyContent: 'center', marginRight: 8, width: 28 },
-    sectionTitle: { color: p.text, flexShrink: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24 },
+    sectionTitle: { color: p.text, flexShrink: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24, ...p.heading },
     sectionEnd: { alignItems: 'center', flexDirection: 'row', gap: 3, marginLeft: 'auto', paddingLeft: 8 },
 
     tile: { alignItems: 'center', justifyContent: 'center' },
@@ -308,7 +310,7 @@ export function makeLook(p: Palette) {
     },
     handle: { alignSelf: 'center', backgroundColor: p.line, borderRadius: 2, height: 4, width: 40 },
     sheetTop: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-    sheetTitle: { color: p.text, flex: 1, fontSize: 18, fontWeight: '700' },
+    sheetTitle: { color: p.text, flex: 1, fontSize: 18, fontWeight: '700', ...p.heading },
     sheetClose: { alignItems: 'center', backgroundColor: p.chip, borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
     sheetContent: { gap: 12, paddingBottom: 6 },
 

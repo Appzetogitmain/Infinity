@@ -10,6 +10,7 @@ import { messageOf } from '../../useLoad'
 import { salonPath } from './data'
 import { fromForm, servesNames, toForm } from './model'
 import { HoursEditor, problemsIn } from './parts'
+import { MAX_PHOTOS, Photos, usePhotos } from './Photos'
 
 const fields = [
   ['name', 'Salon name', {}],
@@ -45,7 +46,7 @@ export function SalonForm({ user, salon, onDone, onBack, children }: {
   })
   const [serves, setServes] = useState<SalonInput['serves']>(salon?.serves ?? 'all')
   const [description, setDescription] = useState(salon?.description ?? '')
-  const [photo, setPhoto] = useState(salon?.photos[0] ?? '')
+  const photos = usePhotos(salon?.photos ?? [], MAX_PHOTOS)
   const [hours, setHours] = useState(() => toForm(salon?.hours))
   const [location, setLocation] = useState(salon?.location)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -63,8 +64,7 @@ export function SalonForm({ user, salon, onDone, onBack, children }: {
   }
 
   const send = async () => {
-    const photos = photo.trim() ? [photo.trim(), ...(salon?.photos.slice(1) ?? [])] : (salon?.photos.slice(1) ?? [])
-    const checked = salonInputSchema.safeParse({ ...values, description, hours: fromForm(hours), location, photos, serves })
+    const checked = salonInputSchema.safeParse({ ...values, description, hours: fromForm(hours), location, photos: photos.list, serves })
     if (!checked.success) {
       const found = problemsIn(checked.error)
       return setErrors({ ...found, ...(location ? {} : { location: 'Tap "Use my current location" first.' }), all: 'Please correct the fields above.' })
@@ -88,7 +88,7 @@ export function SalonForm({ user, salon, onDone, onBack, children }: {
       ))}
       <Choices label="Who do you serve?" onPress={setServes} options={genders.map((one) => [one, servesNames[one]] as const)} value={serves} />
       <Input error={errors.description} label="About the salon (optional)" maxLength={500} multiline onChangeText={setDescription} value={description} />
-      <Input autoCapitalize="none" error={errors['photos.0'] ? 'The photo link must start with https://' : undefined} keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} onChangeText={setPhoto} value={photo} />
+      <Photos error={Object.keys(errors).some((path) => path.startsWith('photos')) ? 'Please add this photo again.' : undefined} label="Photos of the salon (optional)" photos={photos} />
       <Box>
         <Strong>{location ? 'Location saved' : 'Where is the salon?'}</Strong>
         <Text tone="muted">Be at the salon when you tap this. Customers nearby find you by it.</Text>
@@ -99,7 +99,7 @@ export function SalonForm({ user, salon, onDone, onBack, children }: {
       <HoursEditor errors={errors} form={hours} onChange={setHours} />
       {errors.hours ? <Text tone="danger">{errors.hours}</Text> : null}
       {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
-      <Button busy={busy === 'save'} disabled={busy !== undefined} label={salon ? 'Send again' : 'Submit for approval'} onPress={() => void send()} />
+      <Button busy={busy === 'save'} disabled={busy !== undefined || photos.busy} label={salon ? 'Send again' : 'Submit for approval'} onPress={() => void send()} />
       {children}
     </Page>
   )

@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
+  Activity, BarChart3, Bike, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
   ShoppingBasket, Store, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
@@ -11,7 +11,7 @@ import {
 } from './admin/Catalog'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  DeliveryCashLimitPage, 
+  DeliveryCashLimitPage, DeliveryCommissionPage,
 } from './admin/DeliveryMoney'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
@@ -29,7 +29,7 @@ import {
 } from './admin/Orders'
 import { ExpenseReportPage, OrderReportPage, SellerSalesPage, TaxReportPage, TransactionReportPage } from './admin/Reports'
 import { SafetyPage } from './admin/Safety'
-import { FeeSettingsPage } from './admin/Settings'
+import { FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { SubscribersPage } from './admin/Subscribers'
 import { CommissionPage, SellerApprovalsPage, SellerReviewsPage, SignUpDocumentsPage, StoresPage } from './admin/Stores'
 
@@ -55,6 +55,9 @@ export const groceryCaptainPages = {
 
 /** The pages about customers. They are in Global > Customers, because one account orders from every module. */
 export const groceryCustomerPages = { subscribers: SubscribersPage }
+
+/** Shown in Global > Safety & SOS. */
+export const grocerySafetyPage = SafetyPage
 
 export const groceryAdmin: ModuleAdmin = {
   id: 'grocery',
@@ -153,6 +156,14 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
+      label: 'Delivery Fee Management',
+      icon: Bike,
+      pages: [
+        { slug: 'delivery-fee/user', label: 'User Side', Content: UserDeliveryFeePage },
+        { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', Content: DeliveryCommissionPage },
+      ],
+    },
+    {
       label: 'Reports & Analytics',
       icon: BarChart3,
       pages: [
@@ -164,12 +175,9 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Support & Settings',
+      label: 'Settings',
       icon: Settings,
       pages: [
-        { slug: 'support-tickets', label: 'Support Tickets', Content: supportPage({ module: 'grocery', kind: 'ticket', title: 'Support Tickets' }) },
-        { slug: 'contact-messages', label: 'Contact Messages', Content: supportPage({ module: 'grocery', kind: 'enquiry', title: 'Contact Messages' }) },
-        { slug: 'safety-reports', label: 'Safety & Emergency', Content: SafetyPage },
         { slug: 'fee-settings', label: 'Fees & Order Limits', Content: FeeSettingsPage },
         { slug: 'business-setup', label: 'Store Setup & Settings', Content: BusinessSetupPage },
       ],

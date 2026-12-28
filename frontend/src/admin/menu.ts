@@ -1,7 +1,7 @@
 import {
-  BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, HandCoins, History,
-  LifeBuoy, Mail, Map as MapIcon, MessageSquareWarning, PiggyBank, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
-  Percent, RotateCcw, Settings, ShieldCheck, Tags, Ticket, UserCheck, Users, UserX, Wallet, type LucideIcon,
+  Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History,
+  LifeBuoy, Mail, Map as MapIcon, MessageSquare, MessageSquareWarning, PiggyBank, Siren, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
+  RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
 export type AdminLink = { to: string; label: string; icon: LucideIcon }
@@ -54,35 +54,53 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
   {
     heading: 'Staff',
     links: [
-      { ...page('Roles'), icon: ShieldCheck },
+      { to: '/admin/admin-users', label: 'Admin Users & Roles', icon: ShieldCheck },
     ],
   },
   {
     heading: 'Operations',
     links: [
       { ...page('Refunds'), icon: RotateCcw },
-      { ...page('Support'), icon: Headset },
-    ],
-  },
-  {
-    heading: 'Money',
-    links: [
-      { ...page('Commission'), icon: Percent },
-      { ...page('Payments'), icon: CreditCard },
-      { ...page('Settlements'), icon: Wallet },
-      { ...page('Coupons'), icon: Ticket },
-      { ...page('Memberships'), icon: BadgeCheck },
+      { to: '/admin/support-tickets', label: 'Support Tickets', icon: Headset },
+      { to: '/admin/contact-messages', label: 'Contact Messages', icon: MessageSquare },
+      { to: '/admin/safety', label: 'Safety & SOS', icon: Siren },
     ],
   },
   {
     heading: 'Setup',
     links: [
-      { ...page('Categories'), icon: Tags },
+      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
       { ...page('Locations'), icon: MapPin },
-      { ...page('Content'), icon: Newspaper },
       { ...page('Notifications'), icon: Bell },
       { ...page('Franchise'), icon: Building2 },
-      { ...page('Settings'), icon: Settings },
+    ],
+  },
+  // These lists are the pages in sharedPages.tsx: the address is made from the label in both.
+  {
+    heading: 'Content & Policies',
+    links: [
+      { to: '/admin/content/about-us', label: 'About Us', icon: Newspaper },
+      { to: '/admin/content/terms-conditions', label: 'Terms & Conditions', icon: Newspaper },
+      { to: '/admin/content/privacy-policy', label: 'Privacy Policy', icon: Newspaper },
+      { to: '/admin/content/cancellation-policy', label: 'Cancellation Policy', icon: Newspaper },
+      { to: '/admin/content/refund-policy', label: 'Refund Policy', icon: Newspaper },
+      { to: '/admin/content/delivery-policy', label: 'Delivery Policy', icon: Newspaper },
+      { to: '/admin/content/faq', label: 'FAQ', icon: Newspaper },
+      { to: '/admin/content/how-it-works', label: 'How It Works', icon: Newspaper },
+      { to: '/admin/content/restaurant-partner-terms', label: 'Restaurant Partner Terms', icon: Newspaper },
+      { to: '/admin/content/delivery-partner-terms', label: 'Delivery Partner Terms', icon: Newspaper },
+      { to: '/admin/content/commission-policy', label: 'Commission Policy', icon: Newspaper },
+      { to: '/admin/content/packaging-policy', label: 'Packaging Policy', icon: Newspaper },
+    ],
+  },
+  {
+    heading: 'Settings',
+    links: [
+      { to: '/admin/settings/business-setup', label: 'Business Setup', icon: Building2 },
+      { to: '/admin/settings/brand-contact', label: 'Brand & Contact', icon: BadgeCheck },
+      { to: '/admin/settings/cancellation-rules', label: 'Cancellation Rules', icon: RotateCcw },
+      { to: '/admin/settings/push-messages', label: 'Push Messages', icon: Bell },
+      { to: '/admin/settings/notification-templates', label: 'Notification Templates', icon: MessageSquare },
     ],
   },
 ]
@@ -91,8 +109,8 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
-  (item) => !/^\/admin\/(captains|customers)/.test(item.to) && ![
-    '/admin', '/admin/categories',
+  (item) => !/^\/admin\/(captains|customers|content|settings)/.test(item.to) && ![
+    '/admin', '/admin/categories', '/admin/admin-users', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications', '/admin/reports-analytics',
   ].includes(item.to)
 )
 

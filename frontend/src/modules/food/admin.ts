@@ -1,15 +1,14 @@
-import {
-  Activity, Bell, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
-  Megaphone, Settings, ShoppingBag, Store, Utensils, Wallet,
+import type { ComponentType } from 'react'
+import { Bike, IndianRupee,
+  Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
+  Megaphone, ShoppingBag, Store, Utensils, Wallet,
 } from 'lucide-react'
-import { createElement } from 'react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
-import { AdminUsersPage, staffModuleOf } from '../../admin/staff'
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
 import { BrandsPage } from './admin/Brands'
-import { BrandPage, BusinessSetupPage, textPages, type TextPage } from './admin/Content'
+import { BrandPage, BusinessSetupPage, textPages } from './admin/Content'
 import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOrders'
 import { CashbackPage } from './admin/Cashback'
 import { CategoriesPage } from './admin/Categories'
@@ -34,7 +33,7 @@ import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
-import { CancellationPage, FeeSettingsPage } from './admin/Settings'
+import { CancellationPage, DeliveryCommissionPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
@@ -47,12 +46,6 @@ const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']
   Content,
 })
 const connected = (slug: string, label: string, Content: ModulePageSpec['Content']): ModulePageSpec => ({ slug, label, Content })
-const text = (slug: TextPage, label: string) => connected(`cms/${slug}`, label, textPages[slug])
-
-/** Who may sign in to the panel, and which parts of Food each role may open. */
-function AdminUsers() {
-  return createElement(AdminUsersPage, { modules: [staffModuleOf(foodAdmin, 'Food')] })
-}
 
 /** The pages about captains. They are in Global > Captains, because a captain works for every module. */
 export const foodCaptainPages = {
@@ -74,6 +67,32 @@ export const foodCustomerPages = {
   complaints: supportPage({ module: 'food', kind: 'complaint', title: 'Customer Complaints' }),
 }
 
+/** Shown in Global > Notifications: one message can go to everyone in the app. */
+export const foodNotificationsPage = NotificationsPage
+
+/** Shown in Global > Content and Global > Settings. Each entry is one tab: its name and its page. */
+export const foodContentPages: [label: string, Content: ComponentType][] = [
+  ['About Us', textPages['about-us']],
+  ['Terms & Conditions', textPages['terms-and-conditions']],
+  ['Privacy Policy', textPages['privacy-policy']],
+  ['Cancellation Policy', textPages['cancellation-policy']],
+  ['Refund Policy', textPages['refund-policy']],
+  ['Delivery Policy', textPages['delivery-policy']],
+  ['FAQ', textPages['faq']],
+  ['How It Works', textPages['how-it-works']],
+  ['Restaurant Partner Terms', textPages['restaurant-partner-terms']],
+  ['Delivery Partner Terms', textPages['delivery-partner-terms']],
+  ['Commission Policy', textPages['commission-policy']],
+  ['Packaging Policy', textPages['packaging-policy']],
+]
+export const foodSettingsPages: [label: string, Content: ComponentType][] = [
+  ['Business Setup', BusinessSetupPage],
+  ['Brand & Contact', BrandPage],
+  ['Cancellation Rules', CancellationPage],
+  ['Push Messages', PushMessagesPage],
+  ['Notification Templates', NotificationChannelsPage],
+]
+
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
   headings: [
@@ -81,11 +100,10 @@ export const foodAdmin: ModuleAdmin = {
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
+    ['DELIVERY FEE MANAGEMENT', ['User Side', 'Delivery Men']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
-    ['HELP & SUPPORT', ['Help & Support', 'Notifications']],
-    ['SYSTEM SETTINGS', ['CMS Pages', 'Settings & Configuration']],
   ],
   links: [
     {
@@ -96,7 +114,8 @@ export const foodAdmin: ModuleAdmin = {
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
-    { slug: 'broadcast-notification', label: 'Notifications', icon: Bell, Content: NotificationsPage },
+    { slug: 'delivery-fee/user', label: 'User Side', icon: IndianRupee, Content: UserDeliveryFeePage },
+    { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', icon: Bike, Content: DeliveryCommissionPage },
   ],
   groups: [
     {
@@ -123,6 +142,7 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', Content: DocumentReviewsPage },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'restaurants/commission', label: 'Commission Rates', Content: CommissionPage },
+        { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
       ],
     },
     {
@@ -179,7 +199,7 @@ export const foodAdmin: ModuleAdmin = {
       icon: Map,
       pages: [
         { slug: 'zone-setup', label: 'Delivery Zones', Content: DeliveryZonesPage },
-        { slug: 'fee-settings', label: 'Delivery & Platform Fees', Content: FeeSettingsPage },
+        { slug: 'fee-settings', label: 'Platform Fees & Limits', Content: FeeSettingsPage },
       ],
     },
     {
@@ -194,47 +214,6 @@ export const foodAdmin: ModuleAdmin = {
         connected('reports/customers', 'Customer Analytics', CustomerReportPage),
         { slug: 'expense-report', label: 'Expense Reports', Content: ExpensesPage },
         { slug: 'tax-report', label: 'Tax Reports', Content: TaxPage },
-      ],
-    },
-    {
-      label: 'Help & Support',
-      icon: Headset,
-      pages: [
-        { slug: 'support/tickets', label: 'Support Tickets', Content: supportPage({ module: 'food', kind: 'ticket', title: 'Support Tickets' }) },
-        { slug: 'support/enquiries', label: 'Enquiries & Messages', Content: supportPage({ module: 'food', kind: 'enquiry', title: 'Enquiries & Messages' }) },
-        { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
-      ],
-    },
-    {
-      label: 'CMS Pages',
-      icon: FileText,
-      pages: [
-        text('about-us', 'About Us'),
-        text('terms-and-conditions', 'Terms & Conditions'),
-        text('privacy-policy', 'Privacy Policy'),
-        text('cancellation-policy', 'Cancellation Policy'),
-        text('refund-policy', 'Refund Policy'),
-        text('delivery-policy', 'Delivery Policy'),
-        text('faq', 'FAQ'),
-        text('how-it-works', 'How It Works'),
-        text('restaurant-partner-terms', 'Restaurant Partner Terms'),
-        text('delivery-partner-terms', 'Delivery Partner Terms'),
-        text('commission-policy', 'Commission Policy'),
-        text('packaging-policy', 'Packaging Policy'),
-      ],
-    },
-    {
-      label: 'Settings & Configuration',
-      icon: Settings,
-      pages: [
-        { slug: 'business-setup', label: 'Business Setup', Content: BusinessSetupPage },
-        { slug: 'platform-settings/brand', label: 'Brand & Contact', Content: BrandPage },
-        { slug: 'fee-settings', label: 'Order Configuration' },
-        { slug: 'order-cancellation', label: 'Cancellation Policies', Content: CancellationPage },
-        { slug: 'push-messages', label: 'Push Messages', Content: PushMessagesPage },
-        { slug: 'notification-channels', label: 'Notification Templates', Content: NotificationChannelsPage },
-        { slug: 'cms/about-us', label: 'Legal & Policy Pages' },
-        { slug: 'management/admins', label: 'Admin Users & Roles', Content: AdminUsers },
       ],
     },
   ],

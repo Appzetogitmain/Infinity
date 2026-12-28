@@ -304,10 +304,14 @@ type EntriesProps<T extends Entry> = {
   only?: (entry: T) => boolean
   /** A last change to what is sent. */
   finish?: (body: Values) => Values
+  /** Entries made on another page: here they are only changed, never added or switched off. */
+  onlyChange?: boolean
+  /** Says which entry is being changed, in place of the note. */
+  noteOf?: (entry: T) => string
 }
 
 /** A list that the admin adds to and changes. Entries are switched off, never deleted, because old rides use them. */
-export function Entries<T extends Entry>({ path, schema, noun, note, fields, start, columns, cells, searchOf, only, finish }: EntriesProps<T>) {
+export function Entries<T extends Entry>({ path, schema, noun, note, fields, start, columns, cells, searchOf, only, finish, onlyChange, noteOf }: EntriesProps<T>) {
   const fetchAll = useCallback(() => api(path, z.array(schema)), [path, schema])
   const state = useLoad(fetchAll)
   const { run, busy, error } = useAction()
@@ -331,7 +335,7 @@ export function Entries<T extends Entry>({ path, schema, noun, note, fields, sta
       {(entries) => (
         <>
           {open ? (
-            <Section title={id ? `Change this ${noun}` : `New ${noun}`} note={note}>
+            <Section title={id ? `Change this ${noun}` : `New ${noun}`} note={noteOf && id ? noteOf(open as unknown as T) : note}>
               <form key={id ?? 'new'} onSubmit={submit} className="space-y-4">
                 <Fields fields={fields} start={open} />
                 <ActionError error={error} />
@@ -343,9 +347,11 @@ export function Entries<T extends Entry>({ path, schema, noun, note, fields, sta
             </Section>
           ) : (
             <>
-              <button type="button" className={button} onClick={() => setOpen({ isActive: true, ...start })}>
-                <Plus size={16} /> Add a {noun}
-              </button>
+              {onlyChange ? <p className="text-sm text-neutral-500">{note}</p> : (
+                <button type="button" className={button} onClick={() => setOpen({ isActive: true, ...start })}>
+                  <Plus size={16} /> Add a {noun}
+                </button>
+              )}
               <ActionError error={error} />
             </>
           )}
@@ -359,9 +365,11 @@ export function Entries<T extends Entry>({ path, schema, noun, note, fields, sta
                 entry.isActive ? 'On' : 'Off',
                 <span className="flex gap-2">
                   <button type="button" className={smallButton} onClick={() => setOpen(entry)}>Change</button>
-                  <button type="button" disabled={busy} className={smallButton} onClick={() => void save({ ...entry, isActive: !entry.isActive }, entry.id)}>
-                    {entry.isActive ? 'Switch off' : 'Switch on'}
-                  </button>
+                  {!onlyChange && (
+                    <button type="button" disabled={busy} className={smallButton} onClick={() => void save({ ...entry, isActive: !entry.isActive }, entry.id)}>
+                      {entry.isActive ? 'Switch off' : 'Switch on'}
+                    </button>
+                  )}
                 </span>,
               ],
             }))}

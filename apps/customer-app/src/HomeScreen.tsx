@@ -24,6 +24,7 @@ import { t } from './language'
 import voice from './NativeVoice'
 import { search } from './search'
 import { MoreCard, ServiceCard, services } from './ServiceCard'
+import { useShownServices } from './shownModules'
 import type { ModuleId } from './ServiceCard'
 import { Appear, Icon, Label, Text, art, color, themed, tone } from './ui'
 
@@ -85,6 +86,7 @@ export function HomeScreen({
 }) {
   const { onOpen } = props
   const [query, setQuery] = useState('')
+  const shown = useShownServices()
 
   // The back button ends the search instead of closing the app.
   useEffect(() => {
@@ -112,7 +114,7 @@ export function HomeScreen({
             <>
               <Banners />
               <View style={styles.grid}>
-                {services
+                {shown
                   .filter(([id]) => id !== 'laundry') // More takes its place
                   .map((service) => (
                     <ServiceCard
@@ -186,7 +188,9 @@ function usePlaceholder(typed: boolean) {
   const [still, setStill] = useState(true) // for phones with animations turned off
   const [step, setStep] = useState({ service: 0, letters: 0, back: false })
   const { service, letters, back } = step
-  const name = Array.from(t(services[service]![1]))
+  const list = useShownServices()
+  const count = list.length || 1
+  const name = Array.from(t((list[service % count] ?? services[0])![1]))
   const full = letters >= name.length
 
   useEffect(() => {
@@ -197,15 +201,15 @@ function usePlaceholder(typed: boolean) {
     if (still || typed) return
     const next =
       back && letters === 0
-        ? { service: (service + 1) % services.length, letters: 1, back: false }
+        ? { service: (service + 1) % count, letters: 1, back: false }
         : { service, letters: letters + (back || full ? -1 : 1), back: back || full }
     const wait = full ? 1400 : letters === 0 ? 300 : back ? 45 : 85
     const timer = setTimeout(() => setStep(next), wait)
     return () => clearTimeout(timer)
-  }, [back, full, letters, service, still, typed])
+  }, [back, count, full, letters, service, still, typed])
 
-  const shown = name.slice(0, letters).join('')
-  return still ? t('Search services...') : t('Search {service}', { service: shown })
+  const typing = name.slice(0, letters).join('')
+  return still ? t('Search services...') : t('Search {service}', { service: typing })
 }
 
 /** Search by typing or by voice. */
@@ -269,7 +273,7 @@ function Results({
   openerOf: (id: ModuleId) => (() => void) | undefined
 }) {
   const ids = search(query)
-  const found = services.filter(([id]) => ids.includes(id))
+  const found = useShownServices().filter(([id]) => ids.includes(id))
   return (
     <View style={styles.results}>
       <Label accessibilityLiveRegion="polite" style={styles.resultsTitle}>

@@ -4,10 +4,13 @@ import { foodAdmin } from '../modules/food/admin'
 import { groceryAdmin } from '../modules/grocery/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
 import { petCareAdmin } from '../modules/pet-care/admin'
+import { basicAdmins } from './basicModules'
 import type { ModuleAdmin } from './moduleAdmin'
 
 /** Add a module's admin menu here and its pages appear. */
 export const moduleAdmins: Record<string, ModuleAdmin> = {
+  // A module's own menu comes after these, so it takes their place when it is built.
+  ...Object.fromEntries(basicAdmins.map((admin) => [admin.id, admin])),
   [beautyAdmin.id]: beautyAdmin,
   [foodAdmin.id]: foodAdmin,
   [fitnessAdmin.id]: fitnessAdmin,

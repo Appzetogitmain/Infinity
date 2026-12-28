@@ -1,5 +1,6 @@
 import { CalendarCheck, HandHeart, IndianRupee, LayoutDashboard, Settings, ShoppingBag, Stethoscope } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { AdoptionPage } from './admin/Adoption'
 import { IncidentsPage, ReviewsPage } from './admin/Care'
@@ -61,6 +62,8 @@ export const petCareAdmin: ModuleAdmin = {
       icon: Stethoscope,
       pages: [
         { slug: 'partners', label: 'All Partners', Content: PartnersPage },
+        { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('pet-care') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('pet-care') },
         { slug: 'partners/joining-request', label: 'Partner Approvals', Content: ApprovalsPage },
       ],
     },

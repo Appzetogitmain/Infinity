@@ -1,9 +1,10 @@
 import {
-  Activity, Bell, Bike, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
+  Activity, Bell, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
   Megaphone, Settings, ShoppingBag, Store, Users, Utensils, Wallet,
 } from 'lucide-react'
 import { createElement } from 'react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { AdminUsersPage, staffModuleOf } from '../../admin/staff'
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
@@ -54,6 +55,21 @@ function AdminUsers() {
   return createElement(AdminUsersPage, { modules: [staffModuleOf(foodAdmin, 'Food')] })
 }
 
+/** The pages about captains. They are in Global > Captains, because a captain works for every module. */
+export const foodCaptainPages = {
+  all: DriversPage,
+  requests: DriverRequestsPage,
+  documents: PartnerDocumentsPage,
+  documentTypes: SignUpDocumentsPage,
+  liveMap: LiveMapPage,
+  assignments: AssignmentsPage,
+  orderHelp: supportPage({ module: 'food', kind: 'order_help', title: 'Order Help Requests' }),
+  history: DeliveryHistoryPage,
+  performance: PerformancePage,
+  cash: CashCollectionPage,
+  settlements: DriverSettlementsPage,
+}
+
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
   headings: [
@@ -61,7 +77,6 @@ export const foodAdmin: ModuleAdmin = {
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
-    ['DELIVERYMAN MANAGEMENT', ['Delivery Partners']],
     ['CUSTOMER MANAGEMENT', ['Customers']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
@@ -99,6 +114,8 @@ export const foodAdmin: ModuleAdmin = {
       icon: Store,
       pages: [
         { slug: 'restaurants', label: 'All Restaurants', Content: RestaurantsPage },
+        { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('restaurant') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('restaurant') },
         { slug: 'restaurants/joining-request', label: 'Joining Requests', Content: RestaurantRequestsPage },
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', Content: DocumentReviewsPage },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
@@ -118,21 +135,6 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'store-99', label: 'Store 99', Content: Store99Page },
         { slug: 'stock', label: 'Dish Availability', Content: StockPage },
         { slug: 'food-approval', label: 'Food Approvals', Content: FoodApprovalsPage },
-      ],
-    },
-    {
-      label: 'Delivery Partners',
-      icon: Bike,
-      pages: [
-        { slug: 'delivery-partners', label: 'All Delivery Partners', Content: DriversPage },
-        { slug: 'delivery-partners/join-request', label: 'Joining Requests', Content: DriverRequestsPage },
-        { slug: 'delivery-partners/documents', label: 'Partner Documents', Content: PartnerDocumentsPage },
-        { slug: 'zone-setup/delivery-boy-view', label: 'Live Map', Content: LiveMapPage },
-        { slug: 'delivery-partners/assignments', label: 'Order Assignments', Content: AssignmentsPage },
-        { slug: 'delivery-partners/order-help', label: 'Order Help Requests', Content: supportPage({ module: 'food', kind: 'order_help', title: 'Order Help Requests' }) },
-        { slug: 'delivery-partners/history', label: 'Delivery History', Content: DeliveryHistoryPage },
-        { slug: 'delivery-partners/performance', label: 'Performance & Ratings', Content: PerformancePage },
-        { slug: 'cash-limit-settlement', label: 'Cash Collection', Content: CashCollectionPage },
       ],
     },
     {
@@ -163,7 +165,6 @@ export const foodAdmin: ModuleAdmin = {
         connected('finance', 'Overview', FinanceOverviewPage),
         { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', Content: RestaurantSettlementsPage },
         { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', Content: WithdrawalRequestsPage },
-        { slug: 'delivery-withdrawal', label: 'Delivery Partner Settlements', Content: DriverSettlementsPage },
         { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', Content: CashReconciliationPage },
         { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
         { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },

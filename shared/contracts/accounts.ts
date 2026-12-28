@@ -49,9 +49,17 @@ export const updateAccountSchema = z
 
 export const driverStatuses = ['pending', 'approved', 'rejected'] as const
 
-/** What an admin can allow a driver to do. Food deliveries are added here when the Driver app has them. */
+/**
+ * The jobs a captain can take. They choose them in the Driver app, without another approval.
+ * Rides and deliveries are two fields of the driver, because installed apps refuse a ride service they do not know.
+ */
 export const driverServices = ['ride', 'parcel', 'outstation'] as const
-export const driverServicesSchema = z.object({ services: z.array(z.enum(driverServices)) })
+/** A new kind of delivery is added here. "beauty" can be chosen, but the Beauty module sends no requests yet. */
+export const deliveryServices = ['food', 'grocery', 'beauty'] as const
+export type DeliveryService = (typeof deliveryServices)[number]
+export const driverJobs = [...driverServices, ...deliveryServices] as const
+export type DriverJob = (typeof driverJobs)[number]
+export const driverJobsSchema = z.object({ jobs: z.array(z.enum(driverJobs)) })
 
 export const driverApplicationSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name.').max(80),
@@ -86,6 +94,14 @@ export const driverSchema = z.object({
   status: z.enum(driverStatuses),
   rejectionReason: z.string(),
   services: z.array(z.enum(driverServices)),
+  /**
+   * A name this app does not know yet is left out, so a later kind of delivery never breaks an installed app.
+   * A server from before captains chose their jobs sends none, and offers Food and Grocery to everyone.
+   */
+  deliveries: z
+    .array(z.string())
+    .default(['food', 'grocery'])
+    .transform((list) => deliveryServices.filter((job) => list.includes(job))),
   isOnline: z.boolean(),
   createdAt: z.iso.datetime(),
 })

@@ -64,6 +64,19 @@ describe('driver applications', () => {
     expect(driverSchema.parse(seen.body.data)).toMatchObject({ ...papers, insuranceUntil: '2028-03-31', status: 'pending', rejectionReason: '' })
   })
 
+  it('lets one captain hold ride and delivery jobs together, as they choose', async () => {
+    const seen = async () => driverSchema.parse((await call('get', '/driver', driverToken).expect(200)).body.data)
+    // A new captain starts with every job.
+    expect(await seen()).toMatchObject({ services: ['ride', 'parcel', 'outstation'], deliveries: ['food', 'grocery', 'beauty'] })
+
+    await call('put', '/driver/jobs', driverToken, { jobs: ['food', 'ride', 'food'] }).expect(200)
+    expect(await seen()).toMatchObject({ services: ['ride'], deliveries: ['food'] })
+
+    await call('put', '/driver/jobs', driverToken, { jobs: ['cleaning'] }).expect(422)
+    await call('put', '/driver/jobs', adminToken, { jobs: [] }).expect(401)
+    expect(await seen()).toMatchObject({ services: ['ride'], deliveries: ['food'] })
+  })
+
   it('records every look of an admin at the drivers', async () => {
     const looks = () => db.auditLog.count({ where: { actorId: adminId, action: 'driver.list' } })
     await call('get', '/admin/drivers', driverToken).expect(401)

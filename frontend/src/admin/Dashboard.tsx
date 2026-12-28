@@ -1,6 +1,6 @@
 import {
-  Activity, ArrowUpRight, Boxes, CheckCircle, Clock, CreditCard, IndianRupee, Receipt,
-  ShoppingBag, Store, Tags, Truck, UserCheck, UserCircle, type LucideIcon,
+  ArrowUpRight, Boxes, CreditCard, IndianRupee, Receipt,
+  ShoppingBag, Tags, Truck, UserCircle, type LucideIcon,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminOverviewSchema } from '@shared/contracts/admin'
@@ -49,8 +49,6 @@ const indigo: [string, string] = ['bg-indigo-200/40', 'text-indigo-600']
 const blue: [string, string] = ['bg-blue-200/40', 'text-blue-600']
 const purple: [string, string] = ['bg-purple-200/40', 'text-purple-600']
 const orange: [string, string] = ['bg-orange-200/40', 'text-orange-600']
-const amber: [string, string] = ['bg-amber-200/40', 'text-amber-600']
-const red: [string, string] = ['bg-red-200/40', 'text-red-600']
 const cyan: [string, string] = ['bg-cyan-200/40', 'text-cyan-600']
 
 export function Dashboard() {
@@ -66,7 +64,7 @@ export function Dashboard() {
                 {[
                   metric('Gross revenue', ShoppingBag, emerald, '/admin/payments'),
                   metric('Commission earned', ArrowUpRight, indigo, '/admin/commission'),
-                  metric('Delivery fee', Truck, blue, '/admin/delivery'),
+                  metric('Delivery fee', Truck, blue, '/admin/payments'),
                   metric('Platform fee', CreditCard, purple, '/admin/settings'),
                   metric('GST', Receipt, orange, '/admin/reports-analytics'),
                   metric('Platform total', IndianRupee, emerald, '/admin/reports-analytics'),
@@ -74,16 +72,11 @@ export function Dashboard() {
               </div>
             </Section>
 
-            <Section title="Platform & Operations" note="Order pipelines, partners, catalog, and customers">
+            <Section title="Platform & Operations" note="Captains, customers, catalog and staff. Orders and partners are in each module.">
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-5">
                 {[
-                  metric('All orders', Activity, amber, '/admin/orders', data.orders, 'Every order so far'),
-                  metric('Pending orders', Clock, red, '/admin/orders'),
-                  metric('Completed orders', CheckCircle, emerald, '/admin/orders'),
-                  metric('Total vendors', Store, blue, '/admin/vendors'),
-                  metric('Vendor requests', UserCheck, orange, '/admin/vendors'),
-                  metric('Total drivers', Truck, indigo, '/admin/drivers'),
-                  metric('Total customers', UserCircle, cyan, '/admin/users'),
+                  metric('Total captains', Truck, indigo, '/admin/captains'),
+                  metric('Total customers', UserCircle, cyan, '/admin/customers'),
                   metric('Categories', Tags, purple, '/admin/categories', data.categories, 'Main and sub'),
                   metric('Modules on', Boxes, blue, '/admin', data.modules.filter((m) => m.enabled).length, `Of ${data.modules.length}`),
                   metric('Staff accounts', UserCircle, emerald, '/admin/roles', data.staff, 'Active'),

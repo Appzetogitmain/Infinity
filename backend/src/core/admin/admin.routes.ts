@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db } from '../../config/database'
 import { authRoutes, requireStaff } from '../auth/auth.routes'
 import { categoryRoutes } from '../catalog/categories.routes'
+import { adminCustomerRoutes } from '../customers/customers.routes'
 import { adminDriverRoutes } from '../partners-kyc/drivers'
 import { adminPartnerRoutes } from '../partners-kyc/partners.routes'
 import { adminWalletRoutes, adminWithdrawalRoutes } from '../payments/withdrawals'
@@ -10,6 +11,7 @@ import { getModuleFlags } from '../settings/module-flags'
 export const adminRoutes = Router()
   .use(authRoutes('admin'))
   .use('/categories', requireStaff('admin'), categoryRoutes)
+  .use('/customers', requireStaff('admin'), adminCustomerRoutes)
   .use('/drivers', requireStaff('admin'), adminDriverRoutes)
   .use('/partners', requireStaff('admin'), adminPartnerRoutes)
   .use('/withdrawals', requireStaff('admin'), adminWithdrawalRoutes)

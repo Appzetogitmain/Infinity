@@ -12,12 +12,13 @@ type Search = {
   radiusKm: number
 }
 
-/** The accounts of approved, online drivers near a place, whatever they drive. For delivery requests. */
-export async function onlineDriversNear(around: Point, radiusKm: number, maxAgeMs = FRESH_MS) {
+/** The accounts of approved, online drivers near a place who take this job, whatever they drive. For delivery requests. */
+export async function onlineDriversNear(around: Point, radiusKm: number, job: 'food' | 'grocery', maxAgeMs = FRESH_MS) {
   const rows = await db.driver.findMany({
     where: {
       status: 'approved',
       isOnline: true,
+      services: { has: job },
       locatedAt: { gte: new Date(Date.now() - maxAgeMs) },
       account: { isActive: true },
       ...boxAround(around, radiusKm),

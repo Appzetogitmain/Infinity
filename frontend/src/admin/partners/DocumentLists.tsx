@@ -69,19 +69,22 @@ function toLists(rows: Rows): DocumentLists {
   ) as DocumentLists
 }
 
-export function DocumentListsEditor() {
+/** `scopes` are the lists shown. All of them are read and saved together, so the others stay as they are. */
+export function DocumentListsEditor({ scopes }: { scopes: DocumentScope[] }) {
   const state = useLoad(fetchLists)
   return (
     <LoadState {...state}>
-      {(lists) => <Editor key={JSON.stringify(lists)} saved={lists} onSaved={state.setData} />}
+      {(lists) => <Editor key={JSON.stringify(lists)} saved={lists} scopes={scopes} onSaved={state.setData} />}
     </LoadState>
   )
 }
 
-function Editor({ saved, onSaved }: { saved: DocumentLists; onSaved: (lists: DocumentLists) => void }) {
+type EditorProps = { saved: DocumentLists; scopes: DocumentScope[]; onSaved: (lists: DocumentLists) => void }
+
+function Editor({ saved, scopes, onSaved }: EditorProps) {
   const { run, busy, error } = useSingleAction()
   const [rows, setRows] = useState(() => toRows(saved))
-  const [scope, setScope] = useState<DocumentScope>('all')
+  const [scope, setScope] = useState<DocumentScope>(scopes[0] ?? 'all')
   const [problem, setProblem] = useState<string>()
   const [before] = useState(() => JSON.stringify(toLists(rows)))
   const isChanged = JSON.stringify(toLists(rows)) !== before
@@ -136,12 +139,13 @@ function Editor({ saved, onSaved }: { saved: DocumentLists; onSaved: (lists: Doc
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-500">
-        What a new partner uploads. “Every partner” is asked of all; each service adds its own. Changes count for the next application.
+        What a new partner uploads in the Vendor app. “Every partner” is one list for all modules, so a change there counts everywhere.
+        Changes count for the next application.
       </p>
       <PillTabs
         value={scope}
         onChange={setScope}
-        tabs={documentScopes.map((s) => ({ value: s, label: scopeName(s), count: rows[s].length }))}
+        tabs={scopes.map((s) => ({ value: s, label: scopeName(s), count: rows[s].length }))}
       />
 
       {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">No extra documents for this service.</p>}
@@ -187,7 +191,7 @@ function Editor({ saved, onSaved }: { saved: DocumentLists; onSaved: (lists: Doc
           <Plus className="size-4" /> Add document
         </button>
         <button type="button" disabled={busy || !isChanged} onClick={save} className={button}>
-          <Save className="size-4" /> {busy ? 'Saving…' : 'Save all lists'}
+          <Save className="size-4" /> {busy ? 'Saving…' : 'Save'}
         </button>
         {isChanged && <span className="text-sm text-amber-700">Not saved yet.</span>}
       </div>

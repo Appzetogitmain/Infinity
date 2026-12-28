@@ -12,6 +12,7 @@ Each question must be answered before work on that module starts. Write the answ
   - 2026-12-23: Mini Cab, Bike and Auto. Deliveries come later.
 - [x] One Driver app or a separate app for deliveries?
   - 2026-12-24: one app, rides first. An admin approves a driver for each service, so food deliveries can be added later.
+  - 2026-12-28: changed. An admin approves the captain once; the captain switches rides, outstation, parcel, Food and Grocery delivery on and off in the Captain app.
 - [x] Cash only, or online payment too?
   - 2026-12-24: online payment too, with Razorpay, built in core for every module.
 

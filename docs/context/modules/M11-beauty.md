@@ -43,6 +43,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: the app now offers the wallet when booking a visit and when buying products. The server is unchanged.
 - 2026-12-28, rituRajsinghchouhan: `GET /beauty/market` gives the products, courses and packages of the nearest 60 salons, for the new Shop tab of the Customer app.
 - 2026-12-28, rituRajsinghchouhan: new look for Beauty in the Customer app: a first page with a hero, filters, a grid of salons and banners. An admin uploads the banners under Beauty > Banners (`/beauty/admin/banners`, kept in `beauty_settings` under the key `banners`, no migration). A banner changes no price. "Save up to" on a salon is worked out from its packages and memberships (`bestOffer`).
 - 2026-12-28, rituRajsinghchouhan: salon owners upload photos of the salon, services, staff, packages, products and courses (`POST /beauty/partner/photos`, `photos.ts`). The Customer app shows them all. The demo salons have photos (links to Unsplash).

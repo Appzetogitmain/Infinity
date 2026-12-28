@@ -6,7 +6,8 @@ import type { SalonDto } from '@shared/contracts/beauty'
 import type { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
-import { payOnline } from '../../kit/pay'
+import { AddMoney } from '../../AddMoney'
+import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, percent, savingOf, showDay } from './model'
 import { Button, Chip, Chips, Failed, Footer, Header, Notice, Option, Photo, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed } from './parts'
@@ -26,7 +27,10 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
   const [picked, setTab] = useState(start)
   const [chosenId, setChosen] = useState(pick ?? '')
   const [cart, setCart] = useState<Record<string, number>>(pick && start === 'products' ? { [pick]: 1 } : {})
-  const [payBy, setPayBy] = useState<'online' | 'salon'>('salon')
+  const [payBy, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  const [adding, setAdding] = useState(false)
+  const wallet = useLoad(fetchWallet)
+  const balance = wallet.data?.balancePaise
   const insets = useSafeAreaInsets()
   const [today] = useState(() => dateOf(Date.now()))
   /** The same order sent again has the same key, so it is never bought twice. */
@@ -52,7 +56,11 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
       if (sent.current.body !== asText) sent.current = { body: asText, key: newId() }
       const sale = await api('/beauty/sales', saleSchema, { body, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
       // It is kept for some minutes. A payment that is not finished can be tried again on the next page.
-      if (sale.status === 'awaiting_payment') await payOnline(sale.id, user.phone).catch(() => {})
+      if (sale.status === 'awaiting_payment') {
+        // Packages and courses have no choice of their own: only a product order can pick the wallet.
+        const fromWallet = payBy === 'wallet' && order.kind === 'product'
+        await (fromWallet ? payFromBalance(sale.id) : payOnline(sale.id, user.phone)).catch(() => {})
+      }
       reset({ id: sale.id, name: 'purchase' })
     })
     if (!worked) await reload() // the price, stock or seats may have changed
@@ -109,6 +117,18 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
             <Words style={text.strong}>Collect it at the salon. How do you want to pay?</Words>
             <Option label="When I collect it" on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
             <Option label="Online now" on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
+            <Option
+              label={balance === undefined ? 'From my wallet' : `From my wallet (${rupees(balance)})`}
+              on={payBy === 'wallet'}
+              onPress={() => setPayBy('wallet')}
+              role="radio"
+            />
+            {payBy === 'wallet' && balance !== undefined && balance < cartPaise && (
+              <>
+                <Words style={text.small}>Not enough money in your wallet.</Words>
+                <TextLink label="Add money" onPress={() => setAdding(true)} />
+              </>
+            )}
           </View>
         )}
 
@@ -141,12 +161,14 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
           <Footer problem={error}>
             <Button
               busy={busy}
-              label={`${payBy === 'online' ? 'Pay' : 'Order'} · ${rupees(cartPaise)}`}
-              onPress={() => void buy({ expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy })}
+              disabled={payBy === 'wallet' && balance !== undefined && balance < cartPaise}
+              label={`${payBy === 'salon' ? 'Order' : 'Pay'} · ${rupees(cartPaise)}`}
+              onPress={() => void buy({ expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy: payBy === 'wallet' ? 'online' : payBy })}
             />
           </Footer>
         </SafeAreaInsetsContext>
       )}
+      {adding && <AddMoney onAdded={wallet.reload} onClose={() => setAdding(false)} />}
     </>
   )
 }

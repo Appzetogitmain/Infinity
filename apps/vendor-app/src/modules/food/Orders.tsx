@@ -126,7 +126,7 @@ const Money = ({ label, paise, bold = false }: { label: string; paise: number; b
   </Row>
 )
 
-const payWords: Record<string, string> = { cash: 'Cash on delivery' }
+const payWords: Record<string, string> = { cash: 'Cash on delivery', wallet: 'Paid from wallet' }
 
 /**
  * One order in full: its stage and the steps it has been through, the customer, the delivery partner, every dish with its

@@ -625,8 +625,8 @@ export type Quote = z.infer<typeof quoteSchema>
 export const placeFoodOrderSchema = cartSchema.omit({ location: true }).extend({
   address: addressSchema,
   customerName: text(80).min(1, 'Enter your name.'),
-  /** Online payment is added when core/payments exists. */
-  paymentMethod: z.literal('cash'),
+  /** "wallet" takes the money from the customer's balance as the order is placed. */
+  paymentMethod: z.enum(['cash', 'wallet']),
   /** The total the customer saw. The order is refused when prices changed since. */
   expectedTotalPaise: paiseSchema,
   note: text(300).default(''),

@@ -169,6 +169,27 @@ describe('food', () => {
     await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(409)
   })
 
+  it('takes the money from the wallet and gives it back when the order is cancelled', async () => {
+    const eater = await signIn('customer')
+    const balance = async () => (await call('get', '/wallet', only(eater)).expect(200)).body.data.balancePaise as number
+    const byWallet = () => place(only(eater), { paymentMethod: 'wallet' })
+    expect((await byWallet()).body.code).toBe('BALANCE_TOO_LOW')
+
+    await call('post', `/admin/wallets/${eater.id}/adjustments`, admin, { amountPaise: 100_000, note: 'Test money' })
+      .set('Idempotency-Key', randomUUID()).expect(201)
+    const order = foodOrderSchema.parse((await byWallet()).body.data)
+    expect(order).toMatchObject({ paymentMethod: 'wallet', paymentStatus: 'paid' })
+    expect(await balance()).toBe(100_000 - order.bill.totalPaise)
+
+    const cancelled = await call('post', `/orders/${order.id}/cancel`, only(eater), {}).expect(200)
+    expect(cancelled.body.data.paymentStatus).toBe('refunded')
+    expect(await balance()).toBe(100_000)
+
+    const { phone } = await db.account.findUniqueOrThrow({ where: { id: eater.id } })
+    const listed = await call('get', `/admin/wallets?search=${phone}`, admin).expect(200)
+    expect(listed.body.data).toMatchObject({ total: 1, rows: [{ id: eater.id, balancePaise: 100_000 }] })
+  })
+
   it('delivers an order from the cart to the door and splits the money', async () => {
     const key = randomUUID()
     const placed = await place(customer, { tipPaise: 1_000 }, key)

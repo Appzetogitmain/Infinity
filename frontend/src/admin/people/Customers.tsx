@@ -286,7 +286,7 @@ const fetchFromModules = async (id: string) => {
   return { addresses: [...new Set(addresses)], grocery }
 }
 
-/** Addresses, the block on grocery cash orders, and the balance used for rides. */
+/** Addresses, the block on grocery cash orders, and the wallet. */
 function FromModules({ id, name, onChanged }: { id: string; name: string; onChanged: () => Promise<unknown> }) {
   const fetchExtra = useCallback(() => fetchFromModules(id), [id])
   const state = useLoad(fetchExtra)
@@ -317,11 +317,13 @@ function FromModules({ id, name, onChanged }: { id: string; name: string; onChan
               </button>
             )}
             <button type="button" className={plainButton} onClick={() => setShowBalance(!showBalance)}>
-              Balance
+              Wallet
             </button>
           </div>
           <ActionError error={error} />
-          {showBalance && <Wallet person={{ id, name }} onClose={() => setShowBalance(false)} onChanged={onChanged} />}
+          {showBalance && (
+            <Wallet person={{ id, name }} addLabel="Add money (+)" note="One wallet for all services" onClose={() => setShowBalance(false)} onChanged={onChanged} />
+          )}
         </div>
       )}
     </LoadState>

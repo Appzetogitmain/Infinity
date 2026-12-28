@@ -3,9 +3,11 @@ import { z } from 'zod'
 import { decisionSchema } from '@contracts/accounts'
 import {
   adjustWalletSchema,
+  listCustomerWalletsSchema,
   withdrawalStatuses,
   withdrawSchema,
   type AdminWithdrawalDto,
+  type CustomerWallets,
   type PayTo,
   type WalletDto,
   type Withdraw,
@@ -13,7 +15,7 @@ import {
 } from '@contracts/payments'
 import { db } from '../../config/database'
 import { env } from '../../config/env'
-import type { Account, Withdrawal } from '../../generated/prisma/client'
+import { Prisma, type Account, type Withdrawal } from '../../generated/prisma/client'
 import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { recordAudit } from '../audit/audit'
@@ -56,6 +58,26 @@ async function wallet(accountId: string): Promise<WalletDto> {
   }
 }
 
+async function customerWallets(query: unknown): Promise<CustomerWallets> {
+  const { search, offset, limit } = parse(listCustomerWalletsSchema, query)
+  const text = `%${(search ?? '').replace(/[\\%_]/g, '\\$&')}%`
+  const where = search
+    ? Prisma.sql`a.role = 'customer' AND (a.name ILIKE ${text} OR a.phone LIKE ${text})`
+    : Prisma.sql`a.role = 'customer'`
+  const [rows, total, held] = await Promise.all([
+    db.$queryRaw<CustomerWallets['rows']>`
+      SELECT a.id AS "id", a.name AS "name", a.phone AS "phone", COALESCE(SUM(w.amount_paise), 0)::float8 AS "balancePaise"
+      FROM accounts a LEFT JOIN wallet_entries w ON w.account_id = a.id
+      WHERE ${where}
+      GROUP BY a.id
+      ORDER BY "balancePaise" DESC, a.created_at DESC, a.id
+      LIMIT ${limit} OFFSET ${offset}`,
+    db.$queryRaw<[{ count: number }]>`SELECT COUNT(*)::int AS "count" FROM accounts a WHERE ${where}`,
+    db.walletEntry.aggregate({ where: { account: { role: 'customer' } }, _sum: { amountPaise: true } }),
+  ])
+  return { rows, total: total[0].count, heldPaise: held._sum.amountPaise ?? 0 }
+}
+
 async function withdraw(accountId: string, { amountPaise, payTo }: Withdraw) {
   const sealed = seal(JSON.stringify(payTo), encryptionKey())
   await db.$transaction(async (tx) => {
@@ -83,6 +105,9 @@ const keySchema = z.object({ 'idempotency-key': z.string().min(8).max(100) })
 
 /** The admin panel. The history of one person, and cash a driver handed in. */
 export const adminWalletRoutes = Router()
+  .get('/', async (req, res) => {
+    res.json({ success: true, data: await customerWallets(req.query) })
+  })
   .get('/:id', async (req, res) => {
     res.json({ success: true, data: await wallet(parse(idSchema, req.params).id) })
   })

@@ -10,8 +10,9 @@ import { api } from '../../api'
 import { iconOf } from '../../kit/Addresses'
 import type { SavedAddress } from '../../kit/addressBook'
 import { newId, rupees } from '../../kit/format'
-import { pay, startPayment } from '../../kit/pay'
-import { messageOf } from '../../kit/useLoad'
+import { AddMoney } from '../../AddMoney'
+import { fetchWallet, pay, payFromBalance, startPayment } from '../../kit/pay'
+import { messageOf, useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { ProductRow } from './Cards'
 import { canBuy, countOf, isUnpaid, stepLine, totalOf } from './model'
@@ -95,34 +96,35 @@ function useQuote(cart: Cart, address: SavedAddress | undefined) {
   }
 }
 
-/** `isSoon`: the server does not take it for groceries yet. */
+/** "wallet" is an online order that is paid from the customer's balance straight away. */
 const ways = [
-  { icon: require('./images/pay-online.png'), id: 'online', isSoon: false, name: 'Online' },
-  { icon: require('./images/pay-wallet.png'), id: 'wallet', isSoon: true, name: 'Wallet' },
-  { icon: require('./images/pay-cash.png'), id: 'cash', isSoon: false, name: 'Cash on delivery' },
+  { icon: require('./images/pay-online.png'), id: 'online', name: 'Online' },
+  { icon: require('./images/pay-wallet.png'), id: 'wallet', name: 'Wallet' },
+  { icon: require('./images/pay-cash.png'), id: 'cash', name: 'Cash on delivery' },
 ] as const
 type Way = (typeof ways)[number]['id']
 
 /** The ways to pay. They open upwards, out of the bar at the bottom. */
-const Ways = ({ way, onPick }: { way: Way; onPick: (way: Way) => void }) => (
+const Ways = ({ way, balance, onPick }: { way: Way; balance: number | undefined; onPick: (way: Way) => void }) => (
   <View accessibilityRole="radiogroup" style={styles.ways}>
-    {ways.map(({ icon, id, isSoon, name }, i) => (
-      <Appear delay={(ways.length - 1 - i) * 40} key={id}>
-        <Press
-          accessibilityLabel={isSoon ? `${name}, coming soon` : name}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: id === way, disabled: isSoon }}
-          disabled={isSoon}
-          onPress={() => onPick(id)}
-          style={[styles.way, id === way && styles.wayOn]}
-        >
-          <Icon size={24} source={icon} tint={isSoon ? g.muted : g.text} />
-          <Label style={[styles.wayName, isSoon && styles.waySoon]}>{name}</Label>
-          {isSoon && <Label style={styles.soon}>Coming soon</Label>}
-          {id === way && <Icon size={16} source={icons.check} tint={g.green} />}
-        </Press>
-      </Appear>
-    ))}
+    {ways.map(({ icon, id, name }, i) => {
+      const label = id === 'wallet' && balance !== undefined ? `${name} (${rupees(balance)})` : name
+      return (
+        <Appear delay={(ways.length - 1 - i) * 40} key={id}>
+          <Press
+            accessibilityLabel={label}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: id === way }}
+            onPress={() => onPick(id)}
+            style={[styles.way, id === way && styles.wayOn]}
+          >
+            <Icon size={24} source={icon} tint={g.text} />
+            <Label style={styles.wayName}>{label}</Label>
+            {id === way && <Icon size={16} source={icons.check} tint={g.green} />}
+          </Press>
+        </Appear>
+      )
+    })}
   </View>
 )
 
@@ -138,7 +140,11 @@ function Checkout({ cart }: { cart: Cart }) {
   const [refused, setRefused] = useState('')
   const { body, error, isFresh, quote, refresh } = useQuote(cart, address)
   const problem = error || (isFresh ? quote?.problem : '') || ''
-  const isReady = isFresh && quote !== undefined && !problem
+  const [adding, setAdding] = useState(false)
+  const wallet = useLoad(fetchWallet)
+  const balance = wallet.data?.balancePaise
+  const isShort = way === 'wallet' && balance !== undefined && quote !== undefined && balance < quote.bill.totalPaise
+  const isReady = isFresh && quote !== undefined && !problem && !isShort
 
   const place = async () => {
     if (!isReady || !address) return
@@ -152,7 +158,7 @@ function Checkout({ cart }: { cart: Cart }) {
           customerName: user.name,
           expectedTotalPaise: quote.bill.totalPaise,
           note: note.trim(),
-          paymentMethod: way,
+          paymentMethod: way === 'wallet' ? 'online' : way,
         },
         headers: { 'Idempotency-Key': cart.orderKey },
         method: 'POST',
@@ -161,12 +167,18 @@ function Checkout({ cart }: { cart: Cart }) {
         setCart(null)
         return reset({ name: 'placed', id: order.id })
       }
-      const start = await startPayment(order.id).catch(async (e: unknown) => {
-        // Nothing can be paid now. The cart stays, for another way to pay. If this fails too, the server cancels the order by itself.
+      // Nothing can be paid now. The cart stays, for another way to pay. If cancelling fails too, the server cancels the order by itself.
+      const giveUp = async (e: unknown): Promise<never> => {
         await api(`/grocery/orders/${order.id}/cancel`, groceryOrderSchema, { body: { reason: 'The online payment did not start.' }, method: 'POST' }).catch(() => {})
         setCart({ ...cart, orderKey: newId() })
         throw e
-      })
+      }
+      if (way === 'wallet') {
+        await payFromBalance(order.id).catch(giveUp)
+        setCart(null)
+        return reset({ name: 'placed', id: order.id })
+      }
+      const start = await startPayment(order.id).catch(giveUp)
       setCart(null)
       // Its page stays when the payment is not finished, and offers to pay again.
       reset({ name: 'order', id: order.id })
@@ -177,6 +189,7 @@ function Checkout({ cart }: { cart: Cart }) {
     } catch (e) {
       setRefused(messageOf(e))
       setPlacing(false)
+      void wallet.reload()
       if (e instanceof ApiRequestError) void refresh() // a price or the stock may have changed
     }
   }
@@ -284,7 +297,7 @@ function Checkout({ cart }: { cart: Cart }) {
       </View>,
     ],
   ]
-  const shownProblem = problem || refused
+  const shownProblem = problem || refused || (isShort ? 'Not enough money in your wallet.' : '')
   const isBusy = placing || (!isFresh && !error)
 
   return (
@@ -303,6 +316,11 @@ function Checkout({ cart }: { cart: Cart }) {
         {shownProblem !== '' && (
           <View accessibilityLiveRegion="polite" style={styles.problem}>
             <Words style={text.error}>{shownProblem}</Words>
+            {isShort && (
+              <Press onPress={() => setAdding(true)}>
+                <Label style={styles.link}>Add money</Label>
+              </Press>
+            )}
           </View>
         )}
         {address ? (
@@ -321,6 +339,7 @@ function Checkout({ cart }: { cart: Cart }) {
             </Press>
             {isPaying && (
               <Ways
+                balance={balance}
                 onPick={(next) => {
                   setWay(next)
                   setPaying(false)
@@ -380,6 +399,7 @@ function Checkout({ cart }: { cart: Cart }) {
           </View>
         )}
       </View>
+      {adding && <AddMoney onAdded={wallet.reload} onClose={() => setAdding(false)} />}
     </>
   )
 }
@@ -470,8 +490,6 @@ const styles = StyleSheet.create({
   way: { alignItems: 'center', borderColor: g.line, borderRadius: 11, borderWidth: 1, flexDirection: 'row', gap: 10, minHeight: 48, paddingHorizontal: 12 },
   wayOn: { backgroundColor: g.tint, borderColor: g.green },
   wayName: { color: g.text, flex: 1, fontSize: 14, fontWeight: '700' },
-  waySoon: { color: g.sub },
-  soon: { backgroundColor: g.chip, borderRadius: 6, color: g.sub, fontSize: 11, fontWeight: '600', overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 3 },
   payUsing: { color: g.sub, fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4, lineHeight: 15 },
   payName: { color: g.text, fontSize: 13, fontWeight: '700', lineHeight: 18 },
   place: { alignItems: 'center', backgroundColor: g.green, borderRadius: 11, flex: 1, flexDirection: 'row', height: 54, paddingHorizontal: 14 },

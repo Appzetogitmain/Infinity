@@ -1,5 +1,5 @@
 import {
-  Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History,
+  Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -28,7 +28,8 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     links: [
       { to: '/admin/customers', label: 'All Customers', icon: Users },
       { to: '/admin/customers/blocked', label: 'Blocked Customers', icon: UserX },
-      { to: '/admin/customers/ride-balances', label: 'Ride Balances', icon: Wallet },
+      { to: '/admin/customers/wallets', label: 'Customer Wallets', icon: Wallet },
+      { to: '/admin/customers/ride-balances', label: 'Ride Passengers', icon: Car },
     ],
   },
   {

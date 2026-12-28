@@ -3,11 +3,28 @@ import { useState } from 'react'
 import { Animated, Image, Pressable, View } from 'react-native'
 import { spacing } from '@shared/tokens'
 import { AddMoney } from './AddMoney'
+import { rupees } from './kit/format'
+import { fetchWallet } from './kit/pay'
+import { useLoad } from './kit/useLoad'
 import { RevealScreen, rise } from './RevealScreen'
 import { Icon, Label, art, color, themed, tone } from './ui'
 
-// TODO: the backend has no wallet yet (backend/src/core/payments), so everyone has an empty one.
-// The list of transactions comes with it.
+const kinds: Record<string, string> = {
+  adjustment: 'Added by Infinity',
+  payment: 'Paid',
+  referral: 'Referral reward',
+  refund: 'Refund',
+  topup: 'Money added',
+}
+/** What an entry was for. Modules have kinds of their own, such as "ride.online". */
+const titleOf = (kind: string, amountPaise: number) => {
+  if (kind === 'adjustment' && amountPaise < 0) return 'Taken by Infinity'
+  const words = kind.replace(/[._]/g, ' ')
+  return kinds[kind] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}
+const dayOf = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+
+/** The one wallet, which pays in every module. */
 export function WalletScreen({
   from,
   onClose,
@@ -16,6 +33,7 @@ export function WalletScreen({
   onClose: () => void
 }) {
   const [adding, setAdding] = useState(false)
+  const { data: wallet, error, reload } = useLoad(fetchWallet)
 
   return (
     <RevealScreen from={from} onClose={onClose} title="My Wallet">
@@ -26,7 +44,7 @@ export function WalletScreen({
               <Image source={art.login} style={styles.cover} />
               <View style={styles.cardText}>
                 <Label style={styles.caption}>Available balance</Label>
-                <Label style={styles.amount}>₹0.00</Label>
+                <Label style={styles.amount}>{wallet ? rupees(wallet.balancePaise) : '…'}</Label>
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={6}
@@ -46,15 +64,34 @@ export function WalletScreen({
             <Label accessibilityRole="header" style={styles.title}>
               Transactions
             </Label>
-            <View style={styles.empty}>
-              <View style={styles.tile}>
-                <Icon source={require('./images/history.png')} size={26} tint={color.brand} />
+            {wallet?.entries.length ? (
+              wallet.entries.map((entry) => (
+                <View key={entry.id} style={styles.entry}>
+                  <View style={styles.cardText}>
+                    <Label style={styles.emptyTitle}>{titleOf(entry.kind, entry.amountPaise)}</Label>
+                    <Label style={styles.emptyText}>
+                      {[dayOf(entry.createdAt), entry.note].filter(Boolean).join(' · ')}
+                    </Label>
+                  </View>
+                  <Label style={[styles.sum, entry.amountPaise > 0 && styles.sumIn]}>
+                    {entry.amountPaise > 0 ? '+' : '−'}
+                    {rupees(Math.abs(entry.amountPaise))}
+                  </Label>
+                </View>
+              ))
+            ) : (
+              <View style={styles.empty}>
+                <View style={styles.tile}>
+                  <Icon source={require('./images/history.png')} size={26} tint={color.brand} />
+                </View>
+                <Label style={styles.emptyTitle}>
+                  {wallet ? 'No transactions yet' : (error ?? 'Loading…')}
+                </Label>
+                <Label style={styles.emptyText}>Your payments and refunds will show here</Label>
               </View>
-              <Label style={styles.emptyTitle}>No transactions yet</Label>
-              <Label style={styles.emptyText}>Your payments and refunds will show here</Label>
-            </View>
+            )}
           </Animated.View>
-          {adding && <AddMoney onClose={() => setAdding(false)} />}
+          {adding && <AddMoney onAdded={reload} onClose={() => setAdding(false)} />}
         </View>
       )}
     </RevealScreen>
@@ -96,6 +133,16 @@ const styles = themed(() => ({
     width: 52,
   },
   title: { color: '#00002B', fontSize: 16, fontWeight: '700', marginTop: 26 },
+  entry: {
+    alignItems: 'center',
+    borderBottomColor: color.line,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 12,
+  },
+  sum: { color: '#00002B', fontSize: 15, fontWeight: '700' },
+  sumIn: { color: color.brand },
   empty: { alignItems: 'center', paddingTop: 56 },
   tile: {
     alignItems: 'center',

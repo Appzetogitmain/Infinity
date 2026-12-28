@@ -104,7 +104,7 @@ export function Placed({ id }: { id: string }) {
             </View>
             <View style={box.between}>
               <Words>Payment</Words>
-              <Label style={styles.value}>Cash on delivery</Label>
+              <Label style={styles.value}>{order.paymentMethod === 'wallet' ? 'Paid from wallet' : 'Cash on delivery'}</Label>
             </View>
             <View style={styles.dashes} />
             <View style={box.between}>

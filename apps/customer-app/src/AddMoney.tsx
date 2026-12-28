@@ -1,16 +1,36 @@
 import { useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
+import { addMoney } from './kit/pay'
+import { messageOf } from './kit/useLoad'
 import { t } from './language'
 import { showRupees, toRupees } from './money'
 import { Popup } from './Popup'
+import { readSaved } from './storage'
 import { Button, Label, color, themed, tone } from './ui'
 
 const quick = ['100', '200', '500', '1000']
 
-/** Popup that asks how much to add to the wallet. */
-export function AddMoney({ onClose }: { onClose: () => void }) {
+/** Popup that asks how much to add to the wallet, and takes the money with Razorpay. */
+export function AddMoney({ onClose, onAdded }: { onClose: () => void; onAdded: () => unknown }) {
   const [amount, setAmount] = useState('') // whole rupees
   const [error, setError] = useState('')
+  const [isBusy, setBusy] = useState(false)
+
+  const add = async () => {
+    const rupees = Number(amount)
+    if (rupees < 10 || rupees > 50_000) return setError('Add ₹10 to ₹50,000 at a time.')
+    setBusy(true)
+    setError('')
+    try {
+      const user = await readSaved<{ phone: string }>('user')
+      await addMoney(rupees * 100, user?.phone ?? '')
+      await onAdded()
+      onClose()
+    } catch (e) {
+      setError(messageOf(e))
+      setBusy(false)
+    }
+  }
 
   const change = (text: string) => {
     setAmount(toRupees(text))
@@ -60,12 +80,7 @@ export function AddMoney({ onClose }: { onClose: () => void }) {
       <Label accessibilityLiveRegion="polite" numberOfLines={2} style={styles.error}>
         {error}
       </Label>
-      {/* TODO: start the payment here once backend/src/core/payments exists. Send whole paise. */}
-      <Button
-        disabled={amount === ''}
-        label="Add Money"
-        onPress={() => setError('Online payment is not available yet. No money was added.')}
-      />
+      <Button busy={isBusy} disabled={amount === ''} label="Add Money" onPress={() => void add()} />
     </Popup>
   )
 }

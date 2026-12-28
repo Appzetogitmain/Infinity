@@ -46,6 +46,10 @@ function moduleSections(admin: ModuleAdmin, name: string): Section[] {
 /** The module last opened, so the box in Global leads back to it. */
 const LAST_MODULE = 'infinity.admin.module'
 
+/** The modules that come first in the list. The others follow in their usual order. */
+const FIRST = ['food', 'grocery']
+const place = (id: string) => (FIRST.indexOf(id) + 1 || FIRST.length + 1)
+
 const row =
   'flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-base font-bold focus-visible:outline-2 focus-visible:outline-white'
 
@@ -63,12 +67,13 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
 
   const [lastId, setLastId] = useState(() => localStorage.getItem(LAST_MODULE))
   const activeId = activeModule?.id
+  const listed = [...modules].sort((a, b) => place(a.id) - place(b.id))
   if (activeId && activeId !== lastId) setLastId(activeId)
   useEffect(() => {
     if (lastId) localStorage.setItem(LAST_MODULE, lastId)
   }, [lastId])
   /** What the box shows: the module that is open, or in Global the one to go back to. */
-  const boxModule = activeModule ?? modules.find((m) => m.id === lastId) ?? modules[0]
+  const boxModule = activeModule ?? modules.find((m) => m.id === lastId) ?? listed[0]
   const openModule = (id: string) => {
     void navigate(pathOf(id, ''))
     onClose()
@@ -218,7 +223,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
         ) : (
           <>
             {/* The modules, each with its icon and colour. "Global" is the button below. */}
-            {boxModule && <ModuleSwitcher modules={modules} activeId={activeId} shown={boxModule} onOpen={openModule} />}
+            {boxModule && <ModuleSwitcher modules={listed} activeId={activeId} shown={boxModule} onOpen={openModule} />}
             <Link
               to="/admin"
               onClick={onClose}

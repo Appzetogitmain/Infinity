@@ -5,14 +5,18 @@ import modules from '@shared/contracts/modules.json'
 import { PanelApp } from '../shell/PanelApp'
 import { adminSession } from '../shell/session'
 import { AdminLayout } from './AdminLayout'
+import { captainPages } from './captainPages'
+import { customerPages } from './customerPages'
+import { AdminPage } from './ui'
 import { Categories } from './Categories'
 import { AdminComingSoon } from './ComingSoon'
 import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
-import { PartnerApplications } from './partners/PartnerApplications'
-import { Vendors } from './Vendors'
+import { GlobalReports } from './reports'
+import { sharedPages } from './sharedPages'
+import { Customers } from './people/Customers'
 
 /** All modules until the server says which are switched off. */
 function useEnabledModules(signedIn: boolean) {
@@ -39,8 +43,49 @@ export function AdminPanel() {
     >
       <Route index element={<Dashboard />} />
       <Route path="categories" element={<Categories />} />
-      <Route path="partner-applications" element={<PartnerApplications />} />
-      <Route path="vendors" element={<Vendors />} />
+      <Route path="customers" element={<Customers />} />
+      <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
+      {customerPages.map(([path, title, Content]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow="Customers" title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
+      <Route
+        path="reports-analytics"
+        element={
+          <AdminPage eyebrow="Global" title="Reports & Analytics">
+            <GlobalReports />
+          </AdminPage>
+        }
+      />
+      {sharedPages.map(([path, title, Content, eyebrow = 'Global']) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow={eyebrow} title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
+      {captainPages.map(([path, title, Content]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow="Captain Management" title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
       <Route path="modules/:id/*" element={<ModulePage />} />
       {pending.map(({ to, label }) => (
         <Route

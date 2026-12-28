@@ -10,6 +10,7 @@ import { useBusy, useLoad } from '../../useLoad'
 import { salonPath } from './data'
 import { inForm, maskDate, plural, rupees, showDay, toBps, toCount, toPaise } from './model'
 import { problemsIn, reasonOf, ToggleRow, useBack, useToday } from './parts'
+import { Photos, usePhotos } from './Photos'
 
 const tabs = [['plans', 'Packages'], ['products', 'Products'], ['courses', 'Courses']] as const
 type Open = { name: 'plan'; row?: PlanDto } | { name: 'product'; row?: ProductDto } | { name: 'course'; row?: CourseDto }
@@ -82,15 +83,16 @@ const Item = ({ name, sub, image, isActive, onPress }: { name: string; sub: stri
 type FormProps<Row> = { base: string; row: Row | undefined; onBack: () => void; onDone: () => Promise<void> }
 
 /** The typed texts, what is wrong with them, and saving. */
-function useForm<Name extends string>(first: Record<Name, string>, { base, row, onDone }: FormProps<{ id: string }>) {
+function useForm<Name extends string>(first: Record<Name, string>, { base, row, onDone }: FormProps<{ id: string; image: string }>) {
   const say = useSay()
   const [busy, run] = useBusy()
   const [texts, setTexts] = useState(first)
+  const photo = usePhotos([row?.image ?? ''])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const type = (name: Name) => ({ onChangeText: (text: string) => setTexts((now) => ({ ...now, [name]: text })), value: texts[name] })
   const save = (path: string, input: z.ZodType, answer: z.ZodType, values: object) =>
     void run(async () => {
-      const checked = input.safeParse(values)
+      const checked = input.safeParse({ ...values, image: photo.list[0] ?? '' })
       if (!checked.success) return setErrors({ ...problemsIn(checked.error), all: 'Please correct the fields above.' })
       setErrors({})
       try {
@@ -101,10 +103,10 @@ function useForm<Name extends string>(first: Record<Name, string>, { base, row, 
         setErrors({ ...(e instanceof ApiRequestError ? e.fieldErrors : {}), all: reasonOf(e) })
       }
     })
-  return { busy, errors, save, texts, type }
+  return { busy, errors, photo, save, texts, type }
 }
-type Form = ReturnType<typeof useForm<'name' | 'description' | 'image'>>
-type Texts = Pick<Form, 'errors'> & { type: (name: 'name' | 'description' | 'image') => { onChangeText: (text: string) => void; value: string } }
+type Form = ReturnType<typeof useForm<'name' | 'description'>>
+type Texts = Pick<Form, 'errors'> & { type: (name: 'name' | 'description') => { onChangeText: (text: string) => void; value: string } }
 
 const NameFields = ({ errors, type, example }: Texts & { example: string }) => (
   <>
@@ -113,24 +115,24 @@ const NameFields = ({ errors, type, example }: Texts & { example: string }) => (
   </>
 )
 /** The photo, whether it is sold, and the button. */
-function EndFields({ errors, type, busy, isActive, onActive, onSave }: Texts & { busy: boolean; isActive: boolean; onActive: (on: boolean) => void; onSave: () => void }) {
+function EndFields({ busy, errors, isActive, onActive, onSave, photo }: Pick<Form, 'busy' | 'errors' | 'photo'> & { isActive: boolean; onActive: (on: boolean) => void; onSave: () => void }) {
   return (
     <>
-      <Input autoCapitalize="none" error={errors.image && 'The photo link must start with https://'} keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} {...type('image')} />
+      <Photos error={errors.image && 'Please add this photo again.'} label="Photo (optional)" photos={photo} />
       <Box><ToggleRow note="Off: nobody can buy it. What was sold stays valid." onChange={onActive} title="On sale" value={isActive} /></Box>
       {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
-      <Button busy={busy} label="Save" onPress={onSave} />
+      <Button busy={busy} disabled={photo.busy} label="Save" onPress={onSave} />
     </>
   )
 }
-const commonOf = (row?: { name: string; description: string; image: string }) => ({ description: row?.description ?? '', image: row?.image ?? '', name: row?.name ?? '' })
+const commonOf = (row?: { name: string; description: string }) => ({ description: row?.description ?? '', name: row?.name ?? '' })
 const priceError = (errors: Record<string, string>) => errors.pricePaise && 'Enter a price of at least ₹1.'
 
 type Session = { serviceId: string; optionId: string; count: string }
 
 function PlanForm({ services, ...props }: FormProps<PlanDto> & { services: readonly ServiceDto[] }) {
   const { row, onBack } = props
-  const { busy, errors, save, texts, type } = useForm(
+  const { busy, errors, photo, save, texts, type } = useForm(
     { ...commonOf(row), days: String(row?.validDays ?? 90), discount: String((row?.discountBps ?? 0) / 100), price: row ? inForm(row.pricePaise) : '' }, props
   )
   const [kind, setKind] = useState(row?.kind ?? 'package')
@@ -180,14 +182,14 @@ function PlanForm({ services, ...props }: FormProps<PlanDto> & { services: reado
         onActive={setActive}
         onSave={() =>
           save('plans', planInputSchema, planSchema, {
-            description: texts.description, image: texts.image.trim(), isActive, kind, name: texts.name,
+            description: texts.description, isActive, kind, name: texts.name,
             discountBps: kind === 'membership' ? toBps(texts.discount) : 0,
             pricePaise: toPaise(texts.price) ?? NaN,
             sessions: sessions.map(({ count, ...session }) => ({ ...session, count: toCount(count) })),
             validDays: toCount(texts.days),
           })
         }
-        type={type}
+        photo={photo}
       />
     </Page>
   )
@@ -195,7 +197,7 @@ function PlanForm({ services, ...props }: FormProps<PlanDto> & { services: reado
 
 function ProductForm(props: FormProps<ProductDto>) {
   const { row, onBack } = props
-  const { busy, errors, save, texts, type } = useForm(
+  const { busy, errors, photo, save, texts, type } = useForm(
     { ...commonOf(row), brand: row?.brand ?? '', price: row ? inForm(row.pricePaise) : '', size: row?.size ?? '', stock: row ? String(row.stock) : '' }, props
   )
   const [isActive, setActive] = useState(row?.isActive ?? true)
@@ -217,13 +219,13 @@ function ProductForm(props: FormProps<ProductDto>) {
         onActive={setActive}
         onSave={() =>
           save('products', productInputSchema, productSchema, {
-            brand: texts.brand, description: texts.description, image: texts.image.trim(), isActive, name: texts.name,
+            brand: texts.brand, description: texts.description, isActive, name: texts.name,
             pricePaise: toPaise(texts.price) ?? NaN,
             size: texts.size,
             stock: toCount(texts.stock),
           })
         }
-        type={type}
+        photo={photo}
       />
     </Page>
   )
@@ -231,7 +233,7 @@ function ProductForm(props: FormProps<ProductDto>) {
 
 function CourseForm(props: FormProps<CourseDto>) {
   const { row, onBack } = props
-  const { busy, errors, save, texts, type } = useForm(
+  const { busy, errors, photo, save, texts, type } = useForm(
     {
       ...commonOf(row), certificate: row?.certificate ?? '', end: row?.endDate ?? '', freeDays: String(row?.freeCancelDays ?? 7),
       price: row ? inForm(row.pricePaise) : '', seats: row ? String(row.seats) : '', start: row?.startDate ?? '', timing: row?.timing ?? '',
@@ -260,7 +262,7 @@ function CourseForm(props: FormProps<CourseDto>) {
         onActive={setActive}
         onSave={() =>
           save('courses', courseInputSchema, courseSchema, {
-            certificate: texts.certificate, description: texts.description, image: texts.image.trim(), isActive, name: texts.name, timing: texts.timing,
+            certificate: texts.certificate, description: texts.description, isActive, name: texts.name, timing: texts.timing,
             endDate: texts.end,
             freeCancelDays: toCount(texts.freeDays),
             pricePaise: toPaise(texts.price || '0') ?? NaN,
@@ -268,7 +270,7 @@ function CourseForm(props: FormProps<CourseDto>) {
             startDate: texts.start,
           })
         }
-        type={type}
+        photo={photo}
       />
     </Page>
   )

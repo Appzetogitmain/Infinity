@@ -10,6 +10,8 @@ import { Box, Button, Choices, Empty, Failed, Fill, Heading, Input, Link, Loadin
 import { useBusy, useLoad } from '../../useLoad'
 import { bookingWords, inForm, isOpen, maskDate, placeWords, refusalWords, rupees, showDay, showTime, timeLeft, toDay, toGrams, toPaise, toneOf } from './model'
 import { Check, Customer, Line, PetLine, PhotoField, Photos, ProblemSheet, WordsSheet } from './parts'
+import { PlanForm } from './TrainingForm'
+import { Trials, VisitPlan } from './TrainingParts'
 import { whyOf } from './why'
 
 export function BookingCard({ booking, onPress }: { booking: PartnerBookingDto; onPress: () => void }) {
@@ -21,7 +23,7 @@ export function BookingCard({ booking, onPress }: { booking: PartnerBookingDto; 
         <Tag label={bookingWords[booking.status]} tone={toneOf(booking.status)} />
       </Row>
       <Text>{booking.service.name}</Text>
-      <Text size="caption" tone="muted">{booking.pet.name} · {booking.customer.name || 'Customer'} · {placeWords[booking.place]} · {rupees(booking.totalPaise)}</Text>
+      <Text size="caption" tone="muted">{booking.pet.name} · {booking.customer.name || 'Customer'} · {placeWords[booking.place]} · {booking.pack && booking.totalPaise === 0 ? 'Paid with the plan' : rupees(booking.totalPaise)}</Text>
       {booking.replyBy && <Text size="caption" tone="danger">Answer it: {timeLeft(booking.replyBy, now)}</Text>}
       {booking.status === 'completed' && booking.duePaise > 0 && <Text size="caption" tone="danger">{rupees(booking.duePaise)} still to be paid</Text>}
     </Box>
@@ -45,7 +47,7 @@ export function Bookings({ bookings, error, filter, onOpen, onRetry }: { booking
   )
 }
 
-type Open = 'decline' | 'cancel' | 'checkIn' | 'refuse' | 'extra' | 'finish' | 'health' | 'problem' | 'cash' | 'noShow'
+type Open = 'decline' | 'cancel' | 'checkIn' | 'refuse' | 'extra' | 'finish' | 'health' | 'problem' | 'cash' | 'noShow' | 'stop' | 'plan'
 
 /** One booking, with only the steps that can be taken now. */
 export function BookingPage({ path, id, onBack, onChanged }: { path: string; id: string; onBack: () => void; onChanged: () => Promise<unknown> }) {
@@ -67,7 +69,12 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
   if (!booking) return <Page onBack={onBack} title="Booking">{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</Page>
   const { status } = booking
   const isHere = status === 'checked_in' || status === 'in_service'
-  const isVet = workOf[booking.service.type] === 'veterinary'
+  const work = workOf[booking.service.type]
+  const isVet = work === 'veterinary'
+  const isTraining = work === 'training'
+  const isLesson = booking.pack !== null
+  const lastDone = () => Promise.all([reload(), onChanged()])
+  if (open === 'plan') return <PlanForm from={{ assessmentId: id, pet: booking.pet.name }} onBack={close} onDone={() => void lastDone().then(close)} path={path} />
   return (
     <Page
       onBack={onBack}
@@ -78,15 +85,15 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
         ) : open === 'cancel' ? (
           <WordsSheet about="The owner gets everything back that was paid." button="Cancel the booking" danger label="Why?" onClose={close} onSend={(reason) => act('cancel', { reason })} title="Cancel this booking?" />
         ) : open === 'checkIn' ? (
-          <CheckInSheet isGrooming={!isVet} onClose={close} onSend={(body) => act('check-in', body)} pet={booking.pet.name} />
+          <CheckInSheet isGrooming={work === 'grooming'} onClose={close} onSend={(body) => act('check-in', body)} pet={booking.pet.name} />
         ) : open === 'refuse' ? (
-          <RefuseSheet onClose={close} onSend={(body) => act('refuse', body)} visitFeePaise={booking.visitFeePaise} />
+          <RefuseSheet isLesson={isLesson} onClose={close} onSend={(body) => act('refuse', body)} visitFeePaise={booking.visitFeePaise} />
         ) : open === 'extra' ? (
           <ExtraSheet onClose={close} onSend={(body) => act('extras', body)} />
         ) : open === 'finish' ? (
-          <FinishSheet booking={booking} isVet={isVet} onClose={close} onSend={(body) => act('finish', body)} />
+          <FinishSheet booking={booking} isTraining={isTraining} isVet={isVet} onClose={close} onSend={(body) => act('finish', body)} />
         ) : open === 'health' ? (
-          <HealthSheet at={at} onClose={close} pet={booking.pet.name} />
+          <HealthSheet at={at} onClose={close} pet={booking.pet.name} trialsAt={isTraining ? `${path}/training/bookings/${id}/trials` : undefined} />
         ) : open === 'cash' ? (
           <Sheet onClose={close} title={`Did you get ${rupees(booking.duePaise)}?`}>
             <Text tone="muted">Say yes only when the money is in your hand. The owner then sees the bill as paid.</Text>
@@ -94,11 +101,17 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
           </Sheet>
         ) : open === 'noShow' ? (
           <Sheet onClose={close} title="Nobody came?">
-            <Text tone="muted">The booking ends. Of what was paid, you keep the visit fee of {rupees(booking.visitFeePaise)}.</Text>
+            <Text tone="muted">{isLesson ? 'The lesson ends. The first one that is missed goes back to the plan, unless our team has set another number. After that a missed lesson is used up.' : `The booking ends. Of what was paid, you keep the visit fee of ${rupees(booking.visitFeePaise)}.`}</Text>
             <Button busy={busy} label="Nobody came" onPress={() => void run(() => act('no-show').catch((e: unknown) => say(whyOf(e))).then(close))} tone="danger" />
           </Sheet>
+        ) : open === 'stop' ? (
+          <Sheet onClose={close} title="Stop it now?">
+            <Text tone="muted">Bring everyone to safety first. If someone was bitten or hurt, tell our team. Then write down what happened. {isLesson ? 'It counts as a finished lesson.' : 'It counts as finished.'}</Text>
+            <Button icon={TriangleAlert} label="Tell our team" onPress={() => setOpen('problem')} tone="danger" />
+            <Button label="Write it down and finish" onPress={() => setOpen('finish')} />
+          </Sheet>
         ) : open === 'problem' ? (
-          <ProblemSheet onClose={close} onSent={close} orderId={id} path={path} />
+          <ProblemSheet onClose={close} onSent={() => setOpen(isTraining && status === 'in_service' ? 'stop' : undefined)} orderId={id} path={path} />
         ) : undefined
       }
       title={booking.service.name}
@@ -126,6 +139,7 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
           </>
         )}
         {status === 'in_service' && <Button label="Finish" onPress={() => setOpen('finish')} />}
+        {status === 'in_service' && isTraining && <Button label="It is not safe to go on" onPress={() => setOpen('stop')} tone="danger" />}
         {booking.duePaise > 0 && (isHere || status === 'completed') && <Button icon={IndianRupee} label={`Take ${rupees(booking.duePaise)} in cash`} onPress={() => setOpen('cash')} tone="soft" />}
       </Box>
 
@@ -139,7 +153,9 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
           isOpen(status) && <Text size="caption" tone="muted">The owner has not shared the health records. They can do so on the page of the pet.</Text>
         )}
       </Box>
+      {isTraining && <VisitPlan booking={booking} onWrite={() => setOpen('plan')} path={path} />}
       <Customer address={booking.address} customer={booking.customer} />
+      {booking.area !== '' && !booking.address && <Text size="caption" tone="muted">At home in {booking.area}. You see the address after you accept.</Text>}
 
       <Heading>Bill</Heading>
       <Box>
@@ -224,13 +240,13 @@ function CheckInSheet({ pet, isGrooming, onClose, onSend }: SheetProps & { pet: 
 }
 
 const refusalOptions = refusalReasons.map((reason) => [reason, refusalWords[reason]] as const)
-function RefuseSheet({ visitFeePaise, onClose, onSend }: SheetProps & { visitFeePaise: number }) {
+function RefuseSheet({ visitFeePaise, isLesson, onClose, onSend }: SheetProps & { visitFeePaise: number; isLesson: boolean }) {
   const [reason, setReason] = useState<RefusalReason>()
   const [note, setNote] = useState('')
   const { busy, problem, send } = useSend(onSend, onClose)
   return (
     <Sheet onClose={onClose} title="It is not safe to go on">
-      <Text tone="muted">The booking ends. Of what was paid, you keep the visit fee of {rupees(visitFeePaise)}. The rest goes back to the owner.</Text>
+      <Text tone="muted">{isLesson ? 'The lesson ends and goes back to the plan of the owner.' : `The booking ends. Of what was paid, you keep the visit fee of ${rupees(visitFeePaise)}. The rest goes back to the owner.`}</Text>
       <Choices label="Why" onPress={setReason} options={refusalOptions} value={reason} />
       <Input label="What the owner should know" maxLength={300} multiline onChangeText={setNote} value={note} />
       {problem('reason', 'all')}
@@ -256,7 +272,7 @@ function ExtraSheet({ onClose, onSend }: SheetProps) {
 }
 
 const vaccineOptions = [...vaccines.map((one) => [one, vaccineNames[one]] as const), ['', 'Another one'] as const]
-function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking: PartnerBookingDto; isVet: boolean }) {
+function FinishSheet({ booking, isVet, isTraining, onClose, onSend }: SheetProps & { booking: PartnerBookingDto; isVet: boolean; isTraining: boolean }) {
   const [words, setWords] = useState({ batch: '', discount: '', nextVisitOn: '', prescription: '', vaccine: '', validUntil: '', visitNote: '' })
   const [hasVaccine, setHasVaccine] = useState(booking.service.type === 'vaccination')
   const [vaccine, setVaccine] = useState<Vaccine | ''>()
@@ -285,9 +301,10 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
     )
   }
   return (
-    <Sheet onClose={onClose} title="Finish the visit">
+    <Sheet onClose={onClose} title={isTraining ? `Finish the ${booking.service.type}` : 'Finish the visit'}>
+      {booking.pack && <Text tone="muted">1 lesson of the plan is used.</Text>}
       {waits.length > 0 && <Text tone="danger">The owner has not agreed to: {waits.map(({ name }) => name).join(', ')}. It will not be charged.</Text>}
-      {field('visitNote', isVet ? 'What you found and did' : 'Care note for the owner', { maxLength: 3000, multiline: true })}
+      {field('visitNote', isVet ? 'What you found and did' : isTraining ? 'How it went, for the owner' : 'Care note for the owner', { maxLength: 3000, multiline: true })}
       {isVet && field('prescription', 'Prescription (optional)', { maxLength: 3000, multiline: true })}
       {isVet && <Check label="I gave a vaccine" onChange={setHasVaccine} value={hasVaccine} />}
       {hasVaccine && isVet && (
@@ -299,10 +316,10 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
         </>
       )}
       {problem('vaccine')}
-      {field('nextVisitOn', 'Next visit (optional)', date)}
+      {!isTraining && field('nextVisitOn', 'Next visit (optional)', date)}
       {problem('nextVisitOn')}
       <PhotoField label="Photos after (optional)" onChange={setPhotos} photos={afterPhotos} />
-      {field('discount', `Discount in ₹, if you stopped halfway. The bill is ${inForm(booking.totalPaise)}.`, { keyboardType: 'decimal-pad', maxLength: 8 })}
+      {booking.totalPaise > 0 && field('discount', `Discount in ₹, if you stopped halfway. The bill is ${inForm(booking.totalPaise)}.`, { keyboardType: 'decimal-pad', maxLength: 8 })}
       {problem('discountPaise', 'prescription', 'all')}
       <Button busy={busy} label="Finish" onPress={save} />
     </Sheet>
@@ -310,7 +327,8 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
 }
 
 const kindWords = { allergy: 'Allergy', document: 'Paper', medicine: 'Medicine', vaccination: 'Vaccination' }
-export function HealthSheet({ at, pet, onClose }: { at: string; pet: string; onClose: () => void }) {
+/** `trialsAt`: a trainer also sees how trial days in a daycare went. */
+export function HealthSheet({ at, pet, trialsAt, onClose }: { at: string; pet: string; trialsAt?: string | undefined; onClose: () => void }) {
   const load = useCallback(() => api(`${at}/health`, petHealthSchema), [at])
   const { data: records, error, reload } = useLoad(load)
   return (
@@ -327,6 +345,7 @@ export function HealthSheet({ at, pet, onClose }: { at: string; pet: string; onC
           {record.note ? <Text>{record.note}</Text> : null}
         </Box>
       ))}
+      {trialsAt && <Trials at={trialsAt} />}
     </Sheet>
   )
 }

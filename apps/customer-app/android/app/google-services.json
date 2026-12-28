@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "433547939841",
+    "project_id": "infinity-817e0",
+    "storage_bucket": "infinity-817e0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433547939841:android:eb5d8026ef83f880a73000",
+        "android_client_info": {
+          "package_name": "com.infinity.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEVvS3bAL1DMP5A42e6zmuesmUfc8ji5E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433547939841:android:8b044d76ffaa50bca73000",
+        "android_client_info": {
+          "package_name": "com.infinity.driver"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEVvS3bAL1DMP5A42e6zmuesmUfc8ji5E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433547939841:android:f10790ac95f43a53a73000",
+        "android_client_info": {
+          "package_name": "com.infinity.vendor"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEVvS3bAL1DMP5A42e6zmuesmUfc8ji5E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

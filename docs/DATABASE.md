@@ -5,13 +5,13 @@ These apply to every developer and every AI assistant.
 > **For now there is only one database: the live site uses `infinity_dev` too (since 2026-12-24).**
 > What you add, change or delete from your PC shows on the live site and in the mobile apps at once. So:
 >
-> - Treat `infinity_dev` as live. Do not delete or bulk-change data without asking Ankit ([Ajay and Shubham](#who-may-change-the-server-and-the-data) may).
-> - Everyone except Ajay and Shubham asks Ankit before `npm run db:migrate` or `npm run db:deploy`. A change that the live code does not know can break the site. Only add tables and columns, and push the migration to `main` first.
+> - Treat `infinity_dev` as live. Do not delete or bulk-change data without asking Ankit (the [server team](#who-may-change-the-server-and-the-data) may).
+> - Everyone outside the server team asks Ankit before `npm run db:migrate` or `npm run db:deploy`. A change that the live code does not know can break the site. Only add tables and columns, and push the migration to `main` first.
 > - The old live database `infinity` is switched off, not deleted. The rules below still apply to both.
 
 ## Who may change the server and the data
 
-Rule from Ankit, 2026-12-25: **Ajay (`ajaypanchal761`) and Shubham (`shubhamjamliya`) may do these without asking Ankit each time.** An AI assistant that works for one of them may do them when that person asks for it.
+Rule from Ankit, 2026-12-25, with three more people since 2026-12-28: **the server team may do these without asking Ankit each time.** The server team is Ajay (`ajaypanchal761`), Shubham (`shubhamjamliya`), Rituraj (`rituRajsinghchouhan`), Ratnesh (`ratneshranve`) and Aman (`Amankuril`, commits as `aman kuril`). An AI assistant that works for one of them may do them when that person asks for it.
 
 - Deploy, and change files and settings on our server for Infinity
 - Add, change and delete data in the database, also many rows at once
@@ -19,7 +19,7 @@ Rule from Ankit, 2026-12-25: **Ajay (`ajaypanchal761`) and Shubham (`shubhamjaml
 
 Before a deploy, a migration or a large data change, they make a backup (`deploy.sh` does it by itself; otherwise `./backup.sh`), tell the team, and write it in the log of [Deployment and databases](context/deployment.md). Only one person deploys at a time. The other live site on the server stays untouched.
 
-Everyone else asks Ankit first. The list [Only with Ankit's permission](#only-with-ankits-permission) applies to Ajay and Shubham too.
+Everyone else asks Ankit first. The list [Only with Ankit's permission](#only-with-ankits-permission) applies to the server team too.
 
 ## One database for everyone
 
@@ -33,7 +33,7 @@ To test the apps, use these phones. On a developer's PC they log in with `123456
 | Driver | 9999900002 |
 | Vendor | 9999900003 |
 
-They are shared, so do not block or delete these accounts. The live server accepts test phones only when `TEST_PHONES` is set in `deploy/.env` there, which Ankit, Ajay or Shubham decide. Use other numbers for that, because these are public.
+They are shared, so do not block or delete these accounts. The live server accepts test phones only when `TEST_PHONES` is set in `deploy/.env` there, which Ankit or the server team decide. Use other numbers for that, because these are public.
 
 ## The two databases on the server
 
@@ -67,7 +67,7 @@ The tables are described in `backend/prisma/schema/`: `core.prisma` for orders, 
 
 ## Only with Ankit's permission
 
-This is for everyone, also Ajay and Shubham, because these actions can lose all data or lock everyone out. Ask first and wait for a clear yes. Permission covers that one action only.
+This is for everyone, also the server team, because these actions can lose all data or lock everyone out. Ask first and wait for a clear yes. Permission covers that one action only.
 
 - Change a password, user, database name or port. This includes `ALTER ROLE`, and `POSTGRES_PASSWORD` or `DEV_DB_PASSWORD` in `deploy/.env` on the server.
 - Reset or empty it: `prisma migrate reset`, `prisma db push --force-reset`, `DROP` or `TRUNCATE`. If Prisma asks to reset, answer **no**.
@@ -76,7 +76,7 @@ This is for everyone, also Ajay and Shubham, because these actions can lose all 
 - Restore a backup over a database.
 - Connect to the old live database `infinity`, or change its data or tables.
 
-Everyone except Ajay and Shubham also needs it to deploy, because `deploy.sh` runs migrations on the database of the live site, and to change anything on the server.
+Everyone outside the server team also needs it to deploy, because `deploy.sh` runs migrations on the database of the live site, and to change anything on the server.
 
 ## Tests
 

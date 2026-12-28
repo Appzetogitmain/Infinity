@@ -9,13 +9,13 @@ import { apiBase, savedToken } from './upload'
 const tracker = NativeModules.WalkTrack as { start: (urls: string[], token: string) => void; stop: () => void } | undefined
 const EVERY = 10_000
 
-/** Sends where the walker is to every walk that is going on. `ids` is undefined until the walks are known. */
+/** Sends where the partner is to all that is going on, each as "walks/<id>" or "trips/<id>". Undefined until they are known. */
 export function useTracking(providerId: string, ids: readonly string[] | undefined) {
-  const walks = ids && [...ids].sort().join(',')
+  const all = ids && [...ids].sort().join(',')
   useEffect(() => {
-    if (walks === undefined) return
-    if (!walks) return tracker?.stop()
-    const paths = walks.split(',').map((id) => `/pet-care/partner/providers/${providerId}/walks/${id}/points`)
+    if (all === undefined) return
+    if (!all) return tracker?.stop()
+    const paths = all.split(',').map((one) => `/pet-care/partner/providers/${providerId}/${one}/points`)
     if (tracker) {
       void savedToken().then((token) => tracker.start(paths.map((path) => apiBase() + path), token))
       return
@@ -29,7 +29,7 @@ export function useTracking(providerId: string, ids: readonly string[] | undefin
     quietly()
     const timer = setInterval(quietly, EVERY)
     return () => clearInterval(timer)
-  }, [providerId, walks])
+  }, [providerId, all])
   // Logged out, or another business was chosen.
   useEffect(() => () => tracker?.stop(), [providerId])
 }

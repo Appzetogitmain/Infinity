@@ -5,7 +5,15 @@ import { dayExceptionsSchema, weekHoursSchema } from '../booking'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 
-export * from './shop'
+// By name: `npm run dev` of the backend does not find names behind `export *`.
+export {
+  planKinds, planInputSchema, planSchema, productInputSchema, productSchema, courseInputSchema, courseSchema,
+  shopSchema, marketSchema, buySchema, saleKinds, saleStates, saleSchema, listSalesSchema, handOverSchema, endSaleSchema,
+} from './shop'
+export type {
+  PlanKind, PlanInput, PlanDto, ProductInput, ProductDto, CourseInput, CourseDto, ShopDto, MarketDto, Buy, SaleKind, SaleState,
+  SaleDto, ListSales,
+} from './shop'
 
 /** Contracts for Beauty, Salon & Spa (M11). What a salon sells besides visits is in shop.ts. Money is whole paise; percentages are bps: 1550 is 15.5%. */
 const price = paiseSchema.max(10_000_000, 'This price is too high.')
@@ -60,6 +68,32 @@ export const beautySettingsSchema = z
   })
   .strict()
 export type BeautySettings = z.infer<typeof beautySettingsSchema>
+
+/* ---------- Banners on the first page of the Customer app ---------- */
+
+export const beautyBannerLinks = ['none', 'category', 'salon'] as const
+/** A picture that an admin uploads, with words on it. Without a title it is shown as it is. */
+export const beautyBannerSchema = z
+  .object({
+    id: z.uuid(),
+    image: imageSchema.refine((image) => image !== '', 'Upload the picture.'),
+    badge: text(30).default(''),
+    title: text(40).default(''),
+    subtitle: text(60).default(''),
+    buttonText: text(20).default(''),
+    /** What a tap opens, and the category or the id of the salon. */
+    linkType: z.enum(beautyBannerLinks).default('none'),
+    linkValue: z.string().max(40).default(''),
+    isActive: z.boolean().default(true),
+  })
+  .refine(
+    ({ linkType, linkValue }) =>
+      linkType === 'none' || (linkType === 'category' ? (serviceCategories as readonly string[]).includes(linkValue) : z.uuid().safeParse(linkValue).success),
+    { path: ['linkValue'], message: 'Choose what the banner opens.' }
+  )
+export type BeautyBanner = z.infer<typeof beautyBannerSchema>
+/** All banners in the order they are shown. */
+export const beautyBannersSchema = z.array(beautyBannerSchema).max(10, 'At most 10 banners.').refine((list) => unique(list.map(({ id }) => id)), 'Each banner needs its own id.')
 
 /* ---------- Salon ---------- */
 
@@ -147,6 +181,11 @@ export const salonSchema = z.object({
   /** Has a checked licence that is still valid. */
   isClinic: z.boolean(),
   distanceKm: z.number().nullable(),
+  // With defaults, so an answer of an older server still fits.
+  /** The kinds of service it offers, in the order of the list above. */
+  categories: z.array(z.enum(serviceCategories)).default([]),
+  /** The most its packages and memberships save. 0: nothing. */
+  offerBps: z.number().int().default(0),
 })
 export type SalonDto = z.infer<typeof salonSchema>
 export const ownedSalonSchema = salonSchema.extend({

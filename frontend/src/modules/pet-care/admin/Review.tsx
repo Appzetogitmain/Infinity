@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Decision } from '@shared/contracts/accounts'
 import { concernNames, speciesNames, workNames } from '@shared/contracts/pet-care'
 import { adminProviderSchema, type AdminProviderDto } from '@shared/contracts/pet-care/admin'
-import { documentKinds, documentNames, requiredDocuments, type DocumentKind } from '@shared/contracts/pet-care/partner'
+import { documentNames, possibleDocuments, requiredDocuments, type DocumentKind } from '@shared/contracts/pet-care/partner'
 import { ActionError, box, button, Field, Pill, plainButton, smallButton, useAction, Window } from '../../../admin/look'
 import { api, dateTime, day, rupees, sendPaper, StatusPill, ViewFile } from './parts'
 
@@ -13,7 +13,7 @@ export function ReviewWindow({ partner: p, onClose, onChanged }: { partner: Admi
   const missing = requiredDocuments(p.works).filter((kind) => !p.documents.some((paper) => paper.kind === kind))
   const problem = missing.length
     ? `Before you can approve: ${missing.map((kind) => documentNames[kind].toLowerCase()).join(' and ')}.`
-    : p.isExpired ? 'The registration of the vet has ended, so this cannot be approved.' : ''
+    : p.isExpired ? 'The registration has ended, so this cannot be approved.' : ''
 
   const answer = async (decision: Decision) => {
     const isDone = await run(async () => {
@@ -33,15 +33,16 @@ export function ReviewWindow({ partner: p, onClose, onChanged }: { partner: Admi
     ['Address', [p.addressLine, p.area, `${p.city}, ${p.state} ${p.pincode}`].filter(Boolean).join(', ')],
     ...(p.registrationUntil
       ? ([
-          ['Registered vet', p.vetName],
+          ...(p.vetName ? ([['Registered vet', p.vetName]] satisfies [string, string][]) : []),
           ['Registration', `${p.registrationNumber}, valid until ${day(p.registrationUntil)}`],
-          ['Emergency phone', p.emergencyPhone || 'Takes no emergencies'],
+          ...(p.works.includes('veterinary') ? ([['Emergency phone', p.emergencyPhone || 'Takes no emergencies']] satisfies [string, string][]) : []),
         ] satisfies [string, string][])
       : []),
     ['Animals', p.species.map((kind) => speciesNames[kind]).join(', ')],
     ...(p.concerns.length ? ([['Helps with', p.concerns.map((concern) => concernNames[concern]).join(', ')]] satisfies [string, string][]) : []),
     ['Home visits', p.homeRadiusKm ? `Up to ${p.homeRadiusKm} km, ${p.homeFeePaise ? `${rupees(p.homeFeePaise)} extra` : 'no extra'}` : 'No'],
     ['Late cancel fee', p.visitFeePaise ? rupees(p.visitFeePaise) : 'None'],
+    ...(p.works.includes('training') ? ([['Aggressive animals', p.takesAggressive ? 'Says to have experience' : 'No']] satisfies [string, string][]) : []),
     ...(p.about ? ([['About', p.about]] satisfies [string, string][]) : []),
   ]
 
@@ -74,11 +75,9 @@ export function ReviewWindow({ partner: p, onClose, onChanged }: { partner: Admi
         <p className="text-slate-500">Replacing a needed paper hides this partner from customers until you approve it again.</p>
       )}
       <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-        {documentKinds
-          .filter((kind) => requiredDocuments(p.works).includes(kind) || kind !== 'vet_registration')
-          .map((kind) => (
-            <Paper key={kind} kind={kind} partner={p} isNeeded={missing.includes(kind)} onChanged={onChanged} />
-          ))}
+        {possibleDocuments(p.works).map((kind) => (
+          <Paper key={kind} kind={kind} partner={p} isNeeded={missing.includes(kind)} onChanged={onChanged} />
+        ))}
       </ul>
 
       {p.approvalStatus !== 'approved' && (

@@ -72,6 +72,7 @@ export function HomeScreen({
   const [covered, setCovered] = useState(0) // height of what lies over the map
   const problem = rides.error || (isRides ? '' : deliveries.error)
   const noRides = isRides && !takesPassengers(services)
+  const noDeliveries = !isRides && !driver.deliveries.length && !services.includes('parcel')
 
   let state = 'You are offline'
   if (duty.busy) state = 'One moment...'
@@ -124,11 +125,12 @@ export function HomeScreen({
               </View>
             </View>
           )}
-          {(duty.error !== '' || problem !== '' || noRides) && (
+          {(duty.error !== '' || problem !== '' || noRides || noDeliveries) && (
             <View style={[styles.card, styles.banner]}>
               <DutyProblem duty={duty} onChange={onDuty} />
               <Problem text={problem} />
-              {noRides && <Words>Our team has not switched on any ride service for you yet. You get no rides until then.</Words>}
+              {noRides && <Words>You switched off all rides. Turn one on under My services in your profile.</Words>}
+              {noDeliveries && <Words>You switched off all deliveries. Turn one on under My services in your profile.</Words>}
             </View>
           )}
         </View>

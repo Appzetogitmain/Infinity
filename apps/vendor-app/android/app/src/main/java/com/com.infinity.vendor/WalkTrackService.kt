@@ -161,7 +161,7 @@ class WalkTrackService : Service(), LocationListener {
         this, 0, RequestAlerts.openApp(this), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     return NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_stat_request)
-        .setContentTitle("A walk is going on")
+        .setContentTitle("A walk or trip is going on")
         .setContentText("The owner sees where you are until you give the dog back.")
         .setContentIntent(open)
         .setOngoing(true)

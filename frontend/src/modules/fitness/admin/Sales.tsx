@@ -72,7 +72,7 @@ export function MembershipsPage() {
               <Two key="who" top={m.customer.name} bottom={m.customer.phone} />,
               <Two key="where" top={m.venue.name} bottom={m.venue.area || m.venue.city} />,
               <Two key="plan" top={m.plan.name} bottom={`${m.plan.months} ${m.plan.months === 1 ? 'month' : 'months'}`} />,
-              `${day(m.startDay)} to ${day(m.endDay)}`, m.daysLeft || '—', m.paymentStatus === 'paid' ? rupees(m.totalPaise) : '—',
+              `${day(m.startDay)} to ${day(m.endDay)}`, m.daysLeft || '—', m.paymentStatus === 'paid' ? rupees(m.totalPaise) : m.paymentStatus === 'offline' ? `${rupees(m.totalPaise)} at the desk` : '—',
               m.refundPaise ? rupees(m.refundPaise) : '—', <StatusPill key="status" value={m.status} />,
               <div key="act" className="flex justify-end">
                 {['active', 'frozen'].includes(m.status) && <IconButton icon={Ban} tone="red" label={`End the membership of ${m.customer.name}`} onClick={() => setEnding(m)} />}

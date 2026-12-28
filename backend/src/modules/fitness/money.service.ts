@@ -1,22 +1,22 @@
 import type { AdminSummary, RecordPayout, VenueMoney } from '@contracts/fitness/admin'
-import type { Earnings, VenueSummary } from '@contracts/fitness/partner'
+import type { Earnings, PlanEarnings, VenueSummary } from '@contracts/fitness/partner'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { DAY, addDays, dayIn, membershipEarned, share, startOfDay, toDate } from './rules'
+import { DAY, addDays, dayIn, membershipEarned, packageEarned, share, startOfDay, toDate } from './rules'
 import { onTimetable, waitingInLine } from './sessions.service'
 import { termOf } from './terms'
 
 /** What venues earned and were paid, and the figures of the two dashboards. */
 
-type Sums = { classes: number; dayPasses: number; memberships: number; commission: number; later: number; paid: number }
+type Sums = { classes: number; dayPasses: number; memberships: number; packages: number; commission: number; later: number; paid: number; plans: Map<string, PlanEarnings> }
 
 /** Counted from the sales themselves every time, so it can never drift away from them. */
 async function sumsOf(venueIds: string[], client: Prisma.TransactionClient = db) {
-  const sums = new Map(venueIds.map((id) => [id, { classes: 0, dayPasses: 0, memberships: 0, commission: 0, later: 0, paid: 0 } satisfies Sums as Sums]))
+  const sums = new Map(venueIds.map((id) => [id, { classes: 0, dayPasses: 0, memberships: 0, packages: 0, commission: 0, later: 0, paid: 0, plans: new Map() } satisfies Sums as Sums]))
   if (!venueIds.length) return sums
-  const [bookings, memberships, payouts] = await Promise.all([
+  const [bookings, memberships, payouts, packages, coupons] = await Promise.all([
     // A place is earned when it is over, also when nobody came or it was cancelled too late.
     client.$queryRaw<{ venueId: string; kind: string; paise: number; commission: number }[]>`
       SELECT b.venue_id AS "venueId", b.kind, SUM(o.total_paise - b.refund_paise)::float8 AS paise,
@@ -28,7 +28,14 @@ async function sumsOf(venueIds: string[], client: Prisma.TransactionClient = db)
       where: { venueId: { in: venueIds }, paymentStatus: 'paid' }, include: { order: { select: { status: true, totalPaise: true } } },
     }),
     client.fitnessPayout.groupBy({ by: ['venueId'], where: { venueId: { in: venueIds } }, _sum: { amountPaise: true } }),
+    client.fitnessPackage.findMany({
+      where: { venueId: { in: venueIds }, paymentStatus: 'paid' },
+      include: { order: { select: { status: true, totalPaise: true } }, extras: { where: { booking: { order: { status: { in: ['checked_in', 'completed', 'no_show'] } } } }, select: { bookingId: true } }, batch: { select: { sessions: { where: { session: { status: 'scheduled', endsAt: { lt: new Date() } } }, select: { sessionId: true } } } } },
+    }),
+    // What Infinity pays for its own coupons, for sales that were kept.
+    client.fitnessCouponUse.findMany({ where: { venueId: { in: venueIds }, isOurs: true }, select: { orderId: true, venueId: true, discountPaise: true } }),
   ])
+  const ours = new Map(coupons.map((one) => [one.orderId, one.discountPaise]))
   for (const { venueId, kind, paise, commission } of bookings) {
     const sum = sums.get(venueId)!
     sum[kind === 'class' ? 'classes' : 'dayPasses'] += paise
@@ -37,19 +44,31 @@ async function sumsOf(venueIds: string[], client: Prisma.TransactionClient = db)
   const today = dayIn(new Date())
   for (const row of memberships) {
     const sum = sums.get(row.venueId)!
-    const totalPaise = Number(row.order.totalPaise)
     const isEnded = row.order.status === 'cancelled'
+    const totalPaise = Number(row.order.totalPaise) + (isEnded ? 0 : (ours.get(row.orderId) ?? 0))
     const earned = isEnded ? totalPaise - row.refundPaise : membershipEarned({ ...termOf(row), totalPaise, joiningFeePaise: row.joiningFeePaise, months: row.months }, today)
     sum.memberships += earned
     sum.commission += share(earned, row.commissionBps)
-    if (!isEnded) sum.later += totalPaise - earned
+    const later = isEnded ? 0 : totalPaise - earned
+    sum.later += later
+    const plan = sum.plans.get(row.planName) ?? { name: row.planName, sold: 0, earnedPaise: 0, laterPaise: 0 }
+    sum.plans.set(row.planName, { ...plan, sold: plan.sold + 1, earnedPaise: plan.earnedPaise + earned, laterPaise: plan.laterPaise + later })
+  }
+  for (const row of packages) {
+    const sum = sums.get(row.venueId)!
+    const { status } = row.order
+    const totalPaise = Number(row.order.totalPaise) + (status === 'cancelled' ? 0 : (ours.get(row.orderId) ?? 0))
+    const earned = packageEarned({ totalPaise, refundPaise: row.refundPaise, sessions: row.sessions, done: row.batch?.sessions.length ?? row.extras.length, status })
+    sum.packages += earned
+    sum.commission += share(earned, row.commissionBps)
+    if (status === 'active') sum.later += totalPaise - row.refundPaise - earned
   }
   for (const { venueId, _sum } of payouts) sums.get(venueId)!.paid = _sum.amountPaise ?? 0
   return sums
 }
 
 const totals = (sum: Sums) => {
-  const earnedPaise = sum.classes + sum.dayPasses + sum.memberships - sum.commission
+  const earnedPaise = sum.classes + sum.dayPasses + sum.memberships + sum.packages - sum.commission
   return { earnedPaise, commissionPaise: sum.commission, paidPaise: sum.paid, duePaise: Math.max(0, earnedPaise - sum.paid) }
 }
 
@@ -60,7 +79,8 @@ export async function earnings(venueId: string): Promise<Earnings> {
   ])
   const sum = sums.get(venueId)!
   return {
-    classesPaise: sum.classes, dayPassesPaise: sum.dayPasses, membershipsPaise: sum.memberships, laterPaise: sum.later, ...totals(sum),
+    classesPaise: sum.classes, dayPassesPaise: sum.dayPasses, membershipsPaise: sum.memberships, packagesPaise: sum.packages, laterPaise: sum.later, ...totals(sum),
+    plans: [...sum.plans.values()].sort((a, b) => b.earnedPaise - a.earnedPaise || b.laterPaise - a.laterPaise),
     payouts: payouts.map(({ id, amountPaise, reference, note, createdAt }) => ({ id, amountPaise, reference, note, createdAt: createdAt.toISOString() })),
   }
 }
@@ -77,7 +97,8 @@ export async function summary(venueId: string): Promise<VenueSummary> {
     db.fitnessVisit.count({ where: { venueId, createdAt: day } }),
     members('active'),
     members('frozen'),
-    members('active', { endDay: { gte: toDate(today), lte: toDate(addDays(today, 7)) } }),
+    // Today is the first of the 7 days, as in "days left" on the Members page.
+    members('active', { endDay: { gte: toDate(today), lte: toDate(addDays(today, 6)) } }),
   ])
   return { classesToday, bookingsToday, visitsToday, activeMembers, frozenMembers, endingSoon }
 }
@@ -87,18 +108,19 @@ export async function summary(venueId: string): Promise<VenueSummary> {
 export async function adminSummary(): Promise<AdminSummary> {
   const isPaid = { paymentStatus: 'paid' }
   const upcoming = { startsAt: { gt: new Date() } }
-  const [venues, waitingVenues, activeMembers, upcomingClasses, upcomingBookings, waitlisted, sold, bookings, memberships] = await Promise.all([
+  const [venues, waitingVenues, activeMembers, upcomingClasses, upcomingBookings, waitlisted, sold, bookings, memberships, packages] = await Promise.all([
     db.fitnessVenue.count({ where: { isActive: true } }),
     db.fitnessVenue.count({ where: { approvalStatus: 'pending' } }),
     db.fitnessMembership.count({ where: { order: { status: { in: ['active', 'frozen'] } } } }),
     db.fitnessSession.count({ where: { ...upcoming, ...onTimetable, status: 'scheduled' } }),
     db.fitnessBooking.count({ where: { ...upcoming, order: { status: 'confirmed' } } }),
     db.fitnessBooking.count({ where: { ...upcoming, ...waitingInLine } }),
-    db.order.aggregate({ where: { module: 'fitness', OR: [{ fitnessBooking: isPaid }, { fitnessMember: isPaid }] }, _sum: { totalPaise: true } }),
+    db.order.aggregate({ where: { module: 'fitness', OR: [{ fitnessBooking: isPaid }, { fitnessMember: isPaid }, { fitnessPackage: isPaid }] }, _sum: { totalPaise: true } }),
     db.fitnessBooking.aggregate({ where: isPaid, _sum: { refundPaise: true } }),
     db.fitnessMembership.aggregate({ where: isPaid, _sum: { refundPaise: true } }),
+    db.fitnessPackage.aggregate({ where: isPaid, _sum: { refundPaise: true } }),
   ])
-  const salesPaise = Number(sold._sum.totalPaise ?? 0) - (bookings._sum.refundPaise ?? 0) - (memberships._sum.refundPaise ?? 0)
+  const salesPaise = Number(sold._sum.totalPaise ?? 0) - (bookings._sum.refundPaise ?? 0) - (memberships._sum.refundPaise ?? 0) - (packages._sum.refundPaise ?? 0)
   return { venues, waitingVenues, activeMembers, upcomingClasses, upcomingBookings, waitlisted, salesPaise }
 }
 

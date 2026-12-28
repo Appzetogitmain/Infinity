@@ -4,12 +4,15 @@ import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/beauty'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
+import { uploadSingle } from '@/middleware/upload'
+import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
 import * as booking from './booking.service'
+import { savePhoto } from './photos'
 import { tellSalon } from './push'
 import * as sales from './sales.service'
 import * as salons from './salons.service'
-import { getSettings, saveSettings } from './settings.service'
+import { activeBanners, getBanners, getSettings, saveBanners, saveSettings } from './settings.service'
 import * as shops from './shop.service'
 import * as visits from './visits.service'
 import { adminScope, customerScope, getVisit, listVisits, ownerScope } from './visits.view'
@@ -39,7 +42,9 @@ const askSalon = <T extends c.AppointmentDto>(visit: T) => {
 /* ---------- Customer: looking around needs no login ---------- */
 
 const customerRoutes = Router()
+  .get('/banners', send(() => activeBanners()))
   .get('/salons', send((req) => salons.browse(parse(c.browseSalonsSchema, req.query))))
+  .get('/market', send(async (req) => shops.market(await salons.browse(parse(c.browseSalonsSchema, req.query)))))
   .get('/salons/:id', send((req) => salons.page(id(req))))
   .get('/salons/:id/shop', send((req) => shops.publicShop(id(req))))
   .get('/salons/:id/reviews', send((req) => salons.reviews(id(req))))
@@ -166,6 +171,15 @@ const salonRoutes = Router({ mergeParams: true })
 const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/balance', send((_req, res) => visits.ownerBalance(me(res))))
+  // Not under one salon: a new owner adds photos while registering the first one.
+  .post(
+    '/photos',
+    uploadSingle('file', 'image'),
+    send(async (req) => {
+      if (!req.file) throw ApiError.validation({ file: 'Choose a photo.' })
+      return { path: await savePhoto(req.file.buffer) }
+    }, 201)
+  )
   .get('/salons', send((_req, res) => salons.listOwn(me(res))))
   .post('/salons', send((req, res) => salons.register(me(res), parse(c.salonInputSchema, req.body)), 201))
   .use('/salons/:salonId', salonRoutes)
@@ -177,6 +191,8 @@ const adminRoutes = Router()
   .use(requireStaff('admin'))
   .get('/settings', send(() => getSettings()))
   .put('/settings', send((req, res) => saveSettings(parse(c.beautySettingsSchema, req.body), staff(res))))
+  .get('/banners', send(() => getBanners()))
+  .put('/banners', send((req, res) => saveBanners(parse(c.beautyBannersSchema, req.body), staff(res))))
   .get('/salons', send((req) => salons.listAll(parse(statusFilter, req.query).status)))
   .patch('/salons/:id', send((req, res) => salons.updateAsAdmin(id(req), staff(res), parse(c.adminSalonUpdateSchema, req.body))))
   .post('/salons/:id/decision', send((req, res) => salons.decide(id(req), staff(res), parse(decisionSchema, req.body))))

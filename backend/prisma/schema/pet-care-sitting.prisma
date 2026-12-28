@@ -1,0 +1,228 @@
+/// Pet sitting (M08-F11): care at the owner's home. Money is whole paise. A "day" column is a day in India.
+
+/// What a sitter offers, with its price for one visit.
+model PetSittingService {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  providerId    String       @map("provider_id") @db.Uuid
+  provider      PetProvider  @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// visit, day or overnight
+  kind          String
+  name          String
+  about         String       @default("")
+  species       String[]
+  maxPets       Int          @map("max_pets")
+  /// Only for a drop-in.
+  minutes       Int?
+  /// "09:00". When a day or night begins and ends.
+  from          String       @map("from_clock")
+  to            String       @map("to_clock")
+  pricePaise    Int          @map("price_paise")
+  extraPetPaise Int          @default(0) @map("extra_pet_paise")
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sittings      PetSitting[]
+
+  @@index([providerId])
+  @@map("pet_sitting_services")
+}
+
+/// The sitting part of an order.
+model PetSitting {
+  orderId           String                  @id @map("order_id") @db.Uuid
+  order             Order                   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Who comes now. A replacement changes it.
+  providerId        String                  @map("provider_id") @db.Uuid
+  provider          PetProvider             @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// Everyone who was the sitter of it.
+  sitterIds         String[]                @map("sitter_ids") @db.Uuid
+  serviceId         String                  @map("service_id") @db.Uuid
+  service           PetSittingService       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  /// The service may change later, so its words are kept.
+  kind              String
+  serviceName       String                  @map("service_name")
+  minutes           Int?
+  customerName      String                  @map("customer_name")
+  customerPhone     String                  @map("customer_phone")
+  address           Json
+  latitude          Float
+  longitude         Float
+  /// The first visit begins, the last one ends.
+  startsAt          DateTime                @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime                @map("ends_at") @db.Timestamptz(3)
+  routine           String
+  food              String
+  /// Encrypted.
+  medicine          String                  @default("")
+  houseRules        String                  @default("") @map("house_rules")
+  rooms             String
+  tasks             String[]
+  backupName        String                  @map("backup_name")
+  backupPhone       String                  @map("backup_phone")
+  vetName           String                  @map("vet_name")
+  vetPhone          String                  @map("vet_phone")
+  vetLimitPaise     Int                     @map("vet_limit_paise")
+  /// door_code, key or someone_home
+  accessMethod      String                  @map("access_method")
+  /// Encrypted. Read by one route only, and each look is written down.
+  accessSecret      String                  @default("") @map("access_secret")
+  startCode         String                  @map("start_code")
+  startCodeAttempts Int                     @default(0) @map("start_code_attempts")
+  replyBy           DateTime                @map("reply_by") @db.Timestamptz(3)
+  payBy             DateTime?               @map("pay_by") @db.Timestamptz(3)
+  visitPaise        Int                     @map("visit_paise")
+  visitCount        Int                     @map("visit_count")
+  paidOnlinePaise   Int                     @default(0) @map("paid_online_paise")
+  /// Visits that did not take place. Money for a claim is on the claim.
+  refundPaise       Int                     @default(0) @map("refund_paise")
+  cancelReason      String                  @default("") @map("cancel_reason")
+  /// The sitter cannot go on.
+  stoppedAt         DateTime?               @map("stopped_at") @db.Timestamptz(3)
+  stopReason        String                  @default("") @map("stop_reason")
+  /// A key was received, and the owner did not confirm that it is back.
+  isKeyOut          Boolean                 @default(false) @map("is_key_out")
+  report            String                  @default("")
+  /// No visit comes after this.
+  endedAt           DateTime?               @map("ended_at") @db.Timestamptz(3)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pets              PetSittingPet[]
+  visits            PetSittingVisit[]
+  keys              PetSittingKey[]
+  claims            PetSittingClaim[]
+  replacements      PetSittingReplacement[]
+  looks             PetSittingAccess[]
+
+  @@index([providerId])
+  @@index([serviceId])
+  @@index([sitterIds], type: Gin)
+  @@index([replyBy])
+  @@index([payBy])
+  @@index([endsAt])
+  @@index([endedAt])
+  @@map("pet_sittings")
+}
+
+/// A pet that is cared for in a sitting.
+model PetSittingPet {
+  orderId String     @map("order_id") @db.Uuid
+  sitting PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  petId   String     @map("pet_id") @db.Uuid
+  pet     PetProfile @relation(fields: [petId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, petId])
+  @@index([petId])
+  @@map("pet_sitting_pets")
+}
+
+/// One time the sitter is there. All visits of a sitting cost the same.
+model PetSittingVisit {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  orderId            String     @map("order_id") @db.Uuid
+  sitting            PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// Who does it, and is paid for it.
+  providerId         String     @map("provider_id") @db.Uuid
+  commissionBps      Int        @map("commission_bps")
+  startsAt           DateTime   @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime   @map("ends_at") @db.Timestamptz(3)
+  /// planned, going_on, done, missed, kept or off
+  state              String     @default("planned")
+  checkedInAt        DateTime?  @map("checked_in_at") @db.Timestamptz(3)
+  latitude           Float?
+  longitude          Float?
+  checkInMeters      Int?       @map("check_in_meters")
+  arrivalAskedAt     DateTime?  @map("arrival_asked_at") @db.Timestamptz(3)
+  arrivalConfirmedAt DateTime?  @map("arrival_confirmed_at") @db.Timestamptz(3)
+  /// What was ticked: isDone and reason, in the order of the task list.
+  tasks              Json?
+  note               String     @default("")
+  photos             String[]
+  finishedAt         DateTime?  @map("finished_at") @db.Timestamptz(3)
+  noEntryAt          DateTime?  @map("no_entry_at") @db.Timestamptz(3)
+  noEntryNote        String     @default("") @map("no_entry_note")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([orderId, startsAt])
+  @@index([providerId, startsAt])
+  @@index([state, startsAt])
+  @@map("pet_sitting_visits")
+}
+
+/// A key of the home, from the owner to a sitter and back.
+model PetSittingKey {
+  id                  String     @id @default(uuid(7)) @db.Uuid
+  orderId             String     @map("order_id") @db.Uuid
+  sitting             PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  providerId          String     @map("provider_id") @db.Uuid
+  receivedAt          DateTime   @map("received_at") @db.Timestamptz(3)
+  receivedConfirmedAt DateTime?  @map("received_confirmed_at") @db.Timestamptz(3)
+  returnedAt          DateTime?  @map("returned_at") @db.Timestamptz(3)
+  returnConfirmedAt   DateTime?  @map("return_confirmed_at") @db.Timestamptz(3)
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([providerId])
+  @@map("pet_sitting_keys")
+}
+
+/// Something broke, or the sitter paid a vet.
+model PetSittingClaim {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  orderId      String     @map("order_id") @db.Uuid
+  sitting      PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// The sitter it is about.
+  providerId   String     @map("provider_id") @db.Uuid
+  /// damage or vet
+  kind         String
+  /// customer or partner
+  by           String     @map("made_by")
+  note         String
+  photos       String[]
+  amountPaise  Int        @map("amount_paise")
+  /// open, agreed, refused, paid, settled or closed
+  status       String     @default("open")
+  answer       String     @default("")
+  /// Given back to the owner, out of the part of the sitter.
+  settledPaise Int        @default(0) @map("settled_paise")
+  settledNote  String     @default("") @map("settled_note")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([status])
+  @@map("pet_sitting_claims")
+}
+
+/// Another sitter for the visits that are left. Nothing changes before the owner said yes.
+model PetSittingReplacement {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  orderId    String     @map("order_id") @db.Uuid
+  sitting    PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// The proposed sitter.
+  providerId String     @map("provider_id") @db.Uuid
+  /// asked, agreed, approved, declined, refused or closed
+  status     String     @default("asked")
+  endsAt     DateTime   @map("ends_at") @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([providerId, status])
+  @@index([status, endsAt])
+  @@map("pet_sitting_replacements")
+}
+
+/// Who opened the way in, and when. Never what they saw.
+model PetSittingAccess {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  orderId    String     @map("order_id") @db.Uuid
+  sitting    PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  visitId    String     @map("visit_id") @db.Uuid
+  providerId String     @map("provider_id") @db.Uuid
+  /// The person who was signed in.
+  accountId  String     @map("account_id") @db.Uuid
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@map("pet_sitting_access")
+}

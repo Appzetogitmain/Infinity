@@ -7,7 +7,7 @@
 - Order engine: create, read and change status, with history and duplicate protection
 - Staff login for the admin and developer panels
 - Phone login for customers, partners and drivers (`core/auth/accounts.ts`, `otp.ts`, `sms.ts`). Phones listed under Test phones in the developer panel log in with `123456`, without an SMS. So do the team's [test phones](../DATABASE.md) on a developer's PC. While OTP & Login → Default OTP is on, no SMS is sent and **every** phone logs in with `123456`, on the live server too.
-- Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload.
+- Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload. The admin driver list returns up to 500 captains, without pages.
 - Online payments with Razorpay, a balance for customers and drivers, and withdrawals (`core/payments`). A module joins with `registerPayable`. See [decision 0004](../decisions/0004-payments-and-balance.md). Not tested with real Razorpay keys.
 - Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Place search and addresses work with a real Google key. Road distance is still estimated, see Blocked.
 - Partner sign-up (`core/partners-kyc/partners.*`, contracts in `shared/contracts/partners.ts`): a partner's details, private documents and one application for each service, under `/partner/signup`; admins review them under `/admin/partners`. The list of documents is editable and kept in `partner_settings`. Every view of an application or file is in the audit log.
@@ -17,6 +17,8 @@
 - Asking delivery partners again (`core/dispatch/calls.ts`), kept in the API's memory: a restart forgets it, and it works with one API process only
 - Booking (`core/booking`): opening hours, free times and a calendar in which one person or chair cannot be booked twice. Beauty is the first module that uses it. Unit tests only; its tables are in a migration that is not applied yet, see In progress.
 - Audit log for staff actions
+- Overall report for the admin (`/admin/reports/overall`): orders, completed, cancelled and sales of each module, by day. Needs the head's review.
+- Customers for the admin (`core/customers`, `/admin/customers`): search, filters by joining and order day, sorting, amount spent on delivered or completed orders in all modules, block and unblock. Needs the head's review.
 - Developer keys, stored encrypted in the database. Needs `ENCRYPTION_KEY`.
 
 ## In progress
@@ -37,6 +39,11 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: 45 new tables in `pet-care.prisma` for the rest of Pet Care, and their relation lines in `core.prisma`. The migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest` only add, and have not run on any database. No core code changed.
+- 2026-12-28, ratneshranve: 23 more Fitness tables in `fitness.prisma` (releases 2 and 3) and one more relation line on `Order`, `fitnessPackage`. Migrations `20261229090000_fitness_release_2` and `20261230090000_fitness_services` are applied to `infinity_dev` and not on `main` yet. Nothing in `src/core` changed.
+- 2026-12-28, ratneshranve: `pushNotice` in `core/notifications/push.ts` sends an ordinary notification to customers, for every module, and `PUT /accounts/push-device` now takes customers too. New migration `20261229090000_fitness_closures`: one table and five columns, only in Fitness tables. Applied to `infinity_dev` the same day.
+- 2026-12-28, shubhamjamliya: captains choose their jobs (`PUT /driver/jobs`); the admin route `PUT /admin/drivers/:id/services` is removed. `readyDriver` and `onlineDriversNear` check the job, also for Food and Grocery. `driverSchema` has a new field `deliveries`. Data migration `20261231100000_captain_jobs` gives existing captains Food and Grocery delivery: **not applied**, and without it they get no delivery requests on the new backend. Needs the head's review.
+- 2026-12-28, shubhamjamliya: added the admin API for platform customers, `core/customers` (`/admin/customers`: list, detail with orders of all modules, block and unblock), contract `shared/contracts/customers.ts`. No database change. Its database test has run only on GitHub, if at all. Needs the head's review.
 - 2026-12-28, pet care developer: one more table in `pet-care.prisma` for daycare trials. The migration `20261231090000_pet_daycare` only adds, and has not run on any database.
 - 2026-12-28, pet care developer: one relation line for boarding stays on `Order` in `core.prisma`, and 5 new tables in `pet-care.prisma`. The migration `20261230090000_pet_stays` only adds, and has not run on any database. No core code changed.
 - 2026-12-28, pet care developer: a new job `pet-care.time-limits` in `backend/src/jobs/index.ts` runs each minute. It needs the tables of `20261229090000_pet_care`, which has not run on any database. No core code changed.
@@ -53,8 +60,3 @@
 - 2026-12-25, Ankit: correction to the line below: Default OTP was switched on again in `infinity_dev` the same day. See [Deployment](deployment.md).
 - 2026-12-25, Ankit: Default OTP is switched off in `infinity_dev`, which the live site uses. Leave it off, and use Test phones in the developer panel for tests.
 - 2026-12-25, shubhamjamliya: new order sounds API and rider support for Food and Grocery. Run `npx prisma generate` after pulling. The migration `20261226109000_grocery_riders` (adds `driver_id` and `rider_pay_paise` to `grocery_orders`) was applied to `infinity_dev` the same day. `uploadSingle` also takes `audio`. Live servers need the storage volume for the sound files, as for photos. Needs the head's review.
-- 2026-12-25, shubhamjamliya: the backend now follows OTP & Login → Default OTP (`core/auth/sms.ts`, `otp.ts`), so login works without SMS India Hub until its keys are given. The switch is on in `infinity_dev`. While it is on, anyone can open any customer, partner or driver account with `123456`, so switch it off before real users. Staff logins are not affected. The live server needs a deploy with `DEV_ENCRYPTION_KEY` set. Needs the head's review.
-- 2026-12-25, Aman: `core/location/route.ts` also gives the points of the road, and `core/dispatch/nearby.ts` can list the vehicles near a place. Needs the head's review.
-- 2026-12-24, Ankit: one fixed test phone for each app, in `core/auth/sms.ts`. Test phones now have no limit on codes and store nothing. `TEST_PHONES` in `deploy/.env` turns numbers on for the live server, because the keys of the developer panel are off there. Not deployed. Rule: nobody creates another database, see [Database rules](../DATABASE.md).
-- 2026-12-24, shubhamjamliya: new contracts for the Food and Grocery admin pages in `shared/contracts/food` and `shared/contracts/grocery`, and seven migrations that only add, applied to `infinity_dev`, which the live site uses too (`20261226100000` to `20261226108000`, listed in the Food and Grocery logs). They were applied before the new rule to ask Ankit first was known on this branch. Pull before you run `prisma migrate`, or Prisma will not know them. Needs the head's review.
-- 2026-12-24, ajaypanchal761: the Google Maps key can also stand in `backend/.env` as `GOOGLE_MAPS_SERVER_API_KEY`. A key saved in the developer panel goes first. Without Redis on your PC every place request takes about 6 seconds, so run `docker compose up -d redis`. Changes `core/location`: needs the head's review.

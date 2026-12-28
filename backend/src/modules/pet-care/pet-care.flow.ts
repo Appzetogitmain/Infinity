@@ -1,4 +1,6 @@
 import type { BookingState, WalkState } from '@contracts/pet-care'
+import type { PackState } from '@contracts/pet-care/packs'
+import type { ShopOrderState } from '@contracts/pet-care/shop'
 import type { StayState } from '@contracts/pet-care/stays'
 
 type Flow<S extends string> = { initial: S; transitions: Record<S, readonly S[]> }
@@ -23,7 +25,7 @@ export const bookingFlow = {
   },
 } as const satisfies Flow<BookingState>
 
-/** The walk and trip flow of the PRD. */
+/** The walk and trip flow of the PRD: dog walks and pet transport. */
 export const walkFlow = {
   initial: 'requested',
   transitions: {
@@ -58,11 +60,43 @@ export const stayFlow = {
   },
 } as const satisfies Flow<StayState>
 
+/** A pack of days or lessons. The PRD has no flow for it; this one was decided on 2026-12-28. */
+export const packFlow = {
+  initial: 'awaiting_payment',
+  transitions: {
+    awaiting_payment: ['active', 'cancelled'],
+    active: ['finished', 'cancelled', 'expired'],
+    finished: [],
+    cancelled: [],
+    expired: [],
+  },
+} as const satisfies Flow<PackState>
+
+/** The pet product flow of the PRD: food and accessories. */
+export const productFlow = {
+  initial: 'awaiting_payment',
+  transitions: {
+    awaiting_payment: ['placed', 'cancelled'],
+    placed: ['packed', 'rejected', 'cancelled'],
+    packed: ['shipped', 'cancelled'],
+    // "returned" when it could not be delivered.
+    shipped: ['delivered', 'returned'],
+    delivered: ['return_requested', 'completed'],
+    // "completed" when the return was refused, or the other size was sent.
+    return_requested: ['returned', 'completed'],
+    returned: [],
+    completed: [],
+    rejected: [],
+    cancelled: [],
+  },
+} as const satisfies Flow<ShopOrderState>
+
 const bookingMoves: Record<Actor, readonly BookingState[]> = {
   customer: ['cancelled'],
   partner: ['confirmed', 'declined', 'checked_in', 'in_service', 'completed', 'refused', 'no_show', 'cancelled'],
-  admin: ['cancelled'],
-  system: ['declined'],
+  // Someone who began and never finished it holds the money of the owner for ever, so our team or the time limit ends it.
+  admin: ['cancelled', 'completed'],
+  system: ['declined', 'cancelled', 'completed'],
 }
 const walkMoves: Record<Actor, readonly WalkState[]> = {
   customer: ['cancelled'],
@@ -78,6 +112,23 @@ const stayMoves: Record<Actor, readonly StayState[]> = {
   system: ['confirmed', 'declined', 'cancelled', 'completed'],
 }
 
+const packMoves: Record<Actor, readonly PackState[]> = {
+  customer: ['cancelled'],
+  partner: ['cancelled'],
+  admin: ['cancelled'],
+  system: ['active', 'finished', 'expired', 'cancelled'],
+}
+
+const productMoves: Record<Actor, readonly ShopOrderState[]> = {
+  customer: ['cancelled', 'return_requested'],
+  partner: ['packed', 'shipped', 'delivered', 'rejected', 'cancelled', 'returned', 'completed'],
+  admin: ['cancelled', 'returned', 'completed'],
+  system: ['placed', 'cancelled', 'rejected', 'completed'],
+}
+
+export const nextProductStates = (actor: Actor, from: ShopOrderState): ShopOrderState[] =>
+  (productFlow.transitions[from] as readonly ShopOrderState[]).filter((to) => productMoves[actor].includes(to))
+
 export const nextBookingStates = (actor: Actor, from: BookingState): BookingState[] =>
   bookingFlow.transitions[from].filter((to) => bookingMoves[actor].includes(to))
 export const nextWalkStates = (actor: Actor, from: WalkState): WalkState[] =>
@@ -85,6 +136,9 @@ export const nextWalkStates = (actor: Actor, from: WalkState): WalkState[] =>
 
 export const nextStayStates = (actor: Actor, from: StayState): StayState[] =>
   stayFlow.transitions[from].filter((to) => stayMoves[actor].includes(to))
+
+export const nextPackStates = (actor: Actor, from: PackState): PackState[] =>
+  packFlow.transitions[from].filter((to) => packMoves[actor].includes(to))
 
 /** The pet is with the partner. */
 export const inCare: readonly StayState[] = ['checked_in', 'in_care', 'emergency', 'ready_for_pickup']

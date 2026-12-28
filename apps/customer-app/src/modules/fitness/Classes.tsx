@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { z } from 'zod'
 import { bookingSchema, categories, categoryNames, FREE_CANCEL_HOURS, isLesson, kindNames, levelNames, levels, MAX_GUESTS, sessionSchema } from '@shared/contracts/fitness'
 import type { Category, SessionDto } from '@shared/contracts/fitness'
+import { serviceOf } from '@shared/contracts/fitness/services'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
@@ -11,7 +12,7 @@ import { Days } from './Days'
 import { LearnerFields, noLearner, readLearner } from './Learner'
 import { activityOf, addDays, agesOf, bookingOf, classSorts, coveringMembership, dayOf, describeBooking, guestProblem, isFullClass, pickClasses, plural, showDay, showTime, today, totalOf } from './model'
 import type { ClassFilter } from './model'
-import { Body, box, Btn, Chip, Chips, Failed, Field, icons, Notice, Option, Photo, Press, Sheet, Skeletons, Stepper, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Chips, Failed, Field, icons, Notice, Option, Photo, Press, Sheet, Skeletons, Stepper, letters, text, v, Words } from './parts'
 import { Caution } from './Pay'
 import { useFitness } from './store'
 import { SearchBar, Top } from './Top'
@@ -59,11 +60,13 @@ export function Classes({ first }: { first?: Category }) {
 }
 
 /** One day of classes with the days to choose from. `query` limits them to a place or a venue. */
-export function Timetable({ query, first, filter = noFilter, onSort, showsVenue = false }: {
+export function Timetable({ query, first, onPick, filter = noFilter, onSort, showsVenue = false }: {
   query: string
   first?: Category
   filter?: ClassFilter
   onSort?: () => void
+  /** Another use than booking, such as moving a booking to this class. */
+  onPick?: (session: SessionDto) => void
   showsVenue?: boolean
 }) {
   const [day, setDay] = useState(() => today())
@@ -99,7 +102,7 @@ export function Timetable({ query, first, filter = noFilter, onSort, showsVenue 
       ) : shown.length ? (
         shown.map((session, i) => (
           <Appear delay={Math.min(i, 5) * 40} key={session.id}>
-            <SessionCard onBook={() => setBooking(session)} session={session} showsVenue={showsVenue} />
+            <SessionCard onBook={() => (onPick ? onPick(session) : setBooking(session))} session={session} showsVenue={showsVenue} />
           </Appear>
         ))
       ) : data?.length ? (
@@ -122,7 +125,7 @@ function SessionCard({ session, showsVenue, onBook }: { session: SessionDto; sho
   const mine = bookingOf(bookings.data ?? [], session.id)
   const isFull = isFullClass(session)
   const press = mine ? () => open({ id: mine.id, name: 'booking' }) : onBook
-  const activity = picture(activityOf({ session }))
+  const activity = picture(activityOf({ session: { ...session, trainerBefore: '' } }))
   return (
     <View style={styles.card}>
       <Press accessibilityLabel={`${session.name}, ${showTime(session.startsAt)}`} onPress={press} style={styles.cardRow}>
@@ -172,9 +175,11 @@ function SessionCard({ session, showsVenue, onBook }: { session: SessionDto; sho
 }
 
 function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => void }) {
-  const { memberships, open, refresh, user } = useFitness()
+  const { memberships, open, packages, refresh, user } = useFitness()
   const [form, setForm] = useState(() => noLearner(user))
-  const covering = coveringMembership(memberships.data ?? [], session)
+  const covering = coveringMembership(memberships.data ?? [], session, serviceOf)
+  const pack = packages.data?.find((one) => one.status === 'active' && one.left > 0 && one.venue.id === session.venue.id && one.service === serviceOf(session.category) && dayOf(session.startsAt) <= one.endDay)
+  const [skipsPack, setSkipsPack] = useState(false)
   const [guests, setGuests] = useState<string[]>([])
   const [skipsMembership, setSkips] = useState(false)
   const [isRead, setIsRead] = useState(false)
@@ -182,7 +187,8 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
   const [error, setError] = useState('')
   const [key] = useState(newId)
   const usesMembership = covering !== undefined && !skipsMembership
-  const total = totalOf(session.pricePaise, guests.length, usesMembership)
+  const usesPack = pack !== undefined && !usesMembership && !skipsPack && guests.length === 0
+  const total = totalOf(session.pricePaise, guests.length, usesMembership || usesPack)
   const isFull = session.waiting > 0 || session.placesLeft < 1 + guests.length
 
   const canLearn = isLesson(session.category) || session.minAge !== null
@@ -194,7 +200,7 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
     setError('')
     try {
       const booking = await api('/fitness/bookings', bookingSchema, {
-        body: { cautionRead: isRead, expectedTotalPaise: total, guests, joinWaitlist: isFull, learner, sessionId: session.id, useMembership: usesMembership },
+        body: { cautionRead: isRead, expectedTotalPaise: total, guests, joinWaitlist: isFull, learner, sessionId: session.id, useMembership: usesMembership, ...(usesPack ? { packageId: pack.id } : {}) },
         headers: { 'Idempotency-Key': key },
         method: 'POST',
       })
@@ -225,12 +231,13 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
       {session.entry === 'introduction' && <Words style={styles.strong}>This is an introduction. After it you can book the normal classes.</Words>}
       {isFull && (
         <Words style={styles.strong}>
-          This class is full{session.waiting ? `, ${plural(session.waiting, 'booking')} waiting` : ''}. When a place opens it is offered to you for 30 minutes. Look in Bookings: we cannot send a notification yet.
+          This class is full{session.waiting ? `, ${plural(session.waiting, 'booking')} waiting` : ''}. When a place opens it is offered to you for 30 minutes. We send a notification if your phone allows it.
         </Words>
       )}
       {covering && (
         <Option label={`Use my membership (${covering.plan.name})`} on={usesMembership} onPress={() => setSkips(!skipsMembership)} role="checkbox" />
       )}
+      {pack && !usesMembership && <Option label={`Use ${pack.name} (${pack.left} left)`} on={usesPack} onPress={() => setSkipsPack(!skipsPack)} role="checkbox" />}
       {canLearn && (
         <LearnerFields
           form={form}
@@ -265,30 +272,30 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
 const styles = StyleSheet.create({
   strong: { color: v.dark, fontWeight: '600' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  heading: { color: v.text, flexShrink: 1, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
+  heading: { ...letters.heading, color: v.text, flexShrink: 1 },
   sort: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  sortText: { color: v.teal, fontSize: 14, fontWeight: '700' },
+  sortText: { ...letters.link, color: v.teal },
 
   card: { backgroundColor: v.white, borderColor: v.line, borderRadius: 18, borderWidth: 1 },
   cardRow: { flexDirection: 'row' },
   photo: { alignSelf: 'stretch', borderRadius: 17, minHeight: 142, width: '37%' },
   words: { flex: 1, gap: 2, paddingBottom: 9, paddingHorizontal: 13, paddingTop: 10 },
-  when: { color: v.teal, fontSize: 13, fontWeight: '700' },
-  name: { color: v.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
-  sub: { color: v.sub, fontSize: 13 },
+  when: { ...letters.rowTag, color: v.teal },
+  name: { ...letters.rowName, color: v.text },
+  sub: { ...letters.rowText, color: v.sub },
   shrink: { flexShrink: 1 },
   where: { alignItems: 'center', flexDirection: 'row', gap: 5 },
   rule: { backgroundColor: v.line, height: 1, marginTop: 6 },
   bottom: { height: 38, justifyContent: 'flex-end' },
-  price: { color: v.text, fontSize: 17, fontWeight: '800' },
-  few: { color: v.dark, fontSize: 11, fontWeight: '700' },
+  price: { ...letters.price, color: v.text },
+  few: { ...letters.badge, color: v.dark },
   act: { bottom: 10, position: 'absolute', right: 12 },
   book: { alignItems: 'center', backgroundColor: v.teal, borderRadius: 11, height: 33, justifyContent: 'center', minWidth: 84, paddingHorizontal: 14 },
-  bookText: { color: v.white, fontSize: 14, fontWeight: '700' },
+  bookText: { ...letters.smallButton, color: v.white },
   wait: { backgroundColor: v.white, borderColor: v.teal, borderWidth: 1.5 },
   waitText: { color: v.teal },
   booked: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#DDFB7B', borderRadius: 16, flexDirection: 'row', gap: 6, height: 31, maxWidth: '64%', paddingHorizontal: 12 },
-  bookedText: { color: v.deep, flexShrink: 1, fontSize: 13, fontWeight: '800' },
+  bookedText: { ...letters.smallButton, color: v.deep, flexShrink: 1 },
   details: { alignItems: 'center', flexDirection: 'row', gap: 3, height: 31 },
   right: { transform: [{ rotate: '-90deg' }] },
 })

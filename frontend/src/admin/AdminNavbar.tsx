@@ -1,10 +1,11 @@
 import { Bell, BellOff, ChevronDown, LogOut, Menu, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { Staff } from '@shared/contracts/admin'
 import { adminSession } from '../shell/session'
 import { allPages } from './menu'
 import { moduleAdmins, modulePages, pathOf } from './modules'
+import { lookOf } from './ModuleSwitcher'
 
 type Props = {
   user: Staff
@@ -48,6 +49,9 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
   ]
   const results = pages.filter((p) => p.label.toLowerCase().includes(query.trim().toLowerCase()))
   const current = pages.find((p) => p.to === pathname)?.label ?? 'Dashboard'
+  // The open module shows its own icon and colour beside the page name.
+  const activeModule = modules.find((m) => `${pathname}/`.startsWith(`${pathOf(m.id, '')}/`))
+  const look = activeModule && lookOf(activeModule.id)
   const initials = user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
   useEffect(() => {
@@ -75,17 +79,18 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
           <button type="button" onClick={onMenuClick} aria-label="Toggle navigation menu" className="flex size-9 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 lg:hidden">
             <Menu size={20} />
           </button>
-          <Link to="/admin" className="flex items-center gap-1 max-[375px]:hidden">
-            <span className="flex size-10 items-center justify-center text-3xl text-red-600">∞</span>
-            <span className="hidden text-xl font-extrabold tracking-tight text-red-600 sm:block">Infinity</span>
-          </Link>
-          <div className="flex min-w-0 items-center gap-2 border-neutral-200 sm:border-l sm:pl-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {look && (
+              <span aria-hidden="true" className={`flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-300 ${look.box}`}>
+                <look.icon size={18} />
+              </span>
+            )}
             <p className="hidden truncate text-sm font-medium text-slate-900 xl:block">{current}</p>
           </div>
         </div>
 
-        <div className="mx-1 flex max-w-md flex-1 justify-center sm:mx-4">
-          <button type="button" onClick={() => setSearching(true)} aria-label="Universal search (Ctrl + K)" className="flex h-10 w-full items-center justify-between rounded-full border border-neutral-200 bg-neutral-100 px-4 hover:bg-neutral-200">
+        <div className="mx-1 flex max-w-64 flex-1 justify-center sm:mx-4">
+          <button type="button" onClick={() => setSearching(true)} aria-label="Universal search (Ctrl + K)" className="flex h-9 w-full items-center justify-between rounded-full border border-neutral-200 bg-neutral-100 px-4 hover:bg-neutral-200">
             <span className="flex items-center gap-2.5 text-[13px] text-slate-500">
               <Search size={16} /> <span className="hidden sm:inline">Search</span>
             </span>

@@ -21,7 +21,7 @@ const partnerCell = (p: AdminProviderDto) => (
 )
 const ownerCell = (p: AdminProviderDto) => <Two key="owner" top={p.ownerName} bottom={p.phone} />
 const placeCell = (p: AdminProviderDto) => <Two key="place" top={p.area || p.city} bottom={`${p.city}, ${p.state} ${p.pincode}`} />
-/** Until when a vet is registered. A vet whose registration ended is hidden by itself. */
+/** Until when a vet or an insurer is registered. A partner whose registration ended is hidden by itself. */
 const registrationCell = (p: AdminProviderDto) =>
   p.registrationUntil ? (
     <div key="registration">
@@ -54,12 +54,13 @@ function Partners({ rows, columns, cells, note, empty }: { rows: AdminProviderDt
   )
 }
 
-/** The approved vets, groomers and walkers. */
+/** The approved partners. */
 export function PartnersPage() {
   const state = useLoad(fetchPartners)
   const { run, busy, error } = useAction()
   const [editing, setEditing] = useState<AdminProviderDto>()
   const [open, setOpen] = useState<string>()
+  const [pausing, setPausing] = useState<AdminProviderDto>()
   const setActive = (partner: AdminProviderDto, isActive: boolean) =>
     void run(async () => {
       await api(`/providers/${partner.id}/active`, adminProviderSchema, { method: 'PUT', body: { isActive } })
@@ -74,19 +75,21 @@ export function PartnersPage() {
             <ActionError error={error} />
             <Partners
               rows={partners.filter((p) => p.approvalStatus === 'approved')}
-              columns={['Partner', 'Owner', 'Area', 'Vet registration', 'Commission', 'Visible', right]}
-              note="Switching a partner off hides it from customers. A vet is hidden by itself when the registration ends."
+              columns={['Partner', 'Owner', 'Area', 'Registration', 'Commission', 'Visible', right]}
+              note="Switching a partner off hides it from customers. A vet or insurer is hidden by itself when the registration ends. Pause a partner while you look at a complaint."
               empty="No partner is approved yet"
               cells={(p) => [
                 partnerCell(p), ownerCell(p), placeCell(p), registrationCell(p), `${inForm(p.commissionBps)}%`,
                 <Switch key="on" on={p.isActive} label={`${p.name} is visible`} disabled={busy} onChange={(on) => setActive(p, on)} />,
                 <div key="act" className="flex items-center justify-end gap-2">
+                  <button type="button" className={smallButton} onClick={() => setPausing(p)}>{p.pauseReason ? 'Paused' : 'Pause'}</button>
                   <IconButton icon={Percent} label={`Edit the commission of ${p.name}`} onClick={() => setEditing(p)} />
                   <button type="button" className={smallButton} onClick={() => setOpen(p.id)}>Details</button>
                 </div>,
               ]}
             />
             {editing && <CommissionWindow partner={editing} onClose={() => setEditing(undefined)} onSaved={state.reload} />}
+            {pausing && <PauseWindow partner={pausing} onClose={() => setPausing(undefined)} onSaved={state.reload} />}
             {opened && <ReviewWindow partner={opened} onClose={() => setOpen(undefined)} onChanged={state.reload} />}
           </div>
         )
@@ -110,6 +113,32 @@ function CommissionWindow({ partner, onClose, onSaved }: { partner: AdminProvide
       <Field label="Commission (%)" note="For new bookings. A booking keeps the rate it was made with.">
         <input autoFocus type="number" required min={0} max={100} step={0.01} value={percent} onChange={(e) => setPercent(e.target.value)} className={box} />
       </Field>
+      <ActionError error={error} />
+    </Window>
+  )
+}
+
+/** Hides a partner while a complaint is looked at. An empty reason shows it again. */
+function PauseWindow({ partner, onClose, onSaved }: { partner: AdminProviderDto; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { run, busy, error } = useAction()
+  const [reason, setReason] = useState('')
+  const isPaused = partner.pauseReason !== ''
+  const save = async () => {
+    const isSaved = await run(async () => {
+      await api(`/providers/${partner.id}/pause`, adminProviderSchema, { method: 'PUT', body: { reason: isPaused ? '' : reason.trim() } })
+      await onSaved()
+    })
+    if (isSaved) onClose()
+  }
+  return (
+    <Window title={isPaused ? 'End the Pause' : 'Pause Partner'} note={partner.name} onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : isPaused ? 'Show Again' : 'Pause'} isBlocked={busy || (!isPaused && reason.trim().length < 3)}>
+      {isPaused ? (
+        <p className="text-slate-600">Paused because: {partner.pauseReason}</p>
+      ) : (
+        <Field label="Reason" note="The partner reads this. Customers do not see the partner until you end the pause. Work that was taken goes on.">
+          <textarea autoFocus rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} className={box} />
+        </Field>
+      )}
       <ActionError error={error} />
     </Window>
   )
@@ -140,8 +169,8 @@ export function ApprovalsPage() {
             <Partners
               key={tab}
               rows={of(tab)}
-              columns={['Partner', 'Owner', 'Area', 'Vet registration', 'Requested', 'Status', right]}
-              note={tab === 'pending' ? 'Vets, groomers and walkers who registered in the Vendor app, or changed something we checked.' : 'The partner can change the details and send them again.'}
+              columns={['Partner', 'Owner', 'Area', 'Registration', 'Requested', 'Status', right]}
+              note={tab === 'pending' ? 'Partners who registered in the Vendor app, or changed something we checked.' : 'The partner can change the details and send them again.'}
               empty={tab === 'pending' ? 'No partner is waiting for approval' : 'No partner is rejected'}
               cells={(p) => [
                 partnerCell(p), ownerCell(p), placeCell(p), registrationCell(p), dateTime(p.requestedAt),

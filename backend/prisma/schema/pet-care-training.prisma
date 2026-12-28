@@ -1,0 +1,95 @@
+/// Pet training (M08-F07): the plan after an assessment. Money is whole paise. A "day" column is a day in India.
+
+/// What a trainer proposes after the assessment.
+model PetTrainingPlan {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  providerId      String                @map("provider_id") @db.Uuid
+  provider        PetProvider           @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId           String                @map("pet_id") @db.Uuid
+  pet             PetProfile            @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// The owner of the pet at the assessment. Only they can answer.
+  customerId      String                @map("customer_id") @db.Uuid
+  customerName    String                @map("customer_name")
+  customerPhone   String                @map("customer_phone")
+  /// The finished booking it stands on, and its day.
+  assessmentId    String                @map("assessment_id") @db.Uuid
+  assessedOn      DateTime              @map("assessed_on") @db.Date
+  /// The service that is booked for each lesson.
+  lessonServiceId String                @map("lesson_service_id") @db.Uuid
+  /// "offered", "accepted", "finished", "declined", "withdrawn" or "expired". Between "accepted" and "finished" the pack says how far it is.
+  status          String                @default("offered")
+  name            String
+  /// Sealed.
+  goals           String
+  /// How many lessons.
+  units           Int
+  pricePaise      Int                   @map("price_paise")
+  validDays       Int                   @map("valid_days")
+  /// How the trainer works. The owner and our team read it.
+  method          String
+  /// The trainer promised to use no cruel tools or methods.
+  isKind          Boolean               @map("is_kind")
+  /// The owner attends at least this many lessons.
+  ownerLessons    Int                   @map("owner_lessons")
+  /// The bookings the owner came to.
+  ownerLessonIds  String[]              @default([]) @map("owner_lesson_ids") @db.Uuid
+  /// When it was written or changed last. The owner accepts what was there at this moment.
+  offeredAt       DateTime              @map("offered_at") @db.Timestamptz(3)
+  /// The owner answers before this, or it is closed.
+  answerBy        DateTime              @map("answer_by") @db.Timestamptz(3)
+  acceptedAt      DateTime?             @map("accepted_at") @db.Timestamptz(3)
+  /// Why it was declined or taken back.
+  reason          String                @default("")
+  /// Sealed. Written after the last lesson.
+  summary         String                @default("")
+  finishedAt      DateTime?             @map("finished_at") @db.Timestamptz(3)
+  /// The owner wants a new plan. Emptied when it is written.
+  continueAskedAt DateTime?             @map("continue_asked_at") @db.Timestamptz(3)
+  /// The pack that was bought for it. Empty until the owner accepts the plan.
+  packId          String?               @unique @map("pack_id") @db.Uuid
+  pack            PetPack?              @relation(fields: [packId], references: [orderId], onDelete: Restrict)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  skills          PetTrainingSkill[]
+  homework        PetTrainingHomework[]
+
+  @@index([providerId, createdAt])
+  @@index([petId])
+  @@index([customerId, createdAt])
+  @@index([assessmentId])
+  @@index([lessonServiceId])
+  @@index([status, answerBy])
+  @@map("pet_training_plans")
+}
+
+model PetTrainingSkill {
+  id       String          @id @default(uuid(7)) @db.Uuid
+  planId   String          @map("plan_id") @db.Uuid
+  plan     PetTrainingPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  /// Its place in the list.
+  position Int
+  name     String
+  /// "new", "practising" or "done".
+  state    String          @default("new")
+
+  @@index([planId])
+  @@map("pet_training_skills")
+}
+
+/// What the owner practises between the lessons.
+model PetTrainingHomework {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  planId    String          @map("plan_id") @db.Uuid
+  plan      PetTrainingPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  text      String
+  photos    String[]        @default([])
+  /// A link that starts with https://, or empty.
+  videoUrl  String          @default("") @map("video_url")
+  /// The owner ticked it.
+  doneAt    DateTime?       @map("done_at") @db.Timestamptz(3)
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([planId])
+  @@map("pet_training_homework")
+}

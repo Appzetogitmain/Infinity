@@ -108,3 +108,19 @@ export const withoutClinicWords = (text: string) => text.replace(/\b(laser|clini
 
 /** The cheapest way to have a service. */
 export const fromPrice = (options: { pricePaise: number }[]) => Math.min(...options.map((option) => option.pricePaise))
+
+type Offer = { pricePaise: number; discountBps: number; sessions: { serviceId: string; optionId: string; count: number }[] }
+/** The most a package or membership saves against its visits one by one, or takes off other services. In whole percent, never rounded up. */
+export function bestOffer(plans: Offer[], services: { id: string; options: { id: string; pricePaise: number }[] }[]) {
+  const savings = plans.map(({ pricePaise, discountBps, sessions }) => {
+    const prices = sessions.map(({ serviceId, optionId, count }) => {
+      const option = services.find(({ id }) => id === serviceId)?.options.find(({ id }) => id === optionId)
+      return option && option.pricePaise * count
+    })
+    // Its worth is not known when one of its services is gone.
+    const worth = prices.reduce<number>((sum, one) => sum + (one ?? NaN), 0)
+    const saved = worth > pricePaise ? ((worth - pricePaise) / worth) * 10_000 : 0
+    return Math.max(saved, discountBps)
+  })
+  return Math.floor(Math.max(0, ...savings) / 100) * 100
+}

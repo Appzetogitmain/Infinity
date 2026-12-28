@@ -53,7 +53,7 @@ Booking commission, product sales commission, partner subscriptions.
 
 ## Open questions
 
-See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Pet food is multi-seller and insurance is a referral only. The answers about paying and late cancelling are in the plan below. All questions were answered by 2026-12-28. A vet still has to confirm which vaccinations are needed for boarding and daycare.
+See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Pet food is multi-seller and insurance is a referral only. Where the PRD is silent, the recommended answer was taken and written there. A vet still has to confirm the vaccinations for boarding and daycare, and a lawyer the insurance texts.
 
 ## Release 1 plan
 
@@ -126,7 +126,7 @@ Release 1 can start without changing `backend/src/core`. Only push messages to c
 | `backend/src/modules/index.ts`, `backend/src/jobs/index.ts` | Register the module and one job | Time limits |
 | `apps/customer-app/App.tsx`, `apps/vendor-app/src/partners.tsx`, `frontend/src/admin/modules.ts`, `Vendors.tsx` | Register the screens | Opens the module |
 | `apps/vendor-app/android` | A service that keeps sending the place while the screen is off, as in the Driver app | Walk tracking |
-| `apps/customer-app/android` and `core/notifications` | Push to customers. Today only the Vendor and Driver apps get pushes | Walk started, vaccination due. Can come later: until then the app shows it only while open |
+| `apps/customer-app/android` and `core/notifications` | Push to customers | Each important step. Done on 2026-12-28, see `notices.ts` in the module |
 
 ### Order of work
 
@@ -141,13 +141,13 @@ Each step is one small pull request with its tests. The acceptance points on pag
 
 ## Release 2 plan
 
-Steps 7 to 10 (boarding and daycare) are built. Steps 11 to 14 are only planned. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
+All steps are built. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
 
 ### How the four features fit together
 
-- **One stay, three kinds.** Boarding (nights), daycare (days) and sitting (visits or nights at the owner's home) are one kind of order with one table, `pet_stays`. Each adds only what is special about it.
-- **Training is bookings.** The assessment and each lesson are `pet_bookings` with their slots, check-in and notes. New are the plan of the trainer, the skills and the homework.
-- **Packs.** A monthly daycare plan and a paid set of lessons are both a number of units with an end date. Core has the folder `core/subscriptions` for this (X-22), but it is empty. The pack stays in this module, with entries that are never edited, so that it can move to core later.
+- **One stay, three kinds.** Boarding (nights), daycare (days) and sitting (visits or nights at the owner's home) are one kind of order. Boarding and daycare share the table `pet_stays`; sitting has its own tables, because it is made of visits. Each adds only what is special about it.
+- **Training is bookings.** The assessment and each lesson are `pet_bookings` with their slots, check-in and notes. New are the plan of the trainer, the skills and the homework. A lesson that nobody wrote down ends by itself a day later: it counts when it was started.
+- **Packs.** A monthly daycare plan and a paid set of lessons are both a number of units with an end date. Core has the folder `core/subscriptions` for this (X-22), but it is empty. The pack stays in this module, with entries that are never edited, so that it can move to core later. A day or lesson that fails because of the partner gives the owner at least 14 more days.
 - **Reused as they are:** pets, health records and consent, approval of partners, bill lines, reviews, incidents, payouts, settings and the job for time limits.
 
 ### Screens
@@ -193,7 +193,7 @@ Under `/api/v1/pet-care`. The contracts come first in `shared/contracts/pet-care
 - **Paying.** The PRD confirms a stay only when it is paid, so stays are paid online and not in cash. The partner has 12 hours to answer and the owner then 12 hours to pay. A stay of more than seven nights is paid week by week. When a week is not paid, the pet stays in care, our team calls the owner, and the partner is still paid for every night.
 - **Cancelling.** Everything back until 3 days before. After that, less one night, one day or one visit. When the partner cancels, everything goes back and it counts on the partner's record. When nobody comes, or the partner cannot take the pet safely, one night is kept. This is not the 6-hour rule of visits.
 - **Vaccination.** For shared spaces it must be valid until the last night. Checked when booking and again at check-in.
-- **Daily update.** At least one with a photo each day. When it is missing, the partner sees it from 18:00 and our team from 21:00 (settings). There is no push for it yet.
+- **Daily update.** At least one with a photo each day. When it is missing, the partner sees it from 18:00 and our team from 21:00 (settings). The owner gets a push for the first news of each day.
 - **Emergency.** The owner names a vet, a backup contact and a spending limit before the stay. The partner sees them at once in an emergency, and it opens an incident. A vet bill inside the limit counts at once, above it the owner agrees first. We take no commission on it.
 - **Pickup.** The partner picks the person from the owner's list and enters the code of the owner's app. The owner confirms, or the stay ends by itself after a day. Late costs a fee from an hour after closing, and each further day a night.
 - **Daycare.** It is booked day by day. The first day at a partner is always the trial, at the normal price. The partner writes the result before the pet goes home; after "passed" the owner can book more days there, after "failed" none. The group is the size of the pet and its energy. A half day is a space of its own with its own hours and price, and its places are counted apart. No group day without a passed trial. A pet leaves only with a listed person. A pack day is used at check-in, never at booking.
@@ -216,7 +216,7 @@ From the PRD, one test for each:
 | Who | What | If it is not there |
 |---|---|---|
 | Ankit | Permission for the second migration, after the one of Release 1 | Nothing works with the real database |
-| Head, core | Push to the Customer app. Its owner has to be told of requests answered, payments due, daily updates and emergencies | Seen only while the app is open. Too weak for an emergency, so the partner must also call |
+| Head, core | Push to the Customer app. Its owner has to be told of requests answered, payments due, daily updates and emergencies | Done on 2026-12-28 with `pushNotice` of core. A push can come late or never, so the partner must also call in an emergency |
 | Head, core | SMS with own words. Core sends only login codes today | No SMS to the owner and the backup contact in an emergency |
 | Head | The two lines in `core.prisma`, and whether packs stay in this module for now | Packs wait |
 
@@ -236,3 +236,36 @@ The numbers go on from Release 1. Each step is one small pull request with its t
 Steps 8 and 9 come first because daycare and sitting build on them. Training needs only step 11, so it can move forward. Walks as a part of sitting and pickup by a driver (F12) are not in this release.
 
 The answers marked "Release 2" in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) belong to the steps they name.
+
+## Release 3 and 4
+
+Built after Release 2: food and accessories, transport, photography, adoption, insurance and farm animals. How to try each one is in [M08-pet-care-testing.md](M08-pet-care-testing.md).
+
+### How they join the module
+
+Each feature has its own files, `<feature>.*.ts`, and describes itself in one `<feature>.feature.ts`: its routes, payments, earnings, alerts, time limits, and what shows on the first pages. `register.ts` puts them in the list of `features.ts`. In the apps, `features.tsx` does the same. A new feature needs no change in the others.
+
+| Feature | Flow | Server | Tables |
+|---|---|---|---|
+| Food, accessories | Pet product | `shop.*` | `pet_products`, variants, offers, batches, orders, returns, vet notes, safety reports |
+| Transport | Walk and trip | `transport.*` | `pet_vehicles`, `pet_trips` and their points |
+| Photography | Pet service | `photography.*` | `pet_shoots`, packages, photos, portfolio |
+| Adoption | Its own, without an order | `adoption.*` | `pet_adoption_…` |
+| Insurance | None, only a contact with consent | `insurance.*` | `pet_insurance_pages`, `pet_insurance_referrals` |
+| Farm animals | Pet service | `livestock.*` | `pet_farm_services`, `pet_farm_visits`, `pet_farm_notes` |
+
+### Rules that need care
+
+- **Shop.** One order has one seller. Stock leaves the shelf with the order and comes back when it is not paid in 10 minutes. The batch of each piece is kept, so a stopped batch finds every buyer. A prescription diet needs a valid note of a vet.
+- **Transport.** Only approved vehicles get trips. The pet changes hands with a code and a photo. The driver is a Pet Care partner in the Vendor app and not a Mobility driver, because modules never import each other.
+- **Photography.** An advance after the yes, the rest before the photos open. Photos are private files.
+- **Adoption.** Nobody pays for an animal. Our team reads every listing before customers see it. The shelter sees the phone after its first answer and the address from the meeting on.
+- **Insurance.** Nothing is sent without consent to the exact details shown. No price, no ranking, no advice.
+- **Farm animals.** Treatments work without a network and are saved once. The end of the waiting period for milk, meat and eggs is always shown.
+
+### Not there
+
+- Subscriptions and one product record with Grocery (X-04), warehouses (X-16) and pet tags in the dispatch of core (X-12): core has none of them yet
+- SMS to customers: core sends none
+- Watermarks on previews, saving photos to the gallery, videos as homework
+- Splitting a fare between two drivers

@@ -37,6 +37,20 @@ afterAll(async () => {
 })
 
 describe('admin and developer panels', () => {
+  it('adds up the orders of each module for the overall report', async () => {
+    const { auth } = await signIn('admin', admin)
+    const customerId = randomUUID()
+    const order = (status: string, totalPaise: number, createdAt: Date) =>
+      db.order.create({ data: { module: 'laundry', status, totalPaise, createdAt, customerId, idempotencyKey: randomUUID() } })
+    // A day no other test makes orders on.
+    const day = new Date('2001-03-05T12:00:00+05:30')
+    await Promise.all([order('delivered', 700, day), order('completed', 300, day), order('cancelled', 900, day), order('placed', 50, day)])
+    const report = await request(app).get('/api/v1/admin/reports/overall?from=2001-03-05&to=2001-03-05').set(auth).expect(200)
+    expect(report.body.data.modules).toEqual([{ module: 'laundry', orders: 4, completed: 2, cancelled: 1, salesPaise: 1000 }])
+    await db.order.deleteMany({ where: { customerId } })
+    await request(app).get('/api/v1/admin/reports/overall').expect(401)
+  })
+
   it('saves developer keys encrypted and refuses start-up settings', async () => {
     const { auth } = await signIn('developer', developer)
     const name = `TEST_${run.toUpperCase()}`

@@ -25,6 +25,10 @@
       android:theme="@style/AppTheme"
       android:usesCleartextTraffic="${usesCleartextTraffic}"
       android:supportsRtl="true">
+      <!-- The page that scans entry codes is fetched with the app, not at the first scan. -->
+      <meta-data
+        android:name="com.google.mlkit.vision.DEPENDENCIES"
+        android:value="barcode_ui" />
       <activity
         android:name=".MainActivity"
         android:label="@string/app_name"

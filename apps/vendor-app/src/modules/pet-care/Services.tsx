@@ -58,6 +58,7 @@ export function ServiceForm({ path, provider, service, onBack, onDone }: { path:
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, run] = useBusy()
   const problem = (key: string) => (errors[key] ? <Text size="caption" tone="danger">{errors[key]}</Text> : null)
+  const isTraining = type !== undefined && workOf[type] === 'training'
   const canGoOut = provider.homeRadiusKm > 0
   const placeOptions = places.filter((place) => place === 'center' || (canGoOut && (place === 'home' || (type && workOf[type] === 'grooming')))).map((place) => [place, placeNames[place]] as const)
 
@@ -73,7 +74,7 @@ export function ServiceForm({ path, provider, service, onBack, onDone }: { path:
   const save = () =>
     run(async () => {
       if (price.price.trim()) return setErrors({ prices: 'Tap "Add this price" first, or empty the price.' })
-      const checked = serviceInputSchema.safeParse({ about, isActive, isAddOn, name, needsVaccination, places: where, prices, type })
+      const checked = serviceInputSchema.safeParse({ about, isActive, isAddOn: isAddOn && !isTraining, name, needsVaccination, places: where, prices, type })
       if (!checked.success) return setErrors(Object.fromEntries(checked.error.issues.map(({ path: [key], message }) => [String(key), key === 'type' ? 'Choose what it is.' : message])))
       try {
         await api(`${path}/services${service ? `/${service.id}` : ''}`, ownedServiceSchema, { body: checked.data, method: service ? 'PUT' : 'POST' })
@@ -103,6 +104,8 @@ export function ServiceForm({ path, provider, service, onBack, onDone }: { path:
         value={type}
       />
       {problem('type')}
+      {type === 'assessment' && <Text size="caption" tone="muted">Customers book this first. After it you write a plan for the pet.</Text>}
+      {type === 'lesson' && <Text size="caption" tone="muted">Customers book lessons only with a plan that you wrote and they paid. The plan has its own price for all lessons, so the price here is only for you. The minutes are used for your calendar.</Text>}
       <Input error={errors.name} label="Name customers see" maxLength={80} onChangeText={setName} value={name} />
       <Input label="What is included (optional)" maxLength={400} multiline onChangeText={setAbout} value={about} />
       <Choices label="Where" onPress={(place) => setWhere((now) => (now.includes(place) ? now.filter((one) => one !== place) : [...now, place]))} options={placeOptions} value={where} />
@@ -130,7 +133,7 @@ export function ServiceForm({ path, provider, service, onBack, onDone }: { path:
         <Button icon={Plus} label="Add this price" onPress={addPrice} tone="soft" />
       </Box>
       <Box>
-        {check('Only as an extra', 'Booked together with another service, such as nail care with a bath.', isAddOn, setAddOn)}
+        {!isTraining && check('Only as an extra', 'Booked together with another service, such as nail care with a bath.', isAddOn, setAddOn)}
         {check('Needs a valid vaccination', 'A pet without one cannot be booked.', needsVaccination, setVaccination)}
         {check('Customers can book it', 'Bookings you already have stay as they are.', isActive, setActive)}
       </Box>

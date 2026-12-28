@@ -96,6 +96,11 @@ export type CourseDto = z.infer<typeof courseSchema>
 
 export const shopSchema = z.object({ plans: z.array(planSchema), products: z.array(productSchema), courses: z.array(courseSchema) })
 export type ShopDto = z.infer<typeof shopSchema>
+/** What all salons near the customer sell, the nearest salon first. */
+export const marketSchema = shopSchema.extend({
+  salons: z.array(z.object({ id: z.uuid(), name: z.string(), area: z.string(), distanceKm: z.number().nullable() })),
+})
+export type MarketDto = z.infer<typeof marketSchema>
 
 /* ---------- Buying ---------- */
 

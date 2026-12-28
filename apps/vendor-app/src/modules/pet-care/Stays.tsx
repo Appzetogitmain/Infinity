@@ -26,7 +26,7 @@ export function StayCard({ stay, onPress }: { stay: StayDto; onPress: () => void
         <Tag label={stayWords[stay.status]} tone={stayTone(stay.status)} />
       </Row>
       <Text>{showDays(stay)}</Text>
-      <Text size="caption" tone="muted">{stay.space.name} · {stay.customer.name || 'Customer'} · {rupees(stay.totalPaise)}</Text>
+      <Text size="caption" tone="muted">{stay.space.name} · {stay.customer.name || 'Customer'} · {stay.pack ? 'With a pack' : rupees(stay.totalPaise)}</Text>
       {stay.replyBy && <Text size="caption" tone="danger">Answer it: {timeLeft(stay.replyBy, now)}</Text>}
       {stay.isUpdateMissing && <Text size="caption" tone="danger">Today's update is missing. The owner waits for it.</Text>}
     </Box>
@@ -83,9 +83,9 @@ export function StayPage({ path, id, onBack, onChanged }: { path: string; id: st
       onRefresh={reload}
       overlay={
         open === 'decline' ? <WordsSheet about="The owner reads this, and can look for another place." button="Decline" danger label="Why can you not take it?" onClose={close} onSend={(reason) => act('decline', { reason })} title="Decline this stay?" />
-        : open === 'cancel' ? <WordsSheet about="The owner gets everything back, and it counts on your record." button="Cancel the stay" danger label="Why?" onClose={close} onSend={(reason) => act('cancel', { reason })} title="Cancel this stay?" />
+        : open === 'cancel' ? <WordsSheet about={stay.pack ? 'The day stays in the pack of the owner, and it counts on your record.' : 'The owner gets everything back, and it counts on your record.'} button="Cancel the stay" danger label="Why?" onClose={close} onSend={(reason) => act('cancel', { reason })} title="Cancel this stay?" />
         : open === 'checkIn' ? <ArrivalSheet onClose={close} onSend={send('check-in')} pet={pet.name} />
-        : open === 'notTaken' ? <NotTakenSheet onClose={close} onSend={send('not-taken')} pet={pet.name} unit={unitOf[stay.kind]} />
+        : open === 'notTaken' ? <NotTakenSheet isInPack={stay.pack !== null} onClose={close} onSend={send('not-taken')} pet={pet.name} unit={unitOf[stay.kind]} />
         : open === 'update' ? <UpdateSheet onClose={close} onSend={send('updates')} pet={pet.name} />
         : open === 'emergency' ? <WordsSheet about={`Bring ${pet.name} to a vet first. Our team sees this at once. Call the owner too.`} button="Report the emergency" danger label="What happened?" onClose={close} onSend={(note) => act('emergency', { note })} title="Is it an emergency?" />
         : open === 'extra' ? <ChargeSheet limitPaise={emergency.limitPaise} onClose={close} onSend={send('extras')} />
@@ -164,6 +164,7 @@ export function StayPage({ path, id, onBack, onChanged }: { path: string; id: st
 
       <Heading>Bill</Heading>
       <Box>
+        {stay.pack && <Text>Paid with a day of the pack "{stay.pack.name}". You earn it when the pet arrives.</Text>}
         {stay.lines.filter((line) => line.status !== 'rejected').map((line) => (
           <Line key={line.id} name={line.status === 'proposed' ? `${line.name} (waits for the owner)` : line.name} value={rupees(line.amountPaise)} />
         ))}
@@ -215,13 +216,13 @@ function ArrivalSheet({ pet, onClose, onSend }: SheetProps & { pet: string }) {
   )
 }
 
-function NotTakenSheet({ pet, unit, onClose, onSend }: SheetProps & { pet: string; unit: string }) {
+function NotTakenSheet({ pet, unit, isInPack, onClose, onSend }: SheetProps & { pet: string; unit: string; isInPack: boolean }) {
   const [why, setWhy] = useState<'no_show' | 'not_safe'>()
   const [note, setNote] = useState('')
   const { busy, problem, send } = useSend(onSend, onClose)
   return (
     <Sheet onClose={onClose} title={`${pet} does not stay?`}>
-      <Text tone="muted">The stay ends. You keep one {unit}, and the owner gets the rest back.</Text>
+      <Text tone="muted">The stay ends. {isInPack ? 'The day stays in the pack of the owner.' : `You keep one ${unit}, and the owner gets the rest back.`}</Text>
       <Choices label="Why" onPress={setWhy} options={[['no_show', 'Nobody came'], ['not_safe', 'I cannot take the pet safely']] as const} value={why} />
       <Input label="What the owner should know" maxLength={300} multiline onChangeText={setNote} value={note} />
       {problem('why', 'note', 'all')}

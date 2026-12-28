@@ -1,12 +1,15 @@
 import type { z } from 'zod'
 import { slotKinds, type browseSessionsSchema, type SessionDto } from '@contracts/fitness'
 import type { ChangeSession, SessionInput } from '@contracts/fitness/partner'
+import { serviceOf } from '@contracts/fitness/services'
 import { db } from '@/config/database'
 import { boxAround } from '@/core/location/geo'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { forClass, takeResources } from './resources.service'
-import { DAY, MINUTE, daysFrom, startOfDay } from './rules'
+import { mustOffer, onSale } from './services.service'
+import { DAY, MINUTE, dayIn, daysFrom, startOfDay, toDate } from './rules'
+import { dayName } from './tell'
 import { NEAR_KM, kmBetween, pointOf } from './venues.service'
 
 /** The timetable. Places are counted in `held`, which changes only while the class is locked. */
@@ -63,6 +66,7 @@ export async function browse({ day, venueId, category, ...place }: z.infer<typeo
   const now = new Date()
   const rows = await db.fitnessSession.findMany({
     where: {
+      ...onSale,
       status: 'scheduled',
       startsAt: { gte: start > now ? start : now, lt: new Date(start.getTime() + DAY) },
       venue: { isActive: true, ...(from && !venueId ? boxAround(from, NEAR_KM) : {}) },
@@ -82,32 +86,60 @@ export async function browse({ day, venueId, category, ...place }: z.infer<typeo
 
 /* ---------- The owner ---------- */
 
-async function own(venueId: string, id: string) {
-  const row = await db.fitnessSession.findFirst({ where: { id, venueId }, include: parts })
+/** `resourceId`: only the classes of this trainer. */
+const of = (resourceId?: string | null) => (resourceId ? { uses: { some: { resourceId } } } : {})
+async function own(venueId: string, id: string, resourceId?: string | null) {
+  const row = await db.fitnessSession.findFirst({ where: { id, venueId, ...of(resourceId) }, include: parts })
   if (!row) throw ApiError.notFound('Class')
   return row
 }
-export const getOwn = async (venueId: string, id: string) => sessionDto(await own(venueId, id))
+export const getOwn = async (venueId: string, id: string, resourceId?: string | null) => sessionDto(await own(venueId, id, resourceId))
 
-export async function timetable(venueId: string, { from, to }: { from: string; to: string }) {
+/** The moments from the start of one day to the end of another. */
+export function daysBetween({ from, to }: { from: string; to: string }) {
   if (to < from) throw ApiError.validation({ to: 'The last day is before the first day.' })
   if (daysFrom(from, to) > LONGEST_VIEW) throw ApiError.validation({ to: `Choose at most ${LONGEST_VIEW} days.` })
+  return { gte: startOfDay(from), lt: new Date(startOfDay(to).getTime() + DAY) }
+}
+
+export async function timetable(venueId: string, days: { from: string; to: string }, resourceId?: string | null) {
   const rows = await db.fitnessSession.findMany({
-    where: { venueId, ...onTimetable, startsAt: { gte: startOfDay(from), lt: new Date(startOfDay(to).getTime() + DAY) } },
+    where: { venueId, ...onTimetable, ...of(resourceId), startsAt: daysBetween(days) },
     include: parts, orderBy: { startsAt: 'asc' }, take: 1000,
   })
   return rows.map(sessionDto)
 }
 
+/** A trainer who is only written by name cannot give two classes at once either. */
+async function refuseSameTrainer(venueId: string, trainerName: string, trainerId: string | null, times: { startsAt: Date; endsAt: Date }[]) {
+  if (trainerId) return
+  const others = await db.fitnessSession.findMany({
+    where: { venueId, ...onTimetable, status: 'scheduled', trainerName: { equals: trainerName, mode: 'insensitive' }, startsAt: { lt: times.at(-1)!.endsAt }, endsAt: { gt: times[0]!.startsAt } },
+    select: { name: true, startsAt: true, endsAt: true },
+  })
+  const other = others.find((one) => times.some((time) => one.startsAt < time.endsAt && one.endsAt > time.startsAt))
+  if (other) throw ApiError.validation({ trainerName: `${trainerName} already gives ${other.name} on ${dayName(dayIn(other.startsAt))} at that time.` })
+}
+
 /** One class, or the same one for some weeks. India has no summer time, so a week later is the same time of day. */
-export async function add(venueId: string, { startsAt, lengthMinutes, weeks, trainerId, spaceId, minAge, maxAge, coaches, learnersPerCoach, safety, onlineUrl, ...input }: SessionInput) {
+export async function add(venueId: string, { startsAt, lengthMinutes, weeks, days, trainerId, spaceId, minAge, maxAge, coaches, learnersPerCoach, safety, onlineUrl, ...input }: SessionInput) {
   const first = new Date(startsAt)
   if (first.getTime() <= Date.now()) throw ApiError.validation({ startsAt: 'Choose a time that is still to come.' })
   if (first.getTime() > Date.now() + 90 * DAY) throw ApiError.validation({ startsAt: 'Choose a day in the next 90 days.' })
-  const data = Array.from({ length: weeks }, (_, week) => {
-    const start = first.getTime() + week * 7 * DAY
+  await mustOffer(venueId, serviceOf(input.category))
+  // Every chosen weekday for as many weeks. Without a choice it is the weekday of the first day.
+  const isRepeated = (_: unknown, i: number) => (days.length ? days.includes(new Date(toDate(dayIn(first)).getTime() + i * DAY).getUTCDay()) : i % 7 === 0)
+  const all = Array.from({ length: weeks * 7 }, (_, i) => i).filter(isRepeated).map((i) => {
+    const start = first.getTime() + i * DAY
     return { ...input, venueId, startsAt: new Date(start), endsAt: new Date(start + lengthMinutes * MINUTE) }
   })
+  // One that is made while a closure is being saved is cancelled by the sweep.
+  const closures = await db.fitnessVenueClosure.findMany({ where: { venueId, toDay: { gte: toDate(dayIn(first)) } } })
+  const isClosed = (at: Date) => closures.some(({ fromDay, toDay }) => toDate(dayIn(at)) >= fromDay && toDate(dayIn(at)) <= toDay)
+  // Closed days are left out of a longer timetable.
+  const data = all.filter(({ startsAt: at }) => !isClosed(at))
+  if (!data.length) throw ApiError.validation({ startsAt: `You are closed on ${dayName(dayIn(first))}, or none of the days fits. Choose other days.` })
+  await refuseSameTrainer(venueId, input.trainerName, trainerId, data)
   const resources = await forClass(venueId, trainerId, spaceId, minAge)
   const details = { minAge, maxAge, coaches, learnersPerCoach, safety, onlineUrl }
   const hasDetails = Object.values(details).some(Boolean)
@@ -130,7 +162,10 @@ export async function add(venueId: string, { startsAt, lengthMinutes, weeks, tra
   })
 }
 
-/** Fewer places than are already held is refused: those customers have a place. */
+/**
+ * Fewer places than are already held is refused: those customers have a place. A new trainer is written down with the
+ * time, because whoever booked before it can cancel for free.
+ */
 export async function change(venueId: string, id: string, input: ChangeSession) {
   await own(venueId, id)
   return db.$transaction(async (tx) => {
@@ -145,6 +180,9 @@ export async function change(venueId: string, id: string, input: ChangeSession) 
     if (coaches && learnersPerCoach && input.capacity > coaches * learnersPerCoach) {
       throw ApiError.validation({ capacity: `${coaches} ${coaches === 1 ? 'coach' : 'coaches'} can teach ${coaches * learnersPerCoach} here.` })
     }
-    return sessionDto(await tx.fitnessSession.update({ where: { id }, data: input, include: parts }))
+    const hasNewTrainer = input.trainerName !== session.trainerName
+    const trainer = hasNewTrainer ? { trainerBefore: session.trainerName, trainerChangedAt: new Date() } : {}
+    await tx.fitnessSession.update({ where: { id }, data: { ...input, ...trainer } })
+    return { hasNewTrainer }
   })
 }

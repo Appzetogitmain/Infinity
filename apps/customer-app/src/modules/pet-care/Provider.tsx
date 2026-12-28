@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { bookingQuoteSchema, bookingSchema, providerPageSchema, slotsSchema, speciesNames } from '@shared/contracts/pet-care'
+import { bookingQuoteSchema, bookingSchema, providerPageSchema, slotsSchema, speciesNames, workOf } from '@shared/contracts/pet-care'
+import type { Address } from '@shared/contracts/addresses'
 import type { BookingQuote, PetDto, Place, ServiceDto } from '@shared/contracts/pet-care'
 import { ApiRequestError } from '@shared/contracts/http'
 import { api } from '../../api'
 import type { User } from '../../auth'
 import { newId, rupees } from '../../kit/format'
-import type { SavedAddress } from '../../kit/addressBook'
 import { useLoad } from '../../kit/useLoad'
 import { addDays, cancelWords, dayName, placeWords, priceOf, showClock, showDay, today } from './model'
 import { Body, Btn, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Option, Photo, Photos, Pick, SectionHead, Stars, StatusPill, TextLink, Words, box, icons, k, text } from './parts'
@@ -18,12 +18,14 @@ const usePage = (id: string) => {
   return useLoad(load, 0, `pet-care/provider/${id}`)
 }
 
-/** A clinic or groomer: who it is, what it costs, and what others say. */
+/** A clinic, groomer or trainer: who it is, what it costs, and what others say. */
 export function Provider({ id, pet, onBack, onBook }: { id: string; pet: PetDto; onBack: () => void; onBook: (serviceId: string) => void }) {
   const { data, error, reload } = usePage(id)
   if (!data) return <><Header onBack={onBack} title="Partner" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
   const { provider, services, reviews } = data
   const main = services.filter(({ isAddOn }) => !isAddOn)
+  const assessment = main.find((one) => one.type === 'assessment' && priceOf(one.prices, pet))
+  const isTooHard = provider.works.includes('training') && pet.temperament === 'aggressive' && !provider.takesAggressive
   return (
     <>
       <Header onBack={onBack} title={provider.name} />
@@ -42,17 +44,27 @@ export function Provider({ id, pet, onBack, onBook }: { id: string; pet: PetDto;
           {provider.homeRadiusKm > 0 && <Words>Comes to homes within {provider.homeRadiusKm} km</Words>}
           {provider.about !== '' && <Words>{provider.about}</Words>}
         </View>
+        {provider.works.includes('training') && provider.takesAggressive && <Words>This trainer has experience with aggressive animals.</Words>}
         <SectionHead title={`Services for ${pet.name}`} />
+        {isTooHard && <Notice body={`${pet.name} is marked as aggressive. Please choose a trainer with experience of such animals. The list of trainers shows them.`} icon={icons.shield} title="Not the right trainer" />}
         {main.length === 0 && <Notice body="This partner takes no new bookings right now." title="Nothing to book" />}
         {main.map((service) => {
           const price = priceOf(service.prices, pet)
+          const isLesson = service.type === 'lesson'
           return (
             <View key={service.id} style={box.card}>
-              <Line name={service.name} strong value={price ? rupees(price.pricePaise) : ''} />
+              <Line name={service.name} strong value={price && !isLesson ? rupees(price.pricePaise) : ''} />
               {service.about !== '' && <Words>{service.about}</Words>}
               <Words>{price ? `${price.minutes} minutes · ` : ''}{service.places.map((place) => placeWords[place]).join(' · ')}</Words>
               {service.needsVaccination && <Words style={text.small}>Needs a valid vaccination</Words>}
-              {price ? <Btn label={`Book ${service.name}`} onPress={() => onBook(service.id)} /> : <Words style={text.small}>Not done for a {speciesNames[pet.species].toLowerCase()} of this size.</Words>}
+              {isTooHard && workOf[service.type] === 'training' ? null
+              : isLesson ? (
+                <>
+                  <Words>Lessons come with a plan. After the assessment the trainer writes it, with the number of lessons and the price of all of them.</Words>
+                  {assessment && <Btn label="Book an assessment first" onPress={() => onBook(assessment.id)} tone="plain" />}
+                </>
+              )
+              : price ? <Btn label={`Book ${service.name}`} onPress={() => onBook(service.id)} /> : <Words style={text.small}>Not done for a {speciesNames[pet.species].toLowerCase()} of this size.</Words>}
             </View>
           )
         })}
@@ -75,7 +87,7 @@ export function Book({ id, serviceId, pet, user, address, onAddress, onBack, onD
   serviceId: string
   pet: PetDto
   user: User
-  address: SavedAddress | undefined
+  address: Address | undefined
   onAddress: () => void
   onBack: () => void
   onDone: (id: string) => Promise<void>
@@ -94,14 +106,17 @@ export function Book({ id, serviceId, pet, user, address, onAddress, onBack, onD
   return <BookForm address={address} extras={data.services.filter(({ isAddOn }) => isAddOn)} onAddress={onAddress} onBack={onBack} onDone={onDone} onPet={onPet} pet={pet} providerId={id} providerName={data.provider.name} service={service} user={user} />
 }
 
-function BookForm({ providerId, providerName, service, extras, pet, user, address, onAddress, onBack, onDone, onPet }: {
+const none: ServiceDto[] = []
+/** With a plan it books one of its lessons, which are paid already. */
+export function BookForm({ providerId, providerName, service, extras = none, plan, pet, user, address, onAddress, onBack, onDone, onPet }: {
   providerId: string
   providerName: string
   service: ServiceDto
-  extras: ServiceDto[]
+  extras?: ServiceDto[]
+  plan?: { packId: string; endsOn: string } | undefined
   pet: PetDto
   user: User
-  address: SavedAddress | undefined
+  address: Address | undefined
   onAddress: () => void
   onBack: () => void
   onDone: (id: string) => Promise<void>
@@ -124,7 +139,9 @@ function BookForm({ providerId, providerName, service, extras, pet, user, addres
   const path = `/pet-care/providers/${providerId}`
 
   const asked = JSON.stringify({ addOnIds: chosen, petId: pet.id, place, serviceId: service.id })
+  const isPlanned = plan !== undefined
   useEffect(() => {
+    if (isPlanned) return undefined
     let isOld = false
     api(`${path}/quote`, bookingQuoteSchema, { body: JSON.parse(asked) as object, method: 'POST' }).then(
       (answer) => isOld || setQuote({ data: answer, of: asked }),
@@ -133,9 +150,13 @@ function BookForm({ providerId, providerName, service, extras, pet, user, addres
     return () => {
       isOld = true
     }
-  }, [asked, path])
+  }, [asked, isPlanned, path])
   const price = quote?.of === asked ? quote : undefined
-  const minutes = price?.data?.minutes
+  const minutes = plan ? priceOf(service.prices, pet)?.minutes : price?.data?.minutes
+  const totalPaise = plan ? 0 : price?.data?.totalPaise
+  const isAssessment = service.type === 'assessment'
+  const isTraining = isAssessment || service.type === 'lesson'
+  const isUnfit = plan !== undefined && minutes === undefined
 
   const loadSlots = useCallback(() => (minutes ? api(`${path}/slots?day=${day}&place=${place}&minutes=${minutes}`, slotsSchema) : new Promise<string[]>(() => undefined)), [day, minutes, path, place])
   const slots = useLoad(loadSlots)
@@ -154,15 +175,16 @@ function BookForm({ providerId, providerName, service, extras, pet, user, addres
     setBusy(undefined)
   }
   const book = async () => {
-    if (!price?.data) return
+    if (totalPaise === undefined) return
     if (!time) return setProblem('Choose a time.')
     if (place !== 'center' && !address) return setProblem('Choose where the partner should come to.')
+    if (isAssessment && reason.trim().length < 3) return setProblem('Write what the trainer should work on.')
     setBusy('book')
     setProblem('')
     try {
       const to = address && { city: address.city, label: address.label, landmark: address.landmark, line: address.line, location: address.location, pincode: address.pincode }
       const booking = await api(`${path}/bookings`, bookingSchema, {
-        body: { addOnIds: chosen, address: place === 'center' ? null : to, expectedTotalPaise: price.data.totalPaise, petId: pet.id, photos, place, reason, serviceId: service.id, shareHealth, startsAt: time },
+        body: { addOnIds: chosen, address: place === 'center' ? null : to, expectedTotalPaise: totalPaise, packId: plan?.packId ?? null, petId: pet.id, photos, place, reason, serviceId: service.id, shareHealth, startsAt: time },
         headers: { 'Idempotency-Key': key },
         method: 'POST',
       })
@@ -219,15 +241,22 @@ function BookForm({ providerId, providerName, service, extras, pet, user, addres
         )}
         <View>
           <SectionHead title="When" />
-          <DayChips day={day} days={14} onDay={setDay} />
-          {price?.error ? null : !free && !slots.error ? <Loading /> : slots.error && !free ? <Failed error={slots.error} onRetry={() => void slots.reload()} /> : (
+          <DayChips day={day} days={plan ? daysUntil(plan.endsOn) : 14} onDay={setDay} />
+          {price?.error || isUnfit ? null : !free && !slots.error ? <Loading /> : slots.error && !free ? <Failed error={slots.error} onRetry={() => void slots.reload()} /> : (
             <View style={styles.times}>
               {free?.length === 0 && <Words>No free time on this day. Try the next one.</Words>}
               {free?.map((at) => <Chip key={at} label={showClock(at)} on={at === time} onPress={() => setStartsAt(at)} />)}
             </View>
           )}
         </View>
-        <Field label="What should they know? (optional)" maxLength={500} multiline onChangeText={setReason} placeholder="What you noticed, or how the haircut should look" value={reason} />
+        <Field
+          label={isAssessment ? 'What should the trainer work on?' : 'What should they know? (optional)'}
+          maxLength={500}
+          multiline
+          onChangeText={setReason}
+          placeholder={isAssessment ? 'What your pet does, when it happens, and what you want to reach' : isTraining ? 'How the homework went' : 'What you noticed, or how the haircut should look'}
+          value={reason}
+        />
         <Photos photos={photos} />
         {canPickPhoto && photos.length < 6 && (
           <View style={box.row}>
@@ -235,7 +264,13 @@ function BookForm({ providerId, providerName, service, extras, pet, user, addres
             <View style={box.fill}><Btn busy={busy === 'photo'} icon={icons.gallery} label="Gallery" onPress={() => void addPhoto(false)} tone="plain" /></View>
           </View>
         )}
-        <Check about="Vaccinations, allergies and medicines, until 30 days after the visit. You can stop it at any time on the page of your pet." label={`Let ${providerName} read ${pet.name}'s health records`} on={shareHealth} onChange={setShareHealth} />
+        <Check about={`Vaccinations, allergies and medicines${isTraining ? ', and how trial days in a daycare went' : ''}, until 30 days after the visit. You can stop it at any time on the page of your pet.`} label={`Let ${providerName} read ${pet.name}'s health records`} on={shareHealth} onChange={setShareHealth} />
+        {plan && (
+          <View style={box.card}>
+            <Line name="1 lesson" strong value="Paid with your plan" />
+            <Words style={text.small}>You can cancel a lesson for free until it starts. If you miss it without cancelling, it can be used up.</Words>
+          </View>
+        )}
         {price?.data && (
           <View style={box.card}>
             {price.data.lines.map((line, i) => <Line key={i} name={line.name} value={rupees(line.amountPaise)} />)}
@@ -244,12 +279,15 @@ function BookForm({ providerId, providerName, service, extras, pet, user, addres
           </View>
         )}
       </Body>
-      <Footer problem={problem || price?.error || ''}>
-        <Btn busy={busy === 'book'} disabled={!price?.data || needsVaccination} label={time ? `Ask for ${dayName(day)}, ${showClock(time)}` : 'Choose a time'} onPress={() => void book()} />
+      <Footer problem={problem || price?.error || (isUnfit ? `This lesson has no length for ${pet.name} any more. Please call the trainer.` : '')}>
+        <Btn busy={busy === 'book'} disabled={minutes === undefined || totalPaise === undefined || needsVaccination} label={time ? `Ask for ${dayName(day)}, ${showClock(time)}` : 'Choose a time'} onPress={() => void book()} />
       </Footer>
     </>
   )
 }
+
+/** No more days than the plan still has. */
+const daysUntil = (endsOn: string) => Math.max(1, Math.min(14, Math.round((Date.parse(endsOn) - Date.parse(today())) / 86_400_000) + 1))
 
 export function DayChips({ day, days, onDay }: { day: string; days: number; onDay: (day: string) => void }) {
   return (

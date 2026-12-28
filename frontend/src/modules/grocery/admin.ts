@@ -1,19 +1,18 @@
 import {
-  Activity, BarChart3, Bike, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
-  ShoppingBasket, Store, Users, Wallet,
+  Activity, BarChart3, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
+  ShoppingBasket, Store, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { BusinessSetupPage } from './admin/BusinessSetup'
 import {
   CategoriesPage, LowStockPage, OutOfStockPage, PriceAdjustmentPage, ProductApprovalsPage, ProductsPage, StockPage,
 } from './admin/Catalog'
-import { CustomersPage } from './admin/Customers'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  CashSettlementsPage, DeliveryCashLimitPage, DeliveryWithdrawalsPage, PartnerEarningsPage, PartnerReviewsPage,
+  DeliveryCashLimitPage, 
 } from './admin/DeliveryMoney'
-import { DeliveryPartnersPage, JoinRequestsPage } from './admin/DeliveryPartners'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
   PendingPaymentsPage, RefundedPage, RefundPendingPage, SuccessfulPaymentsPage,
@@ -48,8 +47,21 @@ const payments = (slug: string, label: string, Content: ModulePageSpec['Content'
   Content,
 })
 
+/** What Grocery adds to Global > Captain Management. */
+export const groceryCaptainPages = {
+  cashLimit: DeliveryCashLimitPage,
+  orderHelp: supportPage({ module: 'grocery', kind: 'order_help', title: 'Grocery Order Help' }),
+}
+
+/** The pages about customers. They are in Global > Customers, because one account orders from every module. */
+export const groceryCustomerPages = { subscribers: SubscribersPage }
+
+/** Shown in Global > Safety & SOS. */
+export const grocerySafetyPage = SafetyPage
+
 export const groceryAdmin: ModuleAdmin = {
   id: 'grocery',
+  listGroups: true,
   links: [
     {
       slug: '',
@@ -82,6 +94,8 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Store,
       pages: [
         { slug: 'stores', label: 'All Sellers', Content: StoresPage },
+        { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('seller') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('seller') },
         { slug: 'stores/joining-request', label: 'Seller Approvals', Content: SellerApprovalsPage },
         { slug: 'stores/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'stores/commission', label: 'Seller Commission', Content: CommissionPage },
@@ -109,26 +123,6 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Delivery Management',
-      icon: Bike,
-      pages: [
-        { slug: 'delivery-partners', label: 'Delivery Partners', Content: DeliveryPartnersPage },
-        { slug: 'delivery-partners/join-request', label: 'Join Requests', Content: JoinRequestsPage },
-        { slug: 'delivery-cash-limit', label: 'Delivery Cash Limit', Content: DeliveryCashLimitPage },
-        { slug: 'cash-limit-settlement', label: 'Cash Settlements', Content: CashSettlementsPage },
-        { slug: 'delivery-partners/reviews', label: 'Partner Reviews', Content: PartnerReviewsPage },
-        { slug: 'delivery-partners/earnings', label: 'Partner Earnings', Content: PartnerEarningsPage },
-      ],
-    },
-    {
-      label: 'Customer Management',
-      icon: Users,
-      pages: [
-        { slug: 'customers', label: 'Customer List', Content: CustomersPage },
-        { slug: 'subscribed-mail-list', label: 'Subscribed Users', Content: SubscribersPage },
-      ],
-    },
-    {
       label: 'Payments & Refunds',
       icon: CreditCard,
       pages: [
@@ -146,7 +140,6 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Wallet,
       pages: [
         { slug: 'seller-withdraws', label: 'Seller Withdrawals', Content: SellerWithdrawalsPage },
-        { slug: 'delivery-withdrawal', label: 'Delivery Withdrawals', Content: DeliveryWithdrawalsPage },
         { slug: 'withdraw-method', label: 'Withdrawal Methods', Content: WithdrawalMethodsPage },
         { slug: 'expense-report', label: 'Expense Report', Content: ExpenseReportPage },
       ],
@@ -174,12 +167,9 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Support & Settings',
+      label: 'Settings',
       icon: Settings,
       pages: [
-        { slug: 'support-tickets', label: 'Support Tickets', Content: supportPage({ module: 'grocery', kind: 'ticket', title: 'Support Tickets' }) },
-        { slug: 'contact-messages', label: 'Contact Messages', Content: supportPage({ module: 'grocery', kind: 'enquiry', title: 'Contact Messages' }) },
-        { slug: 'safety-reports', label: 'Safety & Emergency', Content: SafetyPage },
         { slug: 'fee-settings', label: 'Fees & Order Limits', Content: FeeSettingsPage },
         { slug: 'business-setup', label: 'Store Setup & Settings', Content: BusinessSetupPage },
       ],

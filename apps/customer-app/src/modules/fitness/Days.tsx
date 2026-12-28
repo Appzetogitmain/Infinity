@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { Icon, Label } from '../../ui'
 import { addDays, calendarWeeks, dayParts, daysFrom, fullDay, monthOf, today } from './model'
-import { box, icons, Press, Sheet, v } from './parts'
+import { box, icons, Press, Sheet, letters, v } from './parts'
 
 const STRIP = 14
 
@@ -78,19 +78,19 @@ export function Days({ day, onChange }: { day: string; onChange: (day: string) =
 
 const styles = StyleSheet.create({
   block: { gap: 12 },
-  month: { color: v.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
+  month: { ...letters.heading, color: v.text },
   cell: { justifyContent: 'center', paddingHorizontal: 2 },
   line: { borderLeftColor: v.line, borderLeftWidth: 1 },
   day: { alignItems: 'center', borderRadius: 13, gap: 3, paddingVertical: 9 },
   dayOn: { backgroundColor: v.teal },
-  weekday: { color: v.sub, fontSize: 13, fontWeight: '600' },
-  date: { color: v.text, fontSize: 19, fontWeight: '700' },
+  weekday: { ...letters.tile, color: v.sub },
+  date: { ...letters.price, color: v.text },
   on: { color: v.white },
   week: { flexDirection: 'row' },
-  head: { color: v.sub, fontSize: 12, fontWeight: '700', textAlign: 'center', width: '14.28%' },
+  head: { ...letters.heroLabel, color: v.sub, textAlign: 'center', width: '14.28%' },
   box: { alignItems: 'center', width: '14.28%' },
   pick: { alignItems: 'center', borderRadius: 13, height: 42, justifyContent: 'center', width: 42 },
   pickNow: { borderColor: v.teal, borderWidth: 1.5 },
-  pickText: { color: v.text, fontSize: 16, fontWeight: '700' },
+  pickText: { ...letters.time, color: v.text },
   past: { color: '#C9CDD3' },
 })

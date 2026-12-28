@@ -48,9 +48,16 @@ model Order {
   petWalk        PetWalk?
   petStay        PetStay?
   table          FoodTableBooking?
+  petPack        PetPack?
+  petSitting     PetSitting?
+  petTrip        PetTrip?
+  petShoot       PetShoot?
+  petFarmVisit   PetFarmVisit?
+  petShopOrder   PetShopOrder?
   payments       Payment[]
   fitnessBooking FitnessBooking?
   fitnessMember  FitnessMembership?
+  fitnessPackage FitnessPackage?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

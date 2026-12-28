@@ -1,8 +1,10 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { groups, links, moduleNames, type AdminGroup, type AdminLink } from './menu'
+import logo from './infinity-logo.webp'
+import { links, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
+import { lookOf, ModuleSwitcher } from './ModuleSwitcher'
 import { moduleAdmins, pathOf } from './modules'
 
 type Props = {
@@ -24,7 +26,12 @@ function moduleSections(admin: ModuleAdmin, name: string): Section[] {
     icon,
     items: pages.map((p) => ({ to: pathOf(admin.id, p.slug), label: p.label })),
   }))
-  if (!admin.headings) return [{ heading: '', entries: top }, { heading: name, entries: folders }]
+  if (!admin.headings) {
+    const groups = admin.listGroups
+      ? folders.map((folder) => ({ heading: folder.label, entries: [{ ...folder, listed: true }] }))
+      : [{ heading: name, entries: folders }]
+    return [{ heading: '', entries: top }, ...groups]
+  }
 
   const all: Entry[] = [...top, ...folders]
   const listed = admin.headings.flatMap(([, labels]) => labels)
@@ -36,6 +43,13 @@ function moduleSections(admin: ModuleAdmin, name: string): Section[] {
   sections.at(-1)?.entries.push(...all.filter((entry) => !listed.includes(entry.label)))
   return sections
 }
+
+/** The module last opened, so the box in Global leads back to it. */
+const LAST_MODULE = 'infinity.admin.module'
+
+/** The modules that come first in the list. The others follow in their usual order. */
+const FIRST = ['food', 'grocery']
+const place = (id: string) => (FIRST.indexOf(id) + 1 || FIRST.length + 1)
 
 const row =
   'flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-base font-bold focus-visible:outline-2 focus-visible:outline-white'
@@ -52,9 +66,24 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const text = narrow ? '' : query.trim().toLowerCase()
   const matches = (label: string) => label.toLowerCase().includes(text)
 
+  const [lastId, setLastId] = useState(() => localStorage.getItem(LAST_MODULE))
+  const activeId = activeModule?.id
+  const listed = [...modules].sort((a, b) => place(a.id) - place(b.id))
+  if (activeId && activeId !== lastId) setLastId(activeId)
+  useEffect(() => {
+    if (lastId) localStorage.setItem(LAST_MODULE, lastId)
+  }, [lastId])
+  /** What the box shows: the module that is open, or in Global the one to go back to. */
+  const boxModule = activeModule ?? modules.find((m) => m.id === lastId) ?? listed[0]
+  const openModule = (id: string) => {
+    void navigate(pathOf(id, ''))
+    onClose()
+  }
+
+  const NarrowIcon = activeModule ? lookOf(activeModule.id).icon : Settings
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
-    ? [{ heading: '', entries: links }, { heading: 'Management', entries: groups }]
+    ? [{ heading: '', entries: links }, ...sections.map((section) => ({ heading: section.heading, entries: section.links }))]
     : admin
       ? moduleSections(admin, activeModule.name)
       : [{ heading: '', entries: [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }] }]
@@ -97,29 +126,31 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const renderGroup = (group: AdminGroup) => {
     const { label, icon: Icon, items } = group
     const current = holds(group)
-    const isOpen = !narrow && (Boolean(text) || openGroup === label)
+    const isOpen = !narrow && (group.listed || Boolean(text) || openGroup === label)
     return (
       <div key={label}>
-        <button
-          type="button"
-          title={label}
-          aria-expanded={isOpen}
-          onClick={() => {
-            if (narrow) onToggleCollapse()
-            setChoice({ label: isOpen ? '' : label, path: pathname })
-          }}
-          className={`${row} w-full border-transparent text-left hover:bg-[#111111] ${current ? 'text-white' : 'text-neutral-100'} ${narrow ? 'justify-center' : ''}`}
-        >
-          <Icon size={16} className={`shrink-0 ${current ? 'text-white' : 'text-neutral-300'}`} />
-          {!narrow && (
-            <>
-              <span className="flex-1 truncate">{label}</span>
-              <ChevronDown size={16} className={`shrink-0 text-neutral-300 ${isOpen ? '' : '-rotate-90'}`} />
-            </>
-          )}
-        </button>
+        {(narrow || !group.listed) && (
+          <button
+            type="button"
+            title={label}
+            aria-expanded={isOpen}
+            onClick={() => {
+              if (narrow) onToggleCollapse()
+              setChoice({ label: isOpen ? '' : label, path: pathname })
+            }}
+            className={`${row} w-full border-transparent text-left hover:bg-[#111111] ${current ? 'text-white' : 'text-neutral-100'} ${narrow ? 'justify-center' : ''}`}
+          >
+            <Icon size={16} className={`shrink-0 ${current ? 'text-white' : 'text-neutral-300'}`} />
+            {!narrow && (
+              <>
+                <span className="flex-1 truncate">{label}</span>
+                <ChevronDown size={16} className={`shrink-0 text-neutral-300 ${isOpen ? '' : '-rotate-90'}`} />
+              </>
+            )}
+          </button>
+        )}
         {isOpen && (
-          <div className="my-1 ml-5 space-y-1 pl-3">
+          <div className={group.listed ? 'ml-2.5 space-y-0.5' : 'my-1 ml-5 space-y-1 pl-3'}>
             {items.map((item) => {
               const active = item.to === pathname
               return (
@@ -151,20 +182,15 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
     >
       <div className="shrink-0 border-b border-neutral-700/60 p-3">
         <div className={`mb-3 flex items-center ${narrow ? 'flex-col gap-2' : 'justify-between'}`}>
-          <div className="flex min-w-0 items-center gap-3">
-            <span className={`flex shrink-0 items-center justify-center rounded-lg text-2xl ${narrow ? 'size-10 bg-white/5 ring-1 ring-white/10' : 'size-12'}`}>
-              ∞
-            </span>
+          <Link to="/admin" onClick={onClose} title="Infinity" className={`flex min-w-0 items-center gap-2 rounded-lg ${narrow ? '' : 'flex-1'} focus-visible:outline-2 focus-visible:outline-white`}>
+            <img src={logo} alt="" className="w-11 shrink-0" />
             {!narrow && (
-              <>
-                <span aria-hidden="true" className="h-9 w-px bg-neutral-700" />
-                <span className="min-w-0">
-                  <span className="block truncate text-base leading-tight font-bold">{brand}</span>
-                  <span className="block truncate text-xs text-neutral-400">System admin</span>
-                </span>
-              </>
+              <span className="min-w-0 flex-1 text-center">
+                <span className="block truncate text-xl leading-tight font-extrabold tracking-tight">{brand}</span>
+                <span className="block truncate text-[10px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">System admin</span>
+              </span>
             )}
-          </div>
+          </Link>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -186,33 +212,14 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
             onClick={onToggleCollapse}
             aria-label="Switch admin module"
             title="Switch admin module"
-            className="flex h-10 w-full items-center justify-center rounded-lg border border-[#262626] bg-[#111111] text-neutral-300 hover:text-white"
+            className={`flex h-10 w-full items-center justify-center rounded-lg border ${activeModule ? lookOf(activeModule.id).box : 'border-[#262626] bg-[#111111] text-neutral-300 hover:text-white'}`}
           >
-            <Settings size={16} />
+            <NarrowIcon size={16} />
           </button>
         ) : (
           <>
-            {/* Moves between the whole platform ("Global") and a module. */}
-            <div className="relative mb-2">
-              <Settings className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-white" />
-              <select
-                aria-label="Switch admin module"
-                value={activeModule?.id ?? ''}
-                onChange={(e) => {
-                  void navigate(e.target.value ? pathOf(e.target.value, '') : '/admin')
-                  onClose()
-                }}
-                className="h-7 w-full cursor-pointer appearance-none rounded-md border border-orange-600 bg-orange-600 pr-8 pl-8 text-xs font-bold text-white hover:bg-orange-500 focus:ring-2 focus:ring-white/60 focus:outline-none [&>option]:bg-[#111111] [&>option]:text-white"
-              >
-                <option value="">Global</option>
-                {modules.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {moduleNames[m.id] ?? m.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-white" />
-            </div>
+            {/* The modules, each with its icon and colour. "Global" is the button below. */}
+            {boxModule && <ModuleSwitcher modules={listed} activeId={activeId} shown={boxModule} onOpen={openModule} />}
             <Link
               to="/admin"
               onClick={onClose}
@@ -245,7 +252,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
         )}
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-3 pb-6 [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] [scrollbar-color:#ffffff29_transparent] [scrollbar-width:thin]">
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pt-3 pb-6 [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {!shown.length && (
           <div className="px-3 py-12">
             <p className="text-sm font-medium text-neutral-100">No menu items found</p>

@@ -5,12 +5,11 @@ import type { AppointmentDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { BillCard, CancelSheet, Failed, Field, Header, IconButton, Loading, Notice, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { payFromBalance, payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
-import { Button, color, themed } from '../../ui'
 import { canRepair, cancelNote, dateOf, describe, isLive, isOpen, showDay, showTime, showWhen } from './model'
 import { gap } from './layout'
+import { BillCard, Button, CancelSheet, Failed, Field, Header, IconButton, Loading, Notice, Press, Sheet, SkeletonList, TextLink, Words, box, color, icons, text, themed } from './parts'
 import { SalonCard } from './SalonCard'
 import { reasonOf, useAction, useBeauty } from './store'
 
@@ -39,7 +38,7 @@ export function VisitsPage({ isInFront }: { isInFront: boolean }) {
     )
   return (
     <>
-      <Header onBack={back} title="Your visits" />
+      <Header onBack={back} title="My bookings" />
       <ScrollView contentContainerStyle={box.content}>
         {!data ? (
           error ? <Failed error={error} onRetry={() => void reload()} /> : <SkeletonList heights={[100, 100, 100]} />
@@ -63,7 +62,7 @@ export function SavedPage({ isInFront }: { isInFront: boolean }) {
   const salons = data?.filter(({ id }) => saved.has(id))
   return (
     <>
-      <Header onBack={back} title="Saved salons" />
+      <Header onBack={back} title="My wishlist" />
       <ScrollView contentContainerStyle={box.content}>
         {!salons ? (
           error ? <Failed error={error} onRetry={() => void reload()} /> : <SkeletonList heights={[230, 230]} />
@@ -248,7 +247,7 @@ function ReviewSheet({ onSend, onClose }: { onSend: (body: { rating: number; com
     <Sheet footer={<Button busy={busy} disabled={!rating} label="Send" onPress={() => void send()} />} onClose={onClose} title="How was your visit?">
       <View accessibilityRole="radiogroup" style={styles.stars}>
         {[1, 2, 3, 4, 5].map((n) => (
-          <IconButton icon={icons.star} key={n} label={`${n} of 5 stars`} onPress={() => setRating(n)} style={styles.star} tint={n <= rating ? '#F5A623' : color.line} />
+          <IconButton icon={icons.star} key={n} label={`${n} of 5 stars`} onPress={() => setRating(n)} tint={n <= rating ? '#F5A623' : color.line} />
         ))}
       </View>
       <Field label="Tell others about it (optional)" maxLength={1000} multiline onChangeText={setComment} value={comment} />

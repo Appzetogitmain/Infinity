@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeLook } from '../../kit/look'
+import { Stack as Pages } from '../../kit/pages'
 import { icons as kitIcons } from '../../kit/parts'
 import { Icon, Label } from '../../ui'
 
@@ -43,6 +44,11 @@ export const {
   Btn, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Option, Photo, SearchBox, SectionHead, Sheet, StatusPill, TextLink, Tile, Timeline, Words,
   box, text,
 } = makeLook({ ...k, done: ['#047857', '#ECFDF5'], emptyIcon: icons.paw })
+
+/** The pages of a feature, on the white of this module instead of the green of the app. */
+export const Stack = <Route extends { name: string; id?: string }>(props: ComponentProps<typeof Pages<Route>>) => (
+  <Pages {...props} show={(page, isInFront) => <View style={box.page}>{props.show(page, isInFront)}</View>} />
+)
 
 /** The scrolling middle of a page. */
 export function Body({ children, hasFooter = false }: { children: ReactNode; hasFooter?: boolean }) {

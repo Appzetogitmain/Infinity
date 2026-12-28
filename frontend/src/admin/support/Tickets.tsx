@@ -9,6 +9,7 @@ import {
   type SupportStatus,
   type SupportTicketDto,
 } from '@shared/contracts/support'
+import allModules from '@shared/contracts/modules.json'
 import { LoadState } from '../../shell/Page'
 import { useLoad } from '../../shell/useLoad'
 import { EmptyState } from '../ui'
@@ -16,11 +17,12 @@ import { api, Badge, control, dateTime, smallButton, words } from './parts'
 import { TicketPanel } from './Ticket'
 
 const LIMIT = 100
+const moduleName = (id: string) => allModules.find((one) => one.id === id)?.name ?? (id || 'Whole app')
 const listSchema = z.array(supportTicketSchema)
 
 export type SupportTicketsProps = {
-  /** A module id such as "food". "" is what people sent about the whole app. */
-  module: string
+  /** A module id such as "food". "" is what people sent about the whole app. None: every module, with a filter. */
+  module?: string
   kind: SupportKind
   /** What the page calls these, such as "Customer Complaints". Used in the texts of the page. */
   title: string
@@ -37,18 +39,22 @@ function usePaused(value: string, ms = 300) {
 }
 
 /**
- * The admin list of one kind of support request for one module, with the conversation in a side panel.
+ * The admin list of one kind of support request, for one module or for all of them, with the conversation in a side panel.
  * The same page serves support tickets, enquiries, complaints and order help: only `kind` differs.
  */
-export function SupportTickets({ module, kind, title }: SupportTicketsProps) {
+export function SupportTickets({ module: only, kind, title }: SupportTicketsProps) {
+  /** "all" is every module. Only a page of all modules can change it. */
+  const [chosen, setChosen] = useState(only ?? 'all')
+  const inModule = chosen === 'all' ? undefined : chosen
   const [status, setStatus] = useState<SupportStatus | 'all'>('open')
   const [query, setQuery] = useState('')
   const search = usePaused(query.trim())
   const [openId, setOpenId] = useState<string>()
 
   const fetchPage = useCallback(async () => {
-    const filter = new URLSearchParams({ module, kind })
-    const list = new URLSearchParams({ module, kind, limit: String(LIMIT) })
+    const filter = new URLSearchParams({ kind, ...(inModule !== undefined && { module: inModule }) })
+    const list = new URLSearchParams(filter)
+    list.set('limit', String(LIMIT))
     if (status !== 'all') list.set('status', status)
     if (search) list.set('search', search)
     const [tickets, counts] = await Promise.all([
@@ -56,14 +62,14 @@ export function SupportTickets({ module, kind, title }: SupportTicketsProps) {
       api(`/summary?${filter}`, supportSummarySchema),
     ])
     return { tickets, counts }
-  }, [module, kind, status, search])
+  }, [inModule, kind, status, search])
   const state = useLoad(fetchPage)
   const { reload } = state
   const refresh = useCallback(() => void reload(), [reload])
 
   // An enquiry comes from the contact form and is never about an order.
   const withOrder = kind !== 'enquiry'
-  const columns = ['Number', 'Opened by', 'Subject', ...(withOrder ? ['Order'] : []), 'Priority', 'Status', 'Last message', '']
+  const columns = ['Number', 'Opened by', ...(only === undefined ? ['Module'] : []), 'Subject', ...(withOrder ? ['Order'] : []), 'Priority', 'Status', 'Last message', '']
 
   return (
     <>
@@ -88,6 +94,17 @@ export function SupportTickets({ module, kind, title }: SupportTicketsProps) {
                   ))}
                 </div>
                 <div className="ml-auto flex items-center gap-2">
+                  {only === undefined && (
+                    <select aria-label="Module" value={chosen} onChange={(e) => setChosen(e.target.value)} className={control}>
+                      <option value="all">All modules</option>
+                      <option value="">Whole app</option>
+                      {allModules.map((one) => (
+                        <option key={one.id} value={one.id}>
+                          {one.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <button type="button" className={smallButton} onClick={refresh}>
                     Refresh
                   </button>
@@ -119,7 +136,7 @@ export function SupportTickets({ module, kind, title }: SupportTicketsProps) {
                     </thead>
                     <tbody>
                       {tickets.map((ticket) => (
-                        <TicketRow key={ticket.id} ticket={ticket} withOrder={withOrder} onOpen={() => setOpenId(ticket.id)} />
+                        <TicketRow key={ticket.id} ticket={ticket} withModule={only === undefined} withOrder={withOrder} onOpen={() => setOpenId(ticket.id)} />
                       ))}
                     </tbody>
                   </table>
@@ -150,7 +167,9 @@ export function SupportTickets({ module, kind, title }: SupportTicketsProps) {
   )
 }
 
-function TicketRow({ ticket, withOrder, onOpen }: { ticket: SupportTicketDto; withOrder: boolean; onOpen: () => void }) {
+type RowProps = { ticket: SupportTicketDto; withModule: boolean; withOrder: boolean; onOpen: () => void }
+
+function TicketRow({ ticket, withModule, withOrder, onOpen }: RowProps) {
   const { openedBy } = ticket
   return (
     <tr className="border-t border-neutral-100 hover:bg-neutral-50">
@@ -161,6 +180,7 @@ function TicketRow({ ticket, withOrder, onOpen }: { ticket: SupportTicketDto; wi
           {[openedBy.phone, openedBy.role ? words(openedBy.role) : 'Not signed in'].filter(Boolean).join(' · ')}
         </div>
       </td>
+      {withModule && <td className="px-4 py-3">{moduleName(ticket.module)}</td>}
       <td className="px-4 py-3">
         <div className="max-w-xs truncate font-medium" title={ticket.subject}>
           {ticket.subject}

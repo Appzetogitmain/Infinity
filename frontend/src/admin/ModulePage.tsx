@@ -1,9 +1,10 @@
 import { Download, MapPin, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import modules from '@shared/contracts/modules.json'
 import { AdminComingSoon } from './ComingSoon'
 import type { ModulePageSpec } from './moduleAdmin'
+import { movedPages } from './movedPages'
 import { moduleAdmins, modulePages } from './modules'
 import { AdminPage, EmptyState } from './ui'
 
@@ -16,10 +17,12 @@ export function ModulePage() {
   const name = modules.find((module) => module.id === id)?.name ?? 'Module'
   const admin = moduleAdmins[id]
   const page = admin && modulePages(admin).find((item) => item.slug === slug)
+  const moved = movedPages[`${id}/${slug}`]
+  if (moved) return <Navigate to={moved} replace />
   if (!page) return <AdminComingSoon eyebrow="Module" title={name} />
   if (page.Content) {
     return (
-      <AdminPage key={page.to} eyebrow={name} title={page.label}>
+      <AdminPage key={page.to} eyebrow={name} title={page.label} noHeading={page.label === 'Dashboard'}>
         <page.Content />
       </AdminPage>
     )

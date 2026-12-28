@@ -30,7 +30,7 @@ A module saves its own rows together with the order by passing `alsoSave` to `cr
 
 Both send `Authorization: Bearer <token>`. Every query for an account must also be limited to that account's own rows: a role alone does not make an order yours. An order of someone else is "not found".
 
-Drivers also need an admin's approval before they can take jobs: `readyDriver(accountId)` in `core/partners-kyc`. Partners sign up with documents there too (`partners.service.ts`); an admin approves each of their services.
+Drivers also need an admin's approval before they can take jobs: `readyDriver(accountId, job)` in `core/partners-kyc`. The captain chooses the jobs (`PUT /driver/jobs`). Partners sign up with documents there too (`partners.service.ts`); an admin approves each of their services.
 
 ## Web panels
 

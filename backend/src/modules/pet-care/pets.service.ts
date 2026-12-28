@@ -26,6 +26,8 @@ function petDto(row: PetProfile & { health: PetHealthRecord[] }): PetDto {
     coat: row.coat as PetDto['coat'],
     temperament: row.temperament as PetDto['temperament'],
     behaviourNote: row.behaviourNote,
+    neckMm: row.neckMm,
+    lengthCm: row.lengthCm,
     microchip: row.microchip,
     photo: row.photo,
     nextVaccination: next,

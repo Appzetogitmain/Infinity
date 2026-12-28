@@ -1,4 +1,4 @@
-import type { CourseDto, CourseInput, PlanDto, PlanInput, ProductDto, ProductInput, ServiceDto, ShopDto } from '@contracts/beauty'
+import type { CourseDto, CourseInput, MarketDto, PlanDto, PlanInput, ProductDto, ProductInput, SalonDto, ServiceDto, ShopDto } from '@contracts/beauty'
 import { db } from '@/config/database'
 import { dateOf } from '@/core/booking/hours'
 import type { BeautyCourse, BeautyPlan, BeautyProduct, BeautyService, Prisma } from '@/generated/prisma/client'
@@ -44,7 +44,7 @@ export const seatsTaken = (courseId: string, client: Tx = db) =>
     where: { kind: 'course', itemId: courseId, order: { status: { in: ['awaiting_payment', 'enrolled', 'completed'] } } },
   })
 
-async function shop(salonId: string, isPublic: boolean): Promise<ShopDto> {
+async function shop(salonId: string | { in: string[] }, isPublic: boolean): Promise<ShopDto> {
   const where = { salonId, ...(isPublic ? { isActive: true } : {}) }
   const today = new Date(dateOf(new Date()))
   const [plans, products, courses, services] = await Promise.all([
@@ -65,6 +65,22 @@ async function shop(salonId: string, isPublic: boolean): Promise<ShopDto> {
 export async function publicShop(salonId: string) {
   if (!(await db.beautySalon.count({ where: { id: salonId, status: 'approved', isActive: true } }))) throw ApiError.notFound('Salon')
   return shop(salonId, true)
+}
+
+const NEAREST = 60
+/** What the nearest of these salons sell. They come sorted, and everything keeps their order. */
+export async function market(salons: SalonDto[]): Promise<MarketDto> {
+  const near = salons.slice(0, NEAREST)
+  const { plans, products, courses } = await shop({ in: near.map(({ id }) => id) }, true)
+  const place = new Map(near.map(({ id }, i) => [id, i]))
+  const sorted = <T extends { salonId: string }>(list: T[]) => list.sort((a, b) => place.get(a.salonId)! - place.get(b.salonId)!)
+  return {
+    salons: near.map(({ id, name, area, city, distanceKm }) => ({ id, name, area: area || city, distanceKm })),
+    plans: sorted(plans),
+    // What is sold out comes last.
+    products: sorted(products).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)),
+    courses: sorted(courses),
+  }
 }
 export const ownShop = (salonId: string) => shop(salonId, false)
 

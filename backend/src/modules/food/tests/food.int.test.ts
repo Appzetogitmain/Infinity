@@ -32,7 +32,7 @@ async function signIn(role: string): Promise<Auth & { id: string }> {
         ? {
             driver: {
               create: {
-                vehicleType: 'scooter', vehicleNumber: 'MP09AB1234', status: 'approved', isOnline: true,
+                vehicleType: 'scooter', vehicleNumber: 'MP09AB1234', status: 'approved', isOnline: true, services: ['food'],
                 latitude: 22.72, longitude: 75.86, locatedAt: new Date(),
               },
             },

@@ -5,12 +5,11 @@ import type { SalonDto, ServiceCategory, SlotDto } from '@shared/contracts/beaut
 import { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
-import { BillCard, Chip, Chips, Field, Footer, Header, Option, TextLink, Words, box, text } from '../../kit/parts'
 import { payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
-import { Button } from '../../ui'
 import { dateOf, nameOf, percent, plansFor, showWhen, toItem } from './model'
 import type { Choice } from './model'
+import { BillCard, Button, Chip, Chips, Field, Footer, Header, Option, TextLink, Words, box, text } from './parts'
 import { useAction, useBeauty } from './store'
 import { TimePicker } from './Times'
 

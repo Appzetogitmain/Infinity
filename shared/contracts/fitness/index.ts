@@ -29,7 +29,7 @@ export const MAX_GUESTS = 3
 /* ---------- Statuses ---------- */
 
 export const bookingStates = [
-  'awaiting_payment', 'waitlisted', 'confirmed', 'checked_in', 'completed', 'no_show', 'expired', 'cancelled',
+  'requested', 'awaiting_payment', 'waitlisted', 'confirmed', 'checked_in', 'completed', 'no_show', 'expired', 'cancelled',
 ] as const
 export type BookingState = (typeof bookingStates)[number]
 
@@ -38,7 +38,7 @@ export const membershipStates = ['awaiting_payment', 'active', 'frozen', 'expire
 export type MembershipState = (typeof membershipStates)[number]
 
 /** "due" waits for money. "not_needed": free, covered by a membership, or given up before it was paid. */
-export const paymentStatuses = ['due', 'paid', 'not_needed'] as const
+export const paymentStatuses = ['due', 'paid', 'offline', 'not_needed'] as const
 export type PaymentStatus = (typeof paymentStatuses)[number]
 
 /* ---------- Gyms and studios ---------- */
@@ -78,6 +78,10 @@ export const venueInputSchema = z
   })
 export type VenueInput = z.infer<typeof venueInputSchema>
 
+/** Days a venue is closed, such as for repairs. Both days are counted in, and memberships last that much longer. */
+export const closedSchema = z.object({ from: daySchema, to: daySchema, reason: z.string() })
+export type Closed = z.infer<typeof closedSchema>
+
 export const venueSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -93,14 +97,43 @@ export const venueSchema = z.object({
   openTime: z.string(),
   closeTime: z.string(),
   dayPassPaise: z.number().int(),
+  /** What it offers and customers can book, by the id of the service. */
+  services: z.array(z.string()).default([]),
   /** The cheapest plan for one month. Null: no plans. */
   fromPaise: z.number().int().nullable(),
   /** 0: not rated yet. */
   rating: z.number(),
   ratingCount: z.number().int(),
   distanceKm: z.number().nullable(),
+  /** Closed now or later. The first one comes first. */
+  closures: z.array(closedSchema).default([]),
 })
 export type VenueDto = z.infer<typeof venueSchema>
+
+/** Visits, hours and what else a plan includes. */
+export const planRulesSchema = z
+  .object({
+    /** Shown struck through. 0: none. */
+    listPricePaise: price.default(0),
+    /** 0: no limit. */
+    visitsPerDay: z.number().int().min(0).max(10).default(1),
+    totalVisits: z.number().int().min(0).max(1000).default(0),
+    accessFrom: time.default(''),
+    accessTo: time.default(''),
+    /** The class services it includes, by their id. Empty with "includes classes": all of them. */
+    services: z.array(z.string().max(40)).max(16).default([]),
+    /** Personal training sessions that come with it. */
+    trainingSessions: z.number().int().min(0).max(100).default(0),
+    /** 0: no limit. */
+    maxMembers: z.number().int().min(0).max(100_000).default(0),
+    /** Members book a gym time before they come. */
+    needsSlot: z.boolean().default(false),
+    /** Other venues of the same owner that let the member in. */
+    branches: z.array(z.uuid()).max(20).default([]),
+  })
+  .refine((r) => (r.accessFrom === '') === (r.accessTo === '') && r.accessFrom <= r.accessTo, { path: ['accessTo'], message: 'Enter both times, the earlier one first, or leave both empty.' })
+export type PlanRules = z.infer<typeof planRulesSchema>
+export const noRules: PlanRules = planRulesSchema.parse({})
 
 export const planInputSchema = z.object({
   name: text(80).min(2, 'Enter the name of the plan.'),
@@ -114,27 +147,31 @@ export const planInputSchema = z.object({
   /** True: ending early gives the unused days back. Shown before payment. */
   refundUnused: z.boolean().default(false),
   isActive: z.boolean().default(true),
+  /** Left out: they stay as they are. */
+  rules: planRulesSchema.optional(),
 })
 export type PlanInput = z.infer<typeof planInputSchema>
-export const planSchema = z.object({ ...planInputSchema.shape, id: z.uuid() })
+export const planSchema = z.object({ ...planInputSchema.shape, rules: planRulesSchema.default(noRules), id: z.uuid() })
 export type PlanDto = z.infer<typeof planSchema>
 
 /* ---------- Classes ---------- */
 
 /** Taught in batches, also to children. The customer says who will learn. */
-export const lessonKinds = ['swimming', 'cricket', 'football', 'badminton'] as const
-export const categories = ['yoga', 'zumba', 'aerobics', 'crossfit', 'pilates', ...lessonKinds] as const
+export const lessonKinds = ['swimming', 'cricket', 'football', 'badminton', 'martial_arts'] as const
+export const categories = ['yoga', 'zumba', 'aerobics', 'crossfit', 'pilates', 'meditation', 'dance', ...lessonKinds, 'gym_slot'] as const
 export type Category = (typeof categories)[number]
 export const categoryNames: Record<Category, string> = {
   yoga: 'Yoga', zumba: 'Zumba', aerobics: 'Aerobics', crossfit: 'CrossFit', pilates: 'Pilates',
   swimming: 'Swimming', cricket: 'Cricket', football: 'Football', badminton: 'Badminton',
+  meditation: 'Meditation', dance: 'Dance fitness', martial_arts: 'Martial arts', gym_slot: 'Gym time',
 }
 export const isLesson = (kind: string) => (lessonKinds as readonly string[]).includes(kind)
 /** Booked by the hour, not from a timetable: a court, and an hour with a trainer. */
-export const slotKinds = ['court', 'training'] as const
+export const slotKinds = ['court', 'training', 'coaching', 'weight', 'assessment', 'home'] as const
+export const isSlot = (kind: string) => (slotKinds as readonly string[]).includes(kind)
 export const sessionKinds = [...categories, ...slotKinds] as const
 export type SessionKind = (typeof sessionKinds)[number]
-export const kindNames: Record<SessionKind, string> = { ...categoryNames, court: 'Court', training: 'Personal training' }
+export const kindNames: Record<SessionKind, string> = { ...categoryNames, court: 'Court', training: 'Personal training', coaching: 'Fitness coaching', weight: 'Weight management', assessment: 'Fitness assessment', home: 'Home training' }
 export const levels = ['all', 'beginner', 'intermediate', 'advanced'] as const
 export type Level = (typeof levels)[number]
 export const levelNames: Record<Level, string> = {
@@ -221,6 +258,8 @@ export const bookClassSchema = z.object({
   guests: z.array(text(80).min(2, 'Enter the name of each guest.')).max(MAX_GUESTS, `You can bring ${MAX_GUESTS} guests.`).default([]),
   /** Without it the customer comes. Someone who learns brings no guests. */
   learner: learnerSchema.optional(),
+  /** Pay with one session of a pack. */
+  packageId: z.uuid().optional(),
   /** Pay for the customer's own place with a membership that includes classes. */
   useMembership: z.boolean().default(false),
   /** When the class is full, wait for a place instead of being refused. */
@@ -248,7 +287,12 @@ export const bookingSchema = z.object({
   }),
   /** Only for a class. */
   session: z
-    .object({ id: z.uuid(), name: z.string(), category: z.enum(sessionKinds), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string(), isOnline: z.boolean() })
+    .object({
+      id: z.uuid(), name: z.string(), category: z.enum(sessionKinds), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string(),
+      /** Set when the trainer changed after this was booked. Cancelling is then free until the class starts. */
+      trainerBefore: z.string().default(''),
+      isOnline: z.boolean(),
+    })
     .nullable(),
   /** The start of the class, or of the day of a day pass. */
   startsAt: z.iso.datetime(),
@@ -265,6 +309,18 @@ export const bookingSchema = z.object({
   /** A place opened: accept it before `deadlineAt`. */
   isOffered: z.boolean(),
   canCancel: z.boolean(),
+  /** It can move to another time that costs the same. */
+  canReschedule: z.boolean().default(false),
+  /** Only for appointments and what a pack paid for. */
+  extra: z
+    .object({
+      packageId: z.uuid().nullable(), goal: z.string(), address: z.string(), location: locationSchema.nullable(), travelFeePaise: z.number().int(), journeyAt: z.iso.datetime().nullable(),
+      arrivedAt: z.iso.datetime().nullable(), trainerNote: z.string(), answer: z.enum(['', 'confirmed', 'problem']), problem: z.string(),
+    })
+    .nullable()
+    .default(null),
+  /** The court or trainer of an hour. */
+  resourceId: z.uuid().nullable().default(null),
   /** What cancelling now gives back. */
   cancelRefundPaise: z.number().int(),
   refundPaise: z.number().int(),
@@ -287,6 +343,7 @@ export const buyMembershipSchema = z.object({
   startDay: daySchema,
   /** The running membership this one takes the place of. What is unused of it lowers the price. */
   upgradeFrom: z.uuid().optional(),
+  coupon: z.string().trim().toUpperCase().max(20).default(''),
   expectedTotalPaise: paiseSchema,
   cautionRead: caution,
 })
@@ -313,6 +370,9 @@ export type Freeze = z.infer<typeof freezeSchema>
 
 export const membershipSchema = z.object({
   id: z.uuid(),
+  rules: planRulesSchema.default(noRules),
+  /** Entries left in all. Null: no limit. */
+  visitsLeft: z.number().int().nullable().default(null),
   status: z.enum(membershipStates),
   venue: z.object({ id: z.uuid(), name: z.string(), area: z.string(), city: z.string(), image: z.string() }),
   plan: z.object({
@@ -326,6 +386,10 @@ export const membershipSchema = z.object({
   freezeDaysLeft: z.number().int(),
   /** The freeze that is running or planned. */
   freeze: z.object({ from: daySchema, to: daySchema }).nullable(),
+  /** Days the venue is closed during it. `endDay` has already moved by them. */
+  closedDays: z.number().int().default(0),
+  /** The closure that runs now or comes next. */
+  closure: closedSchema.nullable().default(null),
   totalPaise: z.number().int(),
   joiningFeePaise: z.number().int(),
   paymentStatus: z.enum(paymentStatuses),
@@ -349,7 +413,7 @@ export type EntryCode = z.infer<typeof entryCodeSchema>
 
 /** What can really be found. The first page shows the first eight. */
 export const activityIds = [
-  'gym', 'trainer', 'yoga', 'court', 'swimming', 'zumba', 'crossfit', 'pilates', 'aerobics', 'cricket', 'football', 'badminton',
+  'gym', 'trainer', 'yoga', 'court', 'swimming', 'zumba', 'crossfit', 'pilates', 'aerobics', 'cricket', 'football', 'badminton', 'meditation', 'dance', 'martial_arts',
 ] as const
 export type ActivityId = (typeof activityIds)[number]
 export const activitySchema = z.object({

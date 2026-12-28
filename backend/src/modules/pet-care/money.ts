@@ -51,6 +51,9 @@ export function paymentStatusOf(totalPaise: number, paid: Paid, isOver: boolean)
   return totalPaise ? 'paid' : 'not_needed'
 }
 
+/** The price of some units of a pack. Rounded down, so all parts together are never more than was paid. */
+export const unitsValue = (pricePaise: number, count: number, units: number) => Math.floor((pricePaise * count) / units)
+
 export type Sold = Paid & {
   commissionBps: number
   /** Money the partner laid out, such as for a vet. We take no commission on it. */

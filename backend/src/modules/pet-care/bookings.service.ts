@@ -6,10 +6,10 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { billOf, bookingDtos, bookingParts, partnerBookingDtos, statusOf, type BookingRow } from './bookings.view'
+import { billOf, bookingDtos, bookingParts, isLessonRunning, partnerBookingDtos, statusOf, type BookingRow } from './bookings.view'
 import { allow, mayRead } from './consents.service'
 import { dateOf, momentOf, plusMinutes, today } from './days'
 import { choose, slotsOn } from './discover.service'
@@ -17,12 +17,16 @@ import { cancelRefund, heldOf, refundWithoutService, settle } from './money'
 import { bookingFlow as flow, nextBookingStates, payableBooking, type Actor } from './pet-care.flow'
 import { healthOf, sealed } from './pets.service'
 import { visible } from './providers.service'
+import { finishUsed, giveTime, missLesson, reserveLesson, useLesson } from './packs.service'
+import { stepNotice, tellCustomer } from './notices'
 import { closeRequest, tellBooking } from './push'
 import { getSettings } from './settings.service'
 
 const module = 'pet-care'
 /** A clinic that was allowed to read the records keeps that for follow-up questions. */
 const SHARE_DAYS = 30
+/** The trainer has this long to write a lesson down. */
+const LESSON_CLOSE_HOURS = 24
 type Tx = Prisma.TransactionClient
 
 /* ---------- Finding one ---------- */
@@ -61,7 +65,13 @@ export async function book(customer: Account, providerId: string, input: BookSer
   const earlier = await db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
   if (earlier) return getBooking(customerId, earlier.id)
 
-  const { provider, service, addOns, pet, quote } = await choose(customerId, providerId, input)
+  const { packId } = input
+  const { provider, service, addOns, pet, quote: price } = await choose(customerId, providerId, input, packId !== null)
+  if (service.serviceType === 'lesson' && !packId) throw ApiError.conflict('Lessons need a plan. Book an assessment first.', 'NO_PLAN')
+  if (packId && service.serviceType !== 'lesson') throw ApiError.validation({ packId: 'A plan only pays for lessons.' })
+  if (packId && addOns.length) throw ApiError.validation({ addOnIds: 'Book an extra by itself. It is not part of the plan.' })
+  // The lessons were paid with the plan, wherever they are.
+  const quote = packId ? { ...price, totalPaise: 0, visitFeePaise: 0, lines: [{ kind: 'service' as const, name: `${service.name}, 1 lesson of the plan`, amountPaise: 0 }] } : price
   if (quote.totalPaise !== input.expectedTotalPaise) throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
   if (input.address) {
     const km = metersBetween(provider, input.address.location) / 1000
@@ -83,12 +93,13 @@ export async function book(customer: Account, providerId: string, input: BookSer
       await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${provider.id}::uuid FOR UPDATE`
       const free = await slotsOn(tx, provider.id, { day, place: input.place, minutes: quote.minutes })
       if (!free.some((at) => at.getTime() === startsAt.getTime())) throw ApiError.conflict('This time is no longer free. Please choose another one.', 'NOT_FREE')
+      if (packId) await reserveLesson(tx, packId, { customerId, petId: pet.id, providerId: provider.id, serviceId: service.id, day })
       await tx.petBooking.create({
         data: {
-          orderId: id, petId: pet.id, providerId: provider.id, serviceId: service.id, customerName: customer.name, customerPhone: customer.phone,
+          orderId: id, petId: pet.id, providerId: provider.id, serviceId: service.id, packId, customerName: customer.name, customerPhone: customer.phone,
           place: input.place, ...(input.address ? { address: input.address } : {}), startsAt, endsAt: plusMinutes(startsAt, quote.minutes),
           reason: sealed(input.reason), photos: input.photos, replyBy: answer < startsAt ? answer : startsAt,
-          commissionBps: provider.commissionBps, visitFeePaise: provider.visitFeePaise,
+          commissionBps: provider.commissionBps, visitFeePaise: quote.visitFeePaise, paymentStatus: packId ? 'not_needed' : 'due',
         },
       })
       const now = Date.now()
@@ -113,19 +124,26 @@ type Move = { id: string; to: BookingState; actor: Actor; actorId?: string; reas
 
 /** Changes the status when this person may do so, together with what belongs to it. */
 async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('booking', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextBookingStates(actor, before.status as BookingState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const row = await lock(tx, id)
       const data = (await save?.(tx, row)) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       await tx.petBooking.update({ where: { orderId: id }, data })
+      const isMissed = !row.checkedInAt && row.startsAt <= new Date()
+      if (row.packId && (to === 'declined' || (to === 'cancelled' && (actor === 'partner' || actor === 'system' || isMissed)))) await giveTime(tx, row.packId)
       const after = await tx.petBooking.findUniqueOrThrow({ where: { orderId: id }, include: bookingParts })
       await tx.petBooking.update({ where: { orderId: id }, data: { paymentStatus: billOf(after).paymentStatus } })
+      notice.saved(before, { at: row.startsAt, isDue: billOf(after).duePaise > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
   if (to !== 'checked_in' && to !== 'in_service' && to !== 'completed') void closeRequest(id)
 }
 
@@ -134,10 +152,15 @@ async function cancel(id: string, by: 'customer' | 'partner' | 'admin', actorId:
   const { freeCancelHours } = await getSettings()
   await move({
     id, to: 'cancelled', actor: by, actorId, reason,
-    save: async (_tx, row) => ({
-      cancelReason: reason,
-      refundPaise: cancelRefund({ by, paidPaise: heldOf(row), visitFeePaise: row.visitFeePaise, startsAt: row.startsAt, now: new Date(), freeCancelHours, keepFee }),
-    }),
+    save: async (_tx, row) => {
+      const now = new Date()
+      // Otherwise a missed lesson would never count.
+      if (by === 'customer' && isLessonRunning(row, now)) throw ApiError.conflict('This lesson has already started. Please call the trainer.', 'STARTED')
+      return {
+        cancelReason: reason,
+        refundPaise: cancelRefund({ by, paidPaise: heldOf(row), visitFeePaise: row.visitFeePaise, startsAt: row.startsAt, now, freeCancelHours, keepFee }),
+      }
+    },
   })
 }
 
@@ -257,25 +280,34 @@ export async function refuse(actorId: string, providerId: string, id: string, { 
 }
 
 export async function noShow(actorId: string, providerId: string, id: string) {
-  const { startsAt } = await find(id, { providerId })
+  const { startsAt, packId } = await find(id, { providerId })
   if (startsAt > new Date()) throw ApiError.conflict('The time of this booking has not come yet.', 'TOO_EARLY')
-  await move({ id, to: 'no_show', actor: 'partner', actorId, save: keepVisitFee })
+  const { training: { freeMisses } } = await getSettings()
+  await move({
+    id, to: 'no_show', actor: 'partner', actorId,
+    save: async (tx, row) => {
+      if (packId) await missLesson(tx, packId, { bookingId: id, day: today(startsAt), freeMisses })
+      return keepVisitFee(tx, row)
+    },
+  })
+  if (packId) await finishUsed(packId)
   return getForPartner(providerId, id)
 }
 
 export async function addExtra(providerId: string, id: string, { name, amountPaise }: z.infer<typeof addExtraSchema>) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     if (!isThere(row)) throw ApiError.conflict('Add an extra while the pet is with you.', 'NOT_CHECKED_IN')
     if (row.lines.length >= 40) throw ApiError.conflict('This bill has too many lines.', 'TOO_MANY_LINES')
     await tx.petBillLine.create({ data: { orderId: id, kind: 'extra', name, amountPaise, status: 'proposed' } })
   })
+  tellCustomer(order.customerId, id, 'Please answer about an extra', 'It is done only if you agree in the app.')
   return getForPartner(providerId, id)
 }
 
 export async function finish(actorId: string, providerId: string, id: string, input: FinishBooking) {
-  const { service } = await find(id, { providerId })
+  const { service, packId, startsAt } = await find(id, { providerId })
   const { vaccine, prescription, visitNote, nextVisitOn, afterPhotos, discountPaise } = input
   if (workOf[service.serviceType as ServiceType] !== 'veterinary' && (vaccine || prescription)) {
     throw ApiError.validation({ [vaccine ? 'vaccine' : 'prescription']: 'Only a vet writes this.' })
@@ -285,6 +317,8 @@ export async function finish(actorId: string, providerId: string, id: string, in
   await move({
     id, to: 'completed', actor: 'partner', actorId,
     save: async (tx, row) => {
+      // The only moment a lesson of a plan is used.
+      if (packId) await useLesson(tx, packId, { bookingId: id, day: today(startsAt) })
       const before = billOf(row).totalPaise
       if (discountPaise > before) throw ApiError.validation({ discountPaise: 'This is more than the bill.' })
       if (discountPaise) await tx.petBillLine.create({ data: { orderId: id, kind: 'discount', name: 'Discount', amountPaise: -discountPaise } })
@@ -304,6 +338,7 @@ export async function finish(actorId: string, providerId: string, id: string, in
       }
     },
   })
+  if (packId) await finishUsed(packId)
   return getForPartner(providerId, id)
 }
 
@@ -344,5 +379,29 @@ export async function declineUnanswered() {
       // Answered at this very moment.
       if (!(error instanceof ApiError)) throw error
     })
+  }
+}
+
+/** Runs in the worker. A lesson of a plan holds the plan until it is written down, so a day later it ends by itself: one that was started was held. */
+export async function closeLessons() {
+  const late = await db.petBooking.findMany({
+    where: { packId: { not: null }, endsAt: { lte: plusMinutes(new Date(), -LESSON_CLOSE_HOURS * 60) }, order: { status: { in: ['confirmed', 'checked_in', 'in_service'] } } },
+    include: { order: true }, take: 100,
+  })
+  const notHeld = 'The trainer did not write down that this lesson took place.'
+  for (const { orderId: id, packId, startsAt, order } of late) {
+    const isHeld = order.status === 'in_service'
+    await move({
+      id, to: isHeld ? 'completed' : 'cancelled', actor: 'system', reason: isHeld ? 'The trainer did not finish it.' : notHeld,
+      save: async (tx, row) => {
+        if (!isHeld) return { cancelReason: notHeld, refundPaise: heldOf(row) }
+        await useLesson(tx, packId!, { bookingId: id, day: today(startsAt) })
+        await tx.petBillLine.updateMany({ where: { orderId: id, status: 'proposed' }, data: { status: 'rejected' } })
+        return { completedAt: new Date() }
+      },
+    }).catch((error: unknown) => {
+      if (!(error instanceof ApiError)) throw error
+    })
+    if (isHeld) await finishUsed(packId!)
   }
 }

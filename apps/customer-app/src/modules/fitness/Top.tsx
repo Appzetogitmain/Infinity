@@ -2,7 +2,7 @@ import { StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { lineOf, titleOf, upToBuilding } from '../../places'
 import { Icon, Label } from '../../ui'
-import { box, icons, Press, v } from './parts'
+import { box, icons, Press, letters, v } from './parts'
 import { useFitness } from './store'
 
 /** The top of a main page: back, its name over the customer's location, and the notifications. */
@@ -70,11 +70,11 @@ export function SearchBar({ label, value, onChange, isFiltered, onFilter }: {
 
 const styles = StyleSheet.create({
   top: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingBottom: 10, paddingHorizontal: 16 },
-  title: { color: v.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
+  title: { ...letters.page, color: v.text },
   where: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 5, maxWidth: '100%' },
-  place: { color: v.teal, flexShrink: 1, fontSize: 14, fontWeight: '600' },
+  place: { ...letters.line, color: v.teal, flexShrink: 1 },
   search: { alignItems: 'center', backgroundColor: v.field, borderRadius: 16, flexDirection: 'row', gap: 10, height: 50, marginHorizontal: 16, paddingHorizontal: 14 },
-  input: { color: v.text, flex: 1, fontSize: 15, height: 50, padding: 0 },
+  input: { ...letters.search, color: v.text, flex: 1, height: 50, padding: 0 },
   rule: { backgroundColor: '#C9CDD3', height: 24, width: 1 },
   dot: { backgroundColor: v.teal, borderRadius: 4, height: 8, position: 'absolute', right: -2, top: -2, width: 8 },
 })

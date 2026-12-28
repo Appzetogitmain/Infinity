@@ -5,10 +5,13 @@ import type { VenueInput } from '@shared/contracts/fitness'
 import { ownedVenueSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
 import { ApiRequestError } from '@shared/contracts/http'
-import { api } from '../../api'
+import { Dumbbell } from 'lucide-react-native'
+import { api, photoUrl } from '../../api'
 import { locate } from '../../location'
-import { Box, Button, Choices, Input, Page, Strong, Text } from '../../ui'
+import { Box, Button, Choices, Fill, Input, Link, Page, Row, Strong, Text, Thumb } from '../../ui'
+import type { Prefill } from '../../signup/model'
 import { messageOf } from '../../useLoad'
+import { canPickPhoto, uploadPhoto } from './desk'
 import { inForm, toPaise, toTime } from './model'
 
 const fields = [
@@ -26,23 +29,25 @@ const typeOptions = venueTypes.map((type) => [type, venueTypeNames[type]] as con
 const facilityOptions = facilities.map((name) => [name, name] as const)
 
 /** The form for a new gym or studio, and for changing one. A new one is hidden until an admin approves it. */
-export function VenueForm({ phone, ownerName, venue, onDone, onBack, children }: {
+export function VenueForm({ phone, ownerName, prefill, venue, onDone, onBack, children }: {
   phone: string
   ownerName: string
+  /** From the sign-up, for the first business. */
+  prefill?: Prefill | undefined
   venue?: OwnedVenueDto | undefined
   onDone: (id: string) => Promise<void>
   onBack?: (() => void) | undefined
   children?: ReactNode
 }) {
   const [values, setValues] = useState<Record<Name, string>>({
-    addressLine: venue?.addressLine ?? '',
+    addressLine: venue?.addressLine ?? prefill?.addressLine ?? '',
     area: venue?.area ?? '',
-    city: venue?.city ?? '',
-    name: venue?.name ?? '',
-    ownerName: venue?.ownerName ?? ownerName,
+    city: venue?.city ?? prefill?.city ?? '',
+    name: venue?.name ?? prefill?.businessName ?? '',
+    ownerName: venue?.ownerName ?? prefill?.ownerName ?? ownerName,
     phone: venue?.phone ?? phone,
-    pincode: venue?.pincode ?? '',
-    state: venue?.state ?? '',
+    pincode: venue?.pincode ?? prefill?.pincode ?? '',
+    state: venue?.state ?? prefill?.state ?? '',
   })
   const [venueType, setType] = useState(venue?.venueType ?? 'gym')
   const [about, setAbout] = useState(venue?.about ?? '')
@@ -62,6 +67,18 @@ export function VenueForm({ phone, ownerName, venue, onDone, onBack, children }:
       setErrors((now) => ({ ...now, location: '' }))
     } catch (e) {
       setErrors((now) => ({ ...now, location: messageOf(e) }))
+    }
+    setBusy(false)
+  }
+
+  const choosePhoto = async () => {
+    setBusy(true)
+    try {
+      const path = await uploadPhoto()
+      if (path) setImage(path)
+      setErrors((now) => ({ ...now, image: '' }))
+    } catch (e) {
+      setErrors((now) => ({ ...now, image: messageOf(e) }))
     }
     setBusy(false)
   }
@@ -131,7 +148,22 @@ export function VenueForm({ phone, ownerName, venue, onDone, onBack, children }:
         <Input keyboardType="decimal-pad" label="Day pass price (₹). 0 if you sell none." maxLength={9} onChangeText={setDayPass} value={dayPass} {...error('dayPassPaise')} />
       </Box>
 
-      <Input autoCapitalize="none" keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} onChangeText={setImage} value={image} {...error('image')} />
+      {canPickPhoto ? (
+        <Box>
+          <Row>
+            <Thumb icon={Dumbbell} image={image && photoUrl(image)} size={84} />
+            <Fill>
+              <Strong>Photo (optional)</Strong>
+              <Text size="caption" tone="muted">Customers see it first. JPG, PNG or WebP, up to 5 MB.</Text>
+              {image !== '' && <Link danger label="Remove" onPress={() => setImage('')} />}
+            </Fill>
+          </Row>
+          <Button busy={busy} label={image ? 'Change the photo' : 'Choose a photo'} onPress={() => void choosePhoto()} tone="soft" />
+          {errors.image ? <Text tone="danger">{errors.image}</Text> : null}
+        </Box>
+      ) : (
+        <Input autoCapitalize="none" keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} onChangeText={setImage} value={image} {...error('image')} />
+      )}
       {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
       <Button busy={busy} label={venue ? 'Save' : 'Submit for approval'} onPress={() => void send()} />
       {children}

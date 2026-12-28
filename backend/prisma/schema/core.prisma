@@ -42,6 +42,8 @@ model Order {
   grocery        GroceryOrder?
   taxi           TaxiRide?
   taxiRental     TaxiRental?
+  petBooking     PetBooking?
+  petWalk        PetWalk?
   payments       Payment[]
 
   @@unique([customerId, idempotencyKey])

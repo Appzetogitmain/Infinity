@@ -52,8 +52,16 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M08: Pet Care & Animal Services
 
-- [ ] Is pet food a marketplace (multi-seller) or single-brand inventory?
-- [ ] Insurance: referral link only or a licensed distribution flow?
+- [x] Is pet food a marketplace (multi-seller) or single-brand inventory?
+  - 2026-12-26: multi-seller, as the PRD suggests. Sellers offer their price and stock on a shared product record. Told by the pet care developer.
+- [x] Insurance: referral link only or a licensed distribution flow?
+  - 2026-12-26: follow the PRD, so referral only. We show the partner's information and pass on contact details with consent. No payment in our app. Told by the pet care developer.
+- [x] When does the owner pay for a visit, grooming or a walk? The PRD does not say.
+  - 2026-12-26: online after the partner confirms, or cash at the visit. Told by the pet care developer.
+- [x] What is refunded when the owner cancels less than 6 hours before a service? The PRD gives only "full refund" for more than 6 hours.
+  - 2026-12-26: everything except the visit fee, the same as for a pet refused for safety. Told by the pet care developer.
+- [ ] What is refunded when the owner does not come (no-show)? The PRD does not say. Until it is answered: the same as a late cancel.
+- [ ] Who sets the price of a walk? A walk is offered to several walkers before one takes it, so it needs one price. Until it is answered: our admins, as for taxi fares.
 
 ## M09: Warehousing & Fulfilment
 

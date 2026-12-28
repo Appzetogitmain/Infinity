@@ -24,13 +24,14 @@ import { applyLanguage, t } from './src/language'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
 import { MobilityModule } from './src/modules/mobility'
+import { PetCareModule } from './src/modules/pet-care'
 import { AT_HOME, lineOf, metresBetween, titleOf, upToBuilding } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
 
 /** Modules whose card opens. */
-const built: readonly ModuleId[] = ['mobility', 'food', 'grocery']
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'pet-care']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -159,6 +160,7 @@ export default function App() {
         </View>
       )}
       {user && module === 'mobility' && <MobilityModule onClose={closeModule} user={user} />}
+      {user && module === 'pet-care' && <PetCareModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} user={user} />
       )}

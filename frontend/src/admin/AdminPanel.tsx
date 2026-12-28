@@ -64,12 +64,12 @@ export function AdminPanel() {
           </AdminPage>
         }
       />
-      {sharedPages.map(([path, title, Content]) => (
+      {sharedPages.map(([path, title, Content, eyebrow = 'Global']) => (
         <Route
           key={path}
           path={path}
           element={
-            <AdminPage key={path} eyebrow="Global" title={title}>
+            <AdminPage key={path} eyebrow={eyebrow} title={title}>
               <Content />
             </AdminPage>
           }

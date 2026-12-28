@@ -65,7 +65,7 @@ export function Dashboard() {
                   metric('Gross revenue', ShoppingBag, emerald, '/admin/reports-analytics'),
                   metric('Commission earned', ArrowUpRight, indigo, '/admin/reports-analytics'),
                   metric('Delivery fee', Truck, blue, '/admin/reports-analytics'),
-                  metric('Platform fee', CreditCard, purple, '/admin/settings'),
+                  metric('Platform fee', CreditCard, purple, '/admin/settings/business-setup'),
                   metric('GST', Receipt, orange, '/admin/reports-analytics'),
                   metric('Platform total', IndianRupee, emerald, '/admin/reports-analytics'),
                 ].map((card) => <MetricCard key={card.title} {...card} />)}

@@ -105,10 +105,10 @@ export function Sheet({ bottom, onLayout, children }: { bottom: number; onLayout
   )
 }
 
-const stepNames = ['Partner type', 'Mobile number', 'Code'] as const
+const stepNames = ['Mobile number', 'Code'] as const
 
 /** Short bars at the top of a screen: one for each step of the flow, the step in view is the long one. */
-export function Steps({ at }: { at: 0 | 1 | 2 }) {
+export function Steps({ at }: { at: 0 | 1 }) {
   return (
     <View accessibilityLabel={`Step ${at + 1} of ${stepNames.length}: ${stepNames[at]}`} accessibilityRole="progressbar" accessible style={styles.steps}>
       {stepNames.map((name, i) => (

@@ -13,6 +13,7 @@ import { placeRoutes } from './core/location/places'
 import { fileRoutes } from './core/media/files'
 import { soundRoutes } from './core/media/sounds'
 import { driverRoutes } from './core/partners-kyc/drivers'
+import { partnerSignupRoutes } from './core/partners-kyc/partners.routes'
 import { paymentRoutes, paymentWebhook } from './core/payments/payments'
 import { walletRoutes } from './core/payments/withdrawals'
 import { requireModuleEnabled } from './core/settings/module-flags'
@@ -46,6 +47,7 @@ api.use('/admin/staff', staffRoutes)
 api.use('/developer', developerRoutes)
 api.use('/accounts', accountRoutes)
 api.use('/driver', driverRoutes)
+api.use('/partner', partnerSignupRoutes)
 api.use('/support', supportRoutes)
 api.use('/payments', paymentRoutes)
 api.use('/places', placeRoutes)

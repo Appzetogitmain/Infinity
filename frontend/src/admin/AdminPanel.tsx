@@ -11,6 +11,7 @@ import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
+import { PartnerApplications } from './partners/PartnerApplications'
 import { Vendors } from './Vendors'
 
 /** All modules until the server says which are switched off. */
@@ -38,6 +39,7 @@ export function AdminPanel() {
     >
       <Route index element={<Dashboard />} />
       <Route path="categories" element={<Categories />} />
+      <Route path="partner-applications" element={<PartnerApplications />} />
       <Route path="vendors" element={<Vendors />} />
       <Route path="modules/:id/*" element={<ModulePage />} />
       {pending.map(({ to, label }) => (

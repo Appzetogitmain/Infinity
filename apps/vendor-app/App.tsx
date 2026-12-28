@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, StatusBar, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { HomeScreen } from './src/HomeScreen'
 import { Splash } from './src/Splash'
 import { onSessionExpired } from './src/api'
 import { clearUser, loadUser } from './src/auth'
@@ -10,6 +9,7 @@ import { AuthFlow } from './src/auth/index' // './src/auth' alone is the saved l
 import { partnerTypes } from './src/partners'
 import type { PartnerType } from './src/partners'
 import { RequestCardPrompt, forgetRequestCard } from './src/requestCard'
+import { PartnerHome } from './src/signup/PartnerHome'
 import { readSaved, storage } from './src/storage'
 import { colors } from './src/theme'
 import { forgetLoaded } from './src/useLoad'
@@ -31,10 +31,11 @@ export default function App() {
     )
   }, [])
 
-  const chooseType = (next: PartnerType | undefined) => {
+  /** The business that is open, kept on the phone so it opens again at once. */
+  const chooseType = useCallback((next: PartnerType | undefined) => {
     setType(next)
     void (next ? storage.setItem('partnerType', JSON.stringify(next)) : storage.removeItem('partnerType')).catch(() => {})
-  }
+  }, [])
 
   const logout = () =>
     clearUser().then(
@@ -51,23 +52,15 @@ export default function App() {
 
   const screen = () => {
     if (user === undefined) return null // read in a moment, behind the splash
-    if (user && type) {
+    if (user) {
       return (
         <>
-          <HomeScreen onChangeType={() => chooseType(undefined)} onLogout={() => void logout()} type={type} user={user} />
+          <PartnerHome onLogout={() => void logout()} onOpen={chooseType} open={type} user={user} />
           <RequestCardPrompt />
         </>
       )
     }
-    return (
-      <AuthFlow
-        onDone={(next, kind) => {
-          setUser(next)
-          chooseType(kind)
-        }}
-        user={user}
-      />
-    )
+    return <AuthFlow onDone={setUser} />
   }
 
   return (

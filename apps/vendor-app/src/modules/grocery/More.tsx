@@ -1,17 +1,18 @@
 import type { OwnedStoreDto } from '@shared/contracts/grocery/partner'
-import { ChartColumn, Eye, LifeBuoy, ListPlus, LogOut, Star, Store, Wallet } from 'lucide-react-native'
+import { ChartColumn, Eye, LayoutGrid, LifeBuoy, ListPlus, LogOut, Star, Store, Wallet } from 'lucide-react-native'
 import { Box, Heading, MenuRow, Text } from '../../ui'
 import { plural } from './model'
 
 export type MorePage = 'reviews' | 'insights' | 'earnings' | 'stores' | 'storefront' | 'bulk' | 'support'
 
 /** The pages a seller opens now and then: how the store is doing, and help. */
-export function More({ store, user, onOpen, onLogout }: {
+export function More({ store, user, onOpen, onLogout, onServices }: {
   store: OwnedStoreDto
   user: { phone: string; name: string }
   onOpen: (page: MorePage) => void
   /** Asks first: the page that holds the tab shows the question. */
   onLogout: () => void
+  onServices: () => void
 }) {
   return (
     <>
@@ -39,6 +40,7 @@ export function More({ store, user, onOpen, onLogout }: {
       <Heading>Your login</Heading>
       <Box>
         <Text tone="muted">{user.name ? `${user.name} · ` : ''}+91 {user.phone}</Text>
+        <MenuRow icon={LayoutGrid} onPress={onServices} sub="Your other businesses, and adding one" title="My services" />
         <MenuRow danger icon={LogOut} onPress={onLogout} title="Log out" />
       </Box>
     </>

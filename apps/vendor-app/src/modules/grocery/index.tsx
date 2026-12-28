@@ -7,6 +7,7 @@ import { BellRing, Boxes, House, Menu, ShoppingBag, Store, LogOut } from 'lucide
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { api } from '../../api'
+import type { PartnerModuleProps } from '../../partners'
 import { colors, fs, shadow } from '../../theme'
 import { Box, Button, Choices, Failed, Link, Loading, Page, Sheet as BottomSheet, Strong, Tabs, Text, Toasts } from '../../ui'
 import { useRing } from '../../useRing'
@@ -43,7 +44,7 @@ type Sheet =
 const RING = [0, 800, 500, 800, 500]
 
 /** Grocery & Daily Needs (M03) for the seller: the owner of a store. */
-export function GroceryPartner(props: { user: { phone: string; name: string }; onLogout: () => void }) {
+export function GroceryPartner(props: PartnerModuleProps) {
   return (
     <Toasts>
       <Seller {...props} />
@@ -52,7 +53,7 @@ export function GroceryPartner(props: { user: { phone: string; name: string }; o
 }
 
 /** Finds the seller's store and shows what fits where it stands: the form, the wait for approval, or the shop. */
-function Seller({ user, onLogout }: { user: { phone: string; name: string }; onLogout: () => void }) {
+function Seller({ user, onLogout, onServices, prefill }: PartnerModuleProps) {
   const { data: stores, error, reload } = useLive(fetchMine, 60_000)
   const [storeId, setStoreId] = useState<string>()
   const [sheet, setSheet] = useState<Sheet>()
@@ -73,6 +74,7 @@ function Seller({ user, onLogout }: { user: { phone: string; name: string }; onL
     <Box>
       <Strong>Your login</Strong>
       <Text tone="muted">+91 {user.phone}</Text>
+      <Link label="My services" onPress={onServices} />
       <Button label="Log out" onPress={onLogout} />
     </Box>
   )
@@ -91,7 +93,7 @@ function Seller({ user, onLogout }: { user: { phone: string; name: string }; onL
     close()
   }
   const store = stores.find(({ id }) => id === storeId) ?? stores[0]
-  if (!store) return <StoreForm onDone={saved} ownerName={user.name} phone={user.phone}>{account}</StoreForm>
+  if (!store) return <StoreForm onDone={saved} ownerName={user.name} phone={user.phone} prefill={prefill}>{account}</StoreForm>
 
   if (!store.isActive && !entered.includes(store.id)) {
     if (sheet?.name === 'store') return <StoreForm onBack={close} onDone={saved} ownerName={user.name} phone={user.phone} store={sheet.store} />
@@ -116,6 +118,7 @@ function Seller({ user, onLogout }: { user: { phone: string; name: string }; onL
       onClose={close}
       onLogout={onLogout}
       onSaved={saved}
+      onServices={onServices}
       onSheet={setSheet}
       reload={reload}
       sheet={sheet}
@@ -127,7 +130,7 @@ function Seller({ user, onLogout }: { user: { phone: string; name: string }; onL
   )
 }
 
-function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, onClose, onSaved, onLogout }: {
+function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, onClose, onSaved, onLogout, onServices }: {
   store: OwnedStoreDto
   stores: OwnedStoreDto[]
   sheet: Sheet | undefined
@@ -139,6 +142,7 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
   onClose: () => void
   onSaved: (id: string) => Promise<void>
   onLogout: () => void
+  onServices: () => void
 }) {
   const [tab, setTab] = useState<Tab>(start)
   const [isLeaving, setLeaving] = useState(false)
@@ -275,7 +279,7 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
       ) : tab === 'products' ? (
         <Products onOpen={(product) => onSheet({ name: 'product', product })} onStock={setStock} stock={stock} storeId={store.id} />
       ) : tab === 'more' ? (
-        <More onLogout={() => setLeaving(true)} onOpen={(name) => onSheet({ name })} store={store} user={user} />
+        <More onServices={onServices} onLogout={() => setLeaving(true)} onOpen={(name) => onSheet({ name })} store={store} user={user} />
       ) : (
         <StorePage onAdd={() => onSheet({ name: 'store' })} onChoose={onChoose} onEdit={() => onSheet({ name: 'store', store })} store={store} stores={stores} />
       )}

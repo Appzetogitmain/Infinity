@@ -4,10 +4,11 @@
 
 ## Done
 
-- One app for every kind of vendor. The first screen has a button for each of the 11 businesses (all modules except Mobility, whose drivers use the Driver app). Every button leads to "Log in or sign up" with a phone number and code. The choice is kept on the phone until logout.
-- Food and Grocery then open their module. The other nine open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
-- Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
-- A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
+- One app for every kind of vendor and one login: the phone number, then the code from the SMS (`src/auth`). No business is chosen there.
+- Sign-up (`src/signup`), after the login, on white pages with plain fields, no cards and no colour behind the title: 1. the partner's name, email and address; 2. the services, one or more of 11 (all modules except Mobility); 3. business name and offers for each service, then all the documents: those asked of everyone (PAN, masked Aadhaar, photo, bank proof, address proof) and those of the chosen services, such as the FSSAI licence for Food. One tap sends everything for approval. A paper two services need is sent once.
+- "My services" shows each one as under review, approved, or sent back with the reason. An approved Food or Grocery opens its module; the other nine say they open soon. A partner with one open business goes straight into it, and reaches the list from its More page. Someone whose restaurant or store already ran is not asked to sign up again.
+- The restaurant and store forms are filled from the sign-up.
+- A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user, `onLogout`, `onServices` and `prefill`.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
   - The top bar of Home has a wallet with what is still to be paid to the restaurant (it replaced the rating, which stays further down). It opens Withdraw.
   - Home and Orders: orders are read every 5 seconds while the app is open. A new order shows over every page with Accept and View, and the phone rings and vibrates until it is answered (switched off under More).
@@ -20,7 +21,7 @@
 - Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
 - Splash (`src/Splash.tsx`): the infinity road lights up with 💸 flying round it once and into the wallet of the top bar (`src/FlyingMoney.tsx`, `src/walletSpot.ts`), then "infinity VENDOR" and "Run your business, Get new orders, Earn more", with a sound on Android (`SplashSound` module). The first page loads behind it, so no spinner follows. Artwork and sound: `design/vendor/splash.mjs`.
 - A browser preview for trying it on a PC: `npm run web`, port 5175
-- `npm test` runs every `src/**/*.test.mjs`: the model tests of Food and Grocery.
+- `npm test` runs every `src/**/*.test.mjs`: the model tests of the sign-up, Food and Grocery.
 
 - Home of the restaurant and the grocery store is a dashboard (`src/dashboard.tsx`): a small card with a big Online/Offline button, today's sales with yesterday to compare, four figures that count up, and a graph of sales, earnings or orders for 7 or 30 days.
 
@@ -36,6 +37,8 @@
 
 ## Blocked
 
+- **The sign-up needs a deploy before an app build uses it.** The app calls the live API, which does not have `/partner/signup` yet: a new partner would see an error until the backend is deployed. The photo picker is a new native library, so the app must also be rebuilt.
+- The sign-up was tried in the browser preview with stand-in answers. Camera and gallery were not tried on a phone. On a phone only photos can be sent, not PDFs.
 - **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is off by Ankit's decision (see [deployment.md](deployment.md)), so until the keys are saved only the number under Test phones in the developer panel can log in. The Customer and Driver apps use the same login.
 - The photos in `src/assets` came from the team's existing partner app. Their source and licence are not recorded.
 - No notifications: the app must be open to see a new order and ring for it. iPhone has no order sound yet, only vibration.
@@ -47,6 +50,7 @@
 
 ## Log
 
+- 2026-12-26, shubhamjamliya: one login for every partner, then the sign-up with documents and "My services" (`src/signup`), in place of the business buttons before login and the support-request form (`src/apply`, removed). New native library `react-native-image-picker`: run `npm install` and rebuild.
 - 2026-12-26, shubhamjamliya: a grocery seller now logs out from the More tab, with the same question as a restaurant; the login box left the Store tab.
 - 2026-12-26, shubhamjamliya: the main colour is now orange with charcoal top bars, in place of blue (`src/theme.ts`, `RequestOverlay.kt`). Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: redesigned the home page of the restaurant and the grocery store as a dashboard with counting numbers and a graph. The graph replaced "What you earned". Numbers start from zero once the splash has gone, and pages scroll without a scroll bar. No new library. Seen in the browser preview with made-up orders, not with the real server or on a phone.

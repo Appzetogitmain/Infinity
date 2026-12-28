@@ -20,7 +20,7 @@ export const groups: AdminGroup[] = [
   {
     label: 'People',
     icon: Users,
-    items: ['Users', 'Vendors', 'Service Providers', 'Drivers', 'Roles'].map(page),
+    items: ['Users', 'Partner Applications', 'Vendors', 'Service Providers', 'Drivers', 'Roles'].map(page),
   },
   {
     label: 'Operations',
@@ -48,7 +48,7 @@ export const allPages = [
 
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
-  (item) => !['/admin', '/admin/categories', '/admin/vendors'].includes(item.to)
+  (item) => !['/admin', '/admin/categories', '/admin/partner-applications', '/admin/vendors'].includes(item.to)
 )
 
 /** Short name of each module, for the header dropdown and the sidebar title. */

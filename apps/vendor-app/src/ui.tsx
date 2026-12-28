@@ -41,7 +41,7 @@ export function useNow(every = 15_000) {
   return now
 }
 
-/** A page under the midnight bar. The content scrolls, and moves up for the keyboard. */
+/** A page under the midnight bar, or under a `plain` title. The content scrolls, and moves up for the keyboard. */
 export function Page({
   title,
   onBack,
@@ -52,6 +52,7 @@ export function Page({
   overlay,
   onRefresh,
   flush = false,
+  plain = false,
   children,
 }: {
   title: string
@@ -70,22 +71,24 @@ export function Page({
   onRefresh?: (() => Promise<unknown>) | undefined
   /** Something else, such as the tab bar, already keeps clear of the bottom edge of the phone. */
   flush?: boolean
+  /** A white page with its title on it and no colour behind the title. For the sign-up. */
+  plain?: boolean
   children: ReactNode
 }) {
   const { top, bottom } = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.page}>
-      <View style={[styles.header, { paddingTop: top + 8 }]}>
-        <Gradient />
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.page, plain && styles.pagePlain]}>
+      <View style={[styles.header, plain && styles.headerPlain, { paddingTop: top + 8 }]}>
+        {!plain && <Gradient />}
         {header ?? (
           <View style={styles.titleRow}>
             {onBack && (
-              <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={onBack} style={styles.round}>
-                <ArrowLeft color={colors.white} size={20} />
+              <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={onBack} style={[styles.round, plain && styles.roundPlain]}>
+                <ArrowLeft color={plain ? colors.text : colors.white} size={20} />
               </Pressable>
             )}
-            <NativeText accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</NativeText>
+            <NativeText accessibilityRole="header" numberOfLines={1} style={[styles.title, plain && styles.titlePlain]}>{title}</NativeText>
           </View>
         )}
         {tail}
@@ -519,6 +522,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   bold: { fontWeight: '700' },
   page: { backgroundColor: colors.bg, flex: 1 },
+  pagePlain: { backgroundColor: colors.white },
   header: {
     backgroundColor: headerColors[0],
     borderBottomLeftRadius: 26,
@@ -528,6 +532,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     paddingHorizontal: 16,
   },
+  headerPlain: { backgroundColor: colors.white, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 0 },
   titleRow: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 44 },
   title: { color: colors.white, flex: 1, fontSize: fs.title, fontWeight: '700' },
   round: {
@@ -540,6 +545,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 42,
   },
+  roundPlain: { backgroundColor: colors.surface, borderColor: colors.border },
+  titlePlain: { color: colors.text },
   content: { gap: 12, padding: 16 },
   barWrap: { paddingHorizontal: 16, paddingTop: 8 },
   tabs: { backgroundColor: headerColors[0], borderRadius: 26, flexDirection: 'row', height: 68, paddingHorizontal: 6, paddingVertical: 7 },

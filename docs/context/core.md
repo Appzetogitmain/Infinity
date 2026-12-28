@@ -10,6 +10,7 @@
 - Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload.
 - Online payments with Razorpay, a balance for customers and drivers, and withdrawals (`core/payments`). A module joins with `registerPayable`. See [decision 0004](../decisions/0004-payments-and-balance.md). Not tested with real Razorpay keys.
 - Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Place search and addresses work with a real Google key. Road distance is still estimated, see Blocked.
+- Partner sign-up (`core/partners-kyc/partners.*`, contracts in `shared/contracts/partners.ts`): a partner's details, private documents and one application for each service, under `/partner/signup`; admins review them under `/admin/partners`. The list of documents is editable and kept in `partner_settings`. Every view of an application or file is in the audit log.
 - Categories: list, add and edit. The database table is now called `modules`.
 - Module on/off switches
 - Order sounds (`core/media/sounds.ts`): `GET /sounds/order` without login, and add, choose and delete under `/developer/order-sounds` (MP3, WAV, OGG or M4A, at most 1 MB). Saving needs `ENCRYPTION_KEY`; without it the built-in sound rings. Unit tests only.
@@ -35,6 +36,7 @@
 
 ## Log
 
+- 2026-12-26, shubhamjamliya: added partner sign-up with documents (`/partner/signup`, `/admin/partners`). Four new tables (`partner_profiles`, `partner_applications`, `partner_documents`, `partner_settings`), migration `20261228090000_partner_signup`, applied to `infinity_dev`. Pull and run `npx prisma generate`. Only the app asks for an approval: the Food and Grocery APIs do not check it, and a restaurant or store still needs its own approval. Needs the head's review.
 - 2026-12-26, shubhamjamliya: the website sound is kept in `app_settings` (`LANDING_SOUND`), with no database change: `/developer/landing-sound` to set, switch and delete it, and the open `GET /sounds/landing` that the website asks every 30 seconds (`core/media/sounds.ts`). Up to 5 MB.
 - 2026-12-25, shubhamjamliya: added push notifications (`core/notifications/push.ts`, `PUT /accounts/push-device`, table `push_devices`, migration `20261227090000_push_devices`, not yet applied). They send with the Firebase service account of the developer panel; Google accepted it in a validate-only test. Food, Grocery and Mobility call them for new orders and requests.
 - 2026-12-25, Ankit: Default OTP is switched off in `infinity_dev`, which the live site uses. Leave it off, and use Test phones in the developer panel for tests.
@@ -54,7 +56,3 @@
 - 2026-12-24, Aman: `npm test` no longer fails now and then in the Food tests. The admin test switched Food off while they ran; it now uses Laundry, which is not built. When Laundry gets tests, choose another module there.
 - 2026-12-24, Aman: added payments, balances, withdrawals, road distance, place search and driver approval for each service. Everyone who uses drivers gets new fields in `driverSchema`. Run `npx prisma generate` after pulling.
 - 2026-12-24, shubhamjamliya: the delivery address contract moved to `shared/contracts/addresses.ts`. Food exports it as before, so nothing else changes. Needs the head's review.
-- 2026-12-24, shubhamjamliya: phone login is now on `main`, with the migration already in the development database. `feature/customer-login` overlaps with it, so do not merge that branch without agreeing which one to keep.
-- 2026-12-24, Ankit: noted the unmerged customer login. Do not apply its migration to the development database.
-- 2026-12-23, Ankit: changed the shared colours from teal to the purple of the Customer app. This also changes the Vendor app and the web panels.
-- 2026-12-23, Ankit: created this file from the state of the code.

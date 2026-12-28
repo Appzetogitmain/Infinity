@@ -1,21 +1,24 @@
 /// Customers, partners and drivers who sign in to the apps with a phone code. Staff are in admin_users.
 /// One phone can have one account per role.
 model Account {
-  id          String           @id @default(uuid(7)) @db.Uuid
+  id               String            @id @default(uuid(7)) @db.Uuid
   /// The 10-digit number, without +91 or a leading 0.
-  phone       String
+  phone            String
   /// "customer", "partner" or "driver".
-  role        String
-  name        String           @default("")
-  email       String?
-  isActive    Boolean          @default(true) @map("is_active")
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  sessions    AccountSession[]
-  driver      Driver?
-  wallet      WalletEntry[]
-  withdrawals Withdrawal[]
-  payments    Payment[]
+  role             String
+  name             String            @default("")
+  email            String?
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions         AccountSession[]
+  driver           Driver?
+  wallet           WalletEntry[]
+  withdrawals      Withdrawal[]
+  payments         Payment[]
+  /// Set only for a partner who has started the sign-up.
+  partnerProfile   PartnerProfile?
+  partnerDocuments PartnerDocument[]
 
   @@unique([phone, role])
   @@map("accounts")
@@ -23,12 +26,12 @@ model Account {
 
 /// One signed-in phone. Only a hash of the token is stored.
 model AccountSession {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  tokenHash String   @unique @map("token_hash")
-  accountId String   @map("account_id") @db.Uuid
-  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tokenHash String       @unique @map("token_hash")
+  accountId String       @map("account_id") @db.Uuid
+  account   Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   devices   PushDevice[]
 
   @@index([accountId])

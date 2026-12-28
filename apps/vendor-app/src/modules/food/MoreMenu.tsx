@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { StyleSheet, Text as NativeText, View } from 'react-native'
 import type { OwnedRestaurantDto } from '@shared/contracts/food'
 import {
-  BarChart3, Bell, BellRing, FileSpreadsheet, Gift, LogOut, MessageSquareReply, Package, ShieldAlert, Star, Store, Tag as TagIcon, Ticket,
+  BarChart3, Bell, BellRing, FileSpreadsheet, Gift, LayoutGrid, LogOut, MessageSquareReply, Package, ShieldAlert, Star, Store, Tag as TagIcon, Ticket,
 } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { colors, fs } from '../../theme'
@@ -30,7 +30,7 @@ const soon: readonly (readonly [LucideIcon, string, string, string?])[] = [
 ]
 
 /** The More list: the pages of the restaurant, what is set on this phone, what is coming, and the login. */
-export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onExtra, onLogout }: {
+export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onExtra, onLogout, onServices }: {
   shop: OwnedRestaurantDto
   user: { phone: string; name: string }
   extra: readonly MoreEntry[]
@@ -40,6 +40,7 @@ export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onE
   onGo: (to: MoreTarget) => void
   onExtra: (key: string) => void
   onLogout: () => void
+  onServices: () => void
 }) {
   const [isLeaving, setLeaving] = useState(false)
   const isPaused = shop.isAcceptingOrders && shop.pausedUntil !== null && Date.parse(shop.pausedUntil) > now
@@ -112,6 +113,7 @@ export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onE
       <Heading>Your login</Heading>
       <Box>
         <Text tone="muted">{user.name ? `${user.name} · ` : ''}+91 {user.phone}</Text>
+        <MenuRow icon={LayoutGrid} onPress={onServices} sub="Your other businesses, and adding one" title="My services" />
         <MenuRow danger icon={LogOut} onPress={() => setLeaving(true)} title="Log out" />
       </Box>
     </Page>

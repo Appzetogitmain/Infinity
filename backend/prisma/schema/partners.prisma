@@ -1,0 +1,77 @@
+/// Sign-up of partners (vendors): who they are, the services they asked for and their papers. core/partners-kyc.
+
+/// About one partner account. The same for every service they sign up for.
+model PartnerProfile {
+  accountId    String               @id @map("account_id") @db.Uuid
+  account      Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  ownerName    String               @map("owner_name")
+  email        String               @default("")
+  addressLine  String               @map("address_line")
+  city         String
+  state        String
+  pincode      String
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  applications PartnerApplication[]
+
+  @@map("partner_profiles")
+}
+
+/// One for each service a partner asks to join.
+model PartnerApplication {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  accountId       String         @map("account_id") @db.Uuid
+  profile         PartnerProfile @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  /// "restaurant", "seller" or a module id. See partnerServices in shared/contracts/partners.ts.
+  service         String
+  businessName    String         @map("business_name")
+  offers          String[]       @default([])
+  about           String         @default("")
+  /// "draft", "pending", "approved" or "rejected".
+  status          String         @default("draft")
+  rejectionReason String         @default("") @map("rejection_reason")
+  submittedAt     DateTime?      @map("submitted_at") @db.Timestamptz(3)
+  /// The staff account that answered.
+  reviewedBy      String?        @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?      @map("reviewed_at") @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([accountId, service])
+  @@index([status, submittedAt])
+  @@map("partner_applications")
+}
+
+/// A paper a partner sent. One for each account and key: sending it again replaces the file.
+model PartnerDocument {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  account         Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// Which paper, such as "pan" or "fssai". One paper serves every service that asks for it.
+  key             String
+  /// Where the file is under <storage>/private. Never under "public".
+  filePath        String    @map("file_path")
+  /// The name the file had when it was sent. Only shown, never used as a path.
+  fileName        String    @map("file_name")
+  number          String    @default("")
+  expiresOn       DateTime? @map("expires_on") @db.Date
+  /// "pending", "approved" or "rejected".
+  status          String    @default("pending")
+  rejectionReason String    @default("") @map("rejection_reason")
+  reviewedBy      String?   @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  uploadedAt      DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+
+  @@unique([accountId, key])
+  @@map("partner_documents")
+}
+
+/// What the admin changed, such as the lists of papers that are asked for.
+model PartnerSetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("partner_settings")
+}

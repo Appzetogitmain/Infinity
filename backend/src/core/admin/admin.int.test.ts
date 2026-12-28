@@ -29,7 +29,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await db.moduleSetting.deleteMany({ where: { moduleId: unusedModule } })
+  await db.moduleSetting.deleteMany({ where: { moduleId: { in: [unusedModule, `shown:${unusedModule}`] } } })
   await db.category.deleteMany({ where: { slug: { endsWith: run } } })
   await db.adminUser.deleteMany({ where: { email: { in: [admin, developer] } } })
   await db.$disconnect()
@@ -103,6 +103,21 @@ describe('admin and developer panels', () => {
       .send({ isActive: false })
       .expect(200)
     expect(off.body.data.isActive).toBe(false)
+  })
+
+  it('lets an admin hide a module from customers without switching its server off', async () => {
+    const { auth } = await signIn('admin', admin)
+    const url = '/api/v1/admin/modules'
+    const shown = async () => (await request(app).get('/api/v1/modules').expect(200)).body.data.modules
+
+    const hidden = await request(app).patch(url).set(auth).send({ [unusedModule]: false }).expect(200)
+    expect(hidden.body.data).toContainEqual(expect.objectContaining({ id: unusedModule, enabled: true, shown: false }))
+    expect(await shown()).not.toContain(unusedModule)
+
+    await request(app).patch(url).set(auth).send({ [unusedModule]: true }).expect(200)
+    expect(await shown()).toContain(unusedModule)
+    await request(app).patch(url).set(auth).send({ nothing: true }).expect(422)
+    await request(app).get(url).expect(401)
   })
 
   it('lets a developer switch a module off', async () => {

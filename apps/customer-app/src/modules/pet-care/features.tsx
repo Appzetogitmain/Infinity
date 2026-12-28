@@ -9,6 +9,7 @@ import { LivestockPages } from './Livestock'
 import { PacksPages } from './Packs'
 import { PhotographyPages } from './Photography'
 import { ShopPages } from './Shop'
+import type { Basket } from './ShopParts'
 import { SittingPages } from './Sitting'
 import { TrainingPages } from './Training'
 import { TransportPages } from './Transport'
@@ -18,11 +19,12 @@ import { icons } from './parts'
 export type FeatureProps = {
   user: User
   pets: PetDto[]
-  /** The pet that was looked at last. Undefined only in a feature that needs no pet. */
+  /** The pet that was looked at last. Undefined: there is none yet. Show everything, and ask with `onAddPet` when something is booked or bought. */
   pet: PetDto | undefined
   onPetId: (id: string) => void
   /** Opens the profile of a pet, such as to add its weight or a vaccination. */
   onPet: (id: string) => void
+  /** Opens the form. After it the page is as it was, now with `pet`. */
   onAddPet: () => void
   /** Reads the pets again, after a feature changed one or added one. */
   onPetsChanged: () => Promise<unknown>
@@ -31,6 +33,9 @@ export type FeatureProps = {
   address: Address | undefined
   /** Opens the list of addresses. The one that is picked comes back as `address`. */
   onAddress: () => void
+  /** What will be ordered in the shop. It is kept while Pet Care is open. */
+  basket: Basket | undefined
+  onBasket: (basket: Basket | undefined) => void
   /** Begins with this order, plan or application instead of the first page. */
   startId?: string | undefined
   /** Opens another feature, such as a pack from a training plan, on top of this one. */
@@ -40,18 +45,17 @@ export type FeatureProps = {
   onChanged: () => Promise<unknown>
 }
 
-export type Feature = { title: string; about: string; icon: number; needsPet: boolean; group: 'care' | 'more'; Pages: ComponentType<FeatureProps> }
+export type Feature = { title: string; icon: number; Pages: ComponentType<FeatureProps> }
 
-/** The later features, in the order of the first page. */
+/** The later features. */
 export const features: Record<FeatureId, Feature> = {
-  sitting: { title: 'Pet sitting', about: 'A checked sitter comes to your home while you are away', icon: icons.house, needsPet: true, group: 'care', Pages: SittingPages },
-  training: { title: 'Training', about: 'An assessment first, then a plan with lessons and homework', icon: icons.star, needsPet: true, group: 'care', Pages: TrainingPages },
-  packs: { title: 'Packs of days', about: 'Pay for several daycare days at once', icon: icons.wallet, needsPet: true, group: 'care', Pages: PacksPages },
-  transport: { title: 'Pet transport', about: 'To the vet, the groomer or a new home, with a live map', icon: icons.pin, needsPet: true, group: 'care', Pages: TransportPages },
-  photography: { title: 'Photo session', about: 'In a studio, at home or outdoors, with edited photos', icon: icons.camera, needsPet: true, group: 'care', Pages: PhotographyPages },
-  shop: { title: 'Food and accessories', about: 'Several sellers for each product, with allergy and size checks', icon: icons.search, needsPet: true, group: 'more', Pages: ShopPages },
-  adoption: { title: 'Adopt a pet', about: 'Animals of checked shelters that look for a home', icon: icons.paw, needsPet: false, group: 'more', Pages: AdoptionPages },
-  insurance: { title: 'Pet insurance', about: 'What it covers, and companies that are allowed to offer it', icon: icons.shield, needsPet: false, group: 'more', Pages: InsurancePages },
-  livestock: { title: 'Farm animals', about: 'A registered vet visits your cattle, goats or poultry', icon: icons.sparkle, needsPet: false, group: 'more', Pages: LivestockPages },
+  sitting: { title: 'Pet sitting', icon: icons.house, Pages: SittingPages },
+  training: { title: 'Training', icon: icons.star, Pages: TrainingPages },
+  packs: { title: 'Packs of days', icon: icons.wallet, Pages: PacksPages },
+  transport: { title: 'Pet transport', icon: icons.pin, Pages: TransportPages },
+  photography: { title: 'Photo session', icon: icons.camera, Pages: PhotographyPages },
+  shop: { title: 'Food and accessories', icon: icons.search, Pages: ShopPages },
+  adoption: { title: 'Adopt a pet', icon: icons.paw, Pages: AdoptionPages },
+  insurance: { title: 'Pet insurance', icon: icons.shield, Pages: InsurancePages },
+  livestock: { title: 'Farm animals', icon: icons.sparkle, Pages: LivestockPages },
 }
-export const featureList = Object.entries(features) as [FeatureId, Feature][]

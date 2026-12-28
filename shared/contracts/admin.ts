@@ -22,6 +22,13 @@ export type ModuleFlag = z.infer<typeof moduleFlagSchema>
 
 export const updateModuleFlagsSchema = z.record(z.string(), z.boolean())
 
+/** `enabled`: the developer's switch of the module's server. `shown`: the admin's, whether customers see it. */
+export const moduleVisibilitySchema = moduleFlagSchema.extend({ shown: z.boolean() })
+export const moduleVisibilitiesSchema = z.array(moduleVisibilitySchema)
+export type ModuleVisibility = z.infer<typeof moduleVisibilitySchema>
+/** The ids of the modules the apps show. */
+export const shownModulesSchema = z.object({ modules: z.array(z.string()) })
+
 export const adminOverviewSchema = z.object({
   orders: z.number().int(),
   categories: z.number().int(),

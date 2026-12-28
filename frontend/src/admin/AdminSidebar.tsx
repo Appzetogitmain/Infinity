@@ -21,9 +21,10 @@ type Section = { heading: string; entries: Entry[] }
 /** A module's menu under its headings. Without headings: its buttons, then one section named after it. */
 function moduleSections(admin: ModuleAdmin, name: string): Section[] {
   const top: AdminLink[] = admin.links.map((l) => ({ to: pathOf(admin.id, l.slug), label: l.label, icon: l.icon }))
-  const folders: AdminGroup[] = admin.groups.map(({ label, icon, pages }) => ({
+  const folders: AdminGroup[] = admin.groups.map(({ label, icon, pages, listed }) => ({
     label,
     icon,
+    listed,
     items: pages.map((p) => ({ to: pathOf(admin.id, p.slug), label: p.label })),
   }))
   if (!admin.headings) {

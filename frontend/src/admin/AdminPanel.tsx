@@ -8,7 +8,7 @@ import { AdminLayout } from './AdminLayout'
 import { captainPages } from './captainPages'
 import { customerPages } from './customerPages'
 import { AdminPage } from './ui'
-import { Categories } from './Categories'
+import { ModuleToggles } from './ModuleToggles'
 import { AdminComingSoon } from './ComingSoon'
 import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
@@ -42,7 +42,7 @@ export function AdminPanel() {
       layout={(user) => <AdminLayout user={user} modules={enabled} />}
     >
       <Route index element={<Dashboard />} />
-      <Route path="categories" element={<Categories />} />
+      <Route path="categories" element={<ModuleToggles />} />
       <Route path="customers" element={<Customers />} />
       <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
       {customerPages.map(([path, title, Content]) => (

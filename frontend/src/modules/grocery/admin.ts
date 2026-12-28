@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
+  Activity, BarChart3, Bike, Boxes, CreditCard, LayoutDashboard, Megaphone, Settings, ShoppingBag,
   ShoppingBasket, Store, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
@@ -11,7 +11,7 @@ import {
 } from './admin/Catalog'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  DeliveryCashLimitPage, 
+  DeliveryCashLimitPage, DeliveryCommissionPage,
 } from './admin/DeliveryMoney'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
@@ -29,7 +29,7 @@ import {
 } from './admin/Orders'
 import { ExpenseReportPage, OrderReportPage, SellerSalesPage, TaxReportPage, TransactionReportPage } from './admin/Reports'
 import { SafetyPage } from './admin/Safety'
-import { FeeSettingsPage } from './admin/Settings'
+import { FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { SubscribersPage } from './admin/Subscribers'
 import { CommissionPage, SellerApprovalsPage, SellerReviewsPage, SignUpDocumentsPage, StoresPage } from './admin/Stores'
 
@@ -153,6 +153,14 @@ export const groceryAdmin: ModuleAdmin = {
         { slug: 'coupons', label: 'Coupons & Discounts', Content: CouponsPage },
         { slug: 'banners', label: 'Promotional Banners', Content: BannersPage },
         { slug: 'cashback', label: 'Cashback Offers', Content: CashbackPage },
+      ],
+    },
+    {
+      label: 'Delivery Fee Management',
+      icon: Bike,
+      pages: [
+        { slug: 'delivery-fee/user', label: 'User Side', Content: UserDeliveryFeePage },
+        { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', Content: DeliveryCommissionPage },
       ],
     },
     {

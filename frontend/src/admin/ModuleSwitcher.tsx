@@ -2,7 +2,7 @@ import {
   Boxes, Building2, Car, Check, ChevronRight, Dumbbell, HeartPulse, House, PawPrint, Shirt, ShoppingBasket, Sparkles,
   UtensilsCrossed, Warehouse, Wrench, type LucideIcon,
 } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { moduleNames } from './menu'
 
 type Look = { icon: LucideIcon; box: string; row: string; ink: string }
@@ -39,7 +39,10 @@ type Props = {
   onOpen: (id: string) => void
 }
 
-/** In a module the whole box opens the list. In Global the name goes back to the module, and the arrow opens the list. */
+/**
+ * The list opens when the mouse is over the box, or on a click. In a module a click anywhere on the box opens it.
+ * In Global a click on the name goes back to the module, and the arrow opens the list.
+ */
 export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
   // Where the list opens: beside the box, over the page.
   const [at, setAt] = useState({ top: 0, left: 0 })
@@ -47,6 +50,19 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const listId = useId()
+  // The mouse has to cross the gap between the box and the list, so the list closes a moment after it leaves.
+  const closing = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(closing.current), [])
+  const hover = (event: PointerEvent, isOver: boolean) => {
+    if (event.pointerType !== 'mouse') return // a finger taps instead
+    window.clearTimeout(closing.current)
+    if (!isOver) {
+      closing.current = window.setTimeout(() => listRef.current?.togglePopover(false), 250)
+    } else if (!isOpen) {
+      place()
+      listRef.current?.togglePopover(true)
+    }
+  }
   const place = () => {
     const box = boxRef.current!.getBoundingClientRect()
     // On a phone there is no room beside the sidebar, so the list stays inside the screen.
@@ -58,7 +74,7 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
     listRef.current?.hidePopover()
     onOpen(id)
   }
-  const toggle = { type: 'button', 'aria-label': 'Switch admin module', 'aria-expanded': isOpen, popoverTarget: listId, onClick: place } as const
+  const toggle = { type: 'button', 'aria-label': 'Switch admin module', 'aria-expanded': isOpen, popoverTarget: listId, popoverTargetAction: 'show', onClick: place } as const
   const label = (
     <>
       <Icon size={16} className="shrink-0" />
@@ -68,7 +84,7 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
   const arrow = <ChevronRight size={16} className={`shrink-0 transition-transform duration-200 ${isOpen ? 'translate-x-0.5' : ''}`} />
 
   return (
-    <div ref={boxRef} className="mb-2">
+    <div ref={boxRef} className="mb-2" onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
       <div className={`flex h-9 overflow-hidden rounded-lg border text-sm font-bold shadow-sm ${box}`}>
         {activeId ? (
           <button {...toggle} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-left">

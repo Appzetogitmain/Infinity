@@ -50,7 +50,7 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 - The categories on the first page are all shared ones that are switched on, also those without a dish. What an admin changes shows at once on an open page (`/changes`).
 - The first page: the address and the search with "Veg Mode", which stay in view, a strip of banners (our own first, then those of the admin), the categories, up to 16 open restaurants as "Recommended for you", and all restaurants that deliver here. The "Filters" button beside the title of the list opens the order of the list and the filters. While a filter is on, only the list shows.
-- "Under ₹150" lists dishes below that price under the name of their restaurant, at most 60. "Dining" lists the restaurants with address and directions. "Book table" opens one with its menu, photos and details, where the customer picks guests, day and time. Nothing is booked and "Pay bill" is always empty: the server has no tables or dining bills yet.
+- "Under ₹150" lists dishes below that price under the name of their restaurant, at most 60. "Dining" lists the restaurants that take table bookings, above them the tables this customer booked. "Book table" opens one with the menu card, photos and details that the restaurant added for dining (nothing from its delivery menu), where the customer picks the guests (up to the seats of the restaurant), the day and a time on the clock of the phone; the page then says whether a table is free. "Orders" has the food orders and the table bookings; a bill that waits stands at the top with a Pay button. After paying, the visit can be rated.
 - Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
 - The restaurant page: the name and details on plain white without the cover photo, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
 - The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.
@@ -118,6 +118,16 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 - **All fees and the GST rate start at 0.** The admin must save them with `PUT /admin/settings` before real orders. GST on the platform fee starts at 18%.
 - **Rates chosen on 23 December 2026:** 5% GST on food, ₹5 platform fee, and a delivery fee of ₹25 up to 3 km, then ₹6 per km. They are saved on `infinity_dev` only. An admin must save them again on the live site, on the "Delivery & Platform Fees" page. The pay of the delivery partner is not decided and is still 0.
 
+**Dining** (`backend/src/modules/food/dining*.ts`, contract `shared/contracts/food/dining.ts`)
+
+- Dining is locked until the owner sends a request in the Vendor app and an admin approves it under Dining List, "Dining requests". Approving asks for our commission, refusing asks for a reason that the owner sees; a refused owner can ask again.
+- The owner then switches table bookings on in the Vendor app after filling in the timings and the seats. Photos, menu card, facilities and a text are optional. An admin can pause a restaurant.
+- A table can start at any minute, from half an hour ahead up to the closing time, for today and six more days. A booking can be for as many guests as there are free seats. Closed days come from the opening hours. A booking holds its seats for two hours. There are only seats, no single tables.
+- A booking is confirmed at once; the restaurant does not accept it, but can cancel it with a reason (decided by Ajay on 28 December 2026). States: confirmed, billed, then paid; or cancelled, or did not come.
+- The owner writes the dishes with their prices on the bill; the total and the GST are worked out. The GST is one rate for every restaurant, set by an admin under Dining List, "GST on bills"; it is 5% until an admin changes it, and counts for bills made or changed after that. A bill can be corrected until it is paid. The customer opens the booking under "Orders & bookings", Bookings, "Pay bill", and chooses online (Razorpay) or their wallet; what is missing in the wallet can be added there. Or the owner marks the bill as paid at the restaurant. After any of the three the customer is asked for a rating.
+- Our commission is on the total bill, with GST (decided by Ajay on 28 December 2026), at the rate the admin gave with the approval, fixed when the table is booked. An admin can change the rate later for new bookings. Paid online or from the wallet, the rest is due to the restaurant. Paid at the restaurant, the commission is due to us. Both are part of the same balance as delivered orders.
+- Admin pages: Dining List, Dining Book and Dining Review/Rating.
+
 **Not built yet**
 
 - Online payment, wallet and refunds. Orders are cash on delivery. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
@@ -125,7 +135,7 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 - Push notifications. The apps must ask for new orders.
 - Surge fees, live tracking, search by dish filters.
 - Combos in the app, buy one get one, free gifts, scheduled and party orders.
-- Dine-in, table booking, pickup, catering and tiffin plans.
+- Pickup, catering and tiffin plans. Of dining: choosing one table, a deposit, offers on the bill, ordering dishes at the table, and showing the words of the reviews to customers.
 - Taking an accepted order back from a driver.
 
 ## Open questions

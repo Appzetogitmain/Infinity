@@ -2,20 +2,38 @@ import { StyleSheet, View } from 'react-native'
 import { speciesNames } from '@shared/contracts/pet-care'
 import type { PetDto } from '@shared/contracts/pet-care'
 import { ageOf, missingOf, vaccinationLine } from './model'
-import { Body, Btn, Header, Photo, Press, StatusPill, Words, box, icons, k, text } from './parts'
+import { Icon } from '../../ui'
+import { Arrow, Body, Btn, Failed, Header, Loading, Notice, Photo, Press, SectionHead, StatusPill, Words, box, icons, k, text } from './parts'
 
-/** Every pet of the customer. */
-export function Pets({ pets, onBack, onOpen, onAdd }: { pets: PetDto[]; onBack: () => void; onOpen: (id: string) => void; onAdd: () => void }) {
+/** The profile: every pet of the customer, and the ways to what belongs to them. */
+export function Pets({ name, pets: { data, error, reload }, onBack, onOpen, onAdd, onAddresses, onBookings, onEmergency }: { name: string; onAddresses: () => void; onBookings: () => void; onEmergency: () => void; pets: { data: PetDto[] | undefined; error: string | undefined; reload: () => Promise<unknown> }; onBack: () => void; onOpen: (id: string) => void; onAdd: () => void }) {
   return (
     <>
-      <Header onBack={onBack} title="My pets" />
+      <Header onBack={onBack} title={name || 'Profile'} />
       <Body>
-        {pets.map((pet) => <PetCard key={pet.id} onPress={() => onOpen(pet.id)} pet={pet} />)}
-        <Btn icon={icons.plus} label="Add another pet" onPress={onAdd} tone="plain" />
+        <SectionHead title="My pets" />
+        {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
+        {data?.length === 0 && <Notice action={{ label: 'Add a pet', onPress: onAdd }} body="Keep its vaccinations, allergies and medicines in one place. We remind you when something is due." icon={icons.paw} title="Who lives with you?" />}
+        {data?.map((pet) => <PetCard key={pet.id} onPress={() => onOpen(pet.id)} pet={pet} />)}
+        {data && data.length > 0 && <Btn icon={icons.plus} label="Add another pet" onPress={onAdd} tone="plain" />}
+        <SectionHead title="More" />
+        <View style={styles.rows}>
+          <Row icon={icons.calendar} label="My bookings" onPress={onBookings} />
+          <Row icon={icons.pin} label="My addresses" onPress={onAddresses} />
+          <Row icon={icons.phone} label="Emergency: clinics to call" onPress={onEmergency} />
+        </View>
       </Body>
     </>
   )
 }
+
+const Row = ({ icon, label, onPress }: { icon: number; label: string; onPress: () => void }) => (
+  <Press accessibilityLabel={label} onPress={onPress} style={[box.card, styles.row]}>
+    <Icon size={20} source={icon} tint={k.accent} />
+    <Words style={[text.strong, box.fill]}>{label}</Words>
+    <Arrow to="right" />
+  </Press>
+)
 
 export function PetCard({ pet, onPress }: { pet: PetDto; onPress: () => void }) {
   const line = vaccinationLine(pet.nextVaccination)
@@ -36,6 +54,8 @@ export function PetCard({ pet, onPress }: { pet: PetDto; onPress: () => void }) 
 }
 
 const styles = StyleSheet.create({
+  rows: { gap: 10 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: 14 },
   card: { alignItems: 'center', flexDirection: 'row', gap: 14 },
   photo: { borderRadius: 18, height: 84, width: 84 },
   words: { flex: 1, gap: 3 },

@@ -42,6 +42,8 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
   // Never filled in for the owner: a walker or groomer relies on it.
   const [temperament, setTemperament] = useState<PetInput['temperament'] | undefined>(pet?.temperament)
   const [photo, setPhoto] = useState(pet?.photo ?? '')
+  /** A new pet needs only a few answers, because it is often added in the middle of a booking. */
+  const [isFull, setFull] = useState(pet !== undefined)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<'save' | 'photo'>()
 
@@ -114,7 +116,8 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
     <>
       <Header onBack={onBack} title={pet ? `Change ${pet.name}` : 'Add your pet'} />
       <Body hasFooter>
-        {canPickPhoto && (
+        {!isFull && <Words>Four short answers, so that the partner can come prepared.</Words>}
+        {isFull && canPickPhoto && (
           <View style={styles.photoRow}>
             <Photo icon={icons.paw} style={styles.photo} uri={photo} />
             <View style={styles.photoLinks}>
@@ -133,23 +136,26 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
         )}
         {field('name', 'Name', { autoCapitalize: 'words', maxLength: 60 })}
         <Pick error={errors.species} label="Your pet is a" onPick={picking('species', setKind)} options={speciesOptions} value={kind} />
-        {field('breed', 'Breed (optional)', { autoCapitalize: 'words', maxLength: 60 })}
-        <Pick label="Sex" onPick={setSex} options={sexOptions} value={sex} />
-        {field('birthDate', 'Date of birth (optional). About right is fine.', {
+        {isFull && field('breed', 'Breed (optional)', { autoCapitalize: 'words', maxLength: 60 })}
+        {isFull && <Pick label="Sex" onPick={setSex} options={sexOptions} value={sex} />}
+        {isFull && field('birthDate', 'Date of birth (optional). About right is fine.', {
           keyboardType: 'number-pad', maxLength: 10, placeholder: 'DD/MM/YYYY',
         })}
-        {field('weight', 'Weight in kg (optional, needed for medicine)', { keyboardType: 'decimal-pad', maxLength: 8, placeholder: '12.5' })}
-        <View style={styles.measures}>
-          <View style={styles.measure}>{field('neck', 'Neck in cm (optional)', { keyboardType: 'decimal-pad', maxLength: 5, placeholder: '38.5' })}</View>
-          <View style={styles.measure}>{field('length', 'Length in cm (optional)', { keyboardType: 'number-pad', maxLength: 3, placeholder: '62' })}</View>
-        </View>
-        <Words style={text.small}>For the right collar and bed. Neck: around it where the collar sits, with two fingers under the tape. Length: from the nose to the start of the tail.</Words>
+        {isFull && field('weight', 'Weight in kg (optional, needed for medicine)', { keyboardType: 'decimal-pad', maxLength: 8, placeholder: '12.5' })}
+        {isFull && (
+          <View style={styles.measures}>
+            <View style={styles.measure}>{field('neck', 'Neck in cm (optional)', { keyboardType: 'decimal-pad', maxLength: 5, placeholder: '38.5' })}</View>
+            <View style={styles.measure}>{field('length', 'Length in cm (optional)', { keyboardType: 'number-pad', maxLength: 3, placeholder: '62' })}</View>
+          </View>
+        )}
+        {isFull && <Words style={text.small}>For the right collar and bed. Neck: around it where the collar sits, with two fingers under the tape. Length: from the nose to the start of the tail.</Words>}
         <Pick error={errors.size} label="Size" onPick={picking('size', setSize)} options={sizeOptions} value={size} />
-        {(!kind || hasCoat(kind)) && <Pick label="Coat" onPick={setCoat} options={coatOptions} value={coat} />}
+        {isFull && (!kind || hasCoat(kind)) && <Pick label="Coat" onPick={setCoat} options={coatOptions} value={coat} />}
         <Pick error={errors.temperament} label="With strangers" onPick={picking('temperament', setTemperament)} options={temperOptions} value={temperament} />
         {temperament === 'aggressive' && <Words style={styles.warn}>Thank you for saying so. The partner can then come prepared.</Words>}
         {field('behaviourNote', 'Fears and habits (optional)', { maxLength: 500, multiline: true, placeholder: 'Afraid of clippers, pulls towards cats' })}
-        {field('microchip', 'Microchip number (optional)', { keyboardType: 'number-pad', maxLength: 15 })}
+        {isFull && field('microchip', 'Microchip number (optional)', { keyboardType: 'number-pad', maxLength: 15 })}
+        {!isFull && <TextLink label="Add a photo, breed, age and weight (optional)" onPress={() => setFull(true)} />}
       </Body>
       <Footer problem={errors.all ?? ''}>
         <Btn busy={busy === 'save'} disabled={busy === 'photo'} label={pet ? 'Save' : 'Add pet'} onPress={() => void save()} />

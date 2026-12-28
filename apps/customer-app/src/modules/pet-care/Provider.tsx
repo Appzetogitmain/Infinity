@@ -9,7 +9,7 @@ import type { User } from '../../auth'
 import { newId, rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import { addDays, cancelWords, dayName, placeWords, priceOf, showClock, showDay, today } from './model'
-import { Body, Btn, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Option, Photo, Photos, Pick, SectionHead, Stars, StatusPill, TextLink, Words, box, icons, k, text } from './parts'
+import { Body, Btn, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Option, Photo, Photos, Pick, SectionHead, Stars, StatusPill, TextLink, Words, box, icons, k, kindOf, text } from './parts'
 import { canPickPhoto, pickPhoto } from './photo'
 import { whyOf } from './why'
 
@@ -19,13 +19,13 @@ const usePage = (id: string) => {
 }
 
 /** A clinic, groomer or trainer: who it is, what it costs, and what others say. */
-export function Provider({ id, pet, onBack, onBook }: { id: string; pet: PetDto; onBack: () => void; onBook: (serviceId: string) => void }) {
+export function Provider({ id, pet, onBack, onBook }: { id: string; pet: PetDto | undefined; onBack: () => void; onBook: (serviceId: string) => void }) {
   const { data, error, reload } = usePage(id)
   if (!data) return <><Header onBack={onBack} title="Partner" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
   const { provider, services, reviews } = data
   const main = services.filter(({ isAddOn }) => !isAddOn)
-  const assessment = main.find((one) => one.type === 'assessment' && priceOf(one.prices, pet))
-  const isTooHard = provider.works.includes('training') && pet.temperament === 'aggressive' && !provider.takesAggressive
+  const assessment = main.find((one) => one.type === 'assessment' && (!pet || priceOf(one.prices, pet)))
+  const isTooHard = provider.works.includes('training') && pet?.temperament === 'aggressive' && !provider.takesAggressive
   return (
     <>
       <Header onBack={onBack} title={provider.name} />
@@ -45,15 +45,17 @@ export function Provider({ id, pet, onBack, onBook }: { id: string; pet: PetDto;
           {provider.about !== '' && <Words>{provider.about}</Words>}
         </View>
         {provider.works.includes('training') && provider.takesAggressive && <Words>This trainer has experience with aggressive animals.</Words>}
-        <SectionHead title={`Services for ${pet.name}`} />
+        <SectionHead title={pet ? `Services for ${pet.name}` : 'Services'} />
         {isTooHard && <Notice body={`${pet.name} is marked as aggressive. Please choose a trainer with experience of such animals. The list of trainers shows them.`} icon={icons.shield} title="Not the right trainer" />}
         {main.length === 0 && <Notice body="This partner takes no new bookings right now." title="Nothing to book" />}
         {main.map((service) => {
-          const price = priceOf(service.prices, pet)
+          const price = pet && priceOf(service.prices, pet)
+          // Without a pet the exact price is not known yet.
+          const from = pet ? 0 : Math.min(...service.prices.map(({ pricePaise }) => pricePaise))
           const isLesson = service.type === 'lesson'
           return (
             <View key={service.id} style={box.card}>
-              <Line name={service.name} strong value={price && !isLesson ? rupees(price.pricePaise) : ''} />
+              <Line name={service.name} strong value={isLesson ? '' : price ? rupees(price.pricePaise) : from > 0 && Number.isFinite(from) ? `From ${rupees(from)}` : ''} />
               {service.about !== '' && <Words>{service.about}</Words>}
               <Words>{price ? `${price.minutes} minutes · ` : ''}{service.places.map((place) => placeWords[place]).join(' · ')}</Words>
               {service.needsVaccination && <Words style={text.small}>Needs a valid vaccination</Words>}
@@ -64,7 +66,7 @@ export function Provider({ id, pet, onBack, onBook }: { id: string; pet: PetDto;
                   {assessment && <Btn label="Book an assessment first" onPress={() => onBook(assessment.id)} tone="plain" />}
                 </>
               )
-              : price ? <Btn label={`Book ${service.name}`} onPress={() => onBook(service.id)} /> : <Words style={text.small}>Not done for a {speciesNames[pet.species].toLowerCase()} of this size.</Words>}
+              : price || !pet ? <Btn label={`Book ${service.name}`} onPress={() => onBook(service.id)} /> : <Words style={text.small}>Not done for a {kindOf(pet.species)} of this size.</Words>}
             </View>
           )
         })}
@@ -102,6 +104,10 @@ export function Book({ id, serviceId, pet, user, address, onAddress, onBack, onD
         {error ? <Failed error={error} onRetry={() => void reload()} /> : data ? <Notice action={{ label: 'Go back', onPress: onBack }} body="Choose another one." title="This service is no longer there" /> : <Loading />}
       </>
     )
+  }
+  // The pet may have been added only now.
+  if (!priceOf(service.prices, pet)) {
+    return <><Header onBack={onBack} title={service.name} /><Notice action={{ label: 'See the other services', onPress: onBack }} body={`${data.provider.name} does not do this for a ${kindOf(pet.species)} of this size.`} icon={icons.paw} title={`Not for ${pet.name}`} /></>
   }
   return <BookForm address={address} extras={data.services.filter(({ isAddOn }) => isAddOn)} onAddress={onAddress} onBack={onBack} onDone={onDone} onPet={onPet} pet={pet} providerId={id} providerName={data.provider.name} service={service} user={user} />
 }

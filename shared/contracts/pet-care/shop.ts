@@ -144,7 +144,8 @@ export type ProductDto = z.infer<typeof productSchema>
 /* ---------- What a customer finds ---------- */
 
 export const browseProductsSchema = z.object({
-  petId: z.uuid(),
+  /** Left out by someone who only looks around: then everything is shown, without warnings about a pet. */
+  petId: z.uuid().optional(),
   kind: z.enum(productKinds).optional(),
   category: z.enum(productCategories).optional(),
   search: text(60).default(''),
@@ -201,7 +202,8 @@ export const productPageSchema = z.object({
   vetNote: vetNoteSchema.nullable(),
 })
 export type ProductPage = z.infer<typeof productPageSchema>
-export const productPageQuerySchema = z.object({ petId: z.uuid() })
+export const vetNotesQuerySchema = z.object({ petId: z.uuid() })
+export const productPageQuerySchema = z.object({ petId: z.uuid().optional() })
 
 /* ---------- Buying ---------- */
 

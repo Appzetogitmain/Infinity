@@ -220,6 +220,17 @@ describe('the shared product', () => {
 })
 
 describe('finding a product', () => {
+  it('shows everything to someone who has no pet yet, without words about a pet', async () => {
+    const product = await add(food)
+    await sell(seller, product.variants[0]!.id, 90_000, 5, later(300))
+    expect(productCardSchema.array().parse(await ok('ravi', 'get', '/shop/products'))).toMatchObject([{ id: product.id, warnings: [] }])
+    const page = productPageSchema.parse(await ok('ravi', 'get', `/shop/products/${product.id}`))
+    expect(page).toMatchObject({ warnings: [], suggestion: null, missing: null, vetNote: null })
+    expect(page.offers[0]!.offers).toHaveLength(1)
+    expect((await call('ravi', 'get', '/shop/vet-notes')).status).toBe(422)
+    expect((await call('ravi', 'get', `/shop/products?petId=${dog}`)).status).toBe(404)
+  })
+
   it('warns about a chicken allergy before anything is ordered', async () => {
     const product = await add(food)
     const offer = await sell(seller, product.variants[0]!.id, 90_000, 5, later(300))

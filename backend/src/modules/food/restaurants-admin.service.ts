@@ -66,6 +66,7 @@ export async function remove(id: string, staffId: string) {
       const kept = await Promise.all([
         tx.foodOrder.count(ofRestaurant),
         tx.foodWithdrawal.count(ofRestaurant),
+        tx.foodTableBooking.count(ofRestaurant),
         tx.foodPayout.count({ where: { party: 'restaurant', partyId: id } }),
       ])
       if (kept.some(Boolean)) throw inUse()

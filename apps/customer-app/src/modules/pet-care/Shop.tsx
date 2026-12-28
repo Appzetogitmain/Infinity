@@ -19,10 +19,9 @@ import { Body, Btn, Chip, Failed, Footer, Header, Loading, Notice, Photo, Pick, 
 
 type Route = { name: 'product'; id: string } | { name: 'order'; id: string; isNew?: boolean } | { name: 'basket' | 'orders' | 'vets' }
 
-/** Food (M08-F08) and accessories (M08-F09). The basket lives here, so it is kept while the pages change. */
-export function ShopPages({ user, pets, pet, near, address, startId, onPet, onPetId, onAddPet, onAddress, onBack, onChanged }: FeatureProps) {
+/** Food (M08-F08) and accessories (M08-F09). */
+export function ShopPages({ user, pets, pet, near, address, startId, basket, onBasket: setBasket, onPet, onPetId, onAddPet, onAddress, onBack, onChanged }: FeatureProps) {
   const { pages, open, back, reset } = usePages<Route>()
-  const [basket, setBasket] = useState<Basket>()
   /** Waits for the owner's word, because the basket holds things of another seller or for another pet. */
   const [asking, setAsking] = useState<{ basket: Basket; opens: boolean }>()
   const count = basket?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0
@@ -43,18 +42,10 @@ export function ShopPages({ user, pets, pet, near, address, startId, onPet, onPe
   const order = (id: string, onLeave: () => void, isNew = false) => (
     <Order id={id} isNew={isNew} onAgain={(next) => add(next, true)} onBack={onLeave} onChanged={onChanged} onVets={() => open({ name: 'vets' })} user={user} />
   )
-  if (!pet) {
-    return (
-      <>
-        <Header onBack={onBack} title="Food and accessories" />
-        <Body><Notice action={{ label: 'Add your pet', onPress: onAddPet }} body="The shop shows what fits your pet, and warns about its allergies." title="Who is it for?" /></Body>
-      </>
-    )
-  }
   const show = (page: Route) => {
     switch (page.name) {
       case 'product':
-        return <ProductView basket={basket} id={page.id} onAdd={add} onBack={back} onBasket={openBasket} onPet={() => onPet(pet.id)} pet={pet} user={user} />
+        return <ProductView basket={basket} id={page.id} onAdd={add} onBack={back} onAddPet={onAddPet} onBasket={openBasket} onPet={() => pet && onPet(pet.id)} pet={pet} user={user} />
       case 'basket':
         return (
           <BasketPage
@@ -78,7 +69,7 @@ export function ShopPages({ user, pets, pet, near, address, startId, onPet, onPe
       case 'order':
         return order(page.id, back, page.isNew)
       case 'vets':
-        return <Emergency near={near} onBack={back} species={pet.species} />
+        return <Emergency near={near} onBack={back} species={pet?.species ?? 'dog'} />
     }
   }
   return (
@@ -115,12 +106,13 @@ export function ShopPages({ user, pets, pet, near, address, startId, onPet, onPe
 }
 
 const cardsSchema = z.array(productCardSchema)
+const ALL = 'all'
 type Sort = 'price' | 'per_kg' | 'name'
 const kinds = [['food', 'Food'], ['accessory', 'Accessories']] as const
 
-/** What this pet can use, with the cheapest price of each product. */
-function Browse({ pet, pets, count, onPetId, onOpen, onOrders, onBasket, onBack }: {
-  pet: PetDto
+/** What the pet can use, or everything for someone who only looks around, with the cheapest price of each product. */
+function Browse({ pet: chosen, pets, count, onPetId, onOpen, onOrders, onBasket, onBack }: {
+  pet: PetDto | undefined
   pets: PetDto[]
   count: number
   onPetId: (id: string) => void
@@ -129,6 +121,9 @@ function Browse({ pet, pets, count, onPetId, onOpen, onOrders, onBasket, onBack 
   onBasket: () => void
   onBack: () => void
 }) {
+  /** Shows the products for every animal, also to someone who has a pet. */
+  const [isAll, setAll] = useState(false)
+  const pet = isAll ? undefined : chosen
   const [kind, setKind] = useState<ProductKind>('food')
   const [category, setCategory] = useState<ProductCategory>()
   const [typed, setTyped] = useState('')
@@ -137,14 +132,24 @@ function Browse({ pet, pets, count, onPetId, onOpen, onOrders, onBasket, onBack 
   const isFood = kind === 'food'
   const sort = !isFood && chosenSort === 'per_kg' ? 'price' : chosenSort
   const query = `kind=${kind}&sort=${sort}${category ? `&category=${category}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`
-  const load = useCallback(() => api(`/pet-care/shop/products?petId=${pet.id}&${query}`, cardsSchema), [pet, query])
-  const { data, error, isLoading, reload } = useLoad(load, 0, `pet-care/shop/${pet.id}?${query}`)
+  const load = useCallback(() => api(`/pet-care/shop/products?${pet ? `petId=${pet.id}&` : ''}${query}`, cardsSchema), [pet, query])
+  const { data, error, isLoading, reload } = useLoad(load, 0, `pet-care/shop/${pet?.id ?? ''}?${query}`)
   const sorts: (readonly [Sort, string])[] = [['price', 'Cheapest'], ...(isFood ? [['per_kg', 'Price for 1 kg'] as const] : []), ['name', 'Name']]
   return (
     <>
       <Header onBack={onBack} right={<TextLink label="My orders" onPress={onOrders} />} title="Pet shop" />
       <Body hasFooter={count > 0}>
-        {pets.length > 1 && <Pick label="For" onPick={onPetId} options={pets.map(({ id, name }) => [id, name] as const)} value={pet.id} />}
+        {pets.length > 0 && (
+          <Pick
+            label="For"
+            onPick={(id) => {
+              setAll(id === ALL)
+              if (id !== ALL) onPetId(id)
+            }}
+            options={[...pets.map(({ id, name }) => [id, name] as const), [ALL, 'All animals'] as const]}
+            value={pet?.id ?? ALL}
+          />
+        )}
         <SearchBox editable label={'Name or brand'} onChange={setTyped} value={typed} />
         <View style={styles.chips}>
           {kinds.map(([id, name]) => (
@@ -161,7 +166,7 @@ function Browse({ pet, pets, count, onPetId, onOpen, onOrders, onBasket, onBack 
         <Pick label="Sort by" onPick={setSort} options={sorts} value={sort} />
         {error && !isLoading && !data ? <Failed error={error} onRetry={() => void reload()} /> : isLoading || !data ? <Loading /> : (
           <>
-            {data.length === 0 && <Notice body={search || category ? 'Try another word, or all categories.' : `No seller has something for ${pet.name} right now. Please look again later.`} icon={icons.search} title="Nothing found" />}
+            {data.length === 0 && <Notice body={search || category ? 'Try another word, or all categories.' : `No seller has something ${pet ? `for ${pet.name} ` : ''}right now.${pet ? ' Look at all animals, or come back later.' : ' Please look again later.'}`} icon={icons.search} title="Nothing found" />}
             {data.map((card) => <Card card={card} key={card.id} onPress={() => onOpen(card.id)} />)}
           </>
         )}

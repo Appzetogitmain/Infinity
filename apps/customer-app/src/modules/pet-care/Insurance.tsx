@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { Stack, usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import type { FeatureProps } from './features'
 import { Contacts, Shared, leadWords } from './InsuranceParts'
 import { showDay, showTime, today } from './model'
@@ -82,7 +83,8 @@ function About({ referrals: { data, error, reload }, onBack, onInsurers, onOpen 
     <>
       <Header onBack={onBack} title="Pet insurance" />
       <Body>
-        <Words>Insurance can pay a part of the costs when your pet is ill or hurt. This page explains it in general. It is not advice, and every policy is different.</Words>
+        <Cover about="It can pay a part of the costs when your pet is ill or hurt" picture="insurance" title="Be ready for bad days" />
+        <Words>This page explains it in general. It is not advice, and every policy is different.</Words>
         {basics.map(([title, body]) => (
           <View key={title} style={box.card}>
             <Words style={text.strong}>{title}</Words>

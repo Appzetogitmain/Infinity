@@ -94,7 +94,7 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
   (item) => !/^\/admin\/(captains|customers)/.test(item.to) && ![
-    '/admin', '/admin/categories', '/admin/admin-users', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications',
+    '/admin', '/admin/categories', '/admin/admin-users', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications', '/admin/content', '/admin/settings',
   ].includes(item.to)
 )
 

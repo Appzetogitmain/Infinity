@@ -3,6 +3,23 @@
  * address open the new one. Key: "<module>/<slug>".
  */
 export const movedPages: Record<string, string> = {
+  'food/cms/about-us': '/admin/content',
+  'food/cms/terms-and-conditions': '/admin/content',
+  'food/cms/privacy-policy': '/admin/content',
+  'food/cms/cancellation-policy': '/admin/content',
+  'food/cms/refund-policy': '/admin/content',
+  'food/cms/delivery-policy': '/admin/content',
+  'food/cms/faq': '/admin/content',
+  'food/cms/how-it-works': '/admin/content',
+  'food/cms/restaurant-partner-terms': '/admin/content',
+  'food/cms/delivery-partner-terms': '/admin/content',
+  'food/cms/commission-policy': '/admin/content',
+  'food/cms/packaging-policy': '/admin/content',
+  'food/business-setup': '/admin/settings',
+  'food/platform-settings/brand': '/admin/settings',
+  'food/order-cancellation': '/admin/settings',
+  'food/push-messages': '/admin/settings',
+  'food/notification-channels': '/admin/settings',
   'food/broadcast-notification': '/admin/notifications',
   'food/support/tickets': '/admin/support-tickets',
   'food/support/enquiries': '/admin/contact-messages',

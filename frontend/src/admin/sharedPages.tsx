@@ -1,5 +1,5 @@
 import { createElement, type ComponentType } from 'react'
-import { foodNotificationsPage } from '../modules/food/admin'
+import { foodContentPages, foodNotificationsPage, foodSettingsPages } from '../modules/food/admin'
 import { grocerySafetyPage } from '../modules/grocery/admin'
 import { mobilitySupportPages as rides } from '../modules/mobility/admin'
 import { moduleNames } from './menu'
@@ -23,6 +23,8 @@ export const sharedPages: [path: string, title: string, Content: ComponentType][
   ],
   ['contact-messages', 'Contact Messages', supportPage({ kind: 'enquiry', title: 'Contact Messages' })],
   ['safety', 'Safety & SOS', tabbed([['Ride SOS', rides.sos], ['Grocery reports', grocerySafetyPage], ['Emergency settings', rides.safety]])],
+  ['content', 'Content & Policies', tabbed(foodContentPages)],
+  ['settings', 'Settings', tabbed(foodSettingsPages)],
   ['notifications', 'Notifications', foodNotificationsPage],
   ['admin-users', 'Admin Users & Roles', AdminUsers],
 ]

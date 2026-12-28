@@ -1,13 +1,14 @@
+import type { ComponentType } from 'react'
 import {
-  Activity, ChartNoAxesCombined, CreditCard, FileText, LayoutDashboard, Map,
-  Megaphone, Settings, ShoppingBag, Store, Utensils, Wallet,
+  Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
+  Megaphone, ShoppingBag, Store, Utensils, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
 import { BrandsPage } from './admin/Brands'
-import { BrandPage, BusinessSetupPage, textPages, type TextPage } from './admin/Content'
+import { BrandPage, BusinessSetupPage, textPages } from './admin/Content'
 import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOrders'
 import { CashbackPage } from './admin/Cashback'
 import { CategoriesPage } from './admin/Categories'
@@ -45,7 +46,6 @@ const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']
   Content,
 })
 const connected = (slug: string, label: string, Content: ModulePageSpec['Content']): ModulePageSpec => ({ slug, label, Content })
-const text = (slug: TextPage, label: string) => connected(`cms/${slug}`, label, textPages[slug])
 
 /** The pages about captains. They are in Global > Captains, because a captain works for every module. */
 export const foodCaptainPages = {
@@ -70,6 +70,29 @@ export const foodCustomerPages = {
 /** Shown in Global > Notifications: one message can go to everyone in the app. */
 export const foodNotificationsPage = NotificationsPage
 
+/** Shown in Global > Content and Global > Settings. Each entry is one tab: its name and its page. */
+export const foodContentPages: [label: string, Content: ComponentType][] = [
+  ['About Us', textPages['about-us']],
+  ['Terms & Conditions', textPages['terms-and-conditions']],
+  ['Privacy Policy', textPages['privacy-policy']],
+  ['Cancellation Policy', textPages['cancellation-policy']],
+  ['Refund Policy', textPages['refund-policy']],
+  ['Delivery Policy', textPages['delivery-policy']],
+  ['FAQ', textPages['faq']],
+  ['How It Works', textPages['how-it-works']],
+  ['Restaurant Partner Terms', textPages['restaurant-partner-terms']],
+  ['Delivery Partner Terms', textPages['delivery-partner-terms']],
+  ['Commission Policy', textPages['commission-policy']],
+  ['Packaging Policy', textPages['packaging-policy']],
+]
+export const foodSettingsPages: [label: string, Content: ComponentType][] = [
+  ['Business Setup', BusinessSetupPage],
+  ['Brand & Contact', BrandPage],
+  ['Cancellation Rules', CancellationPage],
+  ['Push Messages', PushMessagesPage],
+  ['Notification Templates', NotificationChannelsPage],
+]
+
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
   headings: [
@@ -80,7 +103,6 @@ export const foodAdmin: ModuleAdmin = {
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
-    ['SYSTEM SETTINGS', ['CMS Pages', 'Settings & Configuration']],
   ],
   links: [
     {
@@ -189,37 +211,6 @@ export const foodAdmin: ModuleAdmin = {
         connected('reports/customers', 'Customer Analytics', CustomerReportPage),
         { slug: 'expense-report', label: 'Expense Reports', Content: ExpensesPage },
         { slug: 'tax-report', label: 'Tax Reports', Content: TaxPage },
-      ],
-    },
-    {
-      label: 'CMS Pages',
-      icon: FileText,
-      pages: [
-        text('about-us', 'About Us'),
-        text('terms-and-conditions', 'Terms & Conditions'),
-        text('privacy-policy', 'Privacy Policy'),
-        text('cancellation-policy', 'Cancellation Policy'),
-        text('refund-policy', 'Refund Policy'),
-        text('delivery-policy', 'Delivery Policy'),
-        text('faq', 'FAQ'),
-        text('how-it-works', 'How It Works'),
-        text('restaurant-partner-terms', 'Restaurant Partner Terms'),
-        text('delivery-partner-terms', 'Delivery Partner Terms'),
-        text('commission-policy', 'Commission Policy'),
-        text('packaging-policy', 'Packaging Policy'),
-      ],
-    },
-    {
-      label: 'Settings & Configuration',
-      icon: Settings,
-      pages: [
-        { slug: 'business-setup', label: 'Business Setup', Content: BusinessSetupPage },
-        { slug: 'platform-settings/brand', label: 'Brand & Contact', Content: BrandPage },
-        { slug: 'fee-settings', label: 'Order Configuration' },
-        { slug: 'order-cancellation', label: 'Cancellation Policies', Content: CancellationPage },
-        { slug: 'push-messages', label: 'Push Messages', Content: PushMessagesPage },
-        { slug: 'notification-channels', label: 'Notification Templates', Content: NotificationChannelsPage },
-        { slug: 'cms/about-us', label: 'Legal & Policy Pages' },
       ],
     },
   ],

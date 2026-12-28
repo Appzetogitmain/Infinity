@@ -20,7 +20,8 @@ export type ModulePageSpec = {
   Content?: ComponentType
 }
 
-export type ModuleGroup = { label: string; icon: LucideIcon; pages: ModulePageSpec[] }
+/** `listed`: its own sidebar heading with the pages under it, not a button that opens them. */
+export type ModuleGroup = { label: string; icon: LucideIcon; pages: ModulePageSpec[]; listed?: boolean }
 
 export type ModuleAdmin = {
   id: string

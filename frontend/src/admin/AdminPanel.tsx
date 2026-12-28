@@ -8,12 +8,14 @@ import { AdminLayout } from './AdminLayout'
 import { captainPages } from './captainPages'
 import { customerPages } from './customerPages'
 import { AdminPage } from './ui'
-import { Categories } from './Categories'
+import { ModuleToggles } from './ModuleToggles'
 import { AdminComingSoon } from './ComingSoon'
 import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
+import { GlobalReports } from './reports'
+import { sharedPages } from './sharedPages'
 import { Customers } from './people/Customers'
 
 /** All modules until the server says which are switched off. */
@@ -40,7 +42,7 @@ export function AdminPanel() {
       layout={(user) => <AdminLayout user={user} modules={enabled} />}
     >
       <Route index element={<Dashboard />} />
-      <Route path="categories" element={<Categories />} />
+      <Route path="categories" element={<ModuleToggles />} />
       <Route path="customers" element={<Customers />} />
       <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
       {customerPages.map(([path, title, Content]) => (
@@ -49,6 +51,25 @@ export function AdminPanel() {
           path={path}
           element={
             <AdminPage key={path} eyebrow="Customers" title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
+      <Route
+        path="reports-analytics"
+        element={
+          <AdminPage eyebrow="Global" title="Reports & Analytics">
+            <GlobalReports />
+          </AdminPage>
+        }
+      />
+      {sharedPages.map(([path, title, Content, eyebrow = 'Global']) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow={eyebrow} title={title}>
               <Content />
             </AdminPage>
           }

@@ -29,7 +29,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await db.moduleSetting.deleteMany({ where: { moduleId: unusedModule } })
+  await db.moduleSetting.deleteMany({ where: { moduleId: { in: [unusedModule, `shown:${unusedModule}`] } } })
   await db.category.deleteMany({ where: { slug: { endsWith: run } } })
   await db.adminUser.deleteMany({ where: { email: { in: [admin, developer] } } })
   await db.$disconnect()
@@ -37,6 +37,20 @@ afterAll(async () => {
 })
 
 describe('admin and developer panels', () => {
+  it('adds up the orders of each module for the overall report', async () => {
+    const { auth } = await signIn('admin', admin)
+    const customerId = randomUUID()
+    const order = (status: string, totalPaise: number, createdAt: Date) =>
+      db.order.create({ data: { module: 'laundry', status, totalPaise, createdAt, customerId, idempotencyKey: randomUUID() } })
+    // A day no other test makes orders on.
+    const day = new Date('2001-03-05T12:00:00+05:30')
+    await Promise.all([order('delivered', 700, day), order('completed', 300, day), order('cancelled', 900, day), order('placed', 50, day)])
+    const report = await request(app).get('/api/v1/admin/reports/overall?from=2001-03-05&to=2001-03-05').set(auth).expect(200)
+    expect(report.body.data.modules).toEqual([{ module: 'laundry', orders: 4, completed: 2, cancelled: 1, salesPaise: 1000 }])
+    await db.order.deleteMany({ where: { customerId } })
+    await request(app).get('/api/v1/admin/reports/overall').expect(401)
+  })
+
   it('saves developer keys encrypted and refuses start-up settings', async () => {
     const { auth } = await signIn('developer', developer)
     const name = `TEST_${run.toUpperCase()}`
@@ -89,6 +103,21 @@ describe('admin and developer panels', () => {
       .send({ isActive: false })
       .expect(200)
     expect(off.body.data.isActive).toBe(false)
+  })
+
+  it('lets an admin hide a module from customers without switching its server off', async () => {
+    const { auth } = await signIn('admin', admin)
+    const url = '/api/v1/admin/modules'
+    const shown = async () => (await request(app).get('/api/v1/modules').expect(200)).body.data.modules
+
+    const hidden = await request(app).patch(url).set(auth).send({ [unusedModule]: false }).expect(200)
+    expect(hidden.body.data).toContainEqual(expect.objectContaining({ id: unusedModule, enabled: true, shown: false }))
+    expect(await shown()).not.toContain(unusedModule)
+
+    await request(app).patch(url).set(auth).send({ [unusedModule]: true }).expect(200)
+    expect(await shown()).toContain(unusedModule)
+    await request(app).patch(url).set(auth).send({ nothing: true }).expect(422)
+    await request(app).get(url).expect(401)
   })
 
   it('lets a developer switch a module off', async () => {

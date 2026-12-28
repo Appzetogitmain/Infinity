@@ -12,5 +12,10 @@ export default defineConfig({
     // Code in shared/ uses this panel's copy of these packages.
     dedupe: ['react', 'react-dom', 'zod'],
   },
-  server: { fs: { allow: ['.', shared] } },
+  server: {
+    fs: { allow: ['.', shared] },
+    // With VITE_API_URL=/api/v1 the panels use the server below through this computer, which the live server
+    // allows. It does not allow a page on localhost to call it directly.
+    proxy: { '/api': { target: process.env.API_TARGET ?? 'https://infinitysuperapp.com', changeOrigin: true } },
+  },
 })

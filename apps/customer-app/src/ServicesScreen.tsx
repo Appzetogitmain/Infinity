@@ -2,7 +2,8 @@ import { Animated, ScrollView, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { spacing } from '@shared/tokens'
 import { RevealScreen, rise } from './RevealScreen'
-import { ServiceCard, services } from './ServiceCard'
+import { ServiceCard } from './ServiceCard'
+import { useShownServices } from './shownModules'
 import type { ModuleId } from './ServiceCard'
 import { tabBarHeight } from './TabBar'
 
@@ -20,6 +21,7 @@ export function ServicesScreen({
   onClose: () => void
 }) {
   const insets = useSafeAreaInsets()
+  const services = useShownServices()
 
   return (
     <RevealScreen from={from} modal={false} onClose={onClose} title="All Services">

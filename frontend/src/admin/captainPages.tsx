@@ -1,22 +1,9 @@
-import { useState, type ComponentType } from 'react'
+import type { ComponentType } from 'react'
 import { foodCaptainPages as food } from '../modules/food/admin'
 import { groceryCaptainPages as grocery } from '../modules/grocery/admin'
 import { mobilityCaptainPages as rides } from '../modules/mobility/admin'
-import { PillTabs } from './look'
 import { AllCaptains } from './people/AllCaptains'
-
-/** One page where several lists belong to the same job, with a switch between them. */
-const tabbed = (tabs: [label: string, Content: ComponentType][]) =>
-  function TabbedPage() {
-    const [chosen, setChosen] = useState(tabs[0]![0])
-    const [, Content] = tabs.find(([label]) => label === chosen)!
-    return (
-      <div className="space-y-4">
-        <PillTabs value={chosen} onChange={setChosen} tabs={tabs.map(([label]) => ({ value: label, label }))} />
-        <Content key={chosen} />
-      </div>
-    )
-  }
+import { tabbed } from './tabbed'
 
 /**
  * Captain Management: what each page shows, under /admin/. Their names are in the sidebar list in menu.ts.

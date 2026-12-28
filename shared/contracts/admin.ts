@@ -22,12 +22,37 @@ export type ModuleFlag = z.infer<typeof moduleFlagSchema>
 
 export const updateModuleFlagsSchema = z.record(z.string(), z.boolean())
 
+/** `enabled`: the developer's switch of the module's server. `shown`: the admin's, whether customers see it. */
+export const moduleVisibilitySchema = moduleFlagSchema.extend({ shown: z.boolean() })
+export const moduleVisibilitiesSchema = z.array(moduleVisibilitySchema)
+export type ModuleVisibility = z.infer<typeof moduleVisibilitySchema>
+/** The ids of the modules the apps show. */
+export const shownModulesSchema = z.object({ modules: z.array(z.string()) })
+
 export const adminOverviewSchema = z.object({
   orders: z.number().int(),
   categories: z.number().int(),
   staff: z.number().int(),
   modules: moduleFlagsSchema,
 })
+
+/** The orders of every module, for Global > Reports. The days are days in India; without them, all time. */
+export const overallReportFilterSchema = z.object({ from: z.iso.date().optional(), to: z.iso.date().optional() })
+
+export const overallReportSchema = z.object({
+  modules: z.array(
+    z.object({
+      module: z.string(),
+      orders: z.number().int(),
+      /** Delivered or completed. */
+      completed: z.number().int(),
+      cancelled: z.number().int(),
+      /** Of the completed orders, in paise. */
+      salesPaise: z.number().int(),
+    })
+  ),
+})
+export type OverallReport = z.infer<typeof overallReportSchema>
 
 export const categorySchema = z.object({
   id: z.uuid(),

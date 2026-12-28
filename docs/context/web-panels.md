@@ -30,7 +30,22 @@
 
 ## Log
 
-- 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (red logo, links to the Global dashboard), not in the top bar.
+- 2026-12-28, shubhamjamliya: the module box of the admin sidebar opens its list when the mouse is over it; a click still works.
+- 2026-12-28, shubhamjamliya: **Modules Toggle** is now one switch card for each module (shown or hidden for customers). The category form and table are removed; the category API stays. Needs the new backend.
+- 2026-12-28, shubhamjamliya: renamed the Global page **Categories** to **Modules Toggle** (button and title; same address and content).
+- 2026-12-28, shubhamjamliya: added `start-all.bat` in the root (with `start-all.mjs`), which runs the backend, the web panels and the three apps in the browser in one terminal. The panels it starts use the backend on the PC (`API_TARGET`), not the live server.
+- 2026-12-28, shubhamjamliya: Rides has the heading **Rider Fee Management**: the three fare pages (User Side) and **Riders: Commission**. Commission is changed only there; a new fare starts at 0. No server change.
+- 2026-12-28, shubhamjamliya: Grocery has the same **Delivery Fee Management** heading: **User Side** (moved off Fees & Order Limits) and **Delivery Men** (the Delivery Boy Commission page). No server change.
+- 2026-12-28, shubhamjamliya: Food has the heading **Delivery Fee Management**: **User Side** (fee by distance, smallest and largest fee, free delivery) and **Delivery Men** (commission of delivery boys and the extra on big orders). These are set nowhere else. Delivery & Platform Fees is now **Platform Fees & Limits**. Replaces the Food part of the entry below. No server change.
+- 2026-12-28, shubhamjamliya: Food and Grocery each have a **Delivery Boy Commission** page (what a delivery boy earns for an order). Food: base, per km and the extra on big orders, moved off Delivery & Platform Fees. Grocery: a fixed pay per order, which had no screen before. Ride commission stays on Ride Fares and Parcel Delivery Fees. No server change.
+- 2026-12-28, shubhamjamliya: Global has the headings **Content & Policies** and **Settings** in the sidebar, one button for each page, instead of one page with tabs each. Old Food addresses open the matching page. No server change.
+- 2026-12-28, shubhamjamliya: removed the **Money** heading of Global (Commission, Payments, Settlements, Coupons, Memberships: empty pages with no backend). The dashboard money cards open Reports & Analytics. Module money pages are unchanged.
+- 2026-12-28, shubhamjamliya: Global > Reports & Analytics has an Overall tab (orders and sales of each module) and a tab of each module's own report pages, which stay in the module menus too.
+- 2026-12-28, shubhamjamliya: Food's CMS pages and settings moved to Global > Content and Global > Settings, as tabs. They are still saved as Food data.
+- 2026-12-28, shubhamjamliya: Food's Notifications moved to Global > Notifications (it is still saved by the Food API). Food's Help & Support heading is gone; Ratings & Reviews is under Restaurants.
+- 2026-12-28, shubhamjamliya: with VITE_API_URL=/api/v1 in frontend/.env, the local panels use the live server through the Vite dev server (`API_TARGET` chooses another). The live server refuses direct calls from localhost.
+- 2026-12-28, shubhamjamliya: support tickets, contact messages, admin users and roles, and safety left the module menus for Global (`src/admin/sharedPages.tsx`); old addresses redirect. The ticket list shows every module with a filter; ride tickets are a tab of it, being a system of their own. A role can now be given any module. Checked in a browser with stand-in API answers.
+- 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (the logo of the apps, also the favicon; links to the Global dashboard), not in the top bar.
 - 2026-12-28, shubhamjamliya: the admin top bar shows the open module's icon in its colour and has a smaller search bar; dashboards have no heading card.
 - 2026-12-28, rituRajsinghchouhan: the Beauty admin has a page Banners for the pictures on the first page of Beauty in the Customer app.
 - 2026-12-28, shubhamjamliya: the sidebar module box is its own list (`src/admin/ModuleSwitcher.tsx`), a popover that slides out over the page beside the sidebar, with an icon and colour for each module, and the sidebar shows no scrollbar. The list starts with Food, then Grocery.

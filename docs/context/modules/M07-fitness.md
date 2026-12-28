@@ -17,11 +17,9 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
 - **Merge to `main` soon.** The tables are already in `infinity_dev`, and other PCs do not have the migration file until then. Deploy after that
 - Let GitHub run `tests/fitness.int.test.ts`, the first run on a real database
-- Tell customers by push when a place on the waitlist opens. Today they only see it in the app
-- A QR code that the partner scans. Today the customer reads out a 6-digit code
-- Needs new columns or tables, so ask first: free cancellation and a message when the trainer changes, and closing a gym for repairs, which moves the end of every membership
-- Online yoga, entry without internet, upgrading a plan, choosing a machine in Pilates, penalties for missed classes
-- Uploading photos and documents in the Vendor app. A photo is a link for now
+- Apply `20261229090000_fitness_closures` before this code runs anywhere
+- Notifications need the Firebase file of the Customer app and the service account in the developer panel ([customer app](../customer-app.md))
+- Online yoga, entry without internet, upgrading a plan, choosing a machine in Pilates, penalties for missed classes, one plan for several branches
 
 ## Blocked
 
@@ -31,6 +29,7 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
 ## Log
 
+- 2026-12-28, ratneshranve: closed days (`fitness_closures`), free cancellation after a change of trainer, ending a membership by the partner, reminders 2 hours before a class and 7 and 1 days before a membership ends, notifications on the customer's phone, a QR code with a scanner in the Vendor app, photo upload, and the web panel for owners at `/vendor`. ratneshranve reports that Ankit approved the tables. **The migration `20261229090000_fitness_closures` (only adds) is not applied yet, and this backend fails on `infinity_dev` until it is.** Seen in a browser with made-up answers; the Android code of both apps compiles. Not tried: a phone, a real scan, a real notification, the new database tests.
 - 2026-12-27, ratneshranve: Vendor app: the timetable opens 12 weeks back and 23 weeks ahead (it stopped after 14 days, so repeated classes could not be opened or cancelled), a page "Day passes" with "Let in", "Did not come" in the list of a class once entry is closed, and memberships by plan on Earnings. "Ending in 7 days" on Home now counts the same as Members. More places in a class are offered to the waitlist at once. No new tables. Unit tests pass; new database tests wait for GitHub. The new pages were not looked at on a screen.
 - 2026-12-26, ratneshranve: new Classes page in the Customer app after a design from ratneshranve: month, days, calendar, search, filter, sort, and cards with a photo that show what is already booked. Each activity now has a third picture, `photo`, which an admin can change; `seed.ts` fills missing ones. Yoga, Zumba and CrossFit are cut from that design, the others are from Unsplash.
 - 2026-12-26, ratneshranve: new first page of Fitness in the Customer app after a design from ratneshranve, in teal and lime in place of violet: next booking, activities, places as cards, filter, map and hearts (kept on the phone only). The activities come from the server (`GET /fitness/activities`) and an admin changes their names, pictures and order on "Activities & Pictures". They are one row of `app_settings` (`FITNESS_ACTIVITIES`), so there is no new table; the row is in `infinity_dev`. **Each server keeps its own picture files: run `seed.ts` once on the live server after the deploy**, or the tiles there stay grey. The pictures in `images` were cut from that design, which looks computer-made; Aerobics is from Unsplash. Confirm that we may use them before the launch.

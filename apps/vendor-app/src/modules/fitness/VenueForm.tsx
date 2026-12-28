@@ -5,10 +5,12 @@ import type { VenueInput } from '@shared/contracts/fitness'
 import { ownedVenueSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
 import { ApiRequestError } from '@shared/contracts/http'
-import { api } from '../../api'
+import { Dumbbell } from 'lucide-react-native'
+import { api, photoUrl } from '../../api'
 import { locate } from '../../location'
-import { Box, Button, Choices, Input, Page, Strong, Text } from '../../ui'
+import { Box, Button, Choices, Fill, Input, Link, Page, Row, Strong, Text, Thumb } from '../../ui'
 import { messageOf } from '../../useLoad'
+import { canPickPhoto, uploadPhoto } from './desk'
 import { inForm, toPaise, toTime } from './model'
 
 const fields = [
@@ -62,6 +64,18 @@ export function VenueForm({ phone, ownerName, venue, onDone, onBack, children }:
       setErrors((now) => ({ ...now, location: '' }))
     } catch (e) {
       setErrors((now) => ({ ...now, location: messageOf(e) }))
+    }
+    setBusy(false)
+  }
+
+  const choosePhoto = async () => {
+    setBusy(true)
+    try {
+      const path = await uploadPhoto()
+      if (path) setImage(path)
+      setErrors((now) => ({ ...now, image: '' }))
+    } catch (e) {
+      setErrors((now) => ({ ...now, image: messageOf(e) }))
     }
     setBusy(false)
   }
@@ -131,7 +145,22 @@ export function VenueForm({ phone, ownerName, venue, onDone, onBack, children }:
         <Input keyboardType="decimal-pad" label="Day pass price (₹). 0 if you sell none." maxLength={9} onChangeText={setDayPass} value={dayPass} {...error('dayPassPaise')} />
       </Box>
 
-      <Input autoCapitalize="none" keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} onChangeText={setImage} value={image} {...error('image')} />
+      {canPickPhoto ? (
+        <Box>
+          <Row>
+            <Thumb icon={Dumbbell} image={image && photoUrl(image)} size={84} />
+            <Fill>
+              <Strong>Photo (optional)</Strong>
+              <Text size="caption" tone="muted">Customers see it first. JPG, PNG or WebP, up to 5 MB.</Text>
+              {image !== '' && <Link danger label="Remove" onPress={() => setImage('')} />}
+            </Fill>
+          </Row>
+          <Button busy={busy} label={image ? 'Change the photo' : 'Choose a photo'} onPress={() => void choosePhoto()} tone="soft" />
+          {errors.image ? <Text tone="danger">{errors.image}</Text> : null}
+        </Box>
+      ) : (
+        <Input autoCapitalize="none" keyboardType="url" label="Photo link, starts with https:// (optional)" maxLength={500} onChangeText={setImage} value={image} {...error('image')} />
+      )}
       {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
       <Button busy={busy} label={venue ? 'Save' : 'Submit for approval'} onPress={() => void send()} />
       {children}

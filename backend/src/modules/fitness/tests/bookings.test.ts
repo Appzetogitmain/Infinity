@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/config/database'
 import { changeOrderStatus } from '@/core/orders/orders.service'
+import { pushNotice } from '@/core/notifications/push'
 import { postEntry } from '@/core/payments/wallet'
 import { acceptOffer, bookingDue, cancelFor, cancelOwn, checkIn, markMissed, offerFree, onBookingPaid } from '../bookings.service'
 import { HOUR, MINUTE } from '../rules'
 
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/payments/wallet', () => ({ postEntry: vi.fn() }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn() }))
 vi.mock('@/config/database', () => ({
   db: {
     fitnessBooking: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -30,7 +32,7 @@ function holds(status: string, { inMs = 24 * HOUR, paymentStatus = 'paid', deadl
   }
   vi.mocked(db.fitnessBooking.findFirst).mockImplementation((async ({ where }: { where: { paymentStatus?: string } }) => (where.paymentStatus ? null : row)) as never)
   vi.mocked(db.fitnessBooking.findUniqueOrThrow).mockResolvedValue(row as never)
-  vi.mocked(db.fitnessBooking.findMany).mockResolvedValue(waiting as never)
+  vi.mocked(db.fitnessBooking.findMany).mockResolvedValue(waiting.map((one) => ({ ...one, order: { customerId: `c-${one.orderId}` } })) as never)
   let held = 2
   vi.mocked(db.fitnessSession.findUniqueOrThrow).mockImplementation((async () => ({ ...session, held })) as never)
   vi.mocked(db.fitnessSession.update).mockImplementation((({ data }: { data: { held: { increment?: number; decrement?: number } } }) => {
@@ -43,6 +45,7 @@ function holds(status: string, { inMs = 24 * HOUR, paymentStatus = 'paid', deadl
   return { held: () => held }
 }
 const refunded = () => vi.mocked(postEntry).mock.calls.at(-1)?.[1].amountPaise
+const told = () => vi.mocked(pushNotice).mock.calls.map(([to, { title }]) => [to[0], title])
 const offered = () => vi.mocked(db.fitnessBooking.update).mock.calls.map(([{ where }]) => where.orderId).filter((id) => id !== 'o1')
 
 beforeEach(() => void vi.clearAllMocks())
@@ -63,6 +66,7 @@ describe('cancelling', () => {
     holds('confirmed', { inMs: MINUTE })
     await cancelFor('all', 'o1', 'The trainer is ill.')
     expect(refunded()).toBe(40_000)
+    expect(told()).toEqual([['asha', 'Your booking was cancelled']])
   })
   it('gives nothing back that was not paid', async () => {
     holds('awaiting_payment', { paymentStatus: 'due', deadlineAt: soon(MINUTE) })
@@ -86,6 +90,7 @@ describe('the waitlist', () => {
     await cancelOwn('asha', 'o1', '')
     expect(offered()).toEqual(['one', 'two'])
     expect(all.held()).toBe(2)
+    expect(told()).toEqual([['c-one', 'A place opened for you'], ['c-two', 'A place opened for you']])
   })
   it('does not jump over a group that does not fit', async () => {
     const group = holds('confirmed', { waiting: [{ orderId: 'group', places: 3 }, { orderId: 'single', places: 1 }] })

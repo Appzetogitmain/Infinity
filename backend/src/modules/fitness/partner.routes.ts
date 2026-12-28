@@ -1,10 +1,15 @@
+import path from 'node:path'
 import { Router, type Request, type RequestHandler, type Response } from 'express'
 import { z } from 'zod'
 import * as c from '@contracts/fitness'
 import * as p from '@contracts/fitness/partner'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
+import { saveFile } from '@/core/media/files'
+import { uploadSingle } from '@/middleware/upload'
+import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
 import * as bookings from './bookings.service'
+import * as closures from './closures.service'
 import * as door from './door.service'
 import * as memberships from './memberships.service'
 import * as money from './money.service'
@@ -34,6 +39,11 @@ const venueRoutes = Router({ mergeParams: true })
   .post('/plans', send((req) => venues.savePlan(venue(req), null, parse(c.planInputSchema, req.body)), 201))
   .put('/plans/:id', send((req) => venues.savePlan(venue(req), id(req), parse(c.planInputSchema, req.body))))
   .get('/members', send((req) => memberships.list({ venueId: venue(req) })))
+  .get('/members/:id', send((req) => memberships.get({ venueId: venue(req) }, id(req))))
+  .post('/members/:id/end', send((req, res) => memberships.endByVenue(venue(req), id(req), me(res), parse(p.endMembershipSchema, req.body).reason)))
+  .get('/closures', send((req) => closures.list(venue(req))))
+  .post('/closures', send((req, res) => closures.add(venue(req), me(res), parse(p.closureInputSchema, req.body)), 201))
+  .post('/closures/:id/end', send((req, res) => closures.end(venue(req), me(res), id(req))))
   .get('/sessions', send((req) => sessions.timetable(venue(req), parse(p.timetableSchema, req.query))))
   .post('/sessions', send((req) => sessions.add(venue(req), parse(p.sessionInputSchema, req.body)), 201))
   .get(
@@ -42,12 +52,7 @@ const venueRoutes = Router({ mergeParams: true })
   )
   .patch(
     '/sessions/:id',
-    send(async (req) => {
-      await sessions.change(venue(req), id(req), parse(p.changeSessionSchema, req.body))
-      // With more places the waitlist does not wait for the next sweep.
-      await bookings.offerFree(id(req))
-      return sessions.getOwn(venue(req), id(req))
-    })
+    send((req) => bookings.changeSession(venue(req), id(req), parse(p.changeSessionSchema, req.body)))
   )
   .post('/sessions/:id/cancel', send((req, res) => bookings.cancelSession(venue(req), id(req), reason(req), me(res))))
   .get('/day-passes', send((req) => bookings.dayPasses(venue(req), parse(p.timetableSchema, req.query))))
@@ -62,4 +67,13 @@ export const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/venues', send((_req, res) => venues.listOwn(me(res))))
   .post('/venues', send((req, res) => venues.register(me(res), parse(c.venueInputSchema, req.body)), 201))
+  // The photo of a gym, also before it is registered. The answer is the path to save with it.
+  .post(
+    '/photos',
+    uploadSingle('file', 'image'),
+    send(async (req) => {
+      if (!req.file) throw ApiError.validation({ file: 'Choose a photo.' })
+      return { path: await saveFile('fitness/venues', req.file.buffer, path.extname(req.file.originalname)) }
+    }, 201)
+  )
   .use('/venues/:venueId', venueRoutes)

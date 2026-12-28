@@ -188,6 +188,53 @@ describe('memberships and the door', () => {
     expect(laterPaise).toBe(300_000)
   })
 
+  it('moves the end by the closed days, cancels what is booked on them, and takes them back', async () => {
+    const plan = await call('post', `/partner/venues/${venueId}/plans`, owner.auth, { name: 'Month', months: 1, pricePaise: 100_000 }).expect(201)
+    const a = await person('customer')
+    const today = dayIn(new Date())
+    const order = { planId: plan.body.data.id, startDay: today, expectedTotalPaise: 100_000, cautionRead: true }
+    const { id, endDay } = (await call('post', '/memberships', a.auth, order).expect(201)).body.data
+    await db.$transaction((tx) => onMembershipPaid(tx, id, 100_000))
+    await call('get', `/memberships/${id}`, a.auth).expect(200)
+    const sessionId = await addClass(3, 10 * 24)
+    const booked = (await book(a, sessionId).expect(201)).body.data.id
+    await payBooking(booked)
+    await sweep()
+
+    const from = dayIn(new Date(Date.now() + 10 * DAY))
+    const closure = { from, to: addDays(from, 4), reason: 'New floor.' }
+    const path = `/partner/venues/${venueId}/closures`
+    const [saved] = (await call('post', path, owner.auth, closure).expect(201)).body.data
+    await call('post', path, owner.auth, closure).expect(422)
+    expect((await call('get', `/memberships/${id}`, a.auth)).body.data).toMatchObject({ endDay: addDays(endDay, 5), closedDays: 5, closure })
+    expect((await call('get', `/bookings/${booked}`, a.auth)).body.data).toMatchObject({ status: 'cancelled', refundPaise: price })
+    await call('post', '/day-passes', a.auth, { venueId, day: from, expectedTotalPaise: 15_000, cautionRead: true }).expect(422)
+    expect((await call('get', `/venues/${venueId}`)).body.data.venue.closures).toEqual([closure])
+
+    await call('post', `${path}/${saved.id}/end`, (await person('partner')).auth).expect(404)
+    await call('post', `${path}/${saved.id}/end`, owner.auth).expect(200)
+    expect((await call('get', `/memberships/${id}`, a.auth)).body.data).toMatchObject({ endDay, closedDays: 0, closure: null })
+
+    const ended = await call('post', `/partner/venues/${venueId}/members/${id}/end`, owner.auth, { reason: 'Moving out.' }).expect(200)
+    expect(ended.body.data.status).toBe('cancelled')
+    expect(ended.body.data.refundPaise).toBeGreaterThan(90_000)
+  })
+
+  it('lets a customer cancel for free when the trainer changed after booking', async () => {
+    const sessionId = await addClass(3, 2)
+    const [a, b] = [await person('customer'), await person('customer')]
+    const first = (await book(a, sessionId).expect(201)).body.data.id
+    await payBooking(first)
+    const change = { trainerName: 'Kabir', note: '', capacity: 3 }
+    await call('patch', `/partner/venues/${venueId}/sessions/${sessionId}`, owner.auth, change).expect(200)
+    const second = (await book(b, sessionId).expect(201)).body.data.id
+    await payBooking(second)
+    expect((await call('get', `/bookings/${first}`, a.auth)).body.data).toMatchObject({ cancelRefundPaise: price, session: { trainerBefore: 'Meera' } })
+    expect((await call('get', `/bookings/${second}`, b.auth)).body.data).toMatchObject({ cancelRefundPaise: 0, session: { trainerBefore: '' } })
+    await call('post', `/bookings/${first}/cancel`, a.auth, {}).expect(200)
+    expect(await balance(a)).toBe(price)
+  })
+
   it('never writes down a payout above what is due, and keeps other partners out', async () => {
     const { duePaise } = (await call('get', `/admin/money/${venueId}`, admin).expect(200)).body.data
     expect(duePaise).toBeGreaterThan(0)

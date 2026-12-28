@@ -87,8 +87,8 @@ export const accountRoutes = Router()
     await db.accountSession.deleteMany({ where: { tokenHash: hashToken(tokenOf(req)) } })
     res.json({ success: true, data: null })
   })
-  // The Vendor and Captain apps send their Firebase address, to be rung while they are closed.
-  .put('/push-device', requireAccount('partner', 'driver'), async (req, res) => {
+  // The apps send their Firebase address, to be reached while they are closed.
+  .put('/push-device', requireAccount(...accountRoles), async (req, res) => {
     const { token } = parse(pushDeviceSchema, req.body)
     await savePushDevice(hashToken(tokenOf(req)), token)
     res.json({ success: true, data: null })

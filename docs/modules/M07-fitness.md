@@ -56,10 +56,13 @@ Release 1 of the PRD: F01 Gym, F03 Yoga (at a studio), F04 Zumba and F07 Fitness
 - **Capacity.** `fitness_sessions.held` counts places that are booked, being paid or offered. It changes only while the class is locked, so the last place is sold once. Guests (at most 3) count too.
 - **Waitlist.** A freed place is offered strictly in order, for 30 minutes. A group that does not fit is not jumped over.
 - **Payment.** A place or a membership is held for 10 minutes. Money that arrives later goes to the customer's balance. All refunds go to the balance.
-- **Cancelling a class or a day pass.** Everything back until 4 hours before the class, or before midnight at the start of the day of a pass. Nothing after that. When the venue cancels, always everything.
-- **Memberships.** A freeze moves the last day by the same number of days and cancels the classes booked with it. After the first day the plan decides whether unused days are given back; the customer reads it before paying. An admin can always end one with the unused days given back.
+- **Cancelling a class or a day pass.** Everything back until 4 hours before the class, or before midnight at the start of the day of a pass. Nothing after that. When the venue cancels, always everything. When the trainer changed after the booking, everything until the class starts.
+- **Memberships.** A freeze moves the last day by the same number of days and cancels the classes booked with it. After the first day the plan decides whether unused days are given back; the customer reads it before paying. The venue or an admin can always end one with the unused days given back.
 - **Attendance.** The partner can mark someone present until the class is over, and as absent once entry closed, 10 minutes after the start. Whoever is still "confirmed" at the end becomes "no_show". A day pass can also be let in from the page "Day passes", without a code.
-- **Entry.** A 6-digit code from the customer's app. It works once and for a minute, and is kept in Redis.
+- **Closed days.** For repairs or a holiday. Classes and day passes on them are cancelled with all money back, and every membership lasts that many days longer, also a renewal that was already bought. A closed day never uses up a freeze day. Opening early takes the extra days back. Two closures of a venue never overlap.
+- **Notifications.** To the customer: a place opened, the trainer changed, a booking or membership was cancelled by the venue, closed days, 2 hours before a class, and 7 and 1 days before a membership ends (from 9 in the morning). They are extra: nothing waits for them.
+- **Web panel.** `/vendor` does the same as the Vendor app, with the same login.
+- **Entry.** A 6-digit code from the customer's app, also as a QR code. It works once and for a minute, and is kept in Redis.
 - **Earnings.** Classes and day passes count when used. A membership is earned month by month, so there is money if a venue closes. An admin pays by bank or UPI and writes it down.
 - **Health.** The customer ticks a note before buying. No health answers are stored.
 - **CrossFit** is set to "after an introduction only" by default. The venue can change it for each class.

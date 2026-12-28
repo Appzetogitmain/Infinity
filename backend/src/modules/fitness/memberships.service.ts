@@ -10,9 +10,11 @@ import { ApiError } from '@/utils/ApiError'
 import { alreadyMoved, cancelAll } from './bookings.service'
 import { membershipFlow as flow } from './fitness.flow'
 import {
-  DAY, MINUTE, addDays, dayIn, daysFrom, fromDate, isFrozenOn, lastDay, membershipProblem, membershipRefund, startOfDay, toDate,
+  DAY, MINUTE, addDays, dayIn, daysFrom, daysWithout, endWithClosures, fromDate, isFrozenOn, lastDay, membershipProblem, membershipRefund, replan,
+  startOfDay, toDate, type Days,
 } from './rules'
-import { termOf } from './terms'
+import { dayName, tell } from './tell'
+import { closedOf, termOf } from './terms'
 
 /** Memberships of a gym or studio. Every one is an order of the module "fitness". */
 
@@ -20,7 +22,7 @@ const module = 'fitness'
 type Tx = Prisma.TransactionClient
 type Customer = Pick<Account, 'id' | 'name' | 'phone'>
 
-const parts = { order: true, venue: true } satisfies Prisma.FitnessMembershipInclude
+const parts = { order: true, venue: { include: { closures: { orderBy: { fromDay: 'asc' } } } } } satisfies Prisma.FitnessMembershipInclude
 type Row = Prisma.FitnessMembershipGetPayload<{ include: typeof parts }>
 const running = ['awaiting_payment', 'active', 'frozen']
 const today = () => dayIn(new Date())
@@ -28,7 +30,7 @@ const today = () => dayIn(new Date())
 /* ---------- Reading ---------- */
 
 const soldOf = (row: Row) => ({
-  ...termOf(row), totalPaise: row.paymentStatus === 'paid' ? Number(row.order.totalPaise) : 0, joiningFeePaise: row.joiningFeePaise, months: row.months,
+  ...termOf(row, row.venue.closures), totalPaise: row.paymentStatus === 'paid' ? Number(row.order.totalPaise) : 0, joiningFeePaise: row.joiningFeePaise, months: row.months,
 })
 
 function cancelOf(row: Row, day: string) {
@@ -44,6 +46,7 @@ function toDto(row: Row): MembershipDto {
   const term = termOf(row)
   const { venue, order } = row
   const isRunning = ['active', 'frozen'].includes(order.status)
+  const closure = isRunning && venue.closures.find(({ fromDay, toDay }) => fromDate(toDay) >= day && fromDate(fromDay) <= term.endDay)
   const hasFreeze = isRunning && term.freezeFrom && term.freezeTo && term.freezeTo >= day
   return {
     id: row.orderId,
@@ -57,6 +60,8 @@ function toDto(row: Row): MembershipDto {
     daysLeft: isRunning ? daysFrom(day > term.startDay ? day : term.startDay, term.endDay) : 0,
     freezeDaysLeft: isRunning ? row.freezeDays - row.frozenDays : 0,
     freeze: hasFreeze ? { from: term.freezeFrom!, to: term.freezeTo! } : null,
+    closedDays: row.closedDays,
+    closure: closure ? { ...closedOf([closure])[0]!, reason: closure.reason } : null,
     totalPaise: Number(order.totalPaise),
     joiningFeePaise: row.joiningFeePaise,
     paymentStatus: row.paymentStatus as MembershipDto['paymentStatus'],
@@ -97,6 +102,11 @@ async function planOnSale(id: string) {
   return plan
 }
 
+/** The last day of a new membership, with the days its venue will be closed. */
+async function termFor({ venueId, months }: FitnessPlan, startDay: string, client: Tx = db) {
+  return endWithClosures(startDay, lastDay(startDay, months), closedOf(await client.fitnessClosure.findMany({ where: { venueId } })))
+}
+
 async function priceFor(customerId: string, plan: FitnessPlan, startDay: string): Promise<MembershipQuote> {
   const now = today()
   if (startDay < now || startDay > addDays(now, DAYS_AHEAD)) {
@@ -107,7 +117,7 @@ async function priceFor(customerId: string, plan: FitnessPlan, startDay: string)
   })
   const joiningFeePaise = before ? 0 : plan.joiningFeePaise
   return {
-    pricePaise: plan.pricePaise, joiningFeePaise, totalPaise: plan.pricePaise + joiningFeePaise, startDay, endDay: lastDay(startDay, plan.months),
+    pricePaise: plan.pricePaise, joiningFeePaise, totalPaise: plan.pricePaise + joiningFeePaise, startDay, endDay: (await termFor(plan, startDay)).endDay,
   }
 }
 export const quote = async (customerId: string, planId: string, startDay: string) => priceFor(customerId, await planOnSale(planId), startDay)
@@ -132,9 +142,12 @@ export async function buy(customer: Customer, input: BuyMembership, idempotencyK
   const order = await createOrder({
     module, flow, customerId: customer.id, totalPaise, idempotencyKey,
     alsoSave: async (tx, { id }) => {
+      // A closure that is being saved waits for this, or this waits for it, so its days are never missed.
+      await tx.$queryRaw`SELECT id FROM fitness_venues WHERE id = ${plan.venueId}::uuid FOR SHARE`
+      const term = await termFor(plan, input.startDay, tx)
       await tx.fitnessMembership.create({
         data: {
-          ...dates, orderId: id, venueId: plan.venueId, planId: plan.id, customerName: customer.name || 'Member', customerPhone: customer.phone,
+          startDay: dates.startDay, endDay: toDate(term.endDay), closedDays: term.closedDays, orderId: id, venueId: plan.venueId, planId: plan.id, customerName: customer.name || 'Member', customerPhone: customer.phone,
           planName: plan.name, months: plan.months, joiningFeePaise, freezeDays: plan.freezeDays, includesClasses: plan.includesClasses,
           refundUnused: plan.refundUnused, commissionBps: plan.venue.commissionBps, payBy: new Date(Date.now() + HOLD_MINUTES * MINUTE),
         },
@@ -172,7 +185,8 @@ async function lock(tx: Tx, id: string) {
 }
 
 /** The status it should have today. Undefined when it already has it. */
-export function nextStatus(row: { status: string; paymentStatus: string } & ReturnType<typeof termOf>, day: string): MembershipState | undefined {
+type Now = { status: string; paymentStatus: string } & Pick<ReturnType<typeof termOf>, 'startDay' | 'endDay' | 'freezeFrom' | 'freezeTo'>
+export function nextStatus(row: Now, day: string): MembershipState | undefined {
   if (row.status === 'awaiting_payment') return row.paymentStatus === 'paid' ? 'active' : undefined
   if (row.status === 'frozen') return isFrozenOn(row, day) ? undefined : 'active'
   if (row.status !== 'active') return undefined
@@ -191,17 +205,61 @@ export async function settle(id: string) {
   }
 }
 
+type Planned = ReturnType<typeof replan>
+/** What is saved after the days changed. The reminder before the end is sent again. */
+const datesOf = ({ startDay, endDay, frozenDays, closedDays }: Planned) => ({
+  startDay: toDate(startDay), endDay: toDate(endDay), frozenDays, closedDays, remindedDays: null,
+})
+const movedBy = (before: Date, { endDay }: Planned) => (toDate(endDay).getTime() - before.getTime()) / DAY
+
 /** A renewal that was already bought starts later, or earlier again, by the same number of days. */
 async function moveLater(tx: Tx, row: Row, days: number) {
+  const closed = closedOf(row.venue.closures)
   const next = await tx.fitnessMembership.findMany({
     where: { venueId: row.venueId, startDay: { gt: row.startDay }, order: { customerId: row.order.customerId, status: { in: running } } },
+    orderBy: { startDay: 'asc' },
   })
+  let shift = days
   for (const other of next) {
-    await tx.fitnessMembership.update({
-      where: { orderId: other.orderId },
-      data: { startDay: toDate(addDays(fromDate(other.startDay), days)), endDay: toDate(addDays(fromDate(other.endDay), days)) },
-    })
+    const planned = replan(termOf(other, row.venue.closures), closed, { shift })
+    await tx.fitnessMembership.update({ where: { orderId: other.orderId }, data: datesOf(planned) })
+    shift = movedBy(other.endDay, planned)
   }
+}
+
+/**
+ * Brings every running membership of a venue in line with its closed days. `before` are the closures it was counted
+ * with. Returns those that now end earlier: classes booked after their last day have to go.
+ */
+export async function replanVenue(tx: Tx, venueId: string, before: Days[]) {
+  await tx.$queryRaw`
+    SELECT m.order_id FROM fitness_memberships m JOIN orders o ON o.id = m.order_id
+    WHERE m.venue_id = ${venueId}::uuid AND o.status = ANY(${running}) ORDER BY m.order_id FOR UPDATE OF m`
+  const closed = closedOf(await tx.fitnessClosure.findMany({ where: { venueId } }))
+  const rows = await tx.fitnessMembership.findMany({
+    where: { venueId, order: { status: { in: running } } }, include: { order: { select: { customerId: true } } }, orderBy: { startDay: 'asc' },
+  })
+  const shifts = new Map<string, number>()
+  const shorter: string[] = []
+  const moved: { orderId: string; customerId: string; endDay: string }[] = []
+  for (const row of rows) {
+    const { customerId } = row.order
+    const planned = replan({ ...termOf(row), closed: before }, closed, { shift: shifts.get(customerId) ?? 0 })
+    const days = movedBy(row.endDay, planned)
+    shifts.set(customerId, days)
+    if (days < 0) shorter.push(row.orderId)
+    if (days !== 0 || planned.closedDays !== row.closedDays) {
+      await tx.fitnessMembership.update({ where: { orderId: row.orderId }, data: datesOf(planned) })
+      moved.push({ orderId: row.orderId, customerId, endDay: planned.endDay })
+    }
+  }
+  return { moved, shorter }
+}
+
+/** Classes booked for a day that is now after the end. */
+export async function cancelAfterEnd(id: string, actorId: string) {
+  const { endDay } = await find('all', id)
+  await cancelAll({ membershipId: id, startsAt: { gte: new Date(startOfDay(fromDate(endDay)).getTime() + DAY) } }, 'The membership ends before this day.', actorId)
 }
 
 /** The last day moves by exactly the days it is frozen. Classes booked with it on those days are cancelled. */
@@ -210,20 +268,19 @@ export async function freeze(customerId: string, id: string, { from, to }: Freez
   await settle(id)
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
-    const term = termOf(row)
+    const term = termOf(row, row.venue.closures)
     const now = today()
-    const days = daysFrom(from, to)
+    const days = daysWithout({ from, to }, term.closed)
     const left = row.freezeDays - row.frozenDays
     if (row.order.status !== 'active') throw ApiError.conflict('Only an active membership can be frozen.', 'NOT_ALLOWED')
     if (term.freezeTo && term.freezeTo >= now) throw ApiError.conflict('A freeze is already planned. End it first.', 'ALREADY_FROZEN')
     if (from < now) throw ApiError.validation({ from: 'Choose today or a later day.' })
     if (from < term.startDay || from > term.endDay) throw ApiError.validation({ from: 'Choose a day of your membership.' })
+    if (!days) throw ApiError.validation({ from: 'The venue is closed on these days. Your membership already lasts longer for that.' })
     if (days > left) throw ApiError.validation({ to: left > 0 ? `You can freeze ${left} more ${left === 1 ? 'day' : 'days'}.` : 'You have no freeze days left.' })
-    await tx.fitnessMembership.update({
-      where: { orderId: id },
-      data: { freezeFrom: toDate(from), freezeTo: toDate(to), frozenDays: { increment: days }, endDay: toDate(addDays(term.endDay, days)) },
-    })
-    await moveLater(tx, row, days)
+    const planned = replan({ ...term, freezeFrom: from, freezeTo: to }, term.closed, { freeze: days })
+    await tx.fitnessMembership.update({ where: { orderId: id }, data: { freezeFrom: toDate(from), freezeTo: toDate(to), ...datesOf(planned) } })
+    await moveLater(tx, row, movedBy(row.endDay, planned))
   })
   await cancelAll(
     { membershipId: id, startsAt: { gte: startOfDay(from), lt: new Date(startOfDay(to).getTime() + DAY) } }, 'The membership is frozen on this day.', customerId
@@ -236,25 +293,23 @@ export async function resume(customerId: string, id: string) {
   await find({ customerId }, id)
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
-    const { freezeFrom, freezeTo, endDay } = termOf(row)
+    const term = termOf(row, row.venue.closures)
+    const { freezeFrom, freezeTo } = term
     const now = today()
     if (!running.includes(row.order.status) || !freezeFrom || !freezeTo || freezeTo < now) {
       throw ApiError.conflict('This membership is not frozen.', 'NOT_FROZEN')
     }
     const wasUsed = freezeFrom < now
-    const unused = daysFrom(wasUsed ? now : freezeFrom, freezeTo)
+    const unused = daysWithout({ from: wasUsed ? now : freezeFrom, to: freezeTo }, term.closed)
+    const left = wasUsed ? { freezeFrom, freezeTo: addDays(now, -1) } : { freezeFrom: null, freezeTo: null }
+    const planned = replan({ ...term, ...left }, term.closed, { freeze: -unused })
     await tx.fitnessMembership.update({
       where: { orderId: id },
-      data: {
-        freezeFrom: wasUsed ? row.freezeFrom : null, freezeTo: wasUsed ? toDate(addDays(now, -1)) : null,
-        frozenDays: { decrement: unused }, endDay: toDate(addDays(endDay, -unused)),
-      },
+      data: { freezeFrom: left.freezeFrom && toDate(left.freezeFrom), freezeTo: left.freezeTo && toDate(left.freezeTo), ...datesOf(planned) },
     })
-    await moveLater(tx, row, -unused)
+    await moveLater(tx, row, movedBy(row.endDay, planned))
   })
-  // Booked for a day that is now after the end.
-  const { endDay } = await find({ customerId }, id)
-  await cancelAll({ membershipId: id, startsAt: { gte: new Date(startOfDay(fromDate(endDay)).getTime() + DAY) } }, 'The membership ends before this day.', customerId)
+  await cancelAfterEnd(id, customerId)
   return get({ customerId }, id)
 }
 
@@ -283,11 +338,17 @@ export async function cancelOwn(customerId: string, id: string, reason: string) 
   return get({ customerId }, id)
 }
 
-/** An admin ends it for a dispute: the unused days are given back, whatever the plan says. */
+/** The venue or an admin ends it: the unused days are given back, whatever the plan says. */
+async function end(scope: Scope, id: string, actorId: string, reason: string) {
+  const { order, venue } = await find(scope, id)
+  await cancel(id, actorId, reason, (row) => membershipRefund(soldOf(row), today(), true))
+  tell({ orderId: id, customerId: order.customerId }, `Your membership at ${venue.name} was ended`, reason)
+  return get(scope, id)
+}
+export const endByVenue = (venueId: string, id: string, partnerId: string, reason: string) => end({ venueId }, id, partnerId, reason)
+
 export async function endFor(id: string, staffId: string, reason: string) {
-  await find('all', id)
-  await cancel(id, staffId, reason, (row) => membershipRefund(soldOf(row), today(), true))
-  const ended = await get('all', id)
+  const ended = await end('all', id, staffId, reason)
   await recordAudit(staffId, 'fitness.membership.end', 'fitness_membership', id, { reason, refundPaise: ended.refundPaise })
   return ended
 }
@@ -298,17 +359,42 @@ export async function checkIn(scope: Scope, id: string) {
   await settle(id)
   const row = await find(scope, id)
   if (!['active', 'frozen'].includes(row.order.status)) throw ApiError.conflict('This membership is not active.', 'NOT_ACTIVE')
-  const problem = membershipProblem(termOf(row), today())
+  const problem = membershipProblem(termOf(row, row.venue.closures), today())
   if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
   return db.fitnessVisit.create({ data: { venueId: row.venueId, orderId: id, customerName: row.customerName, what: row.planName } })
 }
 
 /* ---------- What the clock does ---------- */
 
+/** Told this many days before the last day, but not at night. */
+const REMIND_DAYS = [7, 1]
+const REMIND_FROM_HOUR = 9
+const hourIn = (at: Date) => Number(at.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }))
+
+async function endingSoon(now: Date) {
+  if (hourIn(now) < REMIND_FROM_HOUR) return []
+  const endsIn = (days: number) => ({ endDay: toDate(addDays(dayIn(now), days)), OR: [{ remindedDays: null }, { remindedDays: { gt: days } }] })
+  return db.fitnessMembership.findMany({ where: { order: { status: 'active' }, OR: REMIND_DAYS.map(endsIn) }, include: parts, take: 500 })
+}
+
+async function remind(row: Row, now: Date) {
+  const days = daysFrom(dayIn(now), fromDate(row.endDay)) - 1
+  const { count } = await db.fitnessMembership.updateMany({
+    where: { orderId: row.orderId, endDay: row.endDay, OR: [{ remindedDays: null }, { remindedDays: { gt: days } }] }, data: { remindedDays: days },
+  })
+  const { customerId } = row.order
+  const isRenewed = await db.fitnessMembership.count({
+    where: { venueId: row.venueId, startDay: { gt: row.startDay }, order: { customerId, status: { in: running } } },
+  })
+  if (count && !isRenewed) {
+    tell({ orderId: row.orderId, customerId }, `Your membership ends ${days === 1 ? 'tomorrow' : `on ${dayName(fromDate(row.endDay))}`}`, `Renew at ${row.venue.name} to keep going without a break.`)
+  }
+}
+
 export async function overdue(now = new Date()): Promise<(() => Promise<unknown>)[]> {
   const day = toDate(dayIn(now))
   const isPaid = { paymentStatus: 'paid' }
-  const [unpaid, changed, orphans] = await Promise.all([
+  const [unpaid, changed, orphans, ending] = await Promise.all([
     db.fitnessMembership.findMany({ where: { paymentStatus: 'due', payBy: { lt: now }, order: { status: 'awaiting_payment' } }, take: 500 }),
     db.fitnessMembership.findMany({
       where: {
@@ -328,6 +414,7 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
       where: { membership: { order: { status: 'cancelled' } }, order: { status: { in: ['awaiting_payment', 'waitlisted', 'confirmed'] } } },
       select: { membershipId: true }, distinct: ['membershipId'], take: 500,
     }),
+    endingSoon(now),
   ])
   return [
     ...unpaid.map(({ orderId }) => () =>
@@ -338,5 +425,6 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
     ),
     ...changed.map(({ orderId }) => () => settle(orderId)),
     ...orphans.map(({ membershipId }) => () => cancelAll({ membershipId }, 'The membership has ended.')),
+    ...ending.map((row) => () => remind(row, now)),
   ]
 }

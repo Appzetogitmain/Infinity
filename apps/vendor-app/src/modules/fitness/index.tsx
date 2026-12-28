@@ -9,9 +9,11 @@ import { api } from '../../api'
 import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text, Toasts } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { Classes, ClassForm, ClassPage } from './Classes'
+import { ClosuresPage } from './Closures'
 import { DayPassesPage } from './DayPasses'
 import { Door } from './Door'
 import { Home } from './Home'
+import { MemberPage } from './Member'
 import { Members } from './Members'
 import { EarningsPage, More, PlansPage, ReviewsPage } from './More'
 import type { MorePage } from './More'
@@ -22,7 +24,7 @@ const fetchMine = () => api('/fitness/partner/venues', listSchema)
 const tabs = [['home', 'Home', House], ['classes', 'Classes', CalendarDays], ['door', 'Check in', DoorOpen], ['members', 'Members', Users], ['more', 'More', Menu]] as const
 type Tab = (typeof tabs)[number][0]
 /** A page over the tabs. */
-type Sheet = { name: 'class'; id: string } | { name: 'new-class' } | { name: MorePage }
+type Sheet = { name: 'class' | 'member'; id: string } | { name: 'new-class' } | { name: MorePage }
 
 /** Fitness & Sports (M07) for the owner of a gym or studio. */
 export function FitnessPartner(props: { user: { phone: string; name: string }; onLogout: () => void }) {
@@ -105,6 +107,8 @@ function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLo
   }
 
   if (sheet?.name === 'class') return <ClassPage id={sheet.id} key={sheet.id} onBack={close} venue={venue} />
+  if (sheet?.name === 'member') return <MemberPage id={sheet.id} key={sheet.id} onBack={close} venue={venue} />
+  if (sheet?.name === 'closures') return <ClosuresPage onBack={close} venue={venue} />
   if (sheet?.name === 'new-class') return <ClassForm onBack={close} onDone={close} venue={venue} />
   if (sheet?.name === 'day-passes') return <DayPassesPage onBack={close} venue={venue} />
   if (sheet?.name === 'earnings') return <EarningsPage onBack={close} venue={venue} />
@@ -136,6 +140,6 @@ function Shown({ tab, venue, onTab, onSheet, children }: {
   if (tab === 'home') return <Home onClass={openClass} onDoor={() => onTab('door')} onMembers={() => onTab('members')} venue={venue} />
   if (tab === 'classes') return <Classes onAdd={() => onSheet({ name: 'new-class' })} onOpen={openClass} venue={venue} />
   if (tab === 'door') return <Door venue={venue} />
-  if (tab === 'members') return <Members venue={venue} />
+  if (tab === 'members') return <Members onOpen={(id) => onSheet({ id, name: 'member' })} venue={venue} />
   return <More onOpen={(name) => onSheet({ name })} venue={venue}>{children}</More>
 }

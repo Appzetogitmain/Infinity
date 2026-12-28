@@ -78,6 +78,10 @@ export const venueInputSchema = z
   })
 export type VenueInput = z.infer<typeof venueInputSchema>
 
+/** Days a venue is closed, such as for repairs. Both days are counted in, and memberships last that much longer. */
+export const closedSchema = z.object({ from: daySchema, to: daySchema, reason: z.string() })
+export type Closed = z.infer<typeof closedSchema>
+
 export const venueSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -99,6 +103,8 @@ export const venueSchema = z.object({
   rating: z.number(),
   ratingCount: z.number().int(),
   distanceKm: z.number().nullable(),
+  /** Closed now or later. The first one comes first. */
+  closures: z.array(closedSchema).default([]),
 })
 export type VenueDto = z.infer<typeof venueSchema>
 
@@ -211,7 +217,11 @@ export const bookingSchema = z.object({
   }),
   /** Only for a class. */
   session: z
-    .object({ id: z.uuid(), name: z.string(), category: z.enum(categories), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string() })
+    .object({
+      id: z.uuid(), name: z.string(), category: z.enum(categories), trainerName: z.string(), lengthMinutes: z.number().int(), note: z.string(),
+      /** Set when the trainer changed after this was booked. Cancelling is then free until the class starts. */
+      trainerBefore: z.string().default(''),
+    })
     .nullable(),
   /** The start of the class, or of the day of a day pass. */
   startsAt: z.iso.datetime(),
@@ -281,6 +291,10 @@ export const membershipSchema = z.object({
   freezeDaysLeft: z.number().int(),
   /** The freeze that is running or planned. */
   freeze: z.object({ from: daySchema, to: daySchema }).nullable(),
+  /** Days the venue is closed during it. `endDay` has already moved by them. */
+  closedDays: z.number().int().default(0),
+  /** The closure that runs now or comes next. */
+  closure: closedSchema.nullable().default(null),
   totalPaise: z.number().int(),
   joiningFeePaise: z.number().int(),
   paymentStatus: z.enum(paymentStatuses),

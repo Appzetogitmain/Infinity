@@ -5,7 +5,8 @@ import { db } from '@/config/database'
 import { boxAround } from '@/core/location/geo'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { DAY, MINUTE, daysFrom, startOfDay } from './rules'
+import { DAY, MINUTE, dayIn, daysFrom, startOfDay, toDate } from './rules'
+import { dayName } from './tell'
 import { NEAR_KM, kmBetween, pointOf } from './venues.service'
 
 /** The timetable. Places are counted in `held`, which changes only while the class is locked. */
@@ -102,11 +103,22 @@ export async function add(venueId: string, { startsAt, lengthMinutes, weeks, ...
     const start = first.getTime() + week * 7 * DAY
     return { ...input, venueId, startsAt: new Date(start), endsAt: new Date(start + lengthMinutes * MINUTE) }
   })
+  // One that is made while a closure is being saved is cancelled by the sweep.
+  const closures = await db.fitnessClosure.findMany({ where: { venueId, toDay: { gte: toDate(dayIn(first)) } } })
+  for (const { startsAt: at } of data) {
+    const day = toDate(dayIn(at))
+    if (closures.some(({ fromDay, toDay }) => day >= fromDay && day <= toDay)) {
+      throw ApiError.validation({ startsAt: `You are closed on ${dayName(dayIn(at))}. Choose other days or fewer weeks.` })
+    }
+  }
   const rows = await db.$transaction(data.map((one) => db.fitnessSession.create({ data: one, include: parts })))
   return rows.map(sessionDto)
 }
 
-/** Fewer places than are already held is refused: those customers have a place. */
+/**
+ * Fewer places than are already held is refused: those customers have a place. A new trainer is written down with the
+ * time, because whoever booked before it can cancel for free.
+ */
 export async function change(venueId: string, id: string, input: ChangeSession) {
   await own(venueId, id)
   return db.$transaction(async (tx) => {
@@ -117,6 +129,9 @@ export async function change(venueId: string, id: string, input: ChangeSession) 
     if (input.capacity < session.held) {
       throw ApiError.validation({ capacity: `${session.held} places are already taken. Cancel bookings first.` })
     }
-    return sessionDto(await tx.fitnessSession.update({ where: { id }, data: input, include: parts }))
+    const hasNewTrainer = input.trainerName !== session.trainerName
+    const trainer = hasNewTrainer ? { trainerBefore: session.trainerName, trainerChangedAt: new Date() } : {}
+    await tx.fitnessSession.update({ where: { id }, data: { ...input, ...trainer } })
+    return { hasNewTrainer }
   })
 }

@@ -43,6 +43,7 @@ model FitnessVenue {
   visits          FitnessVisit[]
   payouts         FitnessPayout[]
   reviews         FitnessReview[]
+  closures        FitnessClosure[]
 
   @@index([ownerId])
   @@index([isActive])
@@ -90,6 +91,8 @@ model FitnessMembership {
   /// The last valid day. A freeze moves it.
   endDay          DateTime         @map("end_day") @db.Date
   frozenDays      Int              @default(0) @map("frozen_days")
+  /// Days the venue is closed during it, such as for repairs. They move the last day too.
+  closedDays      Int              @default(0) @map("closed_days")
   /// The freeze that is running or planned, both days counted in.
   freezeFrom      DateTime?        @map("freeze_from") @db.Date
   freezeTo        DateTime?        @map("freeze_to") @db.Date
@@ -97,6 +100,8 @@ model FitnessMembership {
   paymentStatus   String           @default("due") @map("payment_status")
   payBy           DateTime         @map("pay_by") @db.Timestamptz(3)
   refundPaise     Int              @default(0) @map("refund_paise")
+  /// The last reminder that was sent: 7 or 1 days before the end.
+  remindedDays    Int?             @map("reminded_days")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   bookings        FitnessBooking[]
 
@@ -106,27 +111,30 @@ model FitnessMembership {
 
 /// One class at one time.
 model FitnessSession {
-  id           String           @id @default(uuid(7)) @db.Uuid
-  venueId      String           @map("venue_id") @db.Uuid
-  venue        FitnessVenue     @relation(fields: [venueId], references: [id], onDelete: Restrict)
-  name         String
-  category     String
-  level        String           @default("all")
+  id               String           @id @default(uuid(7)) @db.Uuid
+  venueId          String           @map("venue_id") @db.Uuid
+  venue            FitnessVenue     @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  name             String
+  category         String
+  level            String           @default("all")
   /// "open", "introduction" or "after_introduction".
-  entry        String           @default("open")
-  trainerName  String           @map("trainer_name")
-  note         String           @default("")
-  startsAt     DateTime         @map("starts_at") @db.Timestamptz(3)
-  endsAt       DateTime         @map("ends_at") @db.Timestamptz(3)
-  pricePaise   Int              @map("price_paise")
-  capacity     Int
+  entry            String           @default("open")
+  trainerName      String           @map("trainer_name")
+  /// The trainer before the last change. Whoever booked before that change can cancel for free.
+  trainerBefore    String           @default("") @map("trainer_before")
+  trainerChangedAt DateTime?        @map("trainer_changed_at") @db.Timestamptz(3)
+  note             String           @default("")
+  startsAt         DateTime         @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime         @map("ends_at") @db.Timestamptz(3)
+  pricePaise       Int              @map("price_paise")
+  capacity         Int
   /// Places that are booked, waiting for payment or offered to the waitlist. Changed only while the row is locked.
-  held         Int              @default(0)
+  held             Int              @default(0)
   /// "scheduled" or "cancelled".
-  status       String           @default("scheduled")
-  cancelReason String           @default("") @map("cancel_reason")
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  bookings     FitnessBooking[]
+  status           String           @default("scheduled")
+  cancelReason     String           @default("") @map("cancel_reason")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  bookings         FitnessBooking[]
 
   @@index([venueId, startsAt])
   @@index([startsAt])
@@ -160,6 +168,8 @@ model FitnessBooking {
   deadlineAt    DateTime?          @map("deadline_at") @db.Timestamptz(3)
   refundPaise   Int                @default(0) @map("refund_paise")
   cancelReason  String             @default("") @map("cancel_reason")
+  /// When the reminder before the class was sent.
+  remindedAt    DateTime?          @map("reminded_at") @db.Timestamptz(3)
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   review        FitnessReview?
 
@@ -214,4 +224,20 @@ model FitnessReview {
 
   @@index([venueId, createdAt])
   @@map("fitness_reviews")
+}
+
+/// Days a venue is closed, such as for repairs. Both days are counted in. Two closures of one venue never overlap.
+model FitnessClosure {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  venueId   String       @map("venue_id") @db.Uuid
+  venue     FitnessVenue @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  fromDay   DateTime     @map("from_day") @db.Date
+  toDay     DateTime     @map("to_day") @db.Date
+  /// Customers read it.
+  reason    String
+  createdBy String       @map("created_by") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([venueId, toDay])
+  @@map("fitness_closures")
 }

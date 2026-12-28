@@ -276,6 +276,7 @@ function ChangeSheet({ session, path, onClose, onSaved }: { session: SessionDto;
     <Sheet onClose={onClose} title="Change this class">
       <Text tone="muted">{`Time and price (₹${inForm(session.pricePaise)}) stay, because customers booked with them.`}</Text>
       <Input label="Trainer" maxLength={80} onChangeText={setTrainer} value={trainerName} />
+      {trainerName.trim() !== session.trainerName && <Text size="caption" tone="muted">Everyone who booked is told, and can cancel for free until the class starts.</Text>}
       <Input keyboardType="number-pad" label="Places" maxLength={3} onChangeText={setCapacity} value={capacity} />
       <Input label="What to bring and know" maxLength={300} multiline onChangeText={setNote} value={note} />
       {error !== '' && <Text tone="danger">{error}</Text>}

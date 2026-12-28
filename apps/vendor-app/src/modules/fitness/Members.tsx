@@ -11,7 +11,7 @@ import type { MemberGroup } from './model'
 
 const listSchema = z.array(membershipSchema)
 
-export function Members({ venue }: { venue: OwnedVenueDto }) {
+export function Members({ venue, onOpen }: { venue: OwnedVenueDto; onOpen: (id: string) => void }) {
   const load = useCallback(() => api(`/fitness/partner/venues/${venue.id}/members`, listSchema), [venue.id])
   const { data, error, reload } = useLoad(load, 60_000, `fitness:members:${venue.id}`)
   const [group, setGroup] = useState<MemberGroup>('current')
@@ -27,7 +27,7 @@ export function Members({ venue }: { venue: OwnedVenueDto }) {
       {shown.map((member) => {
         const [label, tone] = describeMember(member.status)
         return (
-          <Box key={member.id}>
+          <Box key={member.id} onPress={() => onOpen(member.id)}>
             <Row>
               <Fill>
                 <Strong>{member.customer.name}</Strong>

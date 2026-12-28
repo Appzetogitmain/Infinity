@@ -132,3 +132,54 @@ describe('what may be sent', () => {
     expect(venueInputSchema.safeParse({ ...venue, openTime: '06:00' }).success).toBe(false)
   })
 })
+
+describe('closed days', () => {
+  const term = { startDay: '2027-01-01', endDay: '2027-01-31', frozenDays: 0, closedDays: 0, freezeFrom: null, freezeTo: null }
+  const repairs = [{ from: '2027-01-10', to: '2027-01-14' }]
+
+  it('makes a membership last exactly that much longer, and gives it back when the venue opens early', () => {
+    const closed = r.replan(term, repairs)
+    expect(closed).toEqual({ startDay: '2027-01-01', endDay: '2027-02-05', frozenDays: 0, closedDays: 5 })
+    // Saving the same closures again changes nothing.
+    expect(r.replan({ ...term, ...closed, closed: repairs }, repairs)).toEqual(closed)
+    const early = [{ from: '2027-01-10', to: '2027-01-11' }]
+    expect(r.replan({ ...term, ...closed, closed: repairs }, early)).toMatchObject({ endDay: '2027-02-02', closedDays: 2 })
+    expect(r.replan({ ...term, ...closed, closed: repairs }, [])).toMatchObject({ endDay: term.endDay, closedDays: 0 })
+  })
+
+  it('counts only days inside the membership, also those that were added', () => {
+    expect(r.replan(term, [{ from: '2026-12-01', to: '2027-01-02' }])).toMatchObject({ endDay: '2027-02-02', closedDays: 2 })
+    expect(r.replan(term, [{ from: '2027-01-31', to: '2027-02-04' }])).toMatchObject({ endDay: '2027-02-05', closedDays: 5 })
+    expect(r.replan(term, [{ from: '2027-02-01', to: '2027-02-04' }])).toMatchObject({ endDay: term.endDay, closedDays: 0 })
+  })
+
+  it('does not use up freeze days while the venue is closed', () => {
+    const frozen = { ...term, endDay: '2027-02-10', frozenDays: 10, freezeFrom: '2027-01-08', freezeTo: '2027-01-17' }
+    expect(r.replan(frozen, repairs)).toMatchObject({ endDay: '2027-02-10', frozenDays: 5, closedDays: 5 })
+  })
+
+  it('moves a renewal by the days before it and adds its own', () => {
+    const renewal = { ...term, startDay: '2027-02-01', endDay: '2027-02-28' }
+    expect(r.replan(renewal, [{ from: '2027-02-10', to: '2027-02-11' }], { shift: 3 })).toEqual({
+      startDay: '2027-02-04', endDay: '2027-03-05', frozenDays: 0, closedDays: 2,
+    })
+  })
+
+  it('refuses entry on a closed day, and gives back no more than the days that were paid', () => {
+    const closed = { ...term, ...r.replan(term, repairs), closed: repairs }
+    expect(r.membershipProblem(closed, '2027-01-12')).toContain('closed')
+    expect(r.membershipProblem(closed, '2027-01-15')).toBe('')
+    const sold = { ...closed, totalPaise: 310_000, joiningFeePaise: 0, months: 1 }
+    // 9 of 31 days were used. The closed days ahead are not money.
+    expect(r.membershipRefund(sold, '2027-01-09', true)).toBe(220_000)
+    expect(r.membershipEarned(sold, '2027-02-05')).toBe(0)
+    expect(r.membershipEarned(sold, '2027-02-06')).toBe(310_000)
+  })
+})
+
+it('gives everything back until the start when the trainer changed', () => {
+  const startsAt = new Date('2027-01-05T10:00:00Z')
+  const late = new Date('2027-01-05T09:59:00Z')
+  expect(r.bookingRefund(20_000, startsAt, late)).toBe(0)
+  expect(r.bookingRefund(20_000, startsAt, late, true)).toBe(20_000)
+})

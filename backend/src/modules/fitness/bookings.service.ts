@@ -1,4 +1,5 @@
 import { HOLD_MINUTES, OFFER_MINUTES, DAYS_AHEAD, type BookClass, type BookingDto, type BookingState, type BuyDayPass, type reviewInputSchema } from '@contracts/fitness'
+import type { ChangeSession } from '@contracts/fitness/partner'
 import type { z } from 'zod'
 import { db } from '@/config/database'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
@@ -6,9 +7,10 @@ import { postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { holdsPlace, startingAt } from './fitness.flow'
-import { DAY, MINUTE, addDays, bookingRefund, bookingTotal, dayIn, entryProblem, membershipProblem, missedProblem, startOfDay } from './rules'
+import { DAY, HOUR, MINUTE, addDays, bookingRefund, bookingTotal, dayIn, entryProblem, membershipProblem, missedProblem, startOfDay, toDate } from './rules'
+import { moment, tell } from './tell'
 import { termOf } from './terms'
-import { daysBetween, lockSession, waitingInLine } from './sessions.service'
+import { change as saveSession, daysBetween, getOwn, lockSession, waitingInLine } from './sessions.service'
 
 /** Places in classes, and day passes. Every booking is an order of the module "fitness". */
 
@@ -24,11 +26,15 @@ const open = ['awaiting_payment', 'waitlisted', 'confirmed', 'checked_in']
 
 const paidOf = (row: Row) => (row.paymentStatus === 'paid' ? Number(row.order.totalPaise) : 0)
 
+/** Another trainer gives the class than when this was booked. */
+const hasNewTrainer = ({ session, createdAt }: Row) => Boolean(session?.trainerChangedAt && createdAt < session.trainerChangedAt)
+const refundOf = (paidPaise: number, row: Row, now: Date) => bookingRefund(paidPaise, row.startsAt, now, hasNewTrainer(row))
+
 function cancelOf(row: Row, now: Date) {
   const status = row.order.status
   const isUnpaid = status === 'awaiting_payment' && row.paymentStatus === 'due'
   const canCancel = isUnpaid || (['awaiting_payment', 'waitlisted', 'confirmed'].includes(status) && now < row.startsAt)
-  return { canCancel, cancelRefundPaise: canCancel ? bookingRefund(paidOf(row), row.startsAt, now) : 0 }
+  return { canCancel, cancelRefundPaise: canCancel ? refundOf(paidOf(row), row, now) : 0 }
 }
 
 function toDto(row: Row, waitlistNumber: number | null): BookingDto {
@@ -44,7 +50,7 @@ function toDto(row: Row, waitlistNumber: number | null): BookingDto {
     },
     session: session && {
       id: session.id, name: session.name, category: session.category as NonNullable<BookingDto['session']>['category'],
-      trainerName: session.trainerName, note: session.note,
+      trainerName: session.trainerName, note: session.note, trainerBefore: hasNewTrainer(row) ? session.trainerBefore : '',
       lengthMinutes: Math.round((session.endsAt.getTime() - session.startsAt.getTime()) / MINUTE),
     },
     startsAt: row.startsAt.toISOString(),
@@ -220,6 +226,10 @@ export async function buyDayPass(customer: Customer, input: BuyDayPass, idempote
   if (input.day < today || input.day > addDays(today, DAYS_AHEAD)) {
     throw ApiError.validation({ day: `Choose a day from today to ${DAYS_AHEAD} days ahead.` })
   }
+  const day = toDate(input.day)
+  if (await db.fitnessClosure.count({ where: { venueId: venue.id, fromDay: { lte: day }, toDay: { gte: day } } })) {
+    throw ApiError.validation({ day: 'It is closed on this day.' })
+  }
   const startsAt = startOfDay(input.day)
   const same = { kind: 'day_pass', venueId: venue.id, startsAt, order: { customerId: customer.id, status: { in: open } } }
   if (await db.fitnessBooking.count({ where: same })) throw ApiError.conflict('You already have a day pass for that day.', 'ALREADY_BOOKED')
@@ -240,27 +250,51 @@ export async function buyDayPass(customer: Customer, input: BuyDayPass, idempote
 
 /* ---------- Changing ---------- */
 
-/** Gives free places to those who wait, strictly in order. The class must be locked. */
-async function offerPlaces(tx: Tx, sessionId: string) {
+type Offer = { orderId: string; customerId: string; name: string; until: Date }
+
+/** Gives free places to those who wait, strictly in order. The class must be locked. Tell them once it is saved. */
+async function offerPlaces(tx: Tx, sessionId: string): Promise<Offer[]> {
   const session = await tx.fitnessSession.findUniqueOrThrow({ where: { id: sessionId } })
-  if (session.status !== 'scheduled' || session.startsAt <= new Date()) return
+  if (session.status !== 'scheduled' || session.startsAt <= new Date()) return []
   let free = session.capacity - session.held
-  const line = await tx.fitnessBooking.findMany({ where: { sessionId, ...waitingInLine }, orderBy: inLine, take: 50 })
+  const line = await tx.fitnessBooking.findMany({ where: { sessionId, ...waitingInLine }, orderBy: inLine, take: 50, include: { order: { select: { customerId: true } } } })
   const until = new Date(Math.min(deadline(OFFER_MINUTES).getTime(), session.startsAt.getTime()))
+  const offers: Offer[] = []
   for (const next of line) {
     if (next.places > free) break
     free -= next.places
     await tx.fitnessBooking.update({ where: { orderId: next.orderId }, data: { deadlineAt: until } })
     await tx.fitnessSession.update({ where: { id: sessionId }, data: { held: { increment: next.places } } })
+    offers.push({ orderId: next.orderId, customerId: next.order.customerId, name: session.name, until })
   }
+  return offers
 }
+const tellOffers = (offers: Offer[]) =>
+  offers.forEach((offer) => tell(offer, 'A place opened for you', `${offer.name}: take it before ${moment(offer.until)}, or it goes to the next person.`))
 
 /** Offers what is free in one class now, such as after it got more places. */
-export const offerFree = (sessionId: string) =>
-  db.$transaction(async (tx) => {
+export async function offerFree(sessionId: string) {
+  const offers = await db.$transaction(async (tx) => {
     await lockSession(tx, sessionId)
-    await offerPlaces(tx, sessionId)
+    return offerPlaces(tx, sessionId)
   })
+  tellOffers(offers)
+}
+
+/** The partner changes a class. With more places the waitlist does not wait for the next sweep. */
+export async function changeSession(venueId: string, id: string, input: ChangeSession) {
+  const { hasNewTrainer: isNew } = await saveSession(venueId, id, input)
+  await offerFree(id)
+  if (isNew) {
+    const rows = await db.fitnessBooking.findMany({
+      where: { sessionId: id, order: { status: { in: ['awaiting_payment', 'waitlisted', 'confirmed'] } } }, include: { order: true, session: true },
+    })
+    for (const { orderId, order, session } of rows) {
+      tell({ orderId, customerId: order.customerId }, `New trainer: ${input.trainerName}`, `${session!.name}, ${moment(session!.startsAt)}. If that does not suit you, cancel for free until it starts.`)
+    }
+  }
+  return getOwn(venueId, id)
+}
 
 type Change = {
   to: BookingState
@@ -275,6 +309,7 @@ type Change = {
 
 /** Every status change goes through here, so places are always given back and money is returned once. */
 async function move(id: string, { to, actorId, reason, check, refund, deadlineAt = null }: Change) {
+  let offers: Offer[] = []
   await changeOrderStatus({
     module, flow: startingAt('awaiting_payment'), id, to, actorId, reason,
     alsoSave: async (tx, before) => {
@@ -299,10 +334,11 @@ async function move(id: string, { to, actorId, reason, check, refund, deadlineAt
       await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `fitness-refund:${id}` })
       if (isOver && sessionId && holdsPlace(before.status, row.deadlineAt)) {
         await tx.fitnessSession.update({ where: { id: sessionId }, data: { held: { decrement: row.places } } })
-        await offerPlaces(tx, sessionId)
+        offers = await offerPlaces(tx, sessionId)
       }
     },
   })
+  tellOffers(offers)
 }
 
 export async function cancelOwn(customerId: string, id: string, reason: string) {
@@ -312,15 +348,19 @@ export async function cancelOwn(customerId: string, id: string, reason: string) 
     check: (row) => {
       if (!cancelOf(row, new Date()).canCancel) throw ApiError.conflict('This booking can no longer be cancelled.', 'NOT_ALLOWED')
     },
-    refund: (paid, row) => bookingRefund(paid, row.startsAt, new Date()),
+    refund: (paid, row) => refundOf(paid, row, new Date()),
   })
   return get({ customerId }, id)
 }
 
 /** The venue or an admin cancels: the customer gets everything back, however late it is. */
 export async function cancelFor(scope: Scope, id: string, reason: string, actorId?: string) {
-  await find(scope, id)
+  const { order, session, startsAt } = await find(scope, id)
   await move(id, { to: 'cancelled', reason, ...(actorId ? { actorId } : {}), refund: (paid) => paid })
+  // Not when the customer caused it, such as by freezing the membership.
+  if (order.customerId !== actorId) {
+    tell({ orderId: id, customerId: order.customerId }, 'Your booking was cancelled', `${session ? `${session.name}, ${moment(startsAt)}` : 'Day pass'}. ${reason}`)
+  }
   return get(scope, id)
 }
 
@@ -437,12 +477,14 @@ export async function review(customerId: string, id: string, input: z.infer<type
 
 /* ---------- What the clock does ---------- */
 
+const REMIND_HOURS = 2
+
 const ids = async (where: Prisma.FitnessBookingWhereInput) =>
   (await db.fitnessBooking.findMany({ where, select: { orderId: true }, take: 500 })).map(({ orderId }) => orderId)
 
 /** Work the sweep still has to do. Each piece is done on its own, so one that fails does not stop the others. */
 export async function overdue(now = new Date()): Promise<(() => Promise<unknown>)[]> {
-  const [paid, unpaid, unanswered, tooLate, visited, missed, orphans, freed] = await Promise.all([
+  const [paid, unpaid, unanswered, tooLate, visited, missed, orphans, freed, soon] = await Promise.all([
     ids({ paymentStatus: 'paid', order: { status: 'awaiting_payment' } }),
     ids({ paymentStatus: 'due', deadlineAt: { lt: now }, order: { status: 'awaiting_payment' } }),
     ids({ deadlineAt: { lt: now }, order: { status: 'waitlisted' } }),
@@ -452,6 +494,10 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
     ids({ session: { status: 'cancelled' }, order: { status: { in: ['awaiting_payment', 'waitlisted', 'confirmed'] } } }),
     db.fitnessSession.findMany({
       where: { status: 'scheduled', startsAt: { gt: now }, bookings: { some: waitingInLine } }, select: { id: true }, take: 500,
+    }),
+    db.fitnessBooking.findMany({
+      where: { kind: 'class', remindedAt: null, startsAt: { gt: now, lt: new Date(now.getTime() + REMIND_HOURS * HOUR) }, order: { status: 'confirmed' } },
+      include: { order: true, session: true, venue: true }, take: 500,
     }),
   ])
   const expire = (reason: string, check: (row: Row) => boolean) => (id: string) => () =>
@@ -465,5 +511,11 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
     ...missed.map((id) => () => move(id, { to: 'no_show' })),
     ...orphans.map((id) => () => cancelFor('all', id, 'The class was cancelled.')),
     ...freed.map(({ id }) => () => offerFree(id)),
+    ...soon.map(({ orderId, order, session, venue, startsAt, createdAt }) => async () => {
+      const { count } = await db.fitnessBooking.updateMany({ where: { orderId, remindedAt: null }, data: { remindedAt: now } })
+      // Someone who booked a moment ago knows it.
+      const isNew = createdAt.getTime() > startsAt.getTime() - REMIND_HOURS * HOUR
+      if (count && !isNew) tell({ orderId, customerId: order.customerId }, `${session!.name} starts at ${moment(startsAt)}`, `At ${venue.name}. Entry opens 30 minutes before.`)
+    }),
   ]
 }

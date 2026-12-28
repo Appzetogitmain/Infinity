@@ -4,8 +4,10 @@ import type { OwnedVenueDto } from '@contracts/fitness/partner'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
-import type { FitnessPlan, FitnessVenue } from '@/generated/prisma/client'
+import type { FitnessClosure, FitnessPlan, FitnessVenue } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { dayIn, toDate } from './rules'
+import { closedOf } from './terms'
 
 /** Gyms and studios, and the plans they sell. */
 
@@ -22,13 +24,16 @@ export const pointOf = ({ latitude, longitude }: Partial<Point>): Point | null =
   latitude === undefined || longitude === undefined ? null : { latitude, longitude }
 export const kmBetween = (a: Point, b: Point) => Math.round(metersBetween(a, b) / 100) / 10
 
-const onSale = { plans: { where: { isActive: true }, orderBy: [{ months: 'asc' as const }, { pricePaise: 'asc' as const }] } }
+const onSale = () => ({
+  plans: { where: { isActive: true }, orderBy: [{ months: 'asc' as const }, { pricePaise: 'asc' as const }] },
+  closures: { where: { toDay: { gte: toDate(dayIn(new Date())) } }, orderBy: { fromDay: 'asc' as const } },
+})
 
 const planDto = ({ id, name, months, pricePaise, joiningFeePaise, freezeDays, includesClasses, refundUnused, isActive }: FitnessPlan): PlanDto => ({
   id, name, months, pricePaise, joiningFeePaise, freezeDays, includesClasses, refundUnused, isActive,
 })
 
-function venueDto(row: FitnessVenue & { plans: FitnessPlan[] }, from: Point | null): VenueDto {
+function venueDto(row: FitnessVenue & { plans: FitnessPlan[]; closures: FitnessClosure[] }, from: Point | null): VenueDto {
   return {
     id: row.id,
     name: row.name,
@@ -48,6 +53,7 @@ function venueDto(row: FitnessVenue & { plans: FitnessPlan[] }, from: Point | nu
     rating: ratingOf(row),
     ratingCount: row.ratingCount,
     distanceKm: from && kmBetween(row, from),
+    closures: row.closures.map((closure) => ({ ...closedOf([closure])[0]!, reason: closure.reason })),
   }
 }
 
@@ -63,7 +69,7 @@ export async function browse({ search, venueType, ...place }: z.infer<typeof bro
       ...(from ? boxAround(from, NEAR_KM) : {}),
       ...(search ? { OR: [{ name: contains }, { area: contains }, { sessions: { some: { name: contains, startsAt: { gt: new Date() }, status: 'scheduled' } } }] } : {}),
     },
-    include: onSale,
+    include: onSale(),
     orderBy: { name: 'asc' },
     take: 200,
   })
@@ -72,7 +78,7 @@ export async function browse({ search, venueType, ...place }: z.infer<typeof bro
 }
 
 export async function page(id: string): Promise<VenuePage> {
-  const row = await db.fitnessVenue.findFirst({ where: { id, isActive: true }, include: onSale })
+  const row = await db.fitnessVenue.findFirst({ where: { id, isActive: true }, include: onSale() })
   if (!row) throw ApiError.notFound('Venue')
   return { venue: venueDto(row, null), plans: row.plans.map(planDto) }
 }

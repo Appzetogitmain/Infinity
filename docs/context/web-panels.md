@@ -9,6 +9,7 @@
 - Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. Fitness is on its branch. The other modules show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
 - Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
+- Vendor panel at `/vendor`: login by phone and code, and all pages for Fitness
 - Developer panel: login, system health, module switches and keys
 - Developer panel page "Order Sounds": hear, choose, add and delete the sound that rings for a new order. Checked in a browser with stand-in API answers, not yet against the real server.
 
@@ -18,14 +19,15 @@
 
 ## Next
 
-- Vendor panel, which is only a first page now
+- Food and Grocery in the vendor panel
 
 ## Blocked
 
-- The vendor panel needs partner login in core
+- Nothing
 
 ## Log
 
+- 2026-12-28, ratneshranve: `/vendor` has a login by phone and code (`src/vendor`) and the whole panel for owners of a gym (`src/modules/fitness/vendor`). Another module is plugged in in `VendorPanel.tsx`. `ImageField` of `src/admin/look.tsx` takes `upload`, for pages outside the admin panel. Seen in a browser with made-up answers.
 - 2026-12-26, ratneshranve: Fitness has a page "Activities & Pictures" for the tiles of the Customer app. Not tried with a real admin login.
 - 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.

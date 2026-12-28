@@ -68,10 +68,11 @@ export function MembershipPage({ id }: { id: string }) {
       </>
     )
   }
-  const { plan, venue, freeze, status, startDay, endDay } = membership
+  const { plan, venue, freeze, closure, status, startDay, endDay } = membership
+  const isClosed = closure !== null && closure.from <= today() && closure.to >= today()
   const { label } = describeMembership(membership)
   const renewal = renewalDay(membership, DAYS_AHEAD)
-  const canEnter = status === 'active' && startDay <= today()
+  const canEnter = status === 'active' && startDay <= today() && !isClosed
   const resume = async () => {
     setBusy(true)
     setProblem('')
@@ -101,6 +102,13 @@ export function MembershipPage({ id }: { id: string }) {
           </View>
         )}
         {canEnter && <EntryCode id={id} kind="membership" onClose={() => void update()} />}
+        {closure && (
+          <View style={box.card}>
+            <Label style={text.strong}>{isClosed ? `Closed until ${showDay(closure.to)}` : `Closed ${showDay(closure.from)} to ${showDay(closure.to)}`}</Label>
+            <Words>{closure.reason}</Words>
+            <Words>Your membership lasts longer by these days.</Words>
+          </View>
+        )}
         {freeze && (
           <View style={box.card}>
             <Label style={text.strong}>Frozen {showDay(freeze.from)} to {showDay(freeze.to)}</Label>

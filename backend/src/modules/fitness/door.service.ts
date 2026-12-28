@@ -29,9 +29,9 @@ async function venueFor(customerId: string, { kind, id }: z.infer<typeof askEntr
     if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
     return venue.id
   }
-  const { status, venue, startDay, endDay, freeze } = await memberships.get({ customerId }, id)
+  const { status, venue, startDay, endDay, freeze, closure } = await memberships.get({ customerId }, id)
   if (status !== 'active' && status !== 'frozen') throw ApiError.conflict('This membership is not active.', 'NOT_ACTIVE')
-  const problem = membershipProblem({ startDay, endDay, frozenDays: 0, freezeFrom: freeze?.from ?? null, freezeTo: freeze?.to ?? null }, dayIn(new Date()))
+  const problem = membershipProblem({ startDay, endDay, frozenDays: 0, freezeFrom: freeze?.from ?? null, freezeTo: freeze?.to ?? null, closed: closure ? [closure] : [] }, dayIn(new Date()))
   if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
   return venue.id
 }

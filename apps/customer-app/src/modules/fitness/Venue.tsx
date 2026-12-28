@@ -45,6 +45,12 @@ export function Venue({ id }: { id: string }) {
           <Words>{venue.openTime ? `Open ${venue.openTime} to ${venue.closeTime}` : 'Always open'}</Words>
           {venue.about !== '' && <Words>{venue.about}</Words>}
         </View>
+        {venue.closures.map((closure) => (
+          <View key={closure.from} style={box.card}>
+            <Label style={text.strong}>{closure.from === closure.to ? `Closed on ${showDay(closure.from)}` : `Closed ${showDay(closure.from)} to ${showDay(closure.to)}`}</Label>
+            <Words>{closure.reason}</Words>
+          </View>
+        ))}
         <Chips>
           <Chip icon={icons.pin} label="Directions" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`).catch(() => {})} />
           <Chip icon={icons.phone} label="Call" onPress={() => void Linking.openURL(`tel:+91${venue.phone}`).catch(() => {})} />

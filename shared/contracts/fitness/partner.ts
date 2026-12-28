@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bookingSchema, categories, daySchema, entries, levels, sessionSchema, venueInputSchema } from './index'
+import { bookingSchema, categories, closedSchema, daySchema, entries, levels, sessionSchema, venueInputSchema } from './index'
 import { paiseSchema } from '../orders'
 
 /** Contracts for the owner of a gym or studio in the Vendor app (M07). Money is whole paise. */
@@ -52,6 +52,21 @@ export type ChangeSession = z.infer<typeof changeSessionSchema>
 export const cancelSessionSchema = z.object({ reason: text(300).min(3, 'Tell the customers why.') })
 /** From one day to another, both counted in. For the timetable and for day passes. */
 export const timetableSchema = z.object({ from: daySchema, to: daySchema })
+
+/* ---------- Closed days ---------- */
+
+/** The longest closure, and how far ahead it can start. */
+export const MAX_CLOSED_DAYS = 180
+/** Classes and day passes on these days are cancelled with all money back. Memberships last that many days longer. */
+export const closureInputSchema = z
+  .object({ from: daySchema, to: daySchema, reason: text(300).min(3, 'Tell the customers why.') })
+  .refine(({ from, to }) => to >= from, { path: ['to'], message: 'The last day is before the first day.' })
+export type ClosureInput = z.infer<typeof closureInputSchema>
+export const closureSchema = z.object({ ...closedSchema.shape, id: z.uuid() })
+export type ClosureDto = z.infer<typeof closureSchema>
+
+/** The partner ends a membership: the member reads the reason and gets the unused days back. */
+export const endMembershipSchema = z.object({ reason: text(300).min(3, 'Tell the member why.') })
 
 export const rosterSchema = z.object({ session: sessionSchema, bookings: z.array(bookingSchema) })
 export type Roster = z.infer<typeof rosterSchema>

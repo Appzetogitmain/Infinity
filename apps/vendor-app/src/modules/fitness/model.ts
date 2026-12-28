@@ -55,6 +55,16 @@ export function showTime(iso: string) {
   return `${hour % 12 || 12}:${String(at.getUTCMinutes()).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`
 }
 export const showDate = (iso: string) => `${showDay(dayOf(iso))}, ${showTime(iso)}`
+/** The 6 digits of an entry code, from a QR code or typed with spaces. Undefined when there are none. */
+export const codeIn = (text: string) => /^\d{6}$/.exec(text.replace(/\s/g, ''))?.[0]
+/** "25-12-2026" or "2026-12-25" → "2026-12-25". Undefined when it is not a day. */
+export function toDay(text: string) {
+  const parts = text.trim().split(/[-/. ]+/)
+  const [year, month, date] = parts[0]?.length === 4 ? parts : [...parts].reverse()
+  const day = `${year}-${month?.padStart(2, '0')}-${date?.padStart(2, '0')}`
+  const at = new Date(`${day}T00:00:00Z`)
+  return parts.length === 3 && !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day) ? day : undefined
+}
 /** The moment of a day and a time in India. */
 export const momentOf = (day: string, time: string) => new Date(`${day}T${time}:00+05:30`).toISOString()
 

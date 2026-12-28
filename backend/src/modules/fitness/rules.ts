@@ -33,38 +33,81 @@ export const share = (paise: number, bps: number) => Math.round((paise * bps) / 
 /** A membership pays for the customer's own place, never for guests. */
 export const bookingTotal = (pricePaise: number, places: number, isCovered: boolean) => pricePaise * (places - (isCovered ? 1 : 0))
 
-/** All of it until 4 hours before, then nothing: the partner kept the place free. */
-export const bookingRefund = (paidPaise: number, startsAt: Date, now: Date) =>
-  now.getTime() <= startsAt.getTime() - FREE_CANCEL_HOURS * HOUR ? paidPaise : 0
+/**
+ * All of it until 4 hours before, then nothing: the partner kept the place free.
+ * With another trainer than the one that was booked, all of it until the class starts.
+ */
+export const bookingRefund = (paidPaise: number, startsAt: Date, now: Date, hasNewTrainer = false) =>
+  now.getTime() <= startsAt.getTime() - (hasNewTrainer ? 0 : FREE_CANCEL_HOURS * HOUR) ? paidPaise : 0
 
-type Term = { startDay: string; endDay: string; frozenDays: number; freezeFrom: string | null; freezeTo: string | null }
+/** Both days are counted in. */
+export type Days = { from: string; to: string }
+type Term = {
+  startDay: string
+  endDay: string
+  /** Days it was or will be frozen while the venue is open. */
+  frozenDays: number
+  freezeFrom: string | null
+  freezeTo: string | null
+  /** Days the venue is closed from the first to the last day. */
+  closedDays?: number
+  closed?: Days[]
+}
 type Sold = Term & { totalPaise: number; joiningFeePaise: number; months: number }
 
 const later = (a: string, b: string) => (a > b ? a : b)
 
-/** Days it can still be used after today, without the days it will be frozen. */
-export function unusedDays({ startDay, endDay, freezeFrom, freezeTo }: Term, today: string) {
-  const from = later(startDay, addDays(today, 1))
-  const frozen = freezeFrom && freezeTo ? daysFrom(later(freezeFrom, from), freezeTo) : 0
-  return Math.max(0, daysFrom(from, endDay) - frozen)
+/** The days from one to another that are in none of the ranges. */
+export function daysWithout({ from, to }: Days, ranges: Days[]) {
+  let count = 0
+  for (let day = from; day <= to; day = addDays(day, 1)) if (!ranges.some((range) => day >= range.from && day <= range.to)) count++
+  return count
 }
+
+/** The last day when each closed day adds one more day. The added days can be closed too. */
+export function endWithClosures(startDay: string, lastOpenDay: string, closed: Days[]) {
+  let closedDays = 0
+  for (;;) {
+    const range = { from: startDay, to: addDays(lastOpenDay, closedDays) }
+    const found = daysFrom(range.from, range.to) - daysWithout(range, closed)
+    if (found === closedDays) return { endDay: range.to, closedDays }
+    closedDays = found
+  }
+}
+
+/** The same membership after the closures changed, its freeze changed by some days, or the one before it ends later. */
+export function replan(term: Term, closed: Days[], { shift = 0, freeze = 0 } = {}) {
+  const { freezeFrom, freezeTo } = term
+  const inFreeze = (ranges: Days[]) => (freezeFrom && freezeTo ? daysWithout({ from: freezeFrom, to: freezeTo }, ranges) : 0)
+  // A day that is frozen and closed counts as closed, so it does not use up a freeze day.
+  const frozenDays = term.frozenDays + freeze + inFreeze(closed) - inFreeze(term.closed ?? [])
+  const startDay = addDays(term.startDay, shift)
+  const lastOpenDay = addDays(term.endDay, shift - term.frozenDays - (term.closedDays ?? 0) + frozenDays)
+  return { startDay, frozenDays, ...endWithClosures(startDay, lastOpenDay, closed) }
+}
+
+/** Days it can still be used after today, without the days it will be frozen or the venue is closed. */
+export const unusedDays = ({ startDay, endDay, freezeFrom, freezeTo, closed = [] }: Term, today: string) =>
+  daysWithout(
+    { from: later(startDay, addDays(today, 1)), to: endDay }, freezeFrom && freezeTo ? [...closed, { from: freezeFrom, to: freezeTo }] : closed
+  )
 
 /** Everything before the first day. After it the unused days when that is allowed, without the joining fee. */
 export function membershipRefund(sold: Sold, today: string, givesUnused: boolean) {
   if (today < sold.startDay) return sold.totalPaise
   if (!givesUnused) return 0
-  const valid = daysFrom(sold.startDay, sold.endDay) - sold.frozenDays
+  const valid = daysFrom(sold.startDay, sold.endDay) - sold.frozenDays - (sold.closedDays ?? 0)
   return valid > 0 ? Math.floor(((sold.totalPaise - sold.joiningFeePaise) * Math.min(valid, unusedDays(sold, today))) / valid) : 0
 }
 
 /**
  * What the venue has earned so far: the joining fee on the first day and one month's share each time a month is over.
- * So there is money to give back when a venue closes. Frozen days move the months.
+ * So there is money to give back when a venue closes. Frozen and closed days move the months.
  */
-export function membershipEarned({ totalPaise, joiningFeePaise, months, startDay, frozenDays }: Sold, today: string) {
+export function membershipEarned({ totalPaise, joiningFeePaise, months, startDay, frozenDays, closedDays = 0 }: Sold, today: string) {
   if (today < startDay) return 0
   let done = 0
-  while (done < months && addDays(addMonths(startDay, done + 1), frozenDays) <= today) done++
+  while (done < months && addDays(addMonths(startDay, done + 1), frozenDays + closedDays) <= today) done++
   return joiningFeePaise + Math.floor(((totalPaise - joiningFeePaise) * done) / months)
 }
 
@@ -78,6 +121,7 @@ export const isFrozenOn = ({ freezeFrom, freezeTo }: Pick<Term, 'freezeFrom' | '
 export function membershipProblem(term: Term, day: string) {
   if (day < term.startDay) return `This membership starts on ${term.startDay}.`
   if (day > term.endDay) return 'This membership has ended.'
+  if (term.closed?.some(({ from, to }) => covers(from, to, day))) return 'The venue is closed on this day.'
   return isFrozenOn(term, day) ? 'This membership is frozen.' : ''
 }
 

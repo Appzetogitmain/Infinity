@@ -4,14 +4,14 @@ import { planInputSchema, planSchema, reviewSchema } from '@shared/contracts/fit
 import type { PlanDto } from '@shared/contracts/fitness'
 import { earningsSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
-import { Building2, CreditCard, Dumbbell, Star, Ticket, Wallet } from 'lucide-react-native'
+import { Building2, CalendarX2, CreditCard, Dumbbell, Star, Ticket, Wallet } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Tag, Text, Toggle } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { dayOf, inForm, plural, rupees, showDay, toCount, toPaise } from './model'
 
-export type MorePage = 'plans' | 'day-passes' | 'earnings' | 'reviews' | 'details' | 'new-venue'
+export type MorePage = 'plans' | 'day-passes' | 'closures' | 'earnings' | 'reviews' | 'details' | 'new-venue'
 
 export function More({ venue, onOpen, children }: { venue: OwnedVenueDto; onOpen: (page: MorePage) => void; children: ReactNode }) {
   return (
@@ -30,6 +30,7 @@ export function More({ venue, onOpen, children }: { venue: OwnedVenueDto; onOpen
       </Box>
       <Heading>Your gyms and studios</Heading>
       <Box>
+        <MenuRow icon={CalendarX2} onPress={() => onOpen('closures')} sub="For repairs or a holiday. Memberships last longer" title="Closed days" />
         <MenuRow icon={Building2} onPress={() => onOpen('details')} sub="Address, timings, day pass and photo" title="Gym details" />
         <MenuRow icon={Dumbbell} onPress={() => onOpen('new-venue')} sub="Another branch or studio" title="Add one more" />
       </Box>

@@ -91,6 +91,9 @@ export function BookingPage({ id }: { id: string }) {
           <Label style={styles.when}>{whenOf(booking)}</Label>
           <Words>{[venue.name, venue.addressLine, venue.area, venue.city].filter(Boolean).join(', ')}</Words>
           {session && <Words>{categoryNames[session.category]} · {session.lengthMinutes} min · {session.trainerName}</Words>}
+          {session !== null && session.trainerBefore !== '' && (
+            <Words style={text.error}>{`The trainer changed from ${session.trainerBefore} to ${session.trainerName}. You can cancel for free until the class starts.`}</Words>
+          )}
           {session !== null && session.note !== '' && <Words>{session.note}</Words>}
         </View>
 
@@ -102,7 +105,7 @@ export function BookingPage({ id }: { id: string }) {
         {booking.isOffered && <Offer booking={booking} onDone={update} />}
         {booking.status === 'waitlisted' && !booking.isOffered && (
           <Words>
-            You are number {booking.waitlistNumber ?? '-'} on the waitlist. When it is your turn the place is offered to you for 30 minutes. Please look here now and then: we cannot send a notification yet.
+            You are number {booking.waitlistNumber ?? '-'} on the waitlist. When it is your turn the place is offered to you for 30 minutes. We send a notification if your phone allows it, but please also look here now and then.
           </Words>
         )}
         {booking.status === 'confirmed' && <EntryCode id={id} kind="booking" onClose={() => void update()} />}

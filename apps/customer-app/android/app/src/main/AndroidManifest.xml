@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- News about a booking, such as a place that opened. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"
@@ -29,6 +32,16 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+      <service
+        android:name=".NoticesService"
+        android:exported="false">
+        <intent-filter>
+          <action android:name="com.google.firebase.MESSAGING_EVENT" />
+        </intent-filter>
+      </service>
+      <!-- For the notifications that Android draws by itself (NoticesPackage.kt). -->
+      <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="news" />
+      <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notice" />
       <!-- Lets the camera write the profile photo into the app (PickerModule.kt). -->
       <provider
         android:name="androidx.core.content.FileProvider"

@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: the admin top bar shows the open module's icon in its colour and has a smaller search bar; dashboards have no heading card.
 - 2026-12-28, rituRajsinghchouhan: the Beauty admin has a page Banners for the pictures on the first page of Beauty in the Customer app.
 - 2026-12-28, shubhamjamliya: the sidebar module box is its own list (`src/admin/ModuleSwitcher.tsx`), a popover that slides out over the page beside the sidebar, with an icon and colour for each module, and the sidebar shows no scrollbar. The list starts with Food, then Grocery.
 - 2026-12-28, pet care developer: Pet Care pages for packs, sitting, training, transport, photo sessions, farm visits, shop, adoption and insurance, and a pause for partners. Checked in a browser with a stand-in for the database.

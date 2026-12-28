@@ -2,12 +2,14 @@ import type { z } from 'zod'
 import { slotKinds } from '@contracts/fitness'
 import type { AdminResourceDto, browseResourcesSchema, Close, ClosureDto, OwnedResourceDto, ResourceDto, ResourceInput, SlotDto } from '@contracts/fitness/resources'
 import { SLOT_DAYS } from '@contracts/fitness/resources'
+import { appointmentServices } from '@contracts/fitness/services'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { boxAround } from '@/core/location/geo'
 import type { FitnessResource, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { DAY, addDays, dayIn } from './rules'
+import { DAY, addDays, dayIn, toDate } from './rules'
+import { sells } from './services.service'
 import { clash, daysSpan, slotsOf, type Span } from './slots'
 import { NEAR_KM, kmBetween, pointOf, ratingOf } from './venues.service'
 
@@ -61,7 +63,10 @@ export async function takeResources(tx: Tx, resources: (Linked & { name: string;
 
 /* ---------- Customers ---------- */
 
-const bookable = { isActive: true, approvalStatus: 'approved', venue: { isActive: true } } satisfies Prisma.FitnessResourceWhereInput
+/** A court while its venue sells courts, a trainer while it sells any kind of appointment. */
+const bookable = {
+  isActive: true, approvalStatus: 'approved', OR: [{ kind: 'space', venue: sells('sports_facility') }, ...appointmentServices.map((service) => ({ kind: 'trainer', venue: sells(service) }))],
+} satisfies Prisma.FitnessResourceWhereInput
 const withVenue = { venue: true } satisfies Prisma.FitnessResourceInclude
 type Row = Prisma.FitnessResourceGetPayload<{ include: typeof withVenue }>
 
@@ -80,7 +85,7 @@ export async function browse({ kind, venueId, skill, ...place }: z.infer<typeof 
   const rows = await db.fitnessResource.findMany({
     where: {
       ...bookable, kind,
-      venue: { isActive: true, ...(from && !venueId ? boxAround(from, NEAR_KM) : {}) },
+      venue: from && !venueId ? boxAround(from, NEAR_KM) : {},
       ...(venueId ? { venueId } : {}),
       ...(skill ? { skills: { has: skill } } : {}),
     },
@@ -98,8 +103,10 @@ export async function bookableResource(id: string) {
 export const get = async (id: string) => toDto(await bookableResource(id), null)
 
 export async function slotsFor(row: FitnessResource, day: string) {
-  const { uses, closed } = await takenIn(db, row, daysSpan(day, day))
-  return slotsOf(row, day, uses, closed, new Date())
+  const [{ uses, closed }, isClosed] = await Promise.all([
+    takenIn(db, row, daysSpan(day, day)), db.fitnessVenueClosure.count({ where: { venueId: row.venueId, fromDay: { lte: toDate(day) }, toDay: { gte: toDate(day) } } }),
+  ])
+  return slotsOf(row, day, uses, isClosed ? [daysSpan(day, day)] : closed, new Date())
 }
 const clean = (slots: Awaited<ReturnType<typeof slotsFor>>): SlotDto[] =>
   slots.map(({ startsAt, pricePaise, isPeak, isFree }) => ({ startsAt, pricePaise, isPeak, isFree }))

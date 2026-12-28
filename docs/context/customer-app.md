@@ -39,6 +39,8 @@
 ## Log
 
 - 2026-12-28, pet care developer: Pet Care has packs, sitting, training, a shop, transport, photo sessions, adoption, insurance and farm animals. Seen in the browser preview with a stand-in for the database, not on a phone.
+- 2026-12-28, ratneshranve: on Node 22 `npm test` fails here with "Unknown file extension .ts", for every module. `node --experimental-strip-types --test` works, as in the script of the Vendor app. Not changed.
+- 2026-12-28, ratneshranve: notifications (`src/notices.ts`, `NoticesPackage.kt`), for every module. They need `android/app/google-services.json` for `com.infinity.customer` (not in Git); without it the app works and gets none. New package `qrcode-generator` (no native code). Run `npm install` and rebuild. The Android code compiles; not tried on a phone. iPhone has no notifications yet.
 - 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
 - 2026-12-28, pet care developer: Pet Care can now book boarding and daycare. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.
@@ -56,5 +58,3 @@
 - 2026-12-25, Aman: Google's own map on the address page (`src/AddressMap.tsx`) and the ride pages, with the free map as fallback (`src/googleMap.ts`). A build needs `GOOGLE_MAPS_ANDROID_API_KEY` in `backend/.env`; without it only the free map shows. Run `npm install` again: `react-native-maps` is new. See decision 0005.
 - 2026-12-25, Ankit: the app icon now shows the whole logo with its words, like the other two apps. `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-logo.png`.
 - 2026-12-25, Ankit: new top of the login page. The logo of the splash glides to its place there while the white melts away, so `LoginScreen` is now mounted under the splash (`handoff` in `App.tsx`). Without the splash, for example after logging out, the infinity sign forms from a flowing ribbon (`design/login`). The About page still shows the old "I" logo.
-- 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.
-- 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.

@@ -12,6 +12,7 @@ export const api = <T extends z.ZodType>(path: string, schema: T, options?: { me
 export const day = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })
 
 const statuses: Record<string, [string, Tone]> = {
+  requested: ['To answer', 'amber'],
   awaiting_payment: ['Awaiting payment', 'amber'],
   waitlisted: ['Waitlisted', 'violet'],
   confirmed: ['Confirmed', 'green'],

@@ -3,6 +3,9 @@ import { Linking, StyleSheet, View } from 'react-native'
 import { z } from 'zod'
 import { bookingSchema, DAYS_AHEAD, membershipQuoteSchema, membershipSchema, reviewSchema, venuePageSchema, venueTypeNames } from '@shared/contracts/fitness'
 import type { PlanDto, VenueDto } from '@shared/contracts/fitness'
+import type { PlanRules } from '@shared/contracts/fitness'
+import { serviceNames } from '@shared/contracts/fitness/services'
+import type { ServiceId } from '@shared/contracts/fitness/services'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
@@ -10,6 +13,8 @@ import { Label } from '../../ui'
 import { Timetable } from './Classes'
 import { daysFrom, fullDay, plural, showDay, today } from './model'
 import { Body, box, Btn, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Stars, StatusPill, text, v, Words } from './parts'
+import { CouponField, noDiscount } from './Coupon'
+import { VenueBatches, VenueOffers } from './Packages'
 import { Caution } from './Pay'
 import { VenueResources } from './Slots'
 import { useFitness } from './store'
@@ -46,6 +51,12 @@ export function Venue({ id }: { id: string }) {
           <Words>{venue.openTime ? `Open ${venue.openTime} to ${venue.closeTime}` : 'Always open'}</Words>
           {venue.about !== '' && <Words>{venue.about}</Words>}
         </View>
+        {venue.closures.map((closure) => (
+          <View key={closure.from} style={box.card}>
+            <Label style={text.strong}>{closure.from === closure.to ? `Closed on ${showDay(closure.from)}` : `Closed ${showDay(closure.from)} to ${showDay(closure.to)}`}</Label>
+            <Words>{closure.reason}</Words>
+          </View>
+        ))}
         <Chips>
           <Chip icon={icons.pin} label="Directions" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`).catch(() => {})} />
           <Chip icon={icons.phone} label="Call" onPress={() => void Linking.openURL(`tel:+91${venue.phone}`).catch(() => {})} />
@@ -73,8 +84,12 @@ export function Venue({ id }: { id: string }) {
                   {[plural(plan.months, 'month'), plan.freezeDays ? `${plural(plan.freezeDays, 'freeze day')}` : ''].filter(Boolean).join(' · ')}
                 </Words>
               </View>
-              <Label style={styles.price}>{rupees(plan.pricePaise)}</Label>
+              <View>
+                {plan.rules.listPricePaise > plan.pricePaise && <Label style={styles.old}>{rupees(plan.rules.listPricePaise)}</Label>}
+                <Label style={styles.price}>{rupees(plan.pricePaise)}</Label>
+              </View>
             </View>
+            {rulesText(plan.rules) !== '' && <Words style={text.small}>{rulesText(plan.rules)}</Words>}
             {plan.includesClasses && (
               <View style={box.row}>
                 <StatusPill label="Classes included" tone="done" />
@@ -85,6 +100,8 @@ export function Venue({ id }: { id: string }) {
 
         <VenueResources kind="space" venueId={venue.id} />
         <VenueResources kind="trainer" venueId={venue.id} />
+        <VenueOffers venueId={venue.id} />
+        <VenueBatches venueId={venue.id} />
         <SectionHead icon={icons.clock} title="Classes here" />
         <Timetable query={`&venueId=${venue.id}`} />
         <Reviews id={venue.id} />
@@ -92,10 +109,18 @@ export function Venue({ id }: { id: string }) {
       {buying === 'day-pass' ? (
         <DayPassSheet onClose={() => setBuying(undefined)} venue={venue} />
       ) : (
-        buying && <PlanSheet onClose={() => setBuying(undefined)} plan={buying} />
+        buying && <PlanSheet onClose={() => setBuying(undefined)} plan={buying} venueId={venue.id} />
       )}
     </>
   )
+}
+
+/** What a plan allows, in words. */
+function rulesText({ visitsPerDay, totalVisits, accessFrom, accessTo, services, trainingSessions, needsSlot }: PlanRules) {
+  return [
+    services.length ? services.map((one) => serviceNames[one as ServiceId] ?? '').filter(Boolean).join(', ') : '', trainingSessions ? `${trainingSessions} training sessions` : '', accessFrom ? `${accessFrom} to ${accessTo} only` : '',
+    totalVisits ? `${totalVisits} visits in all` : '', visitsPerDay > 1 ? `${visitsPerDay} visits a day` : '', needsSlot ? 'book a gym time first' : '',
+  ].filter(Boolean).join(' · ')
 }
 
 function Reviews({ id }: { id: string }) {
@@ -160,23 +185,25 @@ function DayPassSheet({ venue, onClose }: { venue: VenueDto; onClose: () => void
  * Buys a plan. With `from` it is a renewal, which starts right after the membership before it. With `upgradeFrom` it takes the
  * place of that membership today, and what is unused of it lowers the price.
  */
-export function PlanSheet({ plan, from, upgradeFrom, onClose }: { plan: Pick<PlanDto, 'id' | 'name' | 'refundUnused' | 'freezeDays'>; from?: string; upgradeFrom?: string; onClose: () => void }) {
+export function PlanSheet({ plan, venueId, from, upgradeFrom, onClose }: { plan: Pick<PlanDto, 'id' | 'name' | 'refundUnused' | 'freezeDays'>; venueId: string; from?: string; upgradeFrom?: string; onClose: () => void }) {
   const { open, refresh } = useFitness()
   const [days] = useState(() => (from ? [from] : daysFrom(today(), DAYS_AHEAD)))
   const [startDay, setStartDay] = useState(days[0]!)
   const load = useCallback(() => api(`/fitness/memberships/quote?planId=${plan.id}&startDay=${startDay}${upgradeFrom ? `&upgradeFrom=${upgradeFrom}` : ''}`, membershipQuoteSchema), [plan.id, startDay, upgradeFrom])
   const { data: quote, error: failed, isLoading } = useLoad(load)
+  const [discount, setDiscount] = useState(noDiscount)
   const [isRead, setIsRead] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [key] = useState(newId)
+  const total = (quote?.totalPaise ?? 0) - discount.discountPaise
   const buy = async () => {
     if (!quote) return
     setBusy(true)
     setError('')
     try {
       const { id } = await api('/fitness/memberships', membershipSchema, {
-        body: { cautionRead: isRead, expectedTotalPaise: quote.totalPaise, planId: plan.id, startDay, upgradeFrom }, headers: { 'Idempotency-Key': key }, method: 'POST',
+        body: { cautionRead: isRead, coupon: discount.code, expectedTotalPaise: total, planId: plan.id, startDay, upgradeFrom }, headers: { 'Idempotency-Key': key }, method: 'POST',
       })
       refresh()
       onClose()
@@ -194,7 +221,7 @@ export function PlanSheet({ plan, from, upgradeFrom, onClose }: { plan: Pick<Pla
   )
   return (
     <Sheet
-      footer={<Btn busy={busy} disabled={!isRead || !quote || isLoading} label={quote ? `Continue, ${rupees(quote.totalPaise)}` : 'Continue'} onPress={() => void buy()} />}
+      footer={<Btn busy={busy} disabled={!isRead || !quote || isLoading} label={quote ? `Continue, ${rupees(total)}` : 'Continue'} onPress={() => void buy()} />}
       onClose={onClose}
       title={upgradeFrom ? `Upgrade to ${plan.name}` : from ? `Renew ${plan.name}` : plan.name}
     >
@@ -214,7 +241,9 @@ export function PlanSheet({ plan, from, upgradeFrom, onClose }: { plan: Pick<Pla
           {line('Plan', rupees(quote.pricePaise))}
           {quote.joiningFeePaise > 0 && line('Joining fee', rupees(quote.joiningFeePaise))}
           {quote.creditPaise > 0 && line('Unused value of your membership', `− ${rupees(quote.creditPaise)}`)}
-          {line('To pay', rupees(quote.totalPaise))}
+          {discount.discountPaise > 0 && line('Coupon', `− ${rupees(discount.discountPaise)}`)}
+          {line('To pay', rupees(total))}
+          <CouponField key={quote.totalPaise} onChange={setDiscount} pricePaise={quote.totalPaise} value={discount} venueId={venueId} />
         </>
       ) : failed ? (
         <Notice body={from && !upgradeFrom ? 'This plan may no longer be sold. Open the gym to see its plans.' : failed} title="Could not load the price" />
@@ -237,4 +266,5 @@ const styles = StyleSheet.create({
   photo: { borderRadius: 22, height: 190, width: '100%' },
   block: { gap: 4 },
   price: { color: v.dark, fontSize: 16, fontWeight: '800' },
+  old: { color: v.muted, fontSize: 12, textAlign: 'right', textDecorationLine: 'line-through' },
 })

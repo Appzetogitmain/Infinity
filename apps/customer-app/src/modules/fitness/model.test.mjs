@@ -107,3 +107,34 @@ test('a cancelled booking no longer counts as booked', () => {
   assert.equal(m.bookingOf([at('cancelled'), at('expired'), { session: null, status: 'confirmed' }], 's'), undefined)
   assert.equal(m.bookingOf([at('cancelled'), at('waitlisted')], 's').status, 'waitlisted')
 })
+
+test('weights are typed in kilograms and kept in grams', () => {
+  assert.deepEqual(['64.5', '64,5', ' 70 ', '', 'abc', '1234', '64.55'].map(m.gramsOf), [64_500, 64_500, 70_000, null, undefined, undefined, undefined])
+})
+
+test('places are open by the clock in India, also after midnight, and never on a closed day', () => {
+  const at = (time) => new Date(`2027-01-05T${time}:00+05:30`)
+  const day = { closeTime: '22:00', closures: [], openTime: '06:00' }
+  const night = { ...day, closeTime: '02:00', openTime: '18:00' }
+  assert.deepEqual(['05:59', '06:00', '22:00'].map((time) => m.isOpenAt(day, at(time))), [false, true, false])
+  assert.deepEqual(['01:00', '12:00', '23:00'].map((time) => m.isOpenAt(night, at(time))), [true, false, true])
+  assert.equal(m.isOpenAt({ closeTime: '', closures: [], openTime: '' }, at('03:00')), true)
+  assert.equal(m.isOpenAt({ ...day, closures: [{ from: '2027-01-05', to: '2027-01-06' }] }, at('10:00')), false)
+})
+
+test('places are filtered by service, facilities, price and rating together', () => {
+  const venue = (id, more) => ({ closeTime: '', closures: [], facilities: ['Parking'], fromPaise: 99_900, id, openTime: '', rating: 4.5, services: ['yoga'], ...more })
+  const all = [venue('a'), venue('b', { facilities: [] }), venue('c', { fromPaise: null }), venue('d', { rating: 0 }), venue('e', { services: ['zumba'] })]
+  const ids = (filter) => m.pickVenues(all, { ...m.noVenueFilter, ...filter }).map(({ id }) => id).join('')
+  assert.equal(ids({}), 'abcde')
+  assert.deepEqual([ids({ facilities: ['Parking'] }), ids({ maxPaise: 100_000 }), ids({ minRating: 4 }), ids({ service: 'yoga' })], ['acde', 'abde', 'abce', 'abcd'])
+  assert.equal(ids({ facilities: ['Parking'], maxPaise: 100_000, minRating: 4, service: 'yoga' }), 'a')
+})
+
+test('a membership pays only for the classes its plan names, and always for a gym time', () => {
+  const member = { endDay: '2027-03-01', freeze: null, plan: { includesClasses: true }, rules: { services: ['yoga'] }, startDay: '2027-01-01', status: 'active', venue: { id: 'v' } }
+  const at = (category) => ({ category, startsAt: '2027-01-05T01:00:00Z', venue: { id: 'v' } })
+  const covers = (one, category) => m.coveringMembership([one], at(category), (kind) => kind) !== undefined
+  assert.deepEqual(['yoga', 'zumba', 'gym_slot'].map((kind) => covers(member, kind)), [true, false, true])
+  assert.deepEqual(['yoga', 'gym_slot'].map((kind) => covers({ ...member, plan: { includesClasses: false } }, kind)), [false, true])
+})

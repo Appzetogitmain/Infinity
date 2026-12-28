@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { serviceIds } from '@contracts/fitness/services'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -8,8 +9,15 @@ import { hashToken, newToken } from '@/core/auth/tokens'
 import { fitnessModule } from '../fitness.module'
 import { onBookingPaid } from '../bookings.service'
 import { onMembershipPaid } from '../memberships.service'
+import { onPackagePaid } from '../packages.service'
 import { DAY, HOUR, addDays, dayIn } from '../rules'
 import { sweep } from '../sweep'
+
+// These tests ask more often than one address may in a minute.
+vi.mock('@/middleware/rateLimiter', () => {
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next()
+  return { apiLimiter: pass, loginLimiter: pass }
+})
 
 /** Needs a database, so only GitHub runs it. */
 type Auth = { Authorization: string }
@@ -49,6 +57,7 @@ beforeAll(async () => {
     pincode: '452001', location: { latitude: 22.72, longitude: 75.86 }, dayPassPaise: 15_000,
   }).expect(201)
   venueId = venue.body.data.id
+  await call('put', `/partner/venues/${venueId}/setup`, owner.auth, { services: serviceIds, workplace: 'both', travelKm: 10, travelFeePaise: 5_000 }).expect(200)
   await call('get', `/venues/${venueId}`).expect(404)
   await call('post', `/admin/venues/${venueId}/approve`, admin).expect(200)
   await call('put', `/admin/venues/${venueId}/commission`, admin, { commissionBps: 1_000 }).expect(200)
@@ -60,10 +69,12 @@ afterAll(async () => {
   redis.disconnect()
 })
 
+/** Each class has its own trainer: nobody gives two at once. */
+let trainers = 0
 const addClass = async (capacity: number, inHours = 24, more = {}) =>
   (
     await call('post', `/partner/venues/${venueId}/sessions`, owner.auth, {
-      name: 'Morning Zumba', category: 'zumba', trainerName: 'Meera', startsAt: new Date(Date.now() + inHours * HOUR).toISOString(),
+      name: 'Morning Zumba', category: 'zumba', trainerName: `Meera ${++trainers}`, startsAt: new Date(Date.now() + inHours * HOUR).toISOString(),
       lengthMinutes: 60, pricePaise: price, capacity, ...more,
     }).expect(201)
   ).body.data[0].id as string
@@ -128,6 +139,28 @@ describe('classes', () => {
     expect(await balance(a)).toBe(price)
   })
 
+  it('offers the new places of a bigger class at once', async () => {
+    const sessionId = await addClass(1, 26)
+    const [a, b] = [await person('customer'), await person('customer')]
+    await book(a, sessionId).expect(201)
+    const waiting = (await book(b, sessionId)).body.data.id
+    await call('patch', `/partner/venues/${venueId}/sessions/${sessionId}`, owner.auth, { capacity: 2, note: '', trainerName: 'Meera' }).expect(200)
+    expect((await call('get', `/bookings/${waiting}`, b.auth)).body.data.isOffered).toBe(true)
+  })
+
+  it('shows paid day passes to the owner only', async () => {
+    const a = await person('customer')
+    const day = dayIn(new Date())
+    const pass = await call('post', '/day-passes', a.auth, { venueId, day, expectedTotalPaise: 15_000, cautionRead: true }).expect(201)
+    const path = `/partner/venues/${venueId}/day-passes?from=${day}&to=${day}`
+    expect((await call('get', path, owner.auth).expect(200)).body.data).toEqual([])
+    await db.$transaction((tx) => onBookingPaid(tx, pass.body.data.id, 15_000))
+    await sweep()
+    expect((await call('get', path, owner.auth)).body.data).toMatchObject([{ id: pass.body.data.id, status: 'confirmed' }])
+    await call('get', path, (await person('partner')).auth).expect(404)
+    await call('post', `/partner/venues/${venueId}/bookings/${pass.body.data.id}/no-show`, owner.auth).expect(409)
+  })
+
   it('needs an introduction first', async () => {
     const sessionId = await addClass(3, 30, { category: 'crossfit', entry: 'after_introduction' })
     await book(await person('customer'), sessionId).expect(409)
@@ -164,6 +197,53 @@ describe('memberships and the door', () => {
 
     const { laterPaise } = (await call('get', `/partner/venues/${venueId}/earnings`, owner.auth).expect(200)).body.data
     expect(laterPaise).toBe(300_000)
+  })
+
+  it('moves the end by the closed days, cancels what is booked on them, and takes them back', async () => {
+    const plan = await call('post', `/partner/venues/${venueId}/plans`, owner.auth, { name: 'Month', months: 1, pricePaise: 100_000 }).expect(201)
+    const a = await person('customer')
+    const today = dayIn(new Date())
+    const order = { planId: plan.body.data.id, startDay: today, expectedTotalPaise: 100_000, cautionRead: true }
+    const { id, endDay } = (await call('post', '/memberships', a.auth, order).expect(201)).body.data
+    await db.$transaction((tx) => onMembershipPaid(tx, id, 100_000))
+    await call('get', `/memberships/${id}`, a.auth).expect(200)
+    const sessionId = await addClass(3, 10 * 24)
+    const booked = (await book(a, sessionId).expect(201)).body.data.id
+    await payBooking(booked)
+    await sweep()
+
+    const from = dayIn(new Date(Date.now() + 10 * DAY))
+    const closure = { from, to: addDays(from, 4), reason: 'New floor.' }
+    const path = `/partner/venues/${venueId}/closures`
+    const [saved] = (await call('post', path, owner.auth, closure).expect(201)).body.data
+    await call('post', path, owner.auth, closure).expect(422)
+    expect((await call('get', `/memberships/${id}`, a.auth)).body.data).toMatchObject({ endDay: addDays(endDay, 5), closedDays: 5, closure })
+    expect((await call('get', `/bookings/${booked}`, a.auth)).body.data).toMatchObject({ status: 'cancelled', refundPaise: price })
+    await call('post', '/day-passes', a.auth, { venueId, day: from, expectedTotalPaise: 15_000, cautionRead: true }).expect(422)
+    expect((await call('get', `/venues/${venueId}`)).body.data.venue.closures).toEqual([closure])
+
+    await call('post', `${path}/${saved.id}/end`, (await person('partner')).auth).expect(404)
+    await call('post', `${path}/${saved.id}/end`, owner.auth).expect(200)
+    expect((await call('get', `/memberships/${id}`, a.auth)).body.data).toMatchObject({ endDay, closedDays: 0, closure: null })
+
+    const ended = await call('post', `/partner/venues/${venueId}/members/${id}/end`, owner.auth, { reason: 'Moving out.' }).expect(200)
+    expect(ended.body.data.status).toBe('cancelled')
+    expect(ended.body.data.refundPaise).toBeGreaterThan(90_000)
+  })
+
+  it('lets a customer cancel for free when the trainer changed after booking', async () => {
+    const sessionId = await addClass(3, 2)
+    const [a, b] = [await person('customer'), await person('customer')]
+    const first = (await book(a, sessionId).expect(201)).body.data.id
+    await payBooking(first)
+    const change = { trainerName: 'Kabir', note: '', capacity: 3 }
+    await call('patch', `/partner/venues/${venueId}/sessions/${sessionId}`, owner.auth, change).expect(200)
+    const second = (await book(b, sessionId).expect(201)).body.data.id
+    await payBooking(second)
+    expect((await call('get', `/bookings/${first}`, a.auth)).body.data).toMatchObject({ cancelRefundPaise: price, session: { trainerBefore: expect.stringMatching(/^Meera/) } })
+    expect((await call('get', `/bookings/${second}`, b.auth)).body.data).toMatchObject({ cancelRefundPaise: 0, session: { trainerBefore: '' } })
+    await call('post', `/bookings/${first}/cancel`, a.auth, {}).expect(200)
+    expect(await balance(a)).toBe(price)
   })
 
   it('never writes down a payout above what is due, and keeps other partners out', async () => {
@@ -263,5 +343,124 @@ describe('an upgrade on a real database', () => {
     expect((await call('get', `/memberships/${old}`, who.auth)).body.data).toMatchObject({ status: 'cancelled', refundPaise: 0 })
     expect((await call('get', `/bookings/${class1}`, who.auth)).body.data).toMatchObject({ status: 'confirmed', usesMembership: true })
     expect(await balance(who)).toBe(0)
+  })
+})
+
+/* ---------- Release 3 ---------- */
+
+const venuePath = () => `/partner/venues/${venueId}`
+const payPackage = (id: string, paise: number) => db.$transaction((tx) => onPackagePaid(tx, id, paise))
+const approvedTrainer = async (name: string) => {
+  const made = await call('post', `${venuePath()}/resources`, owner.auth, {
+    kind: 'trainer', name, skills: ['Strength'], pricePaise: 49_900, openTime: '06:00', closeTime: '22:00', days: [0, 1, 2, 3, 4, 5, 6], certificate: 'Test certificate 1',
+  }).expect(201)
+  await call('post', `/admin/trainers/${made.body.data.id}/approve`, admin, { childSafe: false }).expect(200)
+  return made.body.data.id as string
+}
+const freeSlots = async (id: string, inDays: number) =>
+  ((await call('get', `/resources/${id}/slots?day=${addDays(dayIn(new Date()), inDays)}`).expect(200)).body.data as { startsAt: string; isFree: boolean }[]).filter(({ isFree }) => isFree)
+
+describe('a package of sessions', () => {
+  it('gives each session once and takes it back once', async () => {
+    const who = await person('customer')
+    const trainer = await approvedTrainer('Package Trainer')
+    const offer = await call('post', `${venuePath()}/offers`, owner.auth, { service: 'personal_training', name: 'Two sessions', sessions: 2, validDays: 45, pricePaise: 80_000 }).expect(201)
+    const bought = await call('post', '/packages', who.auth, { offerId: offer.body.data.id, expectedTotalPaise: 80_000, cautionRead: true }).expect(201)
+    const id = bought.body.data.id
+    expect(await payPackage(id, 80_000)).toBe(true)
+    expect(await payPackage(id, 80_000)).toBe(false)
+    expect((await call('get', `/packages/${id}`, who.auth)).body.data).toMatchObject({ status: 'active', left: 2 })
+    const slots = await freeSlots(trainer, 3)
+    const bookOne = (i: number) => call('post', '/slot-bookings', who.auth, { resourceId: trainer, startsAt: slots[i]!.startsAt, packageId: id, expectedTotalPaise: 0, cautionRead: true })
+    const first = await bookOne(0).expect(201)
+    // Two at once for the one session that is left.
+    const both = await Promise.all([bookOne(1), bookOne(2)])
+    expect(both.map(({ status }) => status).sort()).toEqual([201, 409])
+    const cancel = () => call('post', `/bookings/${first.body.data.id}/cancel`, who.auth, {})
+    const twice = await Promise.all([cancel(), cancel()])
+    expect(twice.filter(({ status }) => status === 200)).toHaveLength(1)
+    expect((await call('get', `/packages/${id}`, who.auth)).body.data.left).toBe(1)
+  })
+})
+
+describe('a batch', () => {
+  it('sells its last place once, on every date, and pays back a date that is cancelled', async () => {
+    const day = (i: number) => addDays(dayIn(new Date()), i)
+    const made = await call('post', `${venuePath()}/batches`, owner.auth, {
+      name: 'Learn to swim', category: 'swimming', trainerName: 'Batch Coach', pricePaise: 100_000, capacity: 1, fromDay: day(2), toDay: day(5), days: [0, 1, 2, 3, 4, 5, 6], time: '06:00', lengthMinutes: 60,
+    }).expect(201)
+    const batch = made.body.data
+    expect(batch.dates).toHaveLength(4)
+    const people = await Promise.all([person('customer'), person('customer')])
+    const join = await Promise.all(people.map((who) => call('post', '/enrolments', who.auth, { batchId: batch.id, expectedTotalPaise: 100_000, cautionRead: true })))
+    expect(join.map(({ status }) => status).sort()).toEqual([201, 409])
+    const at = join.findIndex(({ status }) => status === 201)
+    await payPackage(join[at]!.body.data.id, 100_000)
+    await call('get', `/packages/${join[at]!.body.data.id}`, people[at]!.auth).expect(200)
+    // Its dates cannot be booked one by one.
+    await call('post', '/bookings', people[1 - at]!.auth, { sessionId: batch.dates[0].sessionId, expectedTotalPaise: 0, cautionRead: true }).expect(404)
+    await call('post', `${venuePath()}/sessions/${batch.dates[0].sessionId}/cancel`, owner.auth, { reason: 'Pool repair' }).expect(200)
+    await sweep()
+    expect(await balance(people[at]!)).toBe(25_000)
+  })
+})
+
+describe('the desk', () => {
+  it('sells a plan for cash: it runs at once, is found by phone, and is never part of a payout', async () => {
+    const who = await person('customer')
+    const { phone } = await db.account.findUniqueOrThrow({ where: { id: who.id } })
+    const plan = await call('post', `${venuePath()}/plans`, owner.auth, { name: 'Desk plan', months: 1, pricePaise: 150_000 }).expect(201)
+    const due = (await call('get', `${venuePath()}/earnings`, owner.auth)).body.data.earnedPaise
+    await call('post', `${venuePath()}/offline-sales`, owner.auth, { phone, name: 'Walk In', method: 'cash', planId: plan.body.data.id, expectedTotalPaise: 150_000 }).expect(201)
+    const [member] = (await call('get', '/memberships', who.auth)).body.data
+    expect(member).toMatchObject({ status: 'active', paymentStatus: 'offline' })
+    expect((await call('get', `${venuePath()}/earnings`, owner.auth)).body.data.earnedPaise).toBe(due)
+    const letIn = () => call('post', `${venuePath()}/members/${member.id}/check-in`, owner.auth, { reason: 'Phone at home' })
+    const twice = await Promise.all([letIn(), letIn()])
+    expect(twice.map(({ status }) => status).sort()).toEqual([201, 409])
+  })
+  it('gives each role only what it may do, also when it asks the server directly', async () => {
+    const reception = await person('partner')
+    const { phone } = await db.account.findUniqueOrThrow({ where: { id: reception.id } })
+    await call('get', `${venuePath()}/visits`, reception.auth).expect(404)
+    await call('post', `${venuePath()}/staff`, owner.auth, { phone, name: 'Front Desk', role: 'receptionist' }).expect(201)
+    await call('get', `${venuePath()}/visits`, reception.auth).expect(404)
+    const [invite] = (await call('get', '/partner/invites', reception.auth)).body.data
+    await call('post', `/partner/invites/${invite.id}/accept`, reception.auth).expect(200)
+    await call('get', `${venuePath()}/visits`, reception.auth).expect(200)
+    for (const path of ['earnings', 'report?from=2027-01-01&to=2027-01-02', 'staff', `clients/${reception.id}/progress`]) await call('get', `${venuePath()}/${path}`, reception.auth).expect(403)
+  })
+})
+
+describe('a service that is switched off', () => {
+  it('stops new sales and keeps what was sold', async () => {
+    const who = await person('customer')
+    const id = await addClass(5)
+    const booking = await book(who, id).expect(201)
+    await payBooking(booking.body.data.id)
+    const setup = (services: string[]) => call('put', `${venuePath()}/setup`, owner.auth, { services, workplace: 'both', travelKm: 10, travelFeePaise: 5_000 }).expect(200)
+    await setup(serviceIds.filter((one) => one !== 'zumba'))
+    await book(await person('customer'), id).expect(404)
+    expect((await call('get', `/bookings/${booking.body.data.id}`, who.auth)).body.data.status).toBe('confirmed')
+    const again = await setup([...serviceIds])
+    expect(again.body.data.services.find((one: { service: string }) => one.service === 'zumba')).toMatchObject({ isOn: true, approvalStatus: 'approved' })
+    await book(await person('customer'), id).expect(201)
+  })
+})
+
+describe('progress', () => {
+  it('is read by a venue only while the customer shares it', async () => {
+    const who = await person('customer')
+    await call('post', '/progress/measurements', who.auth, { day: dayIn(new Date()), weightGrams: 56_000 }).expect(201)
+    const read = () => call('get', `${venuePath()}/clients/${who.id}/progress`, owner.auth)
+    await read().expect(403)
+    await call('put', `/progress/shares/${venueId}`, who.auth, { isShared: true }).expect(200)
+    // Sharing alone is not enough: they must be a client here.
+    await read().expect(403)
+    const offer = await call('post', `${venuePath()}/offers`, owner.auth, { service: 'fitness_assessment', name: 'Free check', sessions: 1, validDays: 10, pricePaise: 0, isTrial: true }).expect(201)
+    await call('post', '/packages', who.auth, { offerId: offer.body.data.id, expectedTotalPaise: 0, cautionRead: true }).expect(201)
+    expect((await read().expect(200)).body.data.measurements[0].weightGrams).toBe(56_000)
+    await call('put', `/progress/shares/${venueId}`, who.auth, { isShared: false }).expect(200)
+    await read().expect(403)
   })
 })

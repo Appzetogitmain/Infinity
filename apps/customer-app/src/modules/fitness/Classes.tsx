@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { z } from 'zod'
 import { bookingSchema, categories, categoryNames, FREE_CANCEL_HOURS, isLesson, kindNames, levelNames, levels, MAX_GUESTS, sessionSchema } from '@shared/contracts/fitness'
 import type { Category, SessionDto } from '@shared/contracts/fitness'
+import { serviceOf } from '@shared/contracts/fitness/services'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
@@ -59,11 +60,13 @@ export function Classes({ first }: { first?: Category }) {
 }
 
 /** One day of classes with the days to choose from. `query` limits them to a place or a venue. */
-export function Timetable({ query, first, filter = noFilter, onSort, showsVenue = false }: {
+export function Timetable({ query, first, onPick, filter = noFilter, onSort, showsVenue = false }: {
   query: string
   first?: Category
   filter?: ClassFilter
   onSort?: () => void
+  /** Another use than booking, such as moving a booking to this class. */
+  onPick?: (session: SessionDto) => void
   showsVenue?: boolean
 }) {
   const [day, setDay] = useState(() => today())
@@ -99,7 +102,7 @@ export function Timetable({ query, first, filter = noFilter, onSort, showsVenue 
       ) : shown.length ? (
         shown.map((session, i) => (
           <Appear delay={Math.min(i, 5) * 40} key={session.id}>
-            <SessionCard onBook={() => setBooking(session)} session={session} showsVenue={showsVenue} />
+            <SessionCard onBook={() => (onPick ? onPick(session) : setBooking(session))} session={session} showsVenue={showsVenue} />
           </Appear>
         ))
       ) : data?.length ? (
@@ -122,7 +125,7 @@ function SessionCard({ session, showsVenue, onBook }: { session: SessionDto; sho
   const mine = bookingOf(bookings.data ?? [], session.id)
   const isFull = isFullClass(session)
   const press = mine ? () => open({ id: mine.id, name: 'booking' }) : onBook
-  const activity = picture(activityOf({ session }))
+  const activity = picture(activityOf({ session: { ...session, trainerBefore: '' } }))
   return (
     <View style={styles.card}>
       <Press accessibilityLabel={`${session.name}, ${showTime(session.startsAt)}`} onPress={press} style={styles.cardRow}>
@@ -172,9 +175,11 @@ function SessionCard({ session, showsVenue, onBook }: { session: SessionDto; sho
 }
 
 function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => void }) {
-  const { memberships, open, refresh, user } = useFitness()
+  const { memberships, open, packages, refresh, user } = useFitness()
   const [form, setForm] = useState(() => noLearner(user))
-  const covering = coveringMembership(memberships.data ?? [], session)
+  const covering = coveringMembership(memberships.data ?? [], session, serviceOf)
+  const pack = packages.data?.find((one) => one.status === 'active' && one.left > 0 && one.venue.id === session.venue.id && one.service === serviceOf(session.category) && dayOf(session.startsAt) <= one.endDay)
+  const [skipsPack, setSkipsPack] = useState(false)
   const [guests, setGuests] = useState<string[]>([])
   const [skipsMembership, setSkips] = useState(false)
   const [isRead, setIsRead] = useState(false)
@@ -182,7 +187,8 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
   const [error, setError] = useState('')
   const [key] = useState(newId)
   const usesMembership = covering !== undefined && !skipsMembership
-  const total = totalOf(session.pricePaise, guests.length, usesMembership)
+  const usesPack = pack !== undefined && !usesMembership && !skipsPack && guests.length === 0
+  const total = totalOf(session.pricePaise, guests.length, usesMembership || usesPack)
   const isFull = session.waiting > 0 || session.placesLeft < 1 + guests.length
 
   const canLearn = isLesson(session.category) || session.minAge !== null
@@ -194,7 +200,7 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
     setError('')
     try {
       const booking = await api('/fitness/bookings', bookingSchema, {
-        body: { cautionRead: isRead, expectedTotalPaise: total, guests, joinWaitlist: isFull, learner, sessionId: session.id, useMembership: usesMembership },
+        body: { cautionRead: isRead, expectedTotalPaise: total, guests, joinWaitlist: isFull, learner, sessionId: session.id, useMembership: usesMembership, ...(usesPack ? { packageId: pack.id } : {}) },
         headers: { 'Idempotency-Key': key },
         method: 'POST',
       })
@@ -225,12 +231,13 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
       {session.entry === 'introduction' && <Words style={styles.strong}>This is an introduction. After it you can book the normal classes.</Words>}
       {isFull && (
         <Words style={styles.strong}>
-          This class is full{session.waiting ? `, ${plural(session.waiting, 'booking')} waiting` : ''}. When a place opens it is offered to you for 30 minutes. Look in Bookings: we cannot send a notification yet.
+          This class is full{session.waiting ? `, ${plural(session.waiting, 'booking')} waiting` : ''}. When a place opens it is offered to you for 30 minutes. We send a notification if your phone allows it.
         </Words>
       )}
       {covering && (
         <Option label={`Use my membership (${covering.plan.name})`} on={usesMembership} onPress={() => setSkips(!skipsMembership)} role="checkbox" />
       )}
+      {pack && !usesMembership && <Option label={`Use ${pack.name} (${pack.left} left)`} on={usesPack} onPress={() => setSkipsPack(!skipsPack)} role="checkbox" />}
       {canLearn && (
         <LearnerFields
           form={form}

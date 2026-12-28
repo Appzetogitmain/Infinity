@@ -2,7 +2,7 @@ import { generateKeyPairSync, createVerify } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../../config/database'
 import { getAppSettings } from '../settings/app-settings'
-import { pushClosed, pushRequest, type PushRequest } from './push'
+import { pushClosed, pushNotice, pushRequest, type PushRequest } from './push'
 
 vi.mock('../settings/app-settings', () => ({ getAppSettings: vi.fn() }))
 vi.mock('../../config/database', () => ({ db: { pushDevice: { findMany: vi.fn(), deleteMany: vi.fn() } } }))
@@ -81,6 +81,19 @@ describe('push', () => {
         acceptBody: '{"to":"confirmed"}',
         seconds: '60',
       },
+    })
+  })
+
+  it('sends a notice that Android can draw by itself', async () => {
+    saved(JSON.stringify(account))
+    devices('phone-a')
+    const calls = google()
+    await pushNotice(['customer-1'], { key: 'fitness:1', title: 'A place opened', body: 'Take it.' })
+    expect(JSON.parse(calls.at(-1)!.init.body as string).message).toEqual({
+      token: 'phone-a',
+      android: { priority: 'HIGH', ttl: '3600s' },
+      data: { type: 'notice', key: 'fitness:1' },
+      notification: { title: 'A place opened', body: 'Take it.' },
     })
   })
 

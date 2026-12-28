@@ -10,6 +10,7 @@
 - Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. Fitness is on its branch. The other modules show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
 - Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
+- Vendor panel at `/vendor`: login by phone and code, and all pages for Fitness
 - Admin panel layout: **Global** has only what every module shares: Customers (all orders of every module, block or unblock), Captains, Categories, Roles; nothing about partners. No sidebar has dropdown groups: Global and every module show headings with their pages listed open (`sections` in `src/admin/menu.ts`, `AdminSidebar.tsx`). Each module has its own partners and orders: "Vendor App Sign-ups" in Food (restaurants), Grocery (sellers), Fitness, Pet Care and Beauty; "Partner Sign-ups" and "Contact Messages" for the six modules without an admin of their own (`src/admin/basicModules.ts`). Each of these modules also edits the papers its partners upload ("Vendor App Documents", or "Partner Documents" in the six): its own list and the one asked of every partner, which is shared by all modules. The Global Dashboard no longer counts waiting sign-ups. There is no global Partner Applications, Vendors or Orders page any more.
 - Developer panel: login, system health, module switches and keys
 - Developer panel page "Order Sounds": hear, choose, add and delete the sound that rings for a new order. Checked in a browser with stand-in API answers, not yet against the real server.
@@ -21,15 +22,17 @@
 
 ## Next
 
-- Vendor panel, which is only a first page now
+- Food and Grocery in the vendor panel
 
 ## Blocked
 
-- The vendor panel needs partner login in core
+- Nothing
 
 ## Log
 
 - 2026-12-28, pet care developer: Pet Care pages for packs, sitting, training, transport, photo sessions, farm visits, shop, adoption and insurance, and a pause for partners. Checked in a browser with a stand-in for the database.
+- 2026-12-28, ratneshranve: Fitness: admin pages for services, trainers, packages, coupons and reports, and `/vendor` pages for services, bookings and reports. The menu of `/vendor` follows from the services and the role. The admin pages were not tried with a real admin login.
+- 2026-12-28, ratneshranve: `/vendor` has a login by phone and code (`src/vendor`) and the whole panel for owners of a gym (`src/modules/fitness/vendor`). Another module is plugged in in `VendorPanel.tsx`. `ImageField` of `src/admin/look.tsx` takes `upload`, for pages outside the admin panel. Seen in a browser with made-up answers.
 - 2026-12-28, shubhamjamliya: partners left Global. Each module has its own partner document page, and module menus list their pages open. Checked in a browser with stand-in API answers, not against the real server.
 - 2026-12-28, shubhamjamliya: the Taxi driver pages are in Captain Management too. All Captains is one row per approved captain with their jobs, rides, food deliveries and both balances; ride live map, reviews, owing drivers, cash rules and withdrawals are tabs of the captain pages. Removed from the Taxi menu without a replacement, as they had no backend: account deletion requests, bulk driver upload, driver duty report. Ride money (wallet) and delivery money (Food payouts) are still two separate balances.
 - 2026-12-28, shubhamjamliya: Global has one heading, **Captain Management**, with one page for each job (`src/admin/captainPages.tsx`). Food and Grocery captain pages are merged; the chosen services are a tab of All Captains. Removed the Grocery pages that could never show data and its second partner list. Delivery history, performance, cash and payouts still count Food orders only. Replaces the captain headings of the earlier entry.
@@ -47,5 +50,3 @@
 - 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.
 - 2026-12-26, shubhamjamliya: added the admin page "Partner Applications" (People). The "Vendors" page now holds only older registrations and contact messages.
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.
-- 2026-12-26, shubhamjamliya: the public page at "/" scrolls by itself and starts over at the end; a click or tap stops it and the next starts it (`landing/autoScroll.ts`). It waits for the visitor when the device asks for less motion.
-- 2026-12-26, shubhamjamliya: the developer panel has a "Website Sound" page: the sound added there plays in a loop on the public page at "/", where a speaker button stops it for that visitor (`landing/sound.ts`). A browser starts it only after the visitor's first click, tap or key press. Upload it on the live panel: a file uploaded from a PC stays on that PC. Not deployed, and not yet tried with a real upload.

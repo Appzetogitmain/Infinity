@@ -15,7 +15,7 @@ describe('the activities', () => {
     for (const value of [undefined, 'not json', '[]']) {
       saved(value)
       expect((await listActivities()).map(({ name }) => name)).toEqual([
-        'Gyms', 'Trainers', 'Yoga', 'Courts', 'Swimming', 'Zumba', 'CrossFit', 'Pilates', 'Aerobics', 'Cricket', 'Football', 'Badminton',
+        'Gyms', 'Trainers', 'Yoga', 'Courts', 'Swimming', 'Zumba', 'CrossFit', 'Pilates', 'Aerobics', 'Cricket', 'Football', 'Badminton', 'Meditation', 'Dance fitness', 'Martial arts',
       ])
     }
   })
@@ -24,8 +24,8 @@ describe('the activities', () => {
     const list = (await listActivities()).reverse().map((one) => ({ ...one, isActive: one.id !== 'yoga' }))
     saved(JSON.stringify(list))
     const shown = (await shownActivities()).map(({ id }) => id)
-    expect([shown[0], shown.at(-1), shown.includes('yoga'), shown.length]).toEqual(['badminton', 'gym', false, 11])
-    expect(await listActivities()).toHaveLength(12)
+    expect([shown[0], shown.at(-1), shown.includes('yoga'), shown.length]).toEqual(['martial_arts', 'gym', false, 14])
+    expect(await listActivities()).toHaveLength(15)
   })
   it('that are new since the last save stand at the end', async () => {
     saved()
@@ -33,11 +33,11 @@ describe('the activities', () => {
     saved(JSON.stringify([...old, { id: 'gone', name: 'Gone' }]))
     const list = await listActivities()
     expect(list.slice(0, 2)).toEqual(old)
-    expect(list).toHaveLength(12)
+    expect(list).toHaveLength(15)
   })
   it('still show when the settings cannot be read', async () => {
     vi.mocked(getAppSettings).mockRejectedValue(new ApiError(500, 'No key.', 'WRONG_ENCRYPTION_KEY'))
-    expect(await shownActivities()).toHaveLength(12)
+    expect(await shownActivities()).toHaveLength(15)
   })
   it('must be sent all together, each once', async () => {
     saved()

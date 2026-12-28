@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 import { bookingSchema, daySchema, learnerSchema } from './index'
+import { homeSchema } from './services'
 import { approvalStatuses } from './partner'
 
 /**
@@ -16,8 +17,8 @@ const optionalTime = z.union([z.literal(''), time])
 
 export const resourceKinds = ['space', 'trainer'] as const
 export type ResourceKind = (typeof resourceKinds)[number]
-export const sports = ['Badminton', 'Cricket', 'Football', 'Tennis', 'Basketball', 'Table tennis', 'Swimming', 'Squash'] as const
-export const skills = ['Strength', 'Weight loss', 'Muscle gain', 'Yoga', 'Cardio', 'Mobility', 'Swimming', 'Cricket', 'Football', 'Badminton'] as const
+export const sports = ['Badminton', 'Cricket', 'Football', 'Tennis', 'Basketball', 'Table tennis', 'Swimming', 'Squash', 'Pickleball'] as const
+export const skills = ['Strength', 'Weight loss', 'Muscle gain', 'Yoga', 'Cardio', 'Mobility', 'Swimming', 'Cricket', 'Football', 'Badminton', 'Fitness coaching', 'Weight management', 'Assessment', 'Home training', 'Meditation', 'Dance', 'Martial arts'] as const
 /** 0 is Sunday. */
 export const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
@@ -99,9 +100,17 @@ export const bookSlotSchema = z.object({
   /** Everyone else who comes, by name. The price is for the hour, not for each person. */
   guests: z.array(text(80).min(2, 'Enter the name of each guest.')).max(30).default([]),
   learner: learnerSchema.optional(),
+  /** What the hour is for, when it is not plain training: one session of an offer, or of a package that was bought. */
+  offerId: z.uuid().optional(),
+  packageId: z.uuid().optional(),
+  goal: text(300).default(''),
+  /** Only for training at home. */
+  home: homeSchema.optional(),
   expectedTotalPaise: paiseSchema,
   cautionRead: z.literal(true, 'Please read the health note first.'),
 })
+/** What it costs before it is booked, with the way to a home. */
+export const slotQuoteSchema = z.object({ totalPaise: z.number().int(), travelFeePaise: z.number().int(), needsAcceptance: z.boolean() })
 export type BookSlot = z.infer<typeof bookSlotSchema>
 
 /* ---------- The owner ---------- */

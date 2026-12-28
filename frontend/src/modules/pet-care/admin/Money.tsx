@@ -1,7 +1,8 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { walkMinutes } from '@shared/contracts/pet-care'
-import { petCareSettingsSchema, providerMoneySchema, type PetCareSettings, type ProviderMoney } from '@shared/contracts/pet-care/admin'
+import { petCareSettingsSchema, providerMoneySchema, settingPanels, type PetCareSettings, type ProviderMoney } from '@shared/contracts/pet-care/admin'
+import type { SettingField } from '@shared/contracts/pet-care/features'
 import { earningsSchema } from '@shared/contracts/pet-care/partner'
 import { ActionError, box, button, Cell, Field, Panel, SearchBox, smallButton, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -120,6 +121,9 @@ function readForm(data: FormData): PetCareSettings {
     bookAheadDays: count('ahead'), keepRouteDays: count('keepRoute'), walkVisitFeePaise: toPaise(text('walkFee')),
     stayReplyHours: count('stayReply'), stayPayHours: count('stayPay'), stayFreeCancelDays: count('stayFree'), updateDueHour: count('updateDue'),
     updateAlarmHour: count('updateAlarm'), pickupGraceMinutes: count('grace'),
+    ...Object.fromEntries(
+      settingPanels.map(({ key, fields }) => [key, Object.fromEntries(fields.map((field) => [field.key, (field.kind === 'count' ? count : (name: string) => toPaise(text(name)))(`${key}.${field.key}`)]))])
+    ),
     walkPrices: Object.fromEntries(walkMinutes.map((minutes) => [minutes, walk(minutes)])),
   })
 }
@@ -163,6 +167,24 @@ export function SettingsPage() {
               <Num label="Book at most ahead (days)" name="ahead" value={s.bookAheadDays} min={1} max={365} />
             </div>
           </Panel>
+          {settingPanels.map(({ key, title, fields }) => (
+            <Panel key={key} title={title}>
+              <div className={grid}>
+                {fields.map((field: SettingField) => {
+                  const value = (s[key] as Record<string, number>)[field.key]!
+                  const { min, max } = field
+                  // Amounts and percents are kept as whole hundredths.
+                  const limits = field.kind === 'count' ? {} : { step: 0.01, max: field.kind === 'percent' ? 100 : 100_000 }
+                  return (
+                    <Num
+                      key={field.key} label={field.label} name={`${key}.${field.key}`} value={field.kind === 'count' ? value : inForm(value)} note={field.note}
+                      {...limits} {...(min === undefined ? {} : { min })} {...(max === undefined ? {} : { max })}
+                    />
+                  )
+                })}
+              </div>
+            </Panel>
+          ))}
           <Panel title="Boarding & Daycare" note="Partners set the price of a night or day and the fee for a late pickup.">
             <div className={grid}>
               <Num label="Time to answer (hours)" name="stayReply" value={s.stayReplyHours} min={1} max={72} note="A partner who does not answer declines." />

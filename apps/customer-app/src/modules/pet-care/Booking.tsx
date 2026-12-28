@@ -9,12 +9,21 @@ import { useLoad } from '../../kit/useLoad'
 import { bookingStep, bookingSteps, bookingWords, placeWords, refusalWords, showClock, showDay, showTime } from './model'
 import { Body, Btn, CancelSheet, Failed, Header, Line, Loading, Photo, Photos, SectionHead, Stars, StatusPill, TextLink, Timeline, Words, box, icons, k, text } from './parts'
 import { CancelNote, MoneyLines, PaySheet, ProblemSheet, ReviewSheet, cancelReasons } from './sheets'
+import { TrainingPart } from './TrainingBooking'
 import { whyOf } from './why'
 
 const open = (url: string) => void Linking.openURL(url).catch(() => undefined)
 
 /** One visit, from the request to the note of the vet. */
-export function Booking({ id, user, onBack, onChanged, onAgain }: { id: string; user: User; onBack: () => void; onChanged: () => Promise<unknown>; onAgain: (providerId: string) => void }) {
+export function Booking({ id, user, onBack, onChanged, onAgain, onPlan }: {
+  id: string
+  user: User
+  onBack: () => void
+  onChanged: () => Promise<unknown>
+  onAgain: (providerId: string) => void
+  /** Opens a training plan. Without it the page says where the plan is. */
+  onPlan?: ((planId: string) => void) | undefined
+}) {
   const path = `/pet-care/bookings/${id}`
   const load = useCallback(() => api(path, bookingSchema), [path])
   const { data: booking, error, reload } = useLoad(load, 10_000)
@@ -37,7 +46,9 @@ export function Booking({ id, user, onBack, onChanged, onAgain }: { id: string; 
   if (!booking) return <><Header onBack={onBack} title="Booking" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
 
   const { status, provider, pet } = booking
-  const { label, tone } = bookingWords[status]
+  const isTraining = booking.service.type === 'assessment' || booking.service.type === 'lesson'
+  const isLesson = booking.pack !== null
+  const { label, tone } = isTraining && status === 'refused' ? { label: 'Stopped', tone: 'off' as const } : bookingWords[status]
   const step = bookingStep(status)
   const isHere = status === 'checked_in' || status === 'in_service'
   const asked = isHere ? booking.lines.filter((line) => line.status === 'proposed') : []
@@ -53,12 +64,13 @@ export function Booking({ id, user, onBack, onChanged, onAgain }: { id: string; 
           </View>
           <Words>For {pet.name} · {placeWords[booking.place]}</Words>
           {status === 'requested' && booking.replyBy && <Words>{provider.name} answers before {showClock(booking.replyBy)}. If not, the booking ends by itself and costs nothing.</Words>}
-          {booking.refusalReason && <Words>{refusalWords[booking.refusalReason]}</Words>}
+          {booking.refusalReason && <Words>{isTraining && booking.refusalReason === 'aggression' ? `${pet.name} was too upset to go on safely.` : refusalWords[booking.refusalReason]}</Words>}
           {booking.cancelReason !== '' && <Words>{booking.cancelReason}</Words>}
           {!isOver && <Timeline names={bookingSteps} step={step} />}
-          {isOver && <Btn label="Choose another time" onPress={() => onAgain(provider.id)} />}
+          {isOver && !isLesson && <Btn label="Choose another time" onPress={() => onAgain(provider.id)} />}
         </View>
         {problem !== '' && <Words style={text.error}>{problem}</Words>}
+        {isTraining && <TrainingPart booking={booking} onOpen={onAgain} onPlan={onPlan} />}
 
         {asked.map((line) => (
           <View key={line.id} style={[box.card, { borderColor: k.accent }]}>
@@ -89,7 +101,7 @@ export function Booking({ id, user, onBack, onChanged, onAgain }: { id: string; 
 
         <View style={box.card}>
           {booking.lines.filter((line) => line.status === 'approved').map((line) => <Line key={line.id} name={line.name} value={rupees(line.amountPaise)} />)}
-          <MoneyLines money={booking} />
+          {isLesson && booking.totalPaise === 0 ? <Line name="To pay" strong value="Paid with your plan" /> : <MoneyLines money={booking} />}
           {booking.canPayOnline && <Btn icon={icons.wallet} label={`Pay ${rupees(booking.duePaise)}`} onPress={() => setSheet('pay')} />}
           {booking.canPayOnline && <Words style={text.small}>Or pay in cash at the visit.</Words>}
         </View>
@@ -107,7 +119,7 @@ export function Booking({ id, user, onBack, onChanged, onAgain }: { id: string; 
             {booking.afterPhotos.length > 0 && <Words style={text.strong}>After</Words>}
             <Photos photos={booking.afterPhotos} />
             {booking.review ? <View style={box.card}><Words style={text.strong}>Your review</Words><Stars value={booking.review.rating} />{booking.review.comment !== '' && <Words>{booking.review.comment}</Words>}</View> : <Btn icon={icons.star} label="Rate this visit" onPress={() => setSheet('review')} />}
-            <Btn label="Book again" onPress={() => onAgain(provider.id)} tone="plain" />
+            {!isTraining && <Btn label="Book again" onPress={() => onAgain(provider.id)} tone="plain" />}
           </>
         )}
 
@@ -123,6 +135,7 @@ export function Booking({ id, user, onBack, onChanged, onAgain }: { id: string; 
         )}
         {booking.reason !== '' && <Words>You wrote: {booking.reason}</Words>}
         <Photos photos={booking.photos} />
+        {booking.canCancel && isLesson && <Words>If you cancel now, the lesson goes back to your plan.</Words>}
         {booking.canCancel && <CancelNote paidPaise={booking.paidOnlinePaise + booking.paidCashPaise} refundPaise={booking.cancelRefundPaise} />}
         {booking.canCancel && <Btn label="Cancel this booking" onPress={() => setSheet('cancel')} tone="danger" />}
         {status !== 'requested' && status !== 'declined' && <View style={{ alignItems: 'center' }}><TextLink label="Report a problem" onPress={() => setSheet('problem')} tint={k.danger} /></View>}

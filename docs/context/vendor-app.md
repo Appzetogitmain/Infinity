@@ -55,6 +55,7 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: Pet Care partners have pages for the same nine features. `WalkTrackService.kt` now also follows a pet trip. Logging out warns when farm notes were not sent. Seen in the browser preview, not on a phone.
 - 2026-12-28, ratneshranve: Fitness has an onboarding for 16 services, and tabs that follow from them. A phone that was invited as staff finds the invitation there, also without a business of its own. So `src/signup/load.ts` counts an invitation as a running business: staff send no papers. `Form.tsx` in Fitness makes a form from a list of fields; other modules could use it if it moves to a shared place.
 - 2026-12-28, ratneshranve: new native module `Desk` (`DeskPackage.kt`): a QR scanner of Google and the phone's photo chooser, without new permissions. Only Fitness uses it (`src/modules/fitness/desk.ts`); other modules can. Rebuild the app. The Android code compiles; not tried on a phone.
 - 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
@@ -74,6 +75,3 @@
 - 2026-12-26, shubhamjamliya: the main colour is now orange with charcoal top bars, in place of blue (`src/theme.ts`, `RequestOverlay.kt`). Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: redesigned the home page of the restaurant and the grocery store as a dashboard with counting numbers and a graph. The graph replaced "What you earned". Numbers start from zero once the splash has gone, and pages scroll without a scroll bar. No new library. Seen in the browser preview with made-up orders, not with the real server or on a phone.
 - 2026-12-25, shubhamjamliya: the app is a business blue in place of teal and green: navy bars, white pages, one blue (`src/theme.ts`; `colors.accent` for icons, links and switches), black splash and a blue new-order card. State and warning colours stay. Seen in the browser preview, not on a phone.
-- 2026-12-25, shubhamjamliya: new orders also show as a card over other apps, with Accept, sent by Firebase push while the app is closed (`src/requestCard.tsx`, `Request*.kt`). Needs `android/app/google-services.json` (not in Git) and the backend and migration deployed. The Android code compiles (checked when merged into `main`), but no APK was built and nothing was tried on a phone.
-- 2026-12-25, shubhamjamliya: added an animated splash with sound, removed the loader that followed it, and put a wallet in place of the rating on the restaurant's Home. New native module and library (`animated-webp`): rebuild the app. Seen in the browser preview, not on a phone.
-- 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR". `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store

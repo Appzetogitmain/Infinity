@@ -1,5 +1,7 @@
-import { Router, type Response } from 'express'
+import './register'
+import { Router } from 'express'
 import * as c from '@contracts/pet-care'
+import * as k from '@contracts/pet-care/packs'
 import * as s from '@contracts/pet-care/stays'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { uploadSingle } from '@/middleware/upload'
@@ -8,17 +10,17 @@ import { adminRoutes } from './admin.routes'
 import * as bookings from './bookings.service'
 import * as consents from './consents.service'
 import * as discover from './discover.service'
+import { features, fromAll } from './features'
 import { savePhoto } from './files'
 import * as incidents from './incidents.service'
 import { partnerRoutes } from './partner.routes'
+import * as packs from './packs.service'
 import * as pets from './pets.service'
 import { reviewOf } from './reviews.service'
-import { keyOf, param, send } from './send'
+import { keyOf, me, param, send } from './send'
 import * as spaces from './spaces.service'
 import * as stays from './stays.service'
 import * as walks from './walks.service'
-
-const me = (res: Response) => accountOf(res).id
 
 /** The owner of a pet, in the Customer app. */
 const customerRoutes = Router()
@@ -84,6 +86,17 @@ const customerRoutes = Router()
   .post('/stays/:id/confirm-return', send((req, res) => stays.confirmReturn(me(res), param(req, 'id'))))
   .post('/stays/:id/review', send((req, res) => reviewOf(me(res), param(req, 'id'), parse(c.reviewInputSchema, req.body)), 201))
 
+  .get('/pack-offers', send((req, res) => packs.offersFor(me(res), parse(k.packOffersQuerySchema, req.query).petId)))
+  .get('/packs', send((_req, res) => packs.listPacks(me(res))))
+  .post('/packs', send((req, res) => packs.buy(accountOf(res), parse(k.buyPackSchema, req.body), keyOf(req)), 201))
+  .get('/packs/:id', send((req, res) => packs.getPack(me(res), param(req, 'id'))))
+  .post('/packs/:id/cancel', send((req, res) => packs.cancelOwn(me(res), param(req, 'id'), parse(c.cancelSchema, req.body).reason)))
+
   .post('/incidents', send((req, res) => incidents.report({ accountId: me(res) }, parse(c.incidentInputSchema, req.body)), 201))
+
+  /** Everything this customer has in the later features, for the first page and the history. */
+  .get('/going', send((_req, res) => fromAll(({ going }) => going?.(me(res)))))
+
+for (const { customer } of features) if (customer) customerRoutes.use(customer)
 
 export const petCareRoutes = Router().use('/admin', adminRoutes).use('/partner', partnerRoutes).use(customerRoutes)

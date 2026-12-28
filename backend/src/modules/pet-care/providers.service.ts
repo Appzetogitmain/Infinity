@@ -1,3 +1,4 @@
+import { needsRegistration, needsVet, registeredWorks } from '@contracts/pet-care'
 import type { AdminProviderDto, DecideProvider } from '@contracts/pet-care/admin'
 import type { DocumentDto, DocumentKind, OwnedProviderDto, ProviderInput } from '@contracts/pet-care/partner'
 import { db } from '@/config/database'
@@ -5,7 +6,7 @@ import { recordAudit } from '@/core/audit/audit'
 import type { PetProvider, PetProviderDocument } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dateOf, dayOf, today } from './days'
-import { contentTypeOf, placeOf, removePaper, savePaper } from './files'
+import { removePaper, savePaper } from './files'
 import { approvalProblem, isExpired, isRequired, needsNewApproval } from './providers.rules'
 
 const MAX_PROVIDERS = 10
@@ -37,10 +38,12 @@ export function ownedDto(row: PetProvider): OwnedProviderDto {
     visitFeePaise: row.visitFeePaise,
     emergencyPhone: row.emergencyPhone,
     capacity: row.capacity,
+    takesAggressive: row.takesAggressive,
     approvalStatus: row.approvalStatus as OwnedProviderDto['approvalStatus'],
     rejectionReason: row.rejectionReason,
     isActive: row.isActive,
     isAccepting: row.isAccepting,
+    pauseReason: row.pausedAt ? row.pauseReason : '',
     commissionBps: row.commissionBps,
     rating: row.ratingCount ? Math.round((row.ratingSum / row.ratingCount) * 10) / 10 : 0,
     ratingCount: row.ratingCount,
@@ -65,15 +68,18 @@ export async function ownProvider(ownerId: string, id: string) {
 export const listOwn = async (ownerId: string) =>
   (await db.petProvider.findMany({ where: { ownerId }, orderBy: { createdAt: 'asc' } })).map(ownedDto)
 
-/** Someone who is no vet has no registration and no illnesses to be found by. */
+/** Only a vet has illnesses to be found by, and only some work has a registration. */
 function toRow({ location, ...input }: ProviderInput) {
-  const isVet = input.works.includes('veterinary')
-  if (isVet && isExpired(input, today())) throw ApiError.validation({ registrationUntil: 'This registration has ended.' })
+  const isRegistered = needsRegistration(input.works)
+  if (isRegistered && isExpired(input, today())) throw ApiError.validation({ registrationUntil: 'This registration has ended.' })
   return {
     ...input,
     ...location,
-    ...(isVet ? {} : { vetName: '', registrationNumber: '', concerns: [] }),
-    registrationUntil: isVet ? dateOf(input.registrationUntil) : null,
+    ...(needsVet(input.works) ? {} : { vetName: '' }),
+    ...(isRegistered ? {} : { registrationNumber: '' }),
+    ...(input.works.includes('veterinary') ? {} : { concerns: [] }),
+    takesAggressive: input.takesAggressive && input.works.includes('training'),
+    registrationUntil: isRegistered ? dateOf(input.registrationUntil) : null,
   }
 }
 
@@ -124,7 +130,7 @@ export async function sendDocument(providerId: string, kind: DocumentKind, file:
 export async function documentFile(id: string) {
   const row = await db.petProviderDocument.findUnique({ where: { id } })
   if (!row) throw ApiError.notFound('Document')
-  return { place: placeOf(row.filePath), contentType: contentTypeOf(row.filePath) }
+  return row.filePath
 }
 
 /* ---------- Admin ---------- */
@@ -187,7 +193,15 @@ export async function setCommission(id: string, staffId: string, commissionBps: 
   return forAdmin(id)
 }
 
-/** Partners that customers see. A vet whose registration ended is not among them. */
+/** Hides a partner while our team looks at a complaint, or shows it again with an empty reason. Work that was taken goes on. */
+export async function setPaused(id: string, staffId: string, reason: string) {
+  await forAdmin(id)
+  await db.petProvider.update({ where: { id }, data: { pausedAt: reason ? new Date() : null, pauseReason: reason } })
+  await recordAudit(staffId, 'pet-care.provider.pause', 'pet_provider', id, { reason })
+  return forAdmin(id)
+}
+
+/** Partners that customers see. One that is paused, or whose registration ended, is not among them. */
 export const visible = () => ({
-  isActive: true, OR: [{ NOT: { works: { has: 'veterinary' } } }, { registrationUntil: { gte: dateOf(today())! } }],
+  isActive: true, pausedAt: null, OR: [{ NOT: { works: { hasSome: [...registeredWorks] } } }, { registrationUntil: { gte: dateOf(today())! } }],
 })

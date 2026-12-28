@@ -3,29 +3,40 @@
 
 /// A pet of a customer. It is archived, never deleted, because bookings point to it.
 model PetProfile {
-  id            String            @id @default(uuid(7)) @db.Uuid
-  ownerId       String            @map("owner_id") @db.Uuid
-  name          String
-  species       String
-  breed         String            @default("")
-  sex           String            @default("unknown")
-  birthDate     DateTime?         @map("birth_date") @db.Date
-  weightGrams   Int?              @map("weight_grams")
-  size          String
-  coat          String            @default("short")
-  temperament   String
-  behaviourNote String            @default("") @map("behaviour_note")
-  microchip     String            @default("")
-  photo         String            @default("")
-  isArchived    Boolean           @default(false) @map("is_archived")
-  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
-  health        PetHealthRecord[]
-  consents      PetConsent[]
-  bookings      PetBooking[]
-  walks         PetWalkPet[]
-  stays         PetStay[]
-  trials        PetTrial[]
+  id                 String                 @id @default(uuid(7)) @db.Uuid
+  ownerId            String                 @map("owner_id") @db.Uuid
+  name               String
+  species            String
+  breed              String                 @default("")
+  sex                String                 @default("unknown")
+  birthDate          DateTime?              @map("birth_date") @db.Date
+  weightGrams        Int?                   @map("weight_grams")
+  size               String
+  coat               String                 @default("short")
+  temperament        String
+  behaviourNote      String                 @default("") @map("behaviour_note")
+  /// Around the neck, and from the nose to the start of the tail.
+  neckMm             Int?                   @map("neck_mm")
+  lengthCm           Int?                   @map("length_cm")
+  microchip          String                 @default("")
+  photo              String                 @default("")
+  isArchived         Boolean                @default(false) @map("is_archived")
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  health             PetHealthRecord[]
+  consents           PetConsent[]
+  bookings           PetBooking[]
+  walks              PetWalkPet[]
+  stays              PetStay[]
+  trials             PetTrial[]
+  packs              PetPack[]
+  sittings           PetSittingPet[]
+  trainingPlans      PetTrainingPlan[]
+  trips              PetTrip[]
+  shoots             PetShoot[]
+  vetNotes           PetVetNote[]
+  shopOrders         PetShopOrder[]
+  insuranceReferrals PetInsuranceReferral[]
 
   @@index([ownerId])
   @@map("pet_profiles")
@@ -81,59 +92,64 @@ model PetConsent {
 
 /// A vet, clinic, groomer or walker.
 model PetProvider {
-  id                 String                @id @default(uuid(7)) @db.Uuid
+  id                 String                 @id @default(uuid(7)) @db.Uuid
   /// The partner account that manages it.
-  ownerId            String                @map("owner_id") @db.Uuid
+  ownerId            String                 @map("owner_id") @db.Uuid
   /// Any of "veterinary", "grooming", "walking", "boarding".
   works              String[]
   name               String
-  about              String                @default("")
-  ownerName          String                @map("owner_name")
+  about              String                 @default("")
+  ownerName          String                 @map("owner_name")
   phone              String
-  addressLine        String                @map("address_line")
-  area               String                @default("")
+  addressLine        String                 @map("address_line")
+  area               String                 @default("")
   city               String
   state              String
   pincode            String
   latitude           Float
   longitude          Float
-  image              String                @default("")
-  photos             String[]              @default([])
+  image              String                 @default("")
+  photos             String[]               @default([])
   /// The animals they work with.
   species            String[]
-  concerns           String[]              @default([])
-  languages          String[]              @default([])
+  concerns           String[]               @default([])
+  languages          String[]               @default([])
   /// The registered vet. Empty for others.
-  vetName            String                @default("") @map("vet_name")
-  registrationNumber String                @default("") @map("registration_number")
+  vetName            String                 @default("") @map("vet_name")
+  registrationNumber String                 @default("") @map("registration_number")
   /// The last valid day. After it a vet is hidden and cannot be booked, checked at each search and booking.
-  registrationUntil  DateTime?             @map("registration_until") @db.Date
+  registrationUntil  DateTime?              @map("registration_until") @db.Date
   /// 0: no visits at home and no walks.
-  homeRadiusKm       Float                 @default(0) @map("home_radius_km")
-  homeFeePaise       Int                   @default(0) @map("home_fee_paise")
+  homeRadiusKm       Float                  @default(0) @map("home_radius_km")
+  homeFeePaise       Int                    @default(0) @map("home_fee_paise")
   /// Kept when the owner cancels late, or the pet is refused for safety.
-  visitFeePaise      Int                   @default(0) @map("visit_fee_paise")
-  emergencyPhone     String                @default("") @map("emergency_phone")
+  visitFeePaise      Int                    @default(0) @map("visit_fee_paise")
+  emergencyPhone     String                 @default("") @map("emergency_phone")
   /// Pets served at the same time. The row is locked while a slot is booked, so the last place is sold once.
-  capacity           Int                   @default(1)
-  closedDays         DateTime[]            @default([]) @map("closed_days") @db.Date
+  capacity           Int                    @default(1)
+  closedDays         DateTime[]             @default([]) @map("closed_days") @db.Date
   /// Hundredths of a percent: 1550 is 15.5%.
-  commissionBps      Int                   @default(0) @map("commission_bps")
+  commissionBps      Int                    @default(0) @map("commission_bps")
   /// The stars of all its reviews added up, and how many there are.
-  ratingSum          Int                   @default(0) @map("rating_sum")
-  ratingCount        Int                   @default(0) @map("rating_count")
-  /// The owner's own switch for new requests.
+  ratingSum          Int                    @default(0) @map("rating_sum")
+  ratingCount        Int                    @default(0) @map("rating_count")
   /// Stays it cancelled after accepting them.
-  stayCancels        Int                   @default(0) @map("stay_cancels")
-  isAccepting        Boolean               @default(true) @map("is_accepting")
+  stayCancels        Int                    @default(0) @map("stay_cancels")
+  /// A trainer with experience of aggressive animals.
+  takesAggressive    Boolean                @default(false) @map("takes_aggressive")
+  /// Set while our team looks at a complaint. Customers do not see it until then.
+  pausedAt           DateTime?              @map("paused_at") @db.Timestamptz(3)
+  pauseReason        String                 @default("") @map("pause_reason")
+  /// The owner's own switch for new requests.
+  isAccepting        Boolean                @default(true) @map("is_accepting")
   /// Customers see it. Only ever true for an approved provider.
-  isActive           Boolean               @default(false) @map("is_active")
+  isActive           Boolean                @default(false) @map("is_active")
   /// "pending", "approved" or "rejected".
-  approvalStatus     String                @default("pending") @map("approval_status")
-  rejectionReason    String                @default("") @map("rejection_reason")
-  requestedAt        DateTime              @default(now()) @map("requested_at") @db.Timestamptz(3)
-  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  approvalStatus     String                 @default("pending") @map("approval_status")
+  rejectionReason    String                 @default("") @map("rejection_reason")
+  requestedAt        DateTime               @default(now()) @map("requested_at") @db.Timestamptz(3)
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
   documents          PetProviderDocument[]
   services           PetService[]
   hours              PetProviderHour[]
@@ -142,10 +158,27 @@ model PetProvider {
   spaces             PetSpace[]
   stays              PetStay[]
   trials             PetTrial[]
+  packOffers         PetPackOffer[]
+  packs              PetPack[]
   health             PetHealthRecord[]
   consents           PetConsent[]
   reviews            PetReview[]
   payouts            PetPayout[]
+  sittingServices    PetSittingService[]
+  sittings           PetSitting[]
+  trainingPlans      PetTrainingPlan[]
+  vehicles           PetVehicle[]
+  trips              PetTrip[]
+  shootPackages      PetShootPackage[]
+  shoots             PetShoot[]
+  farmServices       PetFarmService[]
+  farmVisits         PetFarmVisit[]
+  shopTerms          PetShopTerms?
+  shopOffers         PetShopOffer[]
+  shopOrders         PetShopOrder[]
+  adoptionListings   PetAdoptionListing[]
+  insurancePage      PetInsurancePage?
+  insuranceReferrals PetInsuranceReferral[]
 
   @@index([ownerId])
   @@index([isActive])
@@ -158,7 +191,7 @@ model PetProviderDocument {
   id         String      @id @default(uuid(7)) @db.Uuid
   providerId String      @map("provider_id") @db.Uuid
   provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  /// "identity", "vet_registration", "certificate" or "other".
+  /// One of `documentKinds` in the contracts.
   kind       String
   /// Where the file is under <storage>/private. Only given to an admin or its owner.
   filePath   String      @map("file_path")
@@ -249,6 +282,9 @@ model PetBooking {
   /// The partner answers before this, or it is declined.
   replyBy              DateTime      @map("reply_by") @db.Timestamptz(3)
   commissionBps        Int           @map("commission_bps")
+  /// Paid with a lesson of this pack. The lesson is used when it is finished.
+  packId               String?       @map("pack_id") @db.Uuid
+  pack                 PetPack?      @relation(fields: [packId], references: [orderId], onDelete: Restrict)
   /// The visit fee of the provider at booking.
   visitFeePaise        Int           @map("visit_fee_paise")
   /// "due", "paid" or "not_needed".
@@ -278,6 +314,7 @@ model PetBooking {
   @@index([providerId, startsAt])
   @@index([petId])
   @@index([serviceId])
+  @@index([packId])
   @@map("pet_bookings")
 }
 
@@ -466,29 +503,31 @@ model PetSetting {
 
 /// Room for pets that stay. It is switched off, never deleted, because stays point to it.
 model PetSpace {
-  id           String      @id @default(uuid(7)) @db.Uuid
-  providerId   String      @map("provider_id") @db.Uuid
-  provider     PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  id           String         @id @default(uuid(7)) @db.Uuid
+  providerId   String         @map("provider_id") @db.Uuid
+  provider     PetProvider    @relation(fields: [providerId], references: [id], onDelete: Restrict)
   /// "boarding" or "daycare".
   kind         String
   name         String
-  about        String      @default("")
-  photos       String[]    @default([])
+  about        String         @default("")
+  photos       String[]       @default([])
   species      String[]
   sizes        String[]
   /// Pets in the same night. The row of the provider is locked while a stay is asked for, so the last place is sold once.
   count        Int
-  pricePaise   Int         @map("price_paise")
+  pricePaise   Int            @map("price_paise")
   /// Asked for besides rabies.
-  vaccines     String[]    @default([])
+  vaccines     String[]       @default([])
   /// "09:00", in India.
-  opensAt      String      @map("opens_at")
-  closesAt     String      @map("closes_at")
-  lateFeePaise Int         @default(0) @map("late_fee_paise")
-  isActive     Boolean     @default(true) @map("is_active")
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  opensAt      String         @map("opens_at")
+  closesAt     String         @map("closes_at")
+  lateFeePaise Int            @default(0) @map("late_fee_paise")
+  isActive     Boolean        @default(true) @map("is_active")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   stays        PetStay[]
+  packOffers   PetPackOffer[]
+  packs        PetPack[]
 
   @@index([providerId])
   @@map("pet_spaces")
@@ -512,6 +551,9 @@ model PetStay {
   lastDay            DateTime         @map("last_day") @db.Date
   /// The first day in this daycare.
   isTrial            Boolean          @default(false) @map("is_trial")
+  /// Paid with a day of this pack. The day is used when the pet arrives.
+  packId             String?          @map("pack_id") @db.Uuid
+  pack               PetPack?         @relation(fields: [packId], references: [orderId], onDelete: Restrict)
   /// The price of a night, or of the day, and the late fee as they were agreed.
   nightPaise         Int              @map("night_paise")
   lateFeePaise       Int              @map("late_fee_paise")
@@ -553,6 +595,7 @@ model PetStay {
   @@index([spaceId, firstDay])
   @@index([providerId, firstDay])
   @@index([petId])
+  @@index([packId])
   @@map("pet_stays")
 }
 
@@ -625,4 +668,82 @@ model PetStayContact {
 
   @@index([orderId])
   @@map("pet_stay_contacts")
+}
+
+/// What a daycare sells, such as 12 days within a month.
+model PetPackOffer {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  spaceId    String      @map("space_id") @db.Uuid
+  space      PetSpace    @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+  name       String
+  units      Int
+  validDays  Int         @map("valid_days")
+  pricePaise Int         @map("price_paise")
+  isActive   Boolean     @default(true) @map("is_active")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([providerId])
+  @@index([spaceId])
+  @@map("pet_pack_offers")
+}
+
+/// Pack part of an order: days or lessons that are paid before.
+model PetPack {
+  orderId         String           @id @map("order_id") @db.Uuid
+  order           Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// "daycare" or "training".
+  kind            String
+  petId           String           @map("pet_id") @db.Uuid
+  pet             PetProfile       @relation(fields: [petId], references: [id], onDelete: Restrict)
+  providerId      String           @map("provider_id") @db.Uuid
+  provider        PetProvider      @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// Where the days are used. Empty for lessons.
+  spaceId         String?          @map("space_id") @db.Uuid
+  space           PetSpace?        @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+  customerName    String           @map("customer_name")
+  customerPhone   String           @map("customer_phone")
+  /// As they were when it was bought.
+  name            String
+  units           Int
+  validDays       Int              @map("valid_days")
+  pricePaise      Int              @map("price_paise")
+  commissionBps   Int              @map("commission_bps")
+  payBy           DateTime         @map("pay_by") @db.Timestamptz(3)
+  /// The last day. Set by the payment.
+  endsOn          DateTime?        @map("ends_on") @db.Date
+  paidOnlinePaise Int              @default(0) @map("paid_online_paise")
+  refundPaise     Int              @default(0) @map("refund_paise")
+  cancelReason    String           @default("") @map("cancel_reason")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  entries         PetPackEntry[]
+  stays           PetStay[]
+  bookings        PetBooking[]
+  trainingPlan    PetTrainingPlan?
+
+  @@index([providerId])
+  @@index([petId])
+  @@index([spaceId])
+  @@map("pet_packs")
+}
+
+/// Never changed and never deleted. What is left of a pack is the sum of its units.
+model PetPackEntry {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  packId    String   @map("pack_id") @db.Uuid
+  pack      PetPack  @relation(fields: [packId], references: [orderId], onDelete: Restrict)
+  /// "bought", "used", "missed", "returned" or "expired".
+  kind      String
+  /// Above zero only for "bought".
+  units     Int
+  note      String   @default("")
+  /// What it is for, so the same day or lesson is never counted twice.
+  reference String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([packId])
+  @@map("pet_pack_entries")
 }

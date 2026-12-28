@@ -53,7 +53,7 @@ Booking commission, product sales commission, partner subscriptions.
 
 ## Open questions
 
-See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Pet food is multi-seller and insurance is a referral only. The answers about paying and late cancelling are in the plan below. All questions were answered by 2026-12-28. A vet still has to confirm which vaccinations are needed for boarding and daycare.
+See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). Pet food is multi-seller and insurance is a referral only. Where the PRD is silent, the recommended answer was taken and written there. A vet still has to confirm the vaccinations for boarding and daycare, and a lawyer the insurance texts.
 
 ## Release 1 plan
 
@@ -141,13 +141,13 @@ Each step is one small pull request with its tests. The acceptance points on pag
 
 ## Release 2 plan
 
-Steps 7 to 10 (boarding and daycare) are built. Steps 11 to 14 are only planned. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
+All steps are built. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
 
 ### How the four features fit together
 
-- **One stay, three kinds.** Boarding (nights), daycare (days) and sitting (visits or nights at the owner's home) are one kind of order with one table, `pet_stays`. Each adds only what is special about it.
-- **Training is bookings.** The assessment and each lesson are `pet_bookings` with their slots, check-in and notes. New are the plan of the trainer, the skills and the homework.
-- **Packs.** A monthly daycare plan and a paid set of lessons are both a number of units with an end date. Core has the folder `core/subscriptions` for this (X-22), but it is empty. The pack stays in this module, with entries that are never edited, so that it can move to core later.
+- **One stay, three kinds.** Boarding (nights), daycare (days) and sitting (visits or nights at the owner's home) are one kind of order. Boarding and daycare share the table `pet_stays`; sitting has its own tables, because it is made of visits. Each adds only what is special about it.
+- **Training is bookings.** The assessment and each lesson are `pet_bookings` with their slots, check-in and notes. New are the plan of the trainer, the skills and the homework. A lesson that nobody wrote down ends by itself a day later: it counts when it was started.
+- **Packs.** A monthly daycare plan and a paid set of lessons are both a number of units with an end date. Core has the folder `core/subscriptions` for this (X-22), but it is empty. The pack stays in this module, with entries that are never edited, so that it can move to core later. A day or lesson that fails because of the partner gives the owner at least 14 more days.
 - **Reused as they are:** pets, health records and consent, approval of partners, bill lines, reviews, incidents, payouts, settings and the job for time limits.
 
 ### Screens
@@ -236,3 +236,36 @@ The numbers go on from Release 1. Each step is one small pull request with its t
 Steps 8 and 9 come first because daycare and sitting build on them. Training needs only step 11, so it can move forward. Walks as a part of sitting and pickup by a driver (F12) are not in this release.
 
 The answers marked "Release 2" in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) belong to the steps they name.
+
+## Release 3 and 4
+
+Built after Release 2: food and accessories, transport, photography, adoption, insurance and farm animals. How to try each one is in [M08-pet-care-testing.md](M08-pet-care-testing.md).
+
+### How they join the module
+
+Each feature has its own files, `<feature>.*.ts`, and describes itself in one `<feature>.feature.ts`: its routes, payments, earnings, alerts, time limits, and what shows on the first pages. `register.ts` puts them in the list of `features.ts`. In the apps, `features.tsx` does the same. A new feature needs no change in the others.
+
+| Feature | Flow | Server | Tables |
+|---|---|---|---|
+| Food, accessories | Pet product | `shop.*` | `pet_products`, variants, offers, batches, orders, returns, vet notes, safety reports |
+| Transport | Walk and trip | `transport.*` | `pet_vehicles`, `pet_trips` and their points |
+| Photography | Pet service | `photography.*` | `pet_shoots`, packages, photos, portfolio |
+| Adoption | Its own, without an order | `adoption.*` | `pet_adoption_…` |
+| Insurance | None, only a contact with consent | `insurance.*` | `pet_insurance_pages`, `pet_insurance_referrals` |
+| Farm animals | Pet service | `livestock.*` | `pet_farm_services`, `pet_farm_visits`, `pet_farm_notes` |
+
+### Rules that need care
+
+- **Shop.** One order has one seller. Stock leaves the shelf with the order and comes back when it is not paid in 10 minutes. The batch of each piece is kept, so a stopped batch finds every buyer. A prescription diet needs a valid note of a vet.
+- **Transport.** Only approved vehicles get trips. The pet changes hands with a code and a photo. The driver is a Pet Care partner in the Vendor app and not a Mobility driver, because modules never import each other.
+- **Photography.** An advance after the yes, the rest before the photos open. Photos are private files.
+- **Adoption.** Nobody pays for an animal. Our team reads every listing before customers see it. The shelter sees the phone after its first answer and the address from the meeting on.
+- **Insurance.** Nothing is sent without consent to the exact details shown. No price, no ranking, no advice.
+- **Farm animals.** Treatments work without a network and are saved once. The end of the waiting period for milk, meat and eggs is always shown.
+
+### Not there
+
+- Subscriptions and one product record with Grocery (X-04), warehouses (X-16) and pet tags in the dispatch of core (X-12): core has none of them yet
+- Push and SMS to customers: core sends none
+- Watermarks on previews, saving photos to the gallery, videos as homework
+- Splitting a fare between two drivers

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PAPER_MAX_MB, documentKinds, documentNames, documentSchema, requiredDocuments } from '@shared/contracts/pet-care/partner'
+import { PAPER_MAX_MB, documentNames, documentSchema, possibleDocuments, requiredDocuments } from '@shared/contracts/pet-care/partner'
 import type { DocumentDto, DocumentKind, OwnedProviderDto } from '@shared/contracts/pet-care/partner'
 import { Camera, Upload } from 'lucide-react-native'
 import { Box, Button, Fill, Page, Row, Strong, Tag, Text } from '../../ui'
@@ -10,14 +10,18 @@ import { canPickFile, hasCamera, pickFile, sendFile } from './upload'
 const about: Record<DocumentKind, string> = {
   identity: 'Aadhaar, PAN, passport or driving licence of the owner',
   vet_registration: 'The certificate of the State Veterinary Council',
-  certificate: 'A grooming or handling course, if you did one',
+  certificate: 'A grooming, training or handling course, if you did one',
+  police_check: 'The police certificate of the person who enters the homes',
+  vehicle: 'The registration and insurance of the vehicle',
+  shelter_registration: 'The registration of the shelter or the welfare organisation',
+  insurance_licence: 'The licence of the insurance company or its agent',
   other: 'Anything else that helps us to know you',
 }
 
 /** The papers an admin looks at before customers see this business. */
 export function Papers({ provider, papers, onBack, onSent }: { provider: OwnedProviderDto; papers: DocumentDto[]; onBack: () => void; onSent: () => Promise<unknown> }) {
   const needed = requiredDocuments(provider.works)
-  const kinds = documentKinds.filter((kind) => kind !== 'vet_registration' || provider.works.includes('veterinary'))
+  const kinds = possibleDocuments(provider.works)
   const [errors, setErrors] = useState<Partial<Record<DocumentKind, string>>>({})
   const [sending, setSending] = useState<DocumentKind>()
   const [busy, run] = useBusy()

@@ -3,11 +3,13 @@ import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { incidentSchema } from '@contracts/pet-care/admin'
 import { earningsSchema, providerSummarySchema } from '@contracts/pet-care/partner'
+import { packChoiceSchema, packOfferSchema, packSchema } from '@contracts/pet-care/packs'
 import { calendarSchema, spaceSchema, stayOfferSchema, staySchema, type StayDto } from '@contracts/pet-care/stays'
 import { db } from '@/config/database'
 import { hashToken } from '@/core/auth/tokens'
 import { errorHandler } from '@/middleware/errorHandler'
 import { addDays, dateOf, momentOf, plusMinutes, today } from '../days'
+import { packDue, onPackPaid, settlePack } from '../packs.service'
 import { petCareRoutes } from '../pet-care.routes'
 import { freeSpaces, lateCharge, nightsToPay, stayRefund } from '../stays.rules'
 import { onStayPaid, settlePaid } from '../stays.service'
@@ -440,5 +442,111 @@ describe('daycare', () => {
     expect((await day(start)).fields).toEqual(['petId'])
     await vaccinate(start)
     expect((await day(start)).status).toBe(201)
+  })
+
+  describe('with a pack', () => {
+    const sell = async () => packOfferSchema.parse((await call('host', 'post', `/partner/providers/${host}/pack-offers`, { spaceId: room, name: 'Three days', units: 3, validDays: 30, pricePaise: 100_000 })).data)
+    const buy = (offerId: string, who = 'asha') => call(who, 'post', '/packs', { offerId, petId: dog, expectedTotalPaise: 100_000 })
+    const pack = async (id: string) => packSchema.parse((await call('asha', 'get', `/packs/${id}`)).data)
+    const passTrial = async () => {
+      const id = await here(start)
+      await partner(id, 'check-in', arrival((await stay(id)).startCode))
+      await partner(id, 'trial', passed)
+      await leave(id)
+      await call('asha', 'post', `/stays/${id}/confirm-return`)
+    }
+    const bought = async () => {
+      await passTrial()
+      const { id } = packSchema.parse((await buy((await sell()).id)).data)
+      expect(await db.$transaction(async (tx) => onPackPaid(tx, id, await packDue(tx, id)))).toBe(true)
+      await settlePack(id)
+      return id
+    }
+    const useDay = (packId: string, on: string) => day(on, { packId, expectedTotalPaise: 0 })
+    const arrive = async (id: string, on: string) => {
+      clock(on, '10:00')
+      return partner(id, 'check-in', arrival((await stay(id)).startCode))
+    }
+    const money = async () => earningsSchema.parse((await call('host', 'get', `/partner/providers/${host}/earnings`)).data)
+
+    it('is sold only after the trial, and starts with the payment', async () => {
+      const offer = await sell()
+      expect((await call('asha', 'get', `/pack-offers?petId=${dog}`)).data).toEqual([])
+      expect((await buy(offer.id)).code).toBe('NOT_OFFERED')
+      await passTrial()
+      expect(packChoiceSchema.array().parse((await call('asha', 'get', `/pack-offers?petId=${dog}`)).data)).toMatchObject([{ id: offer.id, dayPaise: 33_333 }])
+      const { id } = packSchema.parse((await buy(offer.id)).data)
+      expect(await pack(id)).toMatchObject({ status: 'awaiting_payment', left: 0, endsOn: null, duePaise: 100_000 })
+      expect((await useDay(id, addDays(start, 1))).code).toBe('PACK_ENDED')
+      expect((await call('ravi', 'get', `/packs/${id}`)).status).toBe(404)
+      // Paid once: a second payment goes to the balance.
+      expect(await db.$transaction((tx) => onPackPaid(tx, id, 100_000))).toBe(true)
+      expect(await db.$transaction((tx) => onPackPaid(tx, id, 100_000))).toBe(false)
+      await keepTimeLimits()
+      expect(await pack(id)).toMatchObject({ status: 'active', left: 3, endsOn: addDays(start, 30), duePaise: 0 })
+    })
+
+    it('uses a day only at the check-in', async () => {
+      const id = await bought()
+      const [one, two, three] = [1, 2, 3].map((n) => addDays(start, n)) as [string, string, string]
+      const first = staySchema.parse((await useDay(id, one)).data)
+      expect(first).toMatchObject({ totalPaise: 0, pack: { id } })
+      expect((await partner(first.id, 'accept')).data.status).toBe('confirmed')
+      expect(await pack(id)).toMatchObject({ left: 3, booked: 1 })
+      // A cancelled day was never used, not even a late one.
+      const second = staySchema.parse((await useDay(id, two)).data)
+      expect((await call('asha', 'post', `/stays/${second.id}/cancel`, {})).data).toMatchObject({ status: 'cancelled', refundPaise: 0 })
+      expect(await pack(id)).toMatchObject({ left: 3, booked: 1 })
+      expect((await arrive(first.id, one)).status).toBe(200)
+      expect(await pack(id)).toMatchObject({ left: 2, booked: 0 })
+      expect((await partner(first.id, 'check-in', arrival('0000'))).status).toBe(409)
+      expect((await pack(id)).left).toBe(2)
+      await leave(first.id)
+      for (const on of [two, three]) {
+        const next = staySchema.parse((await useDay(id, on)).data)
+        await partner(next.id, 'accept')
+        expect((await arrive(next.id, on)).status).toBe(200)
+        await leave(next.id)
+      }
+      expect(await pack(id)).toMatchObject({ status: 'finished', left: 0 })
+      expect((await useDay(id, addDays(start, 4))).code).toBe('PACK_ENDED')
+    })
+
+    it('books no more days than are left, and none after the end', async () => {
+      const id = await bought()
+      await call('host', 'put', `/partner/providers/${host}/spaces/${room}`, { kind: 'daycare', name: 'Play room', species: ['dog'], sizes: ['large'], count: 9, pricePaise: 40_000 })
+      expect((await useDay(id, addDays(start, 31))).fields).toEqual(['firstDay'])
+      for (const n of [1, 2, 3]) expect((await useDay(id, addDays(start, n))).status).toBe(201)
+      expect((await useDay(id, addDays(start, 4))).code).toBe('PACK_EMPTY')
+      expect((await ask(1, { packId: id, firstDay: addDays(start, 5), lastDay: addDays(start, 6), expectedTotalPaise: 0 })).fields).toEqual(['packId'])
+    })
+
+    it('gives unused days back before the end, and nothing after it', async () => {
+      const id = await bought()
+      const before = await money()
+      const one = staySchema.parse((await useDay(id, addDays(start, 1))).data)
+      expect((await call('asha', 'post', `/packs/${id}/cancel`, {})).code).toBe('DAYS_BOOKED')
+      await partner(one.id, 'accept')
+      await arrive(one.id, addDays(start, 1))
+      // One day of three is earned.
+      expect((await money()).soldPaise - before.soldPaise).toBe(33_333)
+      expect((await pack(id)).cancelRefundPaise).toBe(66_666)
+      expect((await call('asha', 'post', `/packs/${id}/cancel`, {})).data).toMatchObject({ status: 'cancelled', left: 0, refundPaise: 66_666 })
+      expect(table('walletEntry').at(-1)).toMatchObject({ amountPaise: 66_666, reference: `pet-refund:${id}` })
+      expect((await money()).soldPaise - before.soldPaise).toBe(33_334)
+    })
+
+    it('ends by itself after the last day, and when nobody pays', async () => {
+      const id = await bought()
+      const open = packSchema.parse((await buy((await sell()).id)).data)
+      clock(addDays(start, 30), '23:00')
+      await keepTimeLimits()
+      expect((await pack(id)).status).toBe('active')
+      expect((await pack(open.id)).status).toBe('cancelled')
+      clock(addDays(start, 31), '00:05')
+      await keepTimeLimits()
+      expect(await pack(id)).toMatchObject({ status: 'expired', left: 0, refundPaise: 0 })
+      expect((await money()).soldPaise).toBe(140_000)
+    })
   })
 })

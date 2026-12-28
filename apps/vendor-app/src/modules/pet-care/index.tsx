@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BackHandler } from 'react-native'
+import { ApiRequestError } from '@shared/contracts/http'
 import { workNames } from '@shared/contracts/pet-care'
 import { documentNames, documentSchema, ownedProviderSchema, requiredDocuments } from '@shared/contracts/pet-care/partner'
 import type { OwnedProviderDto } from '@shared/contracts/pet-care/partner'
@@ -8,7 +9,9 @@ import { FileText, PawPrint, Plus } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import { Box, Button, Choices, Failed, Fill, Heading, Loading, MenuRow, Page, Row, Strong, Text, Thumb, Toasts } from '../../ui'
+import { readSaved, storage } from '../../storage'
 import { useLoad } from '../../useLoad'
+import { sendNow, useWaiting } from './LivestockQueue'
 import { Papers } from './Papers'
 import { ProviderForm } from './ProviderForm'
 import { Work } from './Work'
@@ -17,12 +20,24 @@ import { canPickFile } from './upload'
 
 const providersSchema = z.array(ownedProviderSchema)
 const papersSchema = z.array(documentSchema)
-const fetchMine = () => api('/pet-care/partner/providers', providersSchema)
+const SAVED = 'petProviders'
+/** Kept on the phone too: a vet opens the app at a farm without network. Logging out clears it. */
+async function fetchMine() {
+  try {
+    const mine = await api('/pet-care/partner/providers', providersSchema)
+    await storage.setItem(SAVED, JSON.stringify(mine)).catch(() => undefined)
+    return mine
+  } catch (error) {
+    const saved = error instanceof ApiRequestError ? undefined : providersSchema.safeParse(await readSaved(SAVED).catch(() => undefined))
+    if (!saved?.success || !saved.data.length) throw error
+    return saved.data
+  }
+}
 type User = { phone: string; name: string }
 /** A page over the first one. */
 type Sheet = 'details' | 'papers' | 'new'
 
-/** Pet Care (M08) for a vet, clinic, groomer, dog walker, boarding or daycare home. */
+/** Pet Care (M08) for everyone who works with animals, from a vet to a shelter. */
 export function PetCarePartner(props: { user: User; onLogout: () => void }) {
   return (
     <Toasts>
@@ -37,6 +52,7 @@ function Owner({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [providerId, setProviderId] = useState<string>()
   const [sheet, setSheet] = useState<Sheet>()
   const close = useCallback(() => setSheet(undefined), [])
+  const unsent = useWaiting('/pet-care/partner/providers').length
 
   useEffect(() => {
     if (!sheet) return
@@ -51,7 +67,13 @@ function Owner({ user, onLogout }: { user: User; onLogout: () => void }) {
     <Box>
       <Strong>Your login</Strong>
       <Text tone="muted">+91 {user.phone}</Text>
-      <Button label="Log out" onPress={onLogout} tone="soft" />
+      {unsent > 0 && (
+        <>
+          <Text tone="danger">Notes of a farm visit are only on this phone. Logging out deletes them.</Text>
+          <Button label="Send them now" onPress={() => void sendNow().catch(() => undefined)} />
+        </>
+      )}
+      <Button label={unsent ? 'Log out and lose them' : 'Log out'} onPress={onLogout} tone={unsent ? 'danger' : 'soft'} />
     </Box>
   )
   if (!providers) {
@@ -121,7 +143,7 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
       {error ? <Text tone="danger">{error}</Text> : null}
       {warning !== '' && (
         <Box alert>
-          <Strong>Vet registration</Strong>
+          <Strong>Registration</Strong>
           <Text tone="muted">{warning}</Text>
         </Box>
       )}
@@ -143,7 +165,7 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
       <Box>
         <MenuRow icon={PawPrint} onPress={() => onSheet('details')} sub="What you do, address, animals and fees" title="Details" />
         <MenuRow icon={FileText} onPress={() => onSheet('papers')} sub="Identity and registration" title="Papers" />
-        <MenuRow icon={Plus} onPress={() => onSheet('new')} sub="Another clinic, salon, walker, boarding or daycare home" title="Add one more" />
+        <MenuRow icon={Plus} onPress={() => onSheet('new')} sub="Another clinic, shop, shelter or other work with animals" title="Add one more" />
       </Box>
       {children}
     </>

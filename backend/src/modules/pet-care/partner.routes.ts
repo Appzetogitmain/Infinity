@@ -1,23 +1,23 @@
-import { Router, type Request, type RequestHandler, type Response } from 'express'
+import { Router, type RequestHandler } from 'express'
 import { incidentInputSchema } from '@contracts/pet-care'
 import * as p from '@contracts/pet-care/partner'
+import * as k from '@contracts/pet-care/packs'
 import * as s from '@contracts/pet-care/stays'
-import { accountOf, requireAccount } from '@/core/auth/accounts'
+import { requireAccount } from '@/core/auth/accounts'
 import { uploadSingle } from '@/middleware/upload'
 import { parse } from '@/utils/parse'
 import * as bookings from './bookings.service'
 import * as earnings from './earnings.service'
+import { features, fromAll } from './features'
 import { savePhoto } from './files'
 import * as incidents from './incidents.service'
+import * as packs from './packs.service'
 import * as providers from './providers.service'
-import { param, send } from './send'
+import { me, param, provider, send } from './send'
 import * as services from './services.service'
 import * as spaces from './spaces.service'
 import * as stays from './stays.service'
 import * as walks from './walks.service'
-
-const me = (res: Response) => accountOf(res).id
-const provider = (req: Request) => param(req, 'providerId')
 
 /** Everything under one business is only for its owner. */
 const ownsProvider: RequestHandler = async (req, res, next) => {
@@ -75,6 +75,11 @@ const providerRoutes = Router({ mergeParams: true })
   .get('/spaces', send((req) => spaces.listSpaces(provider(req))))
   .post('/spaces', send((req) => spaces.saveSpace(provider(req), null, parse(s.spaceInputSchema, req.body)), 201))
   .put('/spaces/:id', send((req) => spaces.saveSpace(provider(req), param(req, 'id'), parse(s.spaceInputSchema, req.body))))
+  .get('/pack-offers', send((req) => packs.listOffers(provider(req))))
+  .post('/pack-offers', send((req) => packs.saveOffer(provider(req), null, parse(k.packOfferInputSchema, req.body)), 201))
+  .put('/pack-offers/:id', send((req) => packs.saveOffer(provider(req), param(req, 'id'), parse(k.packOfferInputSchema, req.body))))
+  .get('/packs', send((req) => packs.listForPartner(provider(req))))
+  .post('/packs/:id/cancel', send((req, res) => packs.cancelForPartner(me(res), provider(req), param(req, 'id'), parse(p.declineSchema, req.body).reason)))
   .get('/calendar', send((req) => spaces.calendar(provider(req), parse(s.calendarQuerySchema, req.query).from)))
   .get('/stays', send((req) => stays.listForPartner(provider(req), parse(s.listStaysSchema, req.query).status)))
   .get('/stays/:id', send((req) => stays.getForPartner(provider(req), param(req, 'id'))))
@@ -97,7 +102,12 @@ const providerRoutes = Router({ mergeParams: true })
     send((req, res) => incidents.report({ accountId: me(res), providerId: provider(req) }, parse(incidentInputSchema, req.body)), 201)
   )
 
-/** A vet, clinic, groomer or walker in the Vendor app. */
+  /** What waits and what is planned in the later features. */
+  .get('/work', send((req) => fromAll(({ work }) => work?.(provider(req)))))
+
+for (const { partner } of features) if (partner) providerRoutes.use(partner)
+
+/** Any partner of Pet Care in the Vendor app. */
 export const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/providers', send((_req, res) => providers.listOwn(me(res))))

@@ -1,7 +1,16 @@
 import { z } from 'zod'
 import { decisionSchema } from '../accounts'
+import { adoptionSettingFields, adoptionSettings } from './adoption'
+import { alertSchema, type SettingField } from './features'
 import { bookingStates, incidentKinds, incidentStatuses, walkStates, type WalkMinutes } from './index'
+import { insuranceSettingFields, insuranceSettings } from './insurance'
+import { livestockSettingFields, livestockSettings } from './livestock'
 import { approvalStatuses, documentSchema, ownedProviderSchema } from './partner'
+import { photographySettingFields, photographySettings } from './photography'
+import { shopSettingFields, shopSettings } from './shop'
+import { sittingSettingFields, sittingSettings } from './sitting'
+import { trainingSettingFields, trainingSettings } from './training'
+import { transportSettingFields, transportSettings } from './transport'
 
 /** Contracts for the Pet Care pages of the admin panel (M08). Money is whole paise; 1550 bps is 15.5%. */
 
@@ -29,7 +38,6 @@ export const petCareSettingsSchema = z.object({
   /** By the length of the walk. A price of 0: this walk is not offered. */
   walkPrices: walkPrices.prefault({}),
   walkVisitFeePaise: paise.default(0),
-  /** The route of a walk is deleted after this. */
   /** Cancelling a stay earlier than this gives everything back. Later, one night is kept. */
   stayFreeCancelDays: z.number().int().min(0).max(60).default(3),
   /** A partner answers a stay, and the owner then pays it, within this time. */
@@ -40,9 +48,30 @@ export const petCareSettingsSchema = z.object({
   updateAlarmHour: z.number().int().min(6).max(23).default(21),
   /** A pickup is late this long after closing time. */
   pickupGraceMinutes: z.number().int().min(0).max(600).default(60),
+  /** The route of a walk or trip is deleted after this. */
   keepRouteDays: z.number().int().min(1).max(365).default(30),
+  sitting: sittingSettings.prefault({}),
+  training: trainingSettings.prefault({}),
+  shop: shopSettings.prefault({}),
+  transport: transportSettings.prefault({}),
+  photography: photographySettings.prefault({}),
+  livestock: livestockSettings.prefault({}),
+  adoption: adoptionSettings.prefault({}),
+  insurance: insuranceSettings.prefault({}),
 })
 export type PetCareSettings = z.infer<typeof petCareSettingsSchema>
+
+/** The settings of the later features, as the page "Prices & Rules" shows them. */
+export const settingPanels = [
+  { key: 'sitting', title: 'Pet Sitting', fields: sittingSettingFields },
+  { key: 'training', title: 'Training', fields: trainingSettingFields },
+  { key: 'shop', title: 'Food & Accessories', fields: shopSettingFields },
+  { key: 'transport', title: 'Pet Transport', fields: transportSettingFields },
+  { key: 'photography', title: 'Photography', fields: photographySettingFields },
+  { key: 'livestock', title: 'Livestock', fields: livestockSettingFields },
+  { key: 'adoption', title: 'Adoption', fields: adoptionSettingFields },
+  { key: 'insurance', title: 'Insurance', fields: insuranceSettingFields },
+] as const satisfies readonly { key: keyof PetCareSettings; title: string; fields: readonly SettingField[] }[]
 
 /* ---------- Providers ---------- */
 
@@ -59,6 +88,8 @@ export const decideProviderSchema = z.intersection(decisionSchema, z.object({ re
 export type DecideProvider = z.infer<typeof decideProviderSchema>
 export const providerActiveSchema = z.object({ isActive: z.boolean() })
 export const commissionSchema = z.object({ commissionBps: bps })
+/** Hides a partner while our team looks at a complaint. Empty: the partner is shown again. */
+export const pauseSchema = z.object({ reason: z.string().trim().max(300) })
 
 /* ---------- Bookings, walks and incidents ---------- */
 
@@ -77,7 +108,8 @@ export type AdminReviewDto = z.infer<typeof adminReviewSchema>
 export const incidentSchema = z.object({
   id: z.uuid(),
   orderId: z.uuid(),
-  subject: z.enum(['booking', 'walk', 'stay']),
+  /** "booking", "walk", "stay", or what a later feature calls it, such as "trip". */
+  subject: z.string(),
   kind: z.enum(incidentKinds),
   status: z.enum(incidentStatuses),
   note: z.string(),
@@ -115,6 +147,8 @@ export const adminSummarySchema = z.object({
   /** All finished work, and what we keep of it. */
   soldPaise: z.number().int(),
   commissionPaise: z.number().int(),
+  /** What the later features want our team to see. */
+  alerts: z.array(alertSchema),
 })
 export type AdminSummary = z.infer<typeof adminSummarySchema>
 

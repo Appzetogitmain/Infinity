@@ -1,26 +1,33 @@
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { speciesNames } from '@shared/contracts/pet-care'
 import type { BookingDto, PetDto, WalkDto } from '@shared/contracts/pet-care'
+import type { FeatureId, Going as Other } from '@shared/contracts/pet-care/features'
 import type { StayDto } from '@shared/contracts/pet-care/stays'
 import { rupees } from '../../kit/format'
 import { bookingWords, isCurrent, showTime, walkWords } from './model'
 import { PetCard } from './Pets'
 import { StayRow } from './Stay'
+import { featureList } from './features'
 import { Body, Btn, Failed, Header, Loading, Notice, Photo, Press, SectionHead, StatusPill, TextLink, Tile, Words, box, icons, k, text } from './parts'
 
-export type Going = { bookings: BookingDto[]; walks: WalkDto[]; stays: StayDto[] }
-type One = BookingDto | WalkDto | StayDto
-type Openers = { onBooking: (id: string) => void; onOpenWalk: (id: string) => void; onStay: (id: string) => void }
-const everything = (going: Going | undefined): One[] => [...(going?.bookings ?? []), ...(going?.walks ?? []), ...(going?.stays ?? [])]
-const dayOf = (one: One) => ('nights' in one ? one.firstDay : one.startsAt)
-const OneRow = ({ one, onBooking, onOpenWalk, onStay }: Openers & { one: One }) =>
-  'nights' in one ? <StayRow onPress={() => onStay(one.id)} stay={one} />
+export type Going = { bookings: BookingDto[]; walks: WalkDto[]; stays: StayDto[]; others: Other[] }
+type One = BookingDto | WalkDto | StayDto | Other
+type Openers = { onBooking: (id: string) => void; onOpenWalk: (id: string) => void; onStay: (id: string) => void; onFeature: (id: FeatureId, startId?: string) => void }
+const everything = (going: Going | undefined): One[] => [...(going?.bookings ?? []), ...(going?.walks ?? []), ...(going?.stays ?? []), ...(going?.others ?? [])]
+const dayOf = (one: One) => ('feature' in one ? one.at : 'nights' in one ? one.firstDay : one.startsAt)
+const isNow = (one: One) => ('feature' in one ? one.isCurrent : isCurrent(one))
+const asks = (one: One) => ('feature' in one ? one.ask !== '' : one.duePaise > 0)
+/** More of them would push away what can be booked. */
+const SHOWN = 5
+const OneRow = ({ one, onBooking, onOpenWalk, onStay, onFeature }: Openers & { one: One }) =>
+  'feature' in one ? <OtherRow one={one} onPress={() => onFeature(one.feature, one.id)} />
+  : 'nights' in one ? <StayRow onPress={() => onStay(one.id)} stay={one} />
   : 'pets' in one ? <WalkRow onPress={() => onOpenWalk(one.id)} walk={one} />
   : <BookingRow booking={one} onPress={() => onBooking(one.id)} />
 type Loaded<T> = { data: T | undefined; error: string | undefined; reload: () => Promise<void> }
 
 /** The first page of the module: the pets, what can be booked for them, and what is going on. */
-export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWalk, onBoarding, onDaycare, onEmergency, onBooking, onOpenWalk, onStay, onHistory }: {
+export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWalk, onBoarding, onDaycare, onEmergency, onBooking, onOpenWalk, onStay, onFeature, onHistory }: {
   pets: Loaded<PetDto[]>
   going: Loaded<Going>
   onClose: () => void
@@ -32,6 +39,7 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
   onBoarding: () => void
   onDaycare: () => void
   onStay: (id: string) => void
+  onFeature: Openers['onFeature']
   onEmergency: () => void
   onBooking: (id: string) => void
   onOpenWalk: (id: string) => void
@@ -39,7 +47,8 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
 }) {
   const list = pets.data
   const all = everything(going.data)
-  const now = all.filter(isCurrent).sort((a, b) => dayOf(a).localeCompare(dayOf(b)))
+  // First what waits for the owner, then by day.
+  const now = all.filter(isNow).sort((a, b) => Number(asks(b)) - Number(asks(a)) || dayOf(a).localeCompare(dayOf(b)))
   return (
     <View style={box.page}>
       <Header icon={icons.paw} onBack={onClose} title="Pet Care" />
@@ -72,9 +81,9 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
         {going.error && !going.data ? <Failed error={going.error} onRetry={() => void going.reload()} /> : null}
         {now.length > 0 && (
           <View>
-            <SectionHead title="Going on" />
+            <SectionHead title="Going on" {...(now.length > SHOWN ? { onAll: onHistory } : {})} />
             <View style={styles.list}>
-              {now.map((one) => <OneRow key={one.id} one={one} onBooking={onBooking} onOpenWalk={onOpenWalk} onStay={onStay} />)}
+              {now.slice(0, SHOWN).map((one) => <OneRow key={one.id} one={one} onBooking={onBooking} onFeature={onFeature} onOpenWalk={onOpenWalk} onStay={onStay} />)}
             </View>
           </View>
         )}
@@ -88,7 +97,14 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
               <Row about="20, 30 or 60 minutes, with a live map" icon={icons.pin} onPress={onWalk} title="Dog walking" />
               <Row about="Nights at a checked home or hostel, with a photo each day" icon={icons.house} onPress={onBoarding} title="Boarding" />
               <Row about="A day of play and rest while you work" icon={icons.sparkle} onPress={onDaycare} title="Daycare" />
+              {rowsOf('care', onFeature)}
             </View>
+          </View>
+        )}
+        {list && (
+          <View>
+            <SectionHead title="More for animals" />
+            <View style={styles.list}>{rowsOf('more', onFeature, list.length === 0)}</View>
           </View>
         )}
         <View style={styles.emergency}>
@@ -101,6 +117,12 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
     </View>
   )
 }
+
+/** The later features. Without a pet only those that need none. */
+const rowsOf = (group: 'care' | 'more', onFeature: Openers['onFeature'], hasNoPet = false) =>
+  featureList
+    .filter(([, one]) => one.group === group && !(hasNoPet && one.needsPet))
+    .map(([id, { title, about, icon }]) => <Row about={about} icon={icon} key={id} onPress={() => onFeature(id)} title={title} />)
 
 const Row = ({ title, about, icon, onPress }: { title: string; about: string; icon: number; onPress: () => void }) => (
   <Press accessibilityLabel={title} onPress={onPress} style={[box.card, box.row]}>
@@ -138,6 +160,19 @@ export function WalkRow({ walk, onPress }: { walk: WalkDto; onPress: () => void 
       </View>
       <Words>{walk.minutes} minutes · {showTime(walk.startsAt)}</Words>
       {walk.canPayOnline && walk.status === 'returned' && <Words style={styles.ask}>{rupees(walk.duePaise)} still to pay</Words>}
+    </Press>
+  )
+}
+
+function OtherRow({ one: { title, line, label, tone, ask }, onPress }: { one: Other; onPress: () => void }) {
+  return (
+    <Press accessibilityLabel={`${title}, ${label}`} onPress={onPress} style={box.card}>
+      <View style={box.between}>
+        <Words style={[text.strong, box.fill]}>{title}</Words>
+        <StatusPill label={label} tone={tone} />
+      </View>
+      <Words>{line}</Words>
+      {ask !== '' && <Words style={styles.ask}>{ask}</Words>}
     </Press>
   )
 }

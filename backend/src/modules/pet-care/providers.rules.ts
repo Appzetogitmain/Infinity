@@ -1,17 +1,17 @@
-import type { Work } from '@contracts/pet-care'
+import { needsRegistration, type Work } from '@contracts/pet-care'
 import { documentNames, requiredDocuments, type DocumentKind, type ProviderInput } from '@contracts/pet-care/partner'
 
 type Registered = Pick<ProviderInput, 'works' | 'registrationUntil'>
 
-/** The registration of a vet is valid up to and including its last day. Others have none that could end. */
+/** The registration of a vet, or the licence of an insurer, is valid up to and including its last day. Others have none that could end. */
 export const isExpired = ({ works, registrationUntil }: Registered, today: string) =>
-  works.includes('veterinary') && (registrationUntil === null || registrationUntil < today)
+  needsRegistration(works) && (registrationUntil === null || registrationUntil < today)
 
 /** Why this one cannot be approved yet, for the admin. '' when it can be. */
 export function approvalProblem(provider: Registered, sent: readonly string[], today: string) {
   const missing = requiredDocuments(provider.works).filter((kind) => !sent.includes(kind))
   if (missing.length) return `The partner still has to send: ${missing.map((kind) => documentNames[kind].toLowerCase()).join(' and ')}.`
-  return isExpired(provider, today) ? 'The registration of the vet has ended.' : ''
+  return isExpired(provider, today) ? 'The registration has ended.' : ''
 }
 
 type Checked = Pick<ProviderInput, 'works' | 'vetName' | 'registrationNumber' | 'registrationUntil'>

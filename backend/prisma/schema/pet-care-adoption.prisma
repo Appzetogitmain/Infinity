@@ -1,0 +1,198 @@
+/// Adoption (M08-F10). An application is not an order: no money is involved. Money is whole paise. A "day" column is a day in India.
+/// "Sealed" columns hold private words, encrypted with ENCRYPTION_KEY (core/settings/secret-box.ts).
+
+/// An animal of a shelter that looks for a home. The row is locked for every step of its applications, so only one of them can win.
+model PetAdoptionListing {
+  id           String                   @id @default(uuid(7)) @db.Uuid
+  providerId   String                   @map("provider_id") @db.Uuid
+  provider     PetProvider              @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// "draft", "open", "closed", "adopted" or "removed".
+  status       String                   @default("draft")
+  /// The shelter has someone in mind: still shown, but nobody can apply.
+  isReserved   Boolean                  @default(false) @map("is_reserved")
+  /// The application that was approved, and later the one that adopted.
+  approvedId   String?                  @unique @map("approved_id") @db.Uuid
+  /// Three people reported it. Customers do not see it until our team has looked.
+  hiddenAt     DateTime?                @map("hidden_at") @db.Timestamptz(3)
+  removeReason String                   @default("") @map("remove_reason")
+  /// What customers see. Empty: nothing was approved yet.
+  liveId       String?                  @unique @map("live_id") @db.Uuid
+  live         PetAdoptionVersion?      @relation("live", fields: [liveId], references: [id], onDelete: Restrict)
+  /// A change that is not sent, waits for our team, or was refused.
+  nextId       String?                  @unique @map("next_id") @db.Uuid
+  next         PetAdoptionVersion?      @relation("next", fields: [nextId], references: [id], onDelete: Restrict)
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  applications PetAdoptionApplication[]
+  versions     PetAdoptionVersion[]     @relation("versions")
+  reports      PetAdoptionReport[]
+  events       PetAdoptionEvent[]
+
+  @@index([providerId])
+  @@index([status])
+  @@map("pet_adoption_listings")
+}
+
+/// What a shelter wrote about an animal at one time. An approved one is never changed.
+model PetAdoptionVersion {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  listingId     String              @map("listing_id") @db.Uuid
+  listing       PetAdoptionListing  @relation("versions", fields: [listingId], references: [id], onDelete: Restrict)
+  liveOf        PetAdoptionListing? @relation("live")
+  nextOf        PetAdoptionListing? @relation("next")
+  species       String
+  /// `adoptionAnimalInputSchema` of the contracts.
+  content       Json
+  /// The sha256 of each photo file, to find the same photo in another listing.
+  photoHashes   String[]            @default([]) @map("photo_hashes")
+  /// What the check found, for our team.
+  marks         Json
+  hasPhotoMatch Boolean             @default(false) @map("has_photo_match")
+  /// "draft", "review", "refused", "approved" or "replaced".
+  state         String              @default("review")
+  /// Why it was refused.
+  reason        String              @default("")
+  sentAt        DateTime            @default(now()) @map("sent_at") @db.Timestamptz(3)
+  decidedAt     DateTime?           @map("decided_at") @db.Timestamptz(3)
+  decidedBy     String?             @map("decided_by") @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([listingId])
+  @@index([state, sentAt])
+  @@index([species])
+  @@index([photoHashes], type: Gin)
+  @@map("pet_adoption_versions")
+}
+
+/// Someone who wants to give the animal a home.
+model PetAdoptionApplication {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  listingId      String                @map("listing_id") @db.Uuid
+  listing        PetAdoptionListing    @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  /// The customer account that applies.
+  customerId     String                @map("customer_id") @db.Uuid
+  /// The shelter, for its lists.
+  providerId     String                @map("provider_id") @db.Uuid
+  idempotencyKey String                @map("idempotency_key")
+  /// "submitted", "screening", "meeting", "approved", "adopted", "rejected" or "withdrawn".
+  status         String                @default("submitted")
+  fullName       String                @map("full_name")
+  phone          String
+  /// Sealed: birth date, home, reasons, photos and address.
+  details        String
+  /// The shelter gives its first answer before this.
+  answerBy       DateTime              @map("answer_by") @db.Timestamptz(3)
+  /// "visit" or "home_check".
+  meetingKind    String                @default("") @map("meeting_kind")
+  meetingAt      DateTime?             @map("meeting_at") @db.Timestamptz(3)
+  meetingPlace   String                @default("") @map("meeting_place")
+  /// Sealed.
+  meetingNote    String                @default("") @map("meeting_note")
+  /// "waiting", "confirmed" or "other_time".
+  meetingAnswer  String                @default("waiting") @map("meeting_answer")
+  /// Sealed. The times the applicant asks for.
+  meetingWish    String                @default("") @map("meeting_wish")
+  /// The exact text that is signed. It never changes after the approval.
+  agreement      String                @default("")
+  signBy         DateTime?             @map("sign_by") @db.Timestamptz(3)
+  signedName     String                @default("") @map("signed_name")
+  signedAt       DateTime?             @map("signed_at") @db.Timestamptz(3)
+  /// The applicant reads it to the shelter at the handover.
+  code           String                @default("")
+  codeAttempts   Int                   @default(0) @map("code_attempts")
+  adoptedAt      DateTime?             @map("adopted_at") @db.Timestamptz(3)
+  /// The PetProfile the adopter got.
+  petId          String?               @map("pet_id") @db.Uuid
+  /// Why it was rejected or withdrawn.
+  endReason      String                @default("") @map("end_reason")
+  returnAskedAt  DateTime?             @map("return_asked_at") @db.Timestamptz(3)
+  /// Sealed.
+  returnReason   String                @default("") @map("return_reason")
+  returnDay      DateTime?             @map("return_day") @db.Timestamptz(3)
+  returnNote     String                @default("") @map("return_note")
+  returnedAt     DateTime?             @map("returned_at") @db.Timestamptz(3)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  questions      PetAdoptionQuestion[]
+  followUps      PetAdoptionFollowUp[]
+  events         PetAdoptionEvent[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([listingId, status])
+  @@index([customerId])
+  @@index([providerId, status])
+  @@index([status, answerBy])
+  @@map("pet_adoption_applications")
+}
+
+/// A question of the shelter with the answer of the applicant. Both are sealed.
+model PetAdoptionQuestion {
+  id            String                 @id @default(uuid(7)) @db.Uuid
+  applicationId String                 @map("application_id") @db.Uuid
+  application   PetAdoptionApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  question      String
+  answer        String                 @default("")
+  answeredAt    DateTime?              @map("answered_at") @db.Timestamptz(3)
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([applicationId])
+  @@map("pet_adoption_questions")
+}
+
+/// How the animal is, 1 and 3 months after it went home. The words are sealed.
+model PetAdoptionFollowUp {
+  id            String                 @id @default(uuid(7)) @db.Uuid
+  applicationId String                 @map("application_id") @db.Uuid
+  application   PetAdoptionApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  months        Int
+  dueOn         DateTime               @map("due_on") @db.Date
+  photos        String[]               @default([])
+  note          String                 @default("")
+  sentAt        DateTime?              @map("sent_at") @db.Timestamptz(3)
+  answer        String                 @default("")
+  answeredAt    DateTime?              @map("answered_at") @db.Timestamptz(3)
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([applicationId, months])
+  @@map("pet_adoption_follow_ups")
+}
+
+/// Who moved a listing or an application, when, and from what to what. Never changed.
+model PetAdoptionEvent {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  listingId     String                  @map("listing_id") @db.Uuid
+  listing       PetAdoptionListing      @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  /// Empty: the listing itself moved.
+  applicationId String?                 @map("application_id") @db.Uuid
+  application   PetAdoptionApplication? @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  /// "customer", "partner", "admin" or "system".
+  actor         String
+  actorId       String?                 @map("actor_id") @db.Uuid
+  from          String                  @map("from_status")
+  to            String                  @map("to_status")
+  note          String                  @default("")
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([listingId])
+  @@index([applicationId])
+  @@map("pet_adoption_events")
+}
+
+/// A customer says that something is wrong with a listing. Three open ones hide it.
+model PetAdoptionReport {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  listingId  String             @map("listing_id") @db.Uuid
+  listing    PetAdoptionListing @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  customerId String             @map("customer_id") @db.Uuid
+  /// "money", "wrong_animal", "bad_treatment" or "other".
+  reason     String
+  /// Sealed.
+  note       String             @default("")
+  /// Our team has looked at it.
+  closedAt   DateTime?          @map("closed_at") @db.Timestamptz(3)
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([listingId])
+  @@index([closedAt])
+  @@map("pet_adoption_reports")
+}

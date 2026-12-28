@@ -135,6 +135,8 @@ export const requestStaySchema = z
       isAgreed: z.literal(true, 'Agree to the care in an emergency.'),
     }),
     shareHealth: z.boolean().default(false),
+    /** Pays a daycare day with a pack. The total is then 0. */
+    packId: z.uuid().nullable().default(null),
     expectedTotalPaise: paiseSchema,
   })
   // Daycare is one day. Which kind it is depends on the space, so the server checks the rest.
@@ -186,6 +188,8 @@ export const staySchema = z.object({
   isTrial: z.boolean(),
   /** What the trial at this partner showed, once it is known. */
   trial: trialInputSchema.nullable(),
+  /** Paid with a day of this pack. */
+  pack: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   space: z.object({ id: z.uuid(), name: z.string(), opensAt: z.string(), closesAt: z.string(), lateFeePaise: paise }),
   firstDay: daySchema,
   lastDay: daySchema,

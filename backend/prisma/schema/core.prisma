@@ -47,6 +47,12 @@ model Order {
   petBooking     PetBooking?
   petWalk        PetWalk?
   petStay        PetStay?
+  petPack        PetPack?
+  petSitting     PetSitting?
+  petTrip        PetTrip?
+  petShoot       PetShoot?
+  petFarmVisit   PetFarmVisit?
+  petShopOrder   PetShopOrder?
   payments       Payment[]
   fitnessBooking FitnessBooking?
   fitnessMember  FitnessMembership?

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { defaultsOf, relations, uniques } from './schema'
 
 /**
  * Stands in for the few tables these tests need, so the real routes run without PostgreSQL.
  * It knows only the parts of the Prisma client that the module uses, and throws on a filter it does not know.
+ * The relations, defaults and unique columns come from prisma/schema, so a new table needs nothing here.
  */
 type Row = Record<string, unknown>
-type Relation = { table: string; from: string; to: string; many: boolean }
 type Order = Record<string, 'asc' | 'desc'>
 type Include = Record<string, boolean | { where?: Row; include?: Include; orderBy?: Order }>
 type Args = { where?: Row; data?: Row; create?: Row; update?: Row; include?: Include; orderBy?: Order; take?: number }
@@ -16,8 +17,12 @@ const isFilter = (value: unknown): value is Row => typeof value === 'object' && 
 const checks: Record<string, (value: unknown, wanted: unknown) => boolean> = {
   in: (value, wanted) => (wanted as unknown[]).includes(value),
   has: (value, wanted) => (value as unknown[]).includes(wanted),
+  hasSome: (value, wanted) => (wanted as unknown[]).some((one) => (value as unknown[]).includes(one)),
+  contains: (value, wanted) => String(value).toLowerCase().includes(String(wanted).toLowerCase()),
+  mode: () => true,
   notIn: (value, wanted) => !(wanted as unknown[]).includes(value),
   // As in SQL, an empty value is neither before nor after anything.
+  not: (value, wanted) => plain(value) !== plain(wanted),
   gte: (value, wanted) => value !== null && (plain(value) as number) >= (plain(wanted) as number),
   lte: (value, wanted) => value !== null && (plain(value) as number) <= (plain(wanted) as number),
   gt: (value, wanted) => value !== null && (plain(value) as number) > (plain(wanted) as number),
@@ -42,76 +47,6 @@ function matches(row: Row, where: Row = {}, related?: (field: string) => Row | n
       return run(row[name], limit)
     })
   })
-}
-
-const relations: Record<string, Record<string, Relation>> = {
-  accountSession: { account: { table: 'account', from: 'accountId', to: 'id', many: false } },
-  adminSession: { user: { table: 'adminUser', from: 'userId', to: 'id', many: false } },
-  petProfile: { health: { table: 'petHealthRecord', from: 'id', to: 'petId', many: true } },
-  petBooking: {
-    order: { table: 'order', from: 'orderId', to: 'id', many: false },
-    pet: { table: 'petProfile', from: 'petId', to: 'id', many: false },
-    provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false },
-    service: { table: 'petService', from: 'serviceId', to: 'id', many: false },
-    lines: { table: 'petBillLine', from: 'orderId', to: 'orderId', many: true },
-  },
-  petWalk: {
-    order: { table: 'order', from: 'orderId', to: 'id', many: false },
-    provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false },
-    pets: { table: 'petWalkPet', from: 'orderId', to: 'orderId', many: true },
-    events: { table: 'petWalkEvent', from: 'orderId', to: 'orderId', many: true },
-  },
-  petWalkPet: { pet: { table: 'petProfile', from: 'petId', to: 'id', many: false } },
-  petStay: {
-    order: { table: 'order', from: 'orderId', to: 'id', many: false },
-    pet: { table: 'petProfile', from: 'petId', to: 'id', many: false },
-    provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false },
-    space: { table: 'petSpace', from: 'spaceId', to: 'id', many: false },
-    lines: { table: 'petStayLine', from: 'orderId', to: 'orderId', many: true },
-    updates: { table: 'petStayUpdate', from: 'orderId', to: 'orderId', many: true },
-    contacts: { table: 'petStayContact', from: 'orderId', to: 'orderId', many: true },
-  },
-  petService: { prices: { table: 'petServicePrice', from: 'id', to: 'serviceId', many: true } },
-  petConsent: { provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false } },
-  petReview: { provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false } },
-  petHealthRecord: { provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false } },
-  petProvider: {
-    documents: { table: 'petProviderDocument', from: 'id', to: 'providerId', many: true },
-    hours: { table: 'petProviderHour', from: 'id', to: 'providerId', many: true },
-    services: { table: 'petService', from: 'id', to: 'providerId', many: true },
-  },
-}
-
-/** What the columns hold when nothing was given, as in prisma/schema/pet-care.prisma. */
-const unpaid = { paymentStatus: 'due', paidOnlinePaise: 0, paidCashPaise: 0, refundPaise: 0, cancelReason: '' }
-const defaults: Record<string, () => Row> = {
-  order: () => ({ version: 0 }),
-  petBooking: () => ({
-    ...unpaid, address: null, refusalReason: '', visitNote: '', prescription: '', beforePhotos: [], afterPhotos: [], nextVisitOn: null, skinCheck: '',
-  }),
-  petBillLine: () => ({ status: 'approved' }),
-  petWalk: () => ({
-    ...unpaid, providerId: null, passedBy: [], startCodeAttempts: 0, returnCodeAttempts: 0, startedAt: null, returnedAt: null, startPhoto: '',
-    returnPhoto: '', returnNote: '', meters: 0, commissionBps: 0,
-  }),
-  petStay: () => ({
-    isTrial: false, paymentStatus: 'due', paidOnlinePaise: 0, refundPaise: 0, cancelReason: '', payBy: null, startCodeAttempts: 0, returnCodeAttempts: 0, checkedInAt: null,
-    handoverNote: '', handoverPhotos: [], report: '', returnPhotos: [], returnedAt: null, returnedTo: '',
-  }),
-  petStayLine: () => ({ status: 'approved', receipt: '' }),
-  petIncident: () => ({ status: 'open', resolution: '', latitude: null, longitude: null, closedAt: null }),
-  petReview: () => ({ isHidden: false }),
-  petConsent: () => ({ grantedAt: new Date() }),
-  petProfile: () => ({ isArchived: false }),
-  petHealthRecord: () => ({ filePath: '', fileName: '', providerId: null, orderId: null, vaccine: '' }),
-  petProvider: () => ({
-    approvalStatus: 'pending', rejectionReason: '', isActive: false, isAccepting: true, commissionBps: 0, ratingSum: 0, ratingCount: 0, stayCancels: 0, closedDays: [], requestedAt: new Date(),
-  }),
-}
-
-/** The columns that can be there only once, for `skipDuplicates`. */
-const uniques: Record<string, string[]> = {
-  order: ['customerId', 'idempotencyKey'], petReview: ['orderId'], petWalkPoint: ['orderId', 'at'], petWalkEvent: ['id'], walletEntry: ['reference'],
 }
 
 /** `{ increment: 1 }` adds. An order keeps its total as a bigint, as PostgreSQL gives it. */
@@ -154,10 +89,14 @@ export function memoryDb() {
         .slice(0, take)
         .map((row) => withRelations(row, include))
     }
+    /** A row with the same unique columns. As in SQL, an empty value is never the same as another one. */
+    const isThere = (one: Row) =>
+      (uniques[name] ?? []).some((columns) => columns.every((column) => one[column] != null) && all().some((row) => columns.every((column) => plain(row[column]) === plain(one[column]))))
     const create = ({ data, include }: Args) => {
       // Each row is a little later than the one before, so the order is certain.
-      const row = { id: randomUUID(), createdAt: new Date(clock++), ...defaults[name]?.(), ...data } as Row
+      const row = { id: randomUUID(), ...defaultsOf(name), createdAt: new Date(clock++), ...data } as Row
       if (name === 'order') row.totalPaise = BigInt(row.totalPaise as number)
+      if (isThere(row)) throw Object.assign(new Error(`${name} has this row already`), { code: 'P2002' })
       all().push(row)
       return withRelations(row, include)
     }
@@ -183,10 +122,9 @@ export function memoryDb() {
         return { count: found.length }
       },
       createMany: async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates?: boolean }) => {
-        const isThere = (one: Row) => skipDuplicates && uniques[name] && all().some((row) => uniques[name]!.every((column) => plain(row[column]) === plain(one[column])))
-        const fresh = data.filter((one) => !isThere(one))
-        fresh.forEach((one) => create({ data: one }))
-        return { count: fresh.length }
+        const before = all().length
+        for (const one of data) if (!skipDuplicates || !isThere(one)) create({ data: one })
+        return { count: all().length - before }
       },
       deleteMany: async ({ where }: Args) => {
         const kept = all().filter((row) => !fits(row, where))

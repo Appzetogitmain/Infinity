@@ -1,13 +1,14 @@
 import type { z } from 'zod'
 import {
-  workOf, type browseProvidersSchema, type emergencySchema, type PetDto, type Place, type ProviderDto, type ProviderPage, type QuoteBooking,
-  type slotsQuerySchema,
+  needsVet, workOf, type browseProvidersSchema, type emergencySchema, type PetDto, type Place, type ProviderDto, type ProviderPage, type QuoteBooking,
+  type ServiceType, type slotsQuerySchema,
 } from '@contracts/pet-care'
 import { db } from '@/config/database'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
 import type { PetProvider, PetProviderHour, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, momentOf, plusMinutes, today } from './days'
+import { features } from './features'
 import { holdsSlot } from './pet-care.flow'
 import * as pets from './pets.service'
 import { cheapest, quoteFor } from './prices'
@@ -33,7 +34,7 @@ export const ratingOf = ({ ratingSum, ratingCount }: Pick<PetProvider, 'ratingSu
 
 function providerDto(row: Row, from: Point | null, species: string | undefined, now: Date): ProviderDto {
   const hours = hoursOf(row)
-  const isVet = row.works.includes('veterinary')
+  const isVet = needsVet(row.works)
   return {
     id: row.id,
     works: row.works as ProviderDto['works'],
@@ -50,11 +51,13 @@ function providerDto(row: Row, from: Point | null, species: string | undefined, 
     languages: row.languages,
     registration: isVet ? { vetName: row.vetName, number: row.registrationNumber } : null,
     homeRadiusKm: row.homeRadiusKm,
+    takesAggressive: row.takesAggressive,
     emergencyPhone: row.emergencyPhone,
     isOpenNow: isOpenAt(hours, ['center', 'home'], now),
     takesEmergenciesNow: row.emergencyPhone !== '' && isOpenAt(hours, ['emergency'], now),
     visitFeePaise: row.visitFeePaise,
-    fromPaise: cheapest(row.services.filter(({ isAddOn }) => !isAddOn).flatMap((service) => serviceDto(service).prices), species),
+    // A lesson has no price of its own: it comes with a plan.
+    fromPaise: cheapest(row.services.filter(({ isAddOn, serviceType }) => !isAddOn && serviceType !== 'lesson').flatMap((service) => serviceDto(service).prices), species),
     rating: ratingOf(row),
     ratingCount: row.ratingCount,
     distanceKm: kmTo(row, from),
@@ -120,15 +123,22 @@ export async function providerPage(id: string): Promise<ProviderPage> {
 
 /* ---------- Prices and times ---------- */
 
+export function checkTemper(pet: Pick<PetDto, 'name' | 'temperament'>, provider: Pick<PetProvider, 'takesAggressive'>) {
+  if (pet.temperament === 'aggressive' && !provider.takesAggressive) {
+    throw ApiError.conflict(`${pet.name} needs a trainer with experience of aggressive animals. Please choose one of those.`, 'NEEDS_SPECIALIST')
+  }
+}
+
 export type Chosen = { provider: Row; service: ServiceRow; addOns: ServiceRow[]; pet: PetDto; quote: NonNullable<ReturnType<typeof quoteFor>> }
 
-/** Checks that this pet can have these services there, and says what they cost. */
-export async function choose(customerId: string, providerId: string, { petId, serviceId, addOnIds, place }: QuoteBooking): Promise<Chosen> {
+/** Checks that this pet can have these services there, and says what they cost. `isPaid`: a lesson of a plan, which a full trainer still gives. */
+export async function choose(customerId: string, providerId: string, { petId, serviceId, addOnIds, place }: QuoteBooking, isPaid = false): Promise<Chosen> {
   const [provider, pet, { freeCancelHours }] = await Promise.all([openProvider(providerId), pets.get(customerId, petId), getSettings()])
-  if (!provider.isAccepting) throw ApiError.conflict('This partner takes no new bookings right now.', 'NOT_ACCEPTING')
+  if (!provider.isAccepting && !isPaid) throw ApiError.conflict('This partner takes no new bookings right now.', 'NOT_ACCEPTING')
   if (!provider.species.includes(pet.species)) throw ApiError.validation({ petId: 'This partner does not work with such an animal.' })
   const service = provider.services.find(({ id, isAddOn }) => id === serviceId && !isAddOn)
   if (!service || !service.places.includes(place)) throw ApiError.validation({ serviceId: 'This service cannot be booked there any more.' })
+  if (workOf[service.serviceType as ServiceType] === 'training') checkTemper(pet, provider)
   const addOns = [...new Set(addOnIds)].map((id) => provider.services.find((one) => one.id === id && one.isAddOn && one.places.includes(place)))
   if (addOns.some((one) => !one)) throw ApiError.validation({ addOnIds: 'One of the extras cannot be booked there any more.' })
   const extras = addOns as ServiceRow[]
@@ -148,12 +158,11 @@ export async function slotsOn(client: Prisma.TransactionClient, providerId: stri
   const { bookAheadDays } = await getSettings()
   if (day < today() || day > addDays(today(), bookAheadDays)) return []
   const provider = await client.petProvider.findUniqueOrThrow({ where: { id: providerId }, include: { hours: true } })
-  const busy = await client.petBooking.findMany({
-    where: {
-      providerId, startsAt: { lt: momentOf(day, '24:00') }, endsAt: { gt: momentOf(day, '00:00') }, order: { status: { in: [...holdsSlot] } },
-    },
-    select: { startsAt: true, endsAt: true },
+  const [from, to] = [momentOf(day, '00:00'), momentOf(day, '24:00')]
+  const bookings = await client.petBooking.findMany({
+    where: { providerId, startsAt: { lt: to }, endsAt: { gt: from }, order: { status: { in: [...holdsSlot] } } }, select: { startsAt: true, endsAt: true },
   })
+  const busy = [...bookings, ...(await Promise.all(features.map((feature) => feature.busy?.(client, providerId, from, to) ?? []))).flat()]
   return freeSlots({ hours: hoursOf(provider), day, place, minutes, capacity: provider.capacity, busy, earliest: plusMinutes(new Date(), LEAD_MINUTES) })
 }
 

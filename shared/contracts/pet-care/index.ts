@@ -61,6 +61,9 @@ export const petInputSchema = z.object({
   temperament: z.enum(temperaments),
   /** Fears, habits and anything a stranger must know. */
   behaviourNote: text(500).default(''),
+  /** Around the neck, and from the nose to the start of the tail. A collar and a bed are chosen by them. */
+  neckMm: z.number().int().min(20).max(2_000, 'This neck is too wide.').nullable().default(null),
+  lengthCm: z.number().int().min(1).max(400, 'This is too long.').nullable().default(null),
   microchip: z.string().trim().regex(/^(\d{15})?$/, 'A microchip number has 15 digits.').default(''),
   photo: imageSchema.default(''),
 })
@@ -139,11 +142,21 @@ export type ConsentDto = z.infer<typeof consentSchema>
 
 /* ---------- Vets, clinics, groomers and walkers ---------- */
 
-export const works = ['veterinary', 'grooming', 'walking', 'boarding', 'daycare'] as const
+export const works = [
+  'veterinary', 'grooming', 'walking', 'boarding', 'daycare', 'sitting', 'training', 'transport', 'photography', 'shop', 'livestock', 'adoption', 'insurance',
+] as const
 export type Work = (typeof works)[number]
-export const workNames: Record<Work, string> = { veterinary: 'Vet & clinic', grooming: 'Grooming', walking: 'Dog walking', boarding: 'Boarding', daycare: 'Daycare' }
+export const workNames: Record<Work, string> = {
+  veterinary: 'Vet & clinic', grooming: 'Grooming', walking: 'Dog walking', boarding: 'Boarding', daycare: 'Daycare', sitting: 'Pet sitting', training: 'Training',
+  transport: 'Pet transport', photography: 'Pet photography', shop: 'Pet food & accessories', livestock: 'Livestock vet', adoption: 'Animal shelter', insurance: 'Insurance company',
+}
+/** Only someone with a registration or licence that has not ended may do this. It is checked at each search and booking. */
+export const registeredWorks = ['veterinary', 'livestock', 'insurance'] as const satisfies readonly Work[]
+export const needsRegistration = (list: readonly string[]) => registeredWorks.some((work) => list.includes(work))
+/** A registered vet does this. */
+export const needsVet = (list: readonly string[]) => list.includes('veterinary') || list.includes('livestock')
 /** Work that is booked as a service with a time. */
-export const serviceWorks = ['veterinary', 'grooming'] as const
+export const serviceWorks = ['veterinary', 'grooming', 'training'] as const
 export type ServiceWork = (typeof serviceWorks)[number]
 
 /** What a vet can be searched by. It finds a vet; it never names an illness. */
@@ -157,16 +170,18 @@ export const concernNames: Record<Concern, string> = {
 }
 
 export const serviceTypes = [
-  'checkup', 'vaccination', 'treatment', 'follow_up', 'bathing', 'haircut', 'nail_care', 'tick_care',
+  'checkup', 'vaccination', 'treatment', 'follow_up', 'bathing', 'haircut', 'nail_care', 'tick_care', 'assessment', 'lesson',
 ] as const
 export type ServiceType = (typeof serviceTypes)[number]
 export const serviceTypeNames: Record<ServiceType, string> = {
   checkup: 'Check-up', vaccination: 'Vaccination', treatment: 'Treatment', follow_up: 'Follow-up',
   bathing: 'Bath', haircut: 'Haircut', nail_care: 'Nail care', tick_care: 'Tick care',
+  assessment: 'First assessment', lesson: 'Lesson',
 }
 export const workOf: Record<ServiceType, ServiceWork> = {
   checkup: 'veterinary', vaccination: 'veterinary', treatment: 'veterinary', follow_up: 'veterinary',
   bathing: 'grooming', haircut: 'grooming', nail_care: 'grooming', tick_care: 'grooming',
+  assessment: 'training', lesson: 'training',
 }
 
 /** "center": the clinic or salon. "van": the groomer's van comes to the address. */
@@ -213,6 +228,8 @@ export const providerSchema = z.object({
   registration: z.object({ vetName: z.string(), number: z.string() }).nullable(),
   /** 0: no visits at home. */
   homeRadiusKm: z.number(),
+  /** A trainer with experience of aggressive animals. */
+  takesAggressive: z.boolean(),
   /** Empty: no emergencies. */
   emergencyPhone: z.string(),
   isOpenNow: z.boolean(),
@@ -308,6 +325,8 @@ export const bookServiceSchema = z
     photos: photos.default([]),
     /** Lets this partner read the health records of the pet. Off unless the owner switches it on. */
     shareHealth: z.boolean().default(false),
+    /** Pays a lesson with this pack. The total is then 0. */
+    packId: z.uuid().nullable().default(null),
     /** What the app showed. A changed price is refused, not charged. */
     expectedTotalPaise: paiseSchema,
   })
@@ -368,6 +387,8 @@ export const bookingSchema = z.object({
   afterPhotos: z.array(z.string()),
   nextVisitOn: daySchema.nullable(),
   sharesHealth: z.boolean(),
+  /** A lesson that was paid with this pack. */
+  pack: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   review,
   customer,
   createdAt: at,

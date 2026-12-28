@@ -1,6 +1,9 @@
-import { useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { BackHandler, View } from 'react-native'
 import { bookingSchema, petSchema, walkSchema, workNames } from '@shared/contracts/pet-care'
+import { goingSchema } from '@shared/contracts/pet-care/features'
+import type { FeatureId } from '@shared/contracts/pet-care/features'
 import { staySchema } from '@shared/contracts/pet-care/stays'
 import type { StayOffer } from '@shared/contracts/pet-care/stays'
 import { z } from 'zod'
@@ -21,12 +24,14 @@ import { Book, Provider } from './Provider'
 import { AskStay, FindStay, Stay } from './Stay'
 import type { StayDays } from './Stay'
 import { RequestWalk, Walk } from './Walk'
+import { features } from './features'
 import { addDays, today } from './model'
 import { Failed, Header, Loading, box } from './parts'
 
 type Route =
   | { name: 'pet' | 'edit' | 'provider' | 'booking' | 'walk' | 'stay'; id: string }
   | { name: 'ask-stay'; offer: StayOffer }
+  | { name: 'feature'; id: FeatureId; startId?: string | undefined }
   | { name: 'book'; id: string; serviceId: string }
   | { name: 'find'; id: 'veterinary' | 'grooming' }
   | { name: 'add' | 'pets' | 'emergency' | 'ask-walk' | 'boarding' | 'daycare' | 'history' | 'addresses' | 'new-address' }
@@ -34,8 +39,20 @@ type Route =
 const petsSchema = z.array(petSchema)
 const fetchPets = () => api('/pet-care/pets', petsSchema)
 const fetchGoing = async () => {
-  const [bookings, walks, stays] = await Promise.all([api('/pet-care/bookings', z.array(bookingSchema)), api('/pet-care/walks', z.array(walkSchema)), api('/pet-care/stays', z.array(staySchema))])
-  return { bookings, stays, walks }
+  const [bookings, walks, stays, others] = await Promise.all([api('/pet-care/bookings', z.array(bookingSchema)), api('/pet-care/walks', z.array(walkSchema)), api('/pet-care/stays', z.array(staySchema)), api('/pet-care/going', z.array(goingSchema))])
+  return { bookings, others, stays, walks }
+}
+
+/** The back button of the phone closes this page, and not one of the feature below, which listens too. The last who listens is asked first. */
+function BackFirst({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const button = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack()
+      return true
+    })
+    return () => button.remove()
+  }, [onBack])
+  return children
 }
 
 /** Pet Care (M08) for customers. Opens from the Pet Care card on the home page. */
@@ -86,7 +103,10 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
             onBack={back}
             onSaved={async ({ id }) => {
               await pets.reload()
-              reset({ id, name: 'pet' })
+              // A feature below stays open, with what was chosen in it.
+              if (!pages.some(({ name }) => name === 'feature')) return reset({ id, name: 'pet' })
+              setPetId(id)
+              back()
             }}
             pet={page.name === 'edit' ? list.find(({ id }) => id === page.id) : undefined}
             user={user}
@@ -118,6 +138,7 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
       case 'booking':
         return (
           <Booking
+            onPlan={(planId) => open({ id: 'training', name: 'feature', startId: planId })}
             id={page.id}
             onAgain={(id) => {
               // For the same pet as before, not for the one that was looked at last.
@@ -167,8 +188,31 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
         ) : waiting('Your booking')
       case 'stay':
         return <Stay id={page.id} onAgain={(kind) => open({ name: kind })} onBack={back} onChanged={going.reload} user={user} />
+      case 'feature': {
+        const { needsPet, title, Pages } = features[page.id]
+        // Someone without a pet is asked for it by the first page.
+        if (needsPet && !chosen) return waiting(title)
+        return (
+          <Pages
+            address={book?.address}
+            near={near}
+            onAddPet={() => open({ name: 'add' })}
+            onAddress={openAddress}
+            onBack={back}
+            onChanged={going.reload}
+            onFeature={(id, startId) => open({ id, name: 'feature', startId })}
+            onPet={(id) => open({ id, name: 'pet' })}
+            onPetId={setPetId}
+            onPetsChanged={pets.reload}
+            pet={chosen}
+            pets={list}
+            startId={page.startId}
+            user={user}
+          />
+        )
+      }
       case 'history':
-        return <History going={going.data} onBack={back} onBooking={(id) => open({ id, name: 'booking' })} onOpenWalk={(id) => open({ id, name: 'walk' })} onStay={(id) => open({ id, name: 'stay' })} />
+        return <History going={going.data} onFeature={(id, startId) => open({ id, name: 'feature', startId })} onBack={back} onBooking={(id) => open({ id, name: 'booking' })} onOpenWalk={(id) => open({ id, name: 'walk' })} onStay={(id) => open({ id, name: 'stay' })} />
       case 'addresses':
         return book ? <Addresses back={back} book={book} onNew={() => open({ name: 'new-address' })} /> : <Loading />
       case 'new-address':
@@ -186,6 +230,7 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
             onBooking={(id) => open({ id, name: 'booking' })}
             onClose={onClose}
             onEmergency={() => open({ name: 'emergency' })}
+            onFeature={(id, startId) => open({ id, name: 'feature', startId })}
             onFind={(id) => open({ id, name: 'find' })}
             onHistory={() => open({ name: 'history' })}
             onOpenWalk={(id) => open({ id, name: 'walk' })}
@@ -200,7 +245,7 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
         )}
         onClose={onClose}
         pages={pages}
-        show={(page) => <View style={box.page}>{show(page)}</View>}
+        show={(page) => <View style={box.page}>{page.name === 'feature' ? show(page) : <BackFirst onBack={back}>{show(page)}</BackFirst>}</View>}
       />
     </Page>
   )

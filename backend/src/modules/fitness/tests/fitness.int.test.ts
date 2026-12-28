@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { serviceIds } from '@contracts/fitness/services'
 import { app } from '@/app'
 import { db } from '@/config/database'
@@ -12,6 +12,12 @@ import { onMembershipPaid } from '../memberships.service'
 import { onPackagePaid } from '../packages.service'
 import { DAY, HOUR, addDays, dayIn } from '../rules'
 import { sweep } from '../sweep'
+
+// These tests ask more often than one address may in a minute.
+vi.mock('@/middleware/rateLimiter', () => {
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next()
+  return { apiLimiter: pass, loginLimiter: pass }
+})
 
 /** Needs a database, so only GitHub runs it. */
 type Auth = { Authorization: string }

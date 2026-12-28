@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: Global > Reports & Analytics has an Overall tab (orders and sales of each module) and a tab of each module's own report pages, which stay in the module menus too.
 - 2026-12-28, shubhamjamliya: Food's CMS pages and settings moved to Global > Content and Global > Settings, as tabs. They are still saved as Food data.
 - 2026-12-28, shubhamjamliya: Food's Notifications moved to Global > Notifications (it is still saved by the Food API). Food's Help & Support heading is gone; Ratings & Reviews is under Restaurants.
 - 2026-12-28, shubhamjamliya: with VITE_API_URL=/api/v1 in frontend/.env, the local panels use the live server through the Vite dev server (`API_TARGET` chooses another). The live server refuses direct calls from localhost.

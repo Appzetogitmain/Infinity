@@ -14,6 +14,7 @@ import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
+import { GlobalReports } from './reports'
 import { sharedPages } from './sharedPages'
 import { Customers } from './people/Customers'
 
@@ -55,6 +56,14 @@ export function AdminPanel() {
           }
         />
       ))}
+      <Route
+        path="reports-analytics"
+        element={
+          <AdminPage eyebrow="Global" title="Reports & Analytics">
+            <GlobalReports />
+          </AdminPage>
+        }
+      />
       {sharedPages.map(([path, title, Content]) => (
         <Route
           key={path}

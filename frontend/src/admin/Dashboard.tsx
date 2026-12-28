@@ -62,9 +62,9 @@ export function Dashboard() {
             <Section title="Financial Overview" note="Revenue, commissions, fees and total platform earnings">
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {[
-                  metric('Gross revenue', ShoppingBag, emerald, '/admin/payments'),
-                  metric('Commission earned', ArrowUpRight, indigo, '/admin/commission'),
-                  metric('Delivery fee', Truck, blue, '/admin/payments'),
+                  metric('Gross revenue', ShoppingBag, emerald, '/admin/reports-analytics'),
+                  metric('Commission earned', ArrowUpRight, indigo, '/admin/reports-analytics'),
+                  metric('Delivery fee', Truck, blue, '/admin/reports-analytics'),
                   metric('Platform fee', CreditCard, purple, '/admin/settings'),
                   metric('GST', Receipt, orange, '/admin/reports-analytics'),
                   metric('Platform total', IndianRupee, emerald, '/admin/reports-analytics'),

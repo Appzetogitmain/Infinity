@@ -1,7 +1,7 @@
 import {
-  BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, HandCoins, History,
+  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History,
   LifeBuoy, Mail, Map as MapIcon, MessageSquare, MessageSquareWarning, PiggyBank, Siren, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
-  Percent, RotateCcw, Settings, ShieldCheck, Tags, Ticket, UserCheck, Users, UserX, Wallet, type LucideIcon,
+  RotateCcw, Settings, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
 export type AdminLink = { to: string; label: string; icon: LucideIcon }
@@ -64,16 +64,6 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/support-tickets', label: 'Support Tickets', icon: Headset },
       { to: '/admin/contact-messages', label: 'Contact Messages', icon: MessageSquare },
       { to: '/admin/safety', label: 'Safety & SOS', icon: Siren },
-    ],
-  },
-  {
-    heading: 'Money',
-    links: [
-      { ...page('Commission'), icon: Percent },
-      { ...page('Payments'), icon: CreditCard },
-      { ...page('Settlements'), icon: Wallet },
-      { ...page('Coupons'), icon: Ticket },
-      { ...page('Memberships'), icon: BadgeCheck },
     ],
   },
   {

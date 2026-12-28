@@ -97,15 +97,15 @@ const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join
 const inWords = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })
 
 type Watched = { category: string; allergens: readonly string[]; ingredients: string; hasSmallParts: boolean }
-/** `sizes`: the variants that are looked at. `expiresOn`: the first day a pack of them ends. */
-export function warningsFor(product: Watched, sizes: readonly Ranges[], pet: PetFacts, expiresOn: string | null, soonDay: string): ProductWarning[] {
-  const allergies = allergyMatch(pet.allergies, product)
+/** Without a pet only what is true for every buyer. `sizes`: the variants that are looked at. `expiresOn`: the first day a pack of them ends. */
+export function warningsFor(product: Watched, sizes: readonly Ranges[], pet: PetFacts | null, expiresOn: string | null, soonDay: string): ProductWarning[] {
+  const allergies = pet ? allergyMatch(pet.allergies, product) : []
   const all: (ProductWarning | false)[] = [
-    allergies.length > 0 && { kind: 'allergy', text: `${pet.name} is allergic to ${list(allergies)}, and this has it inside.` },
-    product.hasSmallParts && (pet.size === 'small' || tiny.includes(pet.species)) && { kind: 'choking', text: `This has small parts. ${pet.name} is small and could choke on them.` },
+    pet !== null && allergies.length > 0 && { kind: 'allergy', text: `${pet.name} is allergic to ${list(allergies)}, and this has it inside.` },
+    pet !== null && product.hasSmallParts && (pet.size === 'small' || tiny.includes(pet.species)) && { kind: 'choking', text: `This has small parts. ${pet.name} is small and could choke on them.` },
     product.category === 'prescription' && { kind: 'prescription', text: 'This is a prescription diet. You need a note from your vet to buy it.' },
     expiresOn !== null && expiresOn < soonDay && { kind: 'expires_soon', text: `The date on the pack is ${inWords(expiresOn)}.` },
-    sizes.length > 0 && !sizes.some((size) => fitsPet(size, pet)) && { kind: 'size', text: sizes.length > 1 ? `No size of this fits ${pet.name}.` : `This size does not fit ${pet.name}.` },
+    pet !== null && sizes.length > 0 && !sizes.some((size) => fitsPet(size, pet)) && { kind: 'size', text: sizes.length > 1 ? `No size of this fits ${pet.name}.` : `This size does not fit ${pet.name}.` },
   ]
   return all.filter((one) => one !== false)
 }

@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import type { ComponentProps, ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import type { ViewStyle } from 'react-native'
+import { speciesNames } from '@shared/contracts/pet-care'
+import type { Species } from '@shared/contracts/pet-care'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeLook } from '../../kit/look'
 import { Stack as Pages } from '../../kit/pages'
@@ -16,23 +19,29 @@ export const icons = {
   gallery: require('../../images/gallery.png'),
   shield: require('../../images/shield.png'),
   sparkle: require('../../images/sparkle.png'),
+  arrow: require('../../images/arrow.png'),
+  bell: require('../../images/bell.png'),
+  calendar: require('./images/design/calendar.png'),
+  grid: require('../../images/services.png'),
+  home: require('../../images/home.png'),
   paw: require('./images/paw.png'),
+  sliders: require('./images/design/sliders.png'),
 } as const satisfies Record<string, number>
 
-/** The pink of the Pet Care card on the home page, and the greys all modules share. */
+/** The teal and the soft greys of the Pet Care design. */
 export const k = {
-  accent: '#E8476E',
-  dark: '#BE123C',
-  tint: '#FFF1F4',
-  ring: '#FBD0DA',
+  accent: '#037575',
+  dark: '#065C5F',
+  tint: '#E6F5F3',
+  ring: '#B4E0DB',
   page: '#FFFFFF',
   white: '#FFFFFF',
-  text: '#111827',
+  text: '#0B1F33',
   sub: '#4B5563',
   muted: '#9CA3AF',
   line: '#E5E7EB',
-  lineLight: '#F3F4F6',
-  chip: '#F3F4F6',
+  lineLight: '#EEF1F5',
+  chip: '#EBEDF2',
   danger: '#DC2626',
   dangerTint: '#FEF2F2',
   success: '#059669',
@@ -41,9 +50,15 @@ export const k = {
 }
 
 export const {
-  Btn, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Option, Photo, SearchBox, SectionHead, Sheet, StatusPill, TextLink, Tile, Timeline, Words,
+  Arrow, Banners, Btn, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Option, Photo, SearchBox, SectionHead, Sheet, StatusPill, TabBar, TextLink, Tile, Timeline, Words,
   box, text,
 } = makeLook({ ...k, done: ['#047857', '#ECFDF5'], emptyIcon: icons.paw })
+
+/** "dog", inside a sentence. Nobody works with "a other". */
+export const kindOf = (species: Species) => (species === 'other' ? 'pet of this kind' : speciesNames[species].toLowerCase())
+
+/** A colour that changes from one side to the other. */
+export const shade = (css: string): ViewStyle => (Platform.OS === 'web' ? { backgroundImage: css } : { experimental_backgroundImage: css })
 
 /** The pages of a feature, on the white of this module instead of the green of the app. */
 export const Stack = <Route extends { name: string; id?: string }>(props: ComponentProps<typeof Pages<Route>>) => (

@@ -113,14 +113,14 @@ export async function search(customerId: string, query: SearchStays): Promise<St
   const { petId, kind, firstDay, lastDay, latitude, longitude, maxKm } = query
   const days = { firstDay, lastDay }
   checkDays(days)
-  const [pet, { stayFreeCancelDays: freeCancelDays }] = await Promise.all([pets.get(customerId, petId), getSettings()])
+  const [pet, { stayFreeCancelDays: freeCancelDays }] = await Promise.all([petId ? pets.get(customerId, petId) : null, getSettings()])
   const from = latitude !== undefined && longitude !== undefined ? { latitude, longitude } : null
   const providers = await db.petProvider.findMany({
-    where: { AND: [visible(), { isAccepting: true, works: { has: kind }, species: { has: pet.species } }, ...(from ? [boxAround(from, maxKm)] : [])] }, take: 500,
+    where: { AND: [visible(), { isAccepting: true, works: { has: kind }, ...(pet ? { species: { has: pet.species } } : {}) }, ...(from ? [boxAround(from, maxKm)] : [])] }, take: 500,
   })
-  const spaces = (await db.petSpace.findMany({ where: { providerId: { in: providers.map(({ id }) => id) }, kind, isActive: true } })).filter((space) => fits(space, pet))
+  const spaces = (await db.petSpace.findMany({ where: { providerId: { in: providers.map(({ id }) => id) }, kind, isActive: true } })).filter((space) => !pet || fits(space, pet))
   const stays = await staysIn(db, spaces.map(({ id }) => id), days)
-  const trials = kind === 'daycare' ? await db.petTrial.findMany({ where: { petId } }) : []
+  const trials = kind === 'daycare' && pet ? await db.petTrial.findMany({ where: { petId: pet.id } }) : []
   const nights = nightsOf(firstDay, lastDay)
   const offers: StayOffer[] = []
   for (const row of spaces) {
@@ -139,7 +139,7 @@ export async function search(customerId: string, query: SearchStays): Promise<St
         nights, free, freeCancelDays, isTrial: kind === 'daycare' && !trial,
         totalPaise: nights * row.pricePaise,
         firstPaise: Math.min(nights, WEEK) * row.pricePaise,
-        missingVaccines: await missingFor(petId, row, pet.species, days),
+        missingVaccines: pet ? await missingFor(pet.id, row, pet.species, days) : [],
       },
     })
   }

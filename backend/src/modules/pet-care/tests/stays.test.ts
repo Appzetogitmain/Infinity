@@ -134,6 +134,11 @@ describe('asking for a stay', () => {
   const search = async (more = '') =>
     stayOfferSchema.array().parse((await call('asha', 'get', `/stays/search?petId=${dog}&firstDay=${start}&lastDay=${addDays(start, 3)}&latitude=22.72&longitude=75.86${more}`)).data)
 
+  it('shows the free spaces to someone who has no pet yet', async () => {
+    const found = stayOfferSchema.array().parse((await call('ravi', 'get', `/stays/search?firstDay=${start}&lastDay=${addDays(start, 3)}`)).data)
+    expect(found).toMatchObject([{ space: { id: space }, quote: { totalPaise: 150_000, missingVaccines: [] } }])
+  })
+
   it('finds a free space with its price', async () => {
     expect(await search()).toMatchObject([{ provider: { id: host, distanceKm: 0 }, space: { id: space }, quote: { nights: 3, totalPaise: 150_000, free: 1, missingVaccines: [] } }])
     await ask()

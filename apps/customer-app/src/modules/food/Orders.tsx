@@ -6,9 +6,11 @@ import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Appear, Icon, Label } from '../../ui'
+import { BookingList, useTables } from './Booking'
 import { BillCard } from './Cart'
 import { describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, steps } from './model'
-import { box, Btn, CancelSheet, Chip, Chips, f, Failed, Field, FoodMark, Header, IconButton, icons, Notice, Press, SectionTitle, SkeletonList, Stars, StatusPill, text, Tile, Timeline, Words } from './parts'
+import { box, Btn, CancelSheet, Chip, Chips, f, Failed, FoodMark, Header, IconButton, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, Tile, Timeline, Words } from './parts'
+import { Rate } from './Rate'
 import { useFood } from './store'
 import { messageOf, useLoad } from '../../kit/useLoad'
 
@@ -26,8 +28,31 @@ const groups = {
 }
 type Group = keyof typeof groups
 
-export function Orders() {
-  const { back, open, tabSpace } = useFood()
+const tabs = ['Orders', 'Bookings'] as const
+
+/** What the customer ordered for home, and the tables they booked with their bills. */
+export function Orders({ title = 'Orders', onBack, onOrder }: { title?: string; onBack: () => void; onOrder?: () => void }) {
+  const tables = useTables(true)
+  const [tab, setTab] = useState<(typeof tabs)[number]>('Orders')
+  return (
+    <>
+      <Header onBack={onBack} title={title} />
+      <View style={styles.top}>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {tabs.map((name) => (
+            <Press accessibilityRole="tab" accessibilityState={{ selected: name === tab }} key={name} onPress={() => setTab(name)} style={[styles.tab, name === tab && styles.tabOn]}>
+              <Label style={[styles.tabText, name === tab && styles.tabTextOn]}>{name}</Label>
+            </Press>
+          ))}
+        </View>
+      </View>
+      {tab === 'Bookings' ? <BookingList tables={tables} /> : <FoodOrders onOrder={onOrder} />}
+    </>
+  )
+}
+
+function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
+  const { open, tabSpace } = useFood()
   const { bottom } = useSafeAreaInsets()
   const { data: first, error, reload } = useLoad(fetchFirst, 30_000, 'food:orders')
   const [older, setOlder] = useState<FoodOrderDto[]>([])
@@ -62,7 +87,6 @@ export function Orders() {
 
   return (
     <>
-      <Header onBack={back} title="Food orders" />
       <View style={styles.rail}>
         <Chips>
           {(Object.keys(groups) as Group[]).map((name) => (
@@ -76,7 +100,7 @@ export function Orders() {
             orders.length ? (
               <Notice icon={icons.receipt} title={`No ${group.toLowerCase()} orders`} />
             ) : (
-              <Notice action={{ label: 'Order now', onPress: back }} icon={icons.receipt} title="No food orders yet" />
+              <Notice action={onOrder && { label: 'Order now', onPress: onOrder }} icon={icons.receipt} title="No food orders yet" />
             )
           ) : error ? (
             <Failed error={error} onRetry={() => void reload()} />
@@ -238,7 +262,14 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
         )}
       </View>
 
-      {order.status === 'delivered' && <Rate onChanged={onChanged} order={order} />}
+      {order.status === 'delivered' && (
+        <Rate
+          onChanged={onChanged}
+          onSend={(said) => api(`/food/orders/${order.id}/review`, reviewSchema, { body: said, method: 'POST' })}
+          question={`How was your order from ${order.restaurant.name}?`}
+          review={order.review}
+        />
+      )}
 
       {live && order.deliveryOtp && (
         <View accessible style={styles.otp}>
@@ -350,71 +381,17 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
   )
 }
 
-/** Asks once how a delivered order was. After that it shows what the customer said. */
-function Rate({ order, onChanged }: { order: FoodOrderDto; onChanged: () => Promise<void> }) {
-  const [rating, setRating] = useState(0)
-  const [comment, setComment] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  // Kept here too, so the card does not ask again when the order cannot be read again.
-  const [sent, setSent] = useState<FoodOrderDto['review']>(null)
-  const review = order.review ?? sent
-
-  const submit = async () => {
-    setBusy(true)
-    setProblem('')
-    try {
-      const said = { comment: comment.trim(), rating }
-      await api(`/food/orders/${order.id}/review`, reviewSchema, { body: said, method: 'POST' })
-      setSent(said)
-      await onChanged()
-    } catch (e) {
-      setProblem(messageOf(e))
-    }
-    setBusy(false)
-  }
-
-  if (review) {
-    return (
-      <View style={styles.card}>
-        <Label style={styles.strong}>Your rating</Label>
-        <Stars size={22} value={review.rating} />
-        {review.comment !== '' && <Words>{review.comment}</Words>}
-      </View>
-    )
-  }
-  return (
-    <View style={styles.card}>
-      <Label style={styles.strong}>Rate your experience</Label>
-      <Words style={text.small}>How was your order from {order.restaurant.name}?</Words>
-      <Stars onPick={setRating} size={34} value={rating} />
-      {rating > 0 && (
-        <>
-          <Field
-            label="Add a comment (optional)"
-            maxLength={500}
-            multiline
-            onChangeText={setComment}
-            placeholder="What did you like, and what not?"
-            value={comment}
-          />
-          {problem !== '' && (
-            <View accessibilityLiveRegion="polite">
-              <Words style={text.error}>{problem}</Words>
-            </View>
-          )}
-          <Btn busy={busy} label="Submit" onPress={() => void submit()} />
-        </>
-      )}
-    </View>
-  )
-}
-
 const reasons = ['I ordered by mistake', 'I want to change my order', 'It is taking too long', 'Something else']
 
 const styles = StyleSheet.create({
   more: { alignItems: 'center', paddingVertical: 8 },
-  rail: { paddingHorizontal: 16, paddingVertical: 10 },
+  top: { gap: 10, paddingBottom: 10, paddingHorizontal: 16 },
+  tabs: { backgroundColor: f.chip, borderColor: f.line, borderRadius: 24, borderWidth: 1, flexDirection: 'row', height: 46, padding: 4 },
+  tab: { alignItems: 'center', borderColor: 'transparent', borderRadius: 20, borderWidth: 1.5, flex: 1, justifyContent: 'center' },
+  tabOn: { backgroundColor: f.white, borderColor: f.red },
+  tabText: { color: f.sub, fontSize: 14, fontWeight: '600' },
+  tabTextOn: { color: f.text, fontWeight: '700' },
+  rail: { paddingBottom: 10, paddingHorizontal: 16 },
   content: { gap: 12, padding: 16, paddingTop: 4 },
   card: {
     backgroundColor: f.white,

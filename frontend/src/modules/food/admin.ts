@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { Bike, IndianRupee,
   Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
-  Megaphone, ShoppingBag, Store, Utensils, Wallet,
+  Megaphone, ShoppingBag, Store, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
@@ -13,6 +13,7 @@ import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOr
 import { CashbackPage } from './admin/Cashback'
 import { CategoriesPage } from './admin/Categories'
 import { CouponsPage } from './admin/Coupons'
+import { DiningBookPage, DiningListPage, DiningReviewsPage } from './admin/Dining'
 import { DocumentReviewsPage, PartnerDocumentsPage, SignUpDocumentsPage } from './admin/Documents'
 import { LiveMapPage } from './admin/LiveMap'
 import { LiveOperationsPage } from './admin/LiveOperations'
@@ -99,6 +100,7 @@ export const foodAdmin: ModuleAdmin = {
     ['', ['Dashboard', 'Live Operations']],
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
+    ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
     ['DELIVERY FEE MANAGEMENT', ['User Side', 'Delivery Men']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
@@ -143,6 +145,15 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'restaurants/commission', label: 'Commission Rates', Content: CommissionPage },
         { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
+      ],
+    },
+    {
+      label: 'Dining',
+      icon: UtensilsCrossed,
+      pages: [
+        connected('dining', 'Dining List', DiningListPage),
+        connected('dining/bookings', 'Dining Book', DiningBookPage),
+        connected('dining/reviews', 'Dining Review/Rating', DiningReviewsPage),
       ],
     },
     {

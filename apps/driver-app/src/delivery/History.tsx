@@ -120,7 +120,7 @@ export function DeliveryHistory({
   const { data, error, isLoading, reload } = useLoad(load)
   const rows = isLoading || !data ? [] : data.rows
   return (
-    <Page onRefresh={reload} subtitle="Food, grocery and parcels" title="Orders">
+    <Page onRefresh={reload} subtitle="Food, grocery, beauty and parcels" title="Orders">
       {now && (
         <Entry
           icon={icons.navigate}

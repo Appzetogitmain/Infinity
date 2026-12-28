@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { ReactNode } from 'react'
 import { StyleSheet, Text as NativeText, View } from 'react-native'
 import { restaurantEarningsSchema } from '@shared/contracts/food'
 import type { RestaurantEarnings, RestaurantPayout } from '@shared/contracts/food'
@@ -21,9 +22,9 @@ const methods: Record<RestaurantPayout['method'], string> = { bank: 'Bank transf
 /**
  * What the restaurant earned, what Infinity paid it and what is still due, then the delivered orders of a
  * chosen period day by day, and every payout that was recorded. All of it is counted by the server.
- * Without `onBack` it is a tab.
+ * Without `onBack` it is a tab, with `action` at the right end of its title.
  */
-export function Earnings({ shop, onBack }: Pick<MoreProps, 'shop'> & Partial<MoreProps>) {
+export function Earnings({ shop, onBack, action }: Pick<MoreProps, 'shop'> & Partial<MoreProps> & { action?: ReactNode }) {
   useBack(onBack)
   const now = useNow(60_000)
   const [range, setRange] = useState<Range>('week')
@@ -37,7 +38,7 @@ export function Earnings({ shop, onBack }: Pick<MoreProps, 'shop'> & Partial<Mor
   const period = data && data.from === from && data.to === to ? data : undefined
 
   return (
-    <Page flush={!onBack} onBack={onBack} onRefresh={reload} title="Earnings">
+    <Page action={action} flush={!onBack} onBack={onBack} onRefresh={reload} title="Earnings">
       {!data ? (
         error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />
       ) : (

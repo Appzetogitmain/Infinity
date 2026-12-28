@@ -2,12 +2,14 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/beauty'
+import * as d from '@contracts/beauty/delivery'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { uploadSingle } from '@/middleware/upload'
 import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
 import * as booking from './booking.service'
+import * as delivery from './delivery.service'
 import { savePhoto } from './photos'
 import { tellSalon } from './push'
 import * as sales from './sales.service'
@@ -60,8 +62,8 @@ const customerRoutes = Router()
   // The same search, with the package of this customer.
   .post('/appointments/slots', send((req, res) => booking.searchSlots(parse(c.slotSearchSchema, req.body), me(res))))
   .post('/sales', send((req, res) => sales.buy(me(res), parse(c.buySchema, req.body), key(req)), 201))
-  .get('/sales', send((req, res) => sales.listSales(sales.saleOfCustomer(me(res)), parse(c.listSalesSchema, req.query))))
-  .get('/sales/:id', send((req, res) => sales.getSale(sales.saleOfCustomer(me(res)), id(req))))
+  .get('/sales', send((req, res) => sales.listSales(sales.saleOfCustomer(me(res)), parse(c.listSalesSchema, req.query), true)))
+  .get('/sales/:id', send((req, res) => sales.getSale(sales.saleOfCustomer(me(res)), id(req), true)))
   .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsCustomer(me(res), id(req), parse(c.cancelVisitSchema, req.body ?? {}).reason)))
   .get('/appointments', send((req, res) => listVisits(customerScope(me(res)), parse(c.listVisitsSchema, req.query))))
   .get('/appointments/:id', send((req, res) => visits.customerVisit(me(res), id(req))))
@@ -118,7 +120,14 @@ const salonRoutes = Router({ mergeParams: true })
   .put('/courses/:id', send((req) => shops.saveCourse(shop(req), parse(c.courseInputSchema, req.body), id(req))))
   .get('/sales', send((req) => sales.listSales(sales.saleOfSalon(shop(req)), parse(c.listSalesSchema, req.query))))
   .post('/sales/:id/ready', send((req, res) => sales.markReady(me(res), shop(req), id(req))))
-  .post('/sales/:id/hand-over', send((req, res) => sales.handOver(me(res), shop(req), id(req), parse(c.handOverSchema, req.body ?? {}).paidBy)))
+  .post('/sales/:id/ask-riders', send((req) => sales.askAgain(shop(req), id(req))))
+  .post(
+    '/sales/:id/hand-over',
+    send((req, res) => {
+      const { paidBy, otp } = parse(c.handOverSchema, req.body ?? {})
+      return sales.handOver(me(res), shop(req), id(req), paidBy, otp)
+    })
+  )
   .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsSalon(me(res), shop(req), id(req), parse(c.endSaleSchema, req.body).reason)))
   .get('/services', send((req) => salons.listServices(shop(req))))
   .post('/services', send((req) => salons.createService(shop(req), parse(c.serviceInputSchema, req.body)), 201))
@@ -184,9 +193,21 @@ const partnerRoutes = Router()
   .post('/salons', send((req, res) => salons.register(me(res), parse(c.salonInputSchema, req.body)), 201))
   .use('/salons/:salonId', salonRoutes)
 
+/* ---------- Delivery partner ---------- */
+
+const driverRoutes = Router()
+  .use(requireAccount('driver'))
+  .get('/offers', send((_req, res) => delivery.offers(me(res))))
+  .get('/orders', send((req, res) => delivery.listDeliveries(me(res), parse(d.listDeliveriesSchema, req.query))))
+  .get('/orders/:id', send((req, res) => delivery.getDelivery(me(res), id(req))))
+  .post('/orders/:id/accept', send((req, res) => delivery.accept(me(res), id(req))))
+  .post('/orders/:id/status', send((req, res) => delivery.move(me(res), id(req), parse(d.moveDeliverySchema, req.body))))
+  .post('/orders/:id/release', send((req, res) => delivery.release(me(res), id(req), parse(d.releaseDeliverySchema, req.body).reason)))
+
 /* ---------- Admin ---------- */
 
 const staff = (res: Response) => staffOf(res).id
+const itemKind = z.object({ kind: z.enum(c.saleKinds) })
 const adminRoutes = Router()
   .use(requireStaff('admin'))
   .get('/settings', send(() => getSettings()))
@@ -197,6 +218,11 @@ const adminRoutes = Router()
   .patch('/salons/:id', send((req, res) => salons.updateAsAdmin(id(req), staff(res), parse(c.adminSalonUpdateSchema, req.body))))
   .post('/salons/:id/decision', send((req, res) => salons.decide(id(req), staff(res), parse(decisionSchema, req.body))))
   .post('/salons/:id/clinic', send((req, res) => salons.decideClinic(id(req), staff(res), parse(decisionSchema, req.body))))
+  .get('/items', send(() => shops.listItems()))
+  .patch(
+    '/items/:kind/:id',
+    send((req, res) => shops.describeItem(staff(res), parse(itemKind, req.params).kind, id(req), parse(c.shopItemUpdateSchema, req.body).description))
+  )
   .get('/sales', send((req) => sales.listSales(sales.anySale, parse(c.listSalesSchema, req.query))))
   .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsAdmin(staff(res), id(req), parse(c.endSaleSchema, req.body).reason)))
   .get('/visits', send((req) => listVisits(adminScope, parse(c.listVisitsSchema, req.query))))
@@ -206,4 +232,4 @@ const adminRoutes = Router()
     send((req, res) => visits.cancelAsAdmin(staff(res), id(req), parse(c.cancelVisitSchema, req.body ?? {}).reason))
   )
 
-export const beautyRoutes = Router().use('/partner', partnerRoutes).use('/admin', adminRoutes).use(customerRoutes)
+export const beautyRoutes = Router().use('/partner', partnerRoutes).use('/driver', driverRoutes).use('/admin', adminRoutes).use(customerRoutes)

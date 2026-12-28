@@ -8,10 +8,10 @@ import { paiseSchema } from '../orders'
 // By name: `npm run dev` of the backend does not find names behind `export *`.
 export {
   planKinds, planInputSchema, planSchema, productInputSchema, productSchema, courseInputSchema, courseSchema,
-  shopSchema, marketSchema, buySchema, saleKinds, saleStates, saleSchema, listSalesSchema, handOverSchema, endSaleSchema,
+  shopSchema, marketSchema, shopItemSchema, shopItemUpdateSchema, buySchema, saleKinds, saleStates, saleSchema, listSalesSchema, handOverSchema, endSaleSchema,
 } from './shop'
 export type {
-  PlanKind, PlanInput, PlanDto, ProductInput, ProductDto, CourseInput, CourseDto, ShopDto, MarketDto, Buy, SaleKind, SaleState,
+  PlanKind, PlanInput, PlanDto, ProductInput, ProductDto, CourseInput, CourseDto, ShopDto, MarketDto, ShopItemDto, Buy, SaleKind, SaleState,
   SaleDto, ListSales,
 } from './shop'
 
@@ -65,6 +65,10 @@ export const beautySettingsSchema = z
     /** Commission on products and courses. A visit of a package has the commission of a visit. */
     productBps: bps.default(0),
     courseBps: bps.default(0),
+    /** Home delivery of products: what the customer pays, what the delivery partner gets, and how far. 0 km: no home delivery. */
+    deliveryFeePaise: paiseSchema.max(100_000, 'At most ₹1,000.').default(0),
+    riderPayPaise: paiseSchema.max(100_000, 'At most ₹1,000.').default(0),
+    deliveryKm: z.number().int().min(0).max(50).default(0),
   })
   .strict()
 export type BeautySettings = z.infer<typeof beautySettingsSchema>

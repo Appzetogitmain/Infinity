@@ -1,19 +1,23 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useCallback, useRef, useState } from 'react'
 import type { ComponentRef, ReactNode } from 'react'
-import { Alert, ScrollView, Share, StatusBar, StyleSheet, View } from 'react-native'
+import { Alert, FlatList, Image, Modal, ScrollView, Share, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { menuSchema } from '@shared/contracts/food'
-import type { MenuDto } from '@shared/contracts/food'
-import { api } from '../../api'
-import { useLoad } from '../../kit/useLoad'
+import { diningPlaceSchema, tableBookingSchema, tableTimeSchema } from '@shared/contracts/food/dining'
+import type { DiningPlaceDto } from '@shared/contracts/food/dining'
+import { api, photoUrl } from '../../api'
+import { newId } from '../../kit/format'
+import { messageOf, useLoad } from '../../kit/useLoad'
 import { Icon, Label } from '../../ui'
+import { BookingCard, useTables } from './Booking'
 import { useAdminChanges } from './changes'
+import { openClock } from './clock'
 import { mapLink, showWay } from './Dining'
-import { lowestPrice, meals, photosOf, ratingOf, rupees, shortCount, tableDays, tableTimes } from './model'
-import type { Meal, Shop } from './model'
-import { Arrow, box, Btn, Chip, Failed, Footer, Header, icons, Notice, Photo, Press, Sheet, SkeletonList, Words, f } from './parts'
+import { ratingOf, shortCount } from './model'
+import type { Shop } from './model'
+import { Arrow, box, Chip, Failed, Footer, Header, icons, Photo, Press, Sheet, SkeletonList, text, Words, f } from './parts'
 import { useFood } from './store'
+import { clock12, dateOf, guestsOf, halfHours, isDue, nextDays, soon } from './tables'
 
 const art = {
   save: require('./images/bookmark.png'),
@@ -29,16 +33,16 @@ type Tab = (typeof tabs)[number]
 
 const clock = (time: Date) => time.toLocaleTimeString('en-IN', { hour: 'numeric', hour12: true, minute: '2-digit' }).toUpperCase()
 const longDay = (day: Date) => day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', weekday: 'short' })
-const guestsOf = (count: number) => `${count} ${count === 1 ? 'guest' : 'guests'}`
+const hoursOf = ({ openTime, closeTime }: DiningPlaceDto['dining']) => `${clock12(openTime)} – ${clock12(closeTime)}`
 const whereOf = (shop: Shop) => [shop.addressLine, shop.area, shop.city].filter(Boolean).join(', ')
 
-/** A restaurant for eating out: its photo, its menu, photos and details, and a table to book. */
+/** A restaurant for eating out: its photo, its menu card, photos and details, and a table to book. Nothing here comes from the menu for delivery. */
 export function TablePage({ id, isInFront }: { id: string; isInFront: boolean }) {
   const { back } = useFood()
-  const load = useCallback(() => api(`/food/restaurants/${id}`, menuSchema), [id])
-  const { data, error, reload } = useLoad(load, 0, `food:table:${id}`)
+  const load = useCallback(() => api(`/food/dining/${id}`, diningPlaceSchema), [id])
+  const { data, error, reload } = useLoad(load, 0, `food:dining:${id}`)
   useAdminChanges(isInFront, reload)
-  if (data) return <Place isInFront={isInFront} menu={data} />
+  if (data) return <Place isInFront={isInFront} place={data} />
   return (
     <>
       <Header onBack={back} title="Restaurant" />
@@ -47,8 +51,7 @@ export function TablePage({ id, isInFront }: { id: string; isInFront: boolean })
   )
 }
 
-function Place({ menu, isInFront }: { menu: MenuDto; isInFront: boolean }) {
-  const { restaurant: shop, categories } = menu
+function Place({ place: { restaurant: shop, dining }, isInFront }: { place: DiningPlaceDto; isInFront: boolean }) {
   const { back, open, isSaved, toggleSaved } = useFood()
   const { top } = useSafeAreaInsets()
   const list = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -58,13 +61,15 @@ function Place({ menu, isInFront }: { menu: MenuDto; isInFront: boolean }) {
   const [active, setActive] = useState<Tab>('Menu')
   const [isPast, setIsPast] = useState(false)
   const [sheet, setSheet] = useState<'book' | 'bills'>()
+  /** Photos shown over the whole screen, starting with one of them. */
+  const [viewer, setViewer] = useState<{ photos: string[]; at: number }>()
+  const bills = useTables(isInFront).data?.filter((booking) => isDue(booking) && booking.restaurant.id === shop.id) ?? []
 
   const saved = isSaved('restaurant', shop.id)
   const where = whereOf(shop)
-  const dishes = categories.flatMap(({ items }) => items)
-  const photos = photosOf(menu)
+  const photos = dining.placePhotos
+  const hours = hoursOf(dining)
   const barHeight = top + BAR
-  const openMenu = () => open({ name: 'restaurant', id: shop.id })
 
   const onScroll = (y: number) => {
     const at = places.current
@@ -112,7 +117,7 @@ function Place({ menu, isInFront }: { menu: MenuDto; isInFront: boolean }) {
         style={box.fill}
       >
         <View style={{ height: top + 220 }}>
-          <Photo icon={icons.store} style={styles.cover} uri={shop.coverImage} />
+          <Photo icon={icons.store} style={styles.cover} uri={dining.coverImage || shop.coverImage} />
           <View style={styles.shade} />
           <View style={styles.over}>
             <View style={styles.overWords}>
@@ -123,18 +128,18 @@ function Place({ menu, isInFront }: { menu: MenuDto; isInFront: boolean }) {
                 {where}
               </Label>
               <View style={styles.state}>
-                <View style={[styles.dot, !shop.isOpen && styles.dotClosed]} />
-                <Label style={styles.stateText}>{shop.isOpen ? 'Open now' : 'Closed now'}</Label>
+                <Icon size={13} source={icons.clock} tint={f.white} />
+                <Label style={styles.stateText}>{hours}</Label>
               </View>
             </View>
-            <View accessibilityLabel={shop.rating ? `Rated ${ratingOf(shop)} by ${shop.ratingCount} customers` : 'Not rated yet'} accessible style={styles.rating}>
+            <View accessibilityLabel={dining.rating ? `Rated ${ratingOf(dining)} by ${dining.ratingCount} guests` : 'Not rated yet'} accessible style={styles.rating}>
               <View style={styles.rate}>
-                <Label style={styles.rateText}>{ratingOf(shop)}</Label>
+                <Label style={styles.rateText}>{ratingOf(dining)}</Label>
                 <Icon size={13} source={icons.star} tint={f.white} />
               </View>
               <View style={styles.rateCount}>
-                <Label style={styles.rateNumber}>{shortCount(shop.ratingCount)}</Label>
-                <Label style={styles.rateWord}>{shop.ratingCount === 1 ? 'Rating' : 'Ratings'}</Label>
+                <Label style={styles.rateNumber}>{shortCount(dining.ratingCount)}</Label>
+                <Label style={styles.rateWord}>{dining.ratingCount === 1 ? 'Rating' : 'Ratings'}</Label>
               </View>
             </View>
           </View>
@@ -160,55 +165,30 @@ function Place({ menu, isInFront }: { menu: MenuDto; isInFront: boolean }) {
         </View>
 
         <Part onPlace={(y) => (places.current.Menu = y)} title="Menu">
-          {dishes.length === 0 ? (
-            <Words style={styles.quiet}>This restaurant has not added any dishes yet.</Words>
+          {dining.menuPhotos.length === 0 ? (
+            <Words style={styles.quiet}>This restaurant has not added its menu yet.</Words>
           ) : (
-            <>
-              <View style={styles.grid}>
-                {dishes.slice(0, 4).map((dish) => (
-                  <Press accessibilityLabel={`${dish.name}, ${rupees(lowestPrice(dish))}. Open the menu`} key={dish.id} onPress={openMenu} style={styles.dish}>
-                    <Photo style={styles.dishPhoto} uri={dish.image} />
-                    <Label adjustsFontSizeToFit={false} style={styles.dishName}>
-                      {dish.name}
-                    </Label>
-                    <Label style={styles.quiet}>{rupees(lowestPrice(dish))}</Label>
-                  </Press>
-                ))}
-              </View>
-              <Press onPress={openMenu} style={styles.more}>
-                <Label style={styles.moreText}>See full menu</Label>
-                <Arrow size={13} tint={f.dark} to="right" />
-              </Press>
-            </>
+            <Row>
+              {dining.menuPhotos.map((uri, i) => (
+                <Press accessibilityLabel={`Menu, page ${i + 1}`} key={uri} onPress={() => setViewer({ at: i, photos: dining.menuPhotos })}>
+                  <Photo style={styles.menuPage} uri={uri} />
+                </Press>
+              ))}
+            </Row>
           )}
         </Part>
 
         <Part onPlace={(y) => (places.current.Photos = y)} title="Photos">
-          {photos.length === 0 ? <Words style={styles.quiet}>No photos yet.</Words> : <Mosaic photos={photos.map(({ uri }) => uri)} />}
+          {photos.length === 0 ? <Words style={styles.quiet}>No photos yet.</Words> : <Mosaic onOpen={(at) => setViewer({ at, photos })} photos={photos} />}
         </Part>
 
         <Part onPlace={(y) => (places.current.About = y)} title="About the restaurant">
           <View style={styles.about}>
-            <Fact icon={icons.clock} words={shop.isOpen ? 'Open now' : shop.closedReason || 'Closed now'} />
-            {shop.description !== '' && <Fact icon={icons.utensils} words={shop.description} />}
+            {(dining.about || shop.description) !== '' && <Words style={styles.factText}>{dining.about || shop.description}</Words>}
+            <Fact icon={icons.clock} words={hours} />
             <Fact icon={icons.pin} words={where} />
-            {(shop.isPureVeg || shop.cuisines.length > 0) && (
-              <View style={styles.serves}>
-                <Label style={styles.servesTitle}>Food served here</Label>
-                <View style={styles.ticks}>
-                  {[...(shop.isPureVeg ? ['Pure veg'] : []), ...shop.cuisines].map((name) => (
-                    <View key={name} style={styles.tick}>
-                      <View style={styles.tickRing}>
-                        <Icon size={10} source={icons.check} tint={f.sub} />
-                      </View>
-                      <Label adjustsFontSizeToFit={false} style={[styles.quiet, box.fill]}>
-                        {name}
-                      </Label>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
+            <Ticks names={dining.amenities} title="Facilities" />
+            <Ticks names={[...(shop.isPureVeg ? ['Pure veg'] : []), ...shop.cuisines]} title="Food served here" />
           </View>
         </Part>
       </ScrollView>
@@ -248,19 +228,28 @@ function Place({ menu, isInFront }: { menu: MenuDto; isInFront: boolean }) {
             <Label style={[styles.footText, styles.footPlainText]}>Book a table</Label>
           </Press>
           <Press onPress={() => setSheet('bills')} style={styles.footButton}>
-            <Label style={styles.footText}>Pay bill</Label>
+            <Label style={styles.footText}>{bills.length ? `Pay bill (${bills.length})` : 'Pay bill'}</Label>
           </Press>
         </View>
       </Footer>
 
-      {sheet === 'book' && <BookSheet onClose={() => setSheet(undefined)} shop={shop} />}
-      {/* ponytail: always empty, because the server has no dining bills yet. */}
+      {sheet === 'book' && <BookSheet dining={dining} onClose={() => setSheet(undefined)} shop={shop} />}
       {sheet === 'bills' && (
-        <Sheet onClose={() => setSheet(undefined)} title="Your Dining Bills (0)">
-          <Words style={styles.quiet}>Bills sent by the restaurant show up here</Words>
-          <Words style={styles.empty}>No bookings here yet. Book a table to get started.</Words>
+        <Sheet onClose={() => setSheet(undefined)} title={`Your bills here (${bills.length})`}>
+          {bills.length === 0 && <Words style={styles.empty}>No bill is waiting. After your meal the restaurant sends it here.</Words>}
+          {bills.map((booking) => (
+            <BookingCard
+              booking={booking}
+              key={booking.id}
+              onOpen={() => {
+                setSheet(undefined)
+                open({ name: 'booking', id: booking.id })
+              }}
+            />
+          ))}
         </Sheet>
       )}
+      {viewer && <Viewer {...viewer} onClose={() => setViewer(undefined)} />}
     </>
   )
 }
@@ -287,16 +276,60 @@ const Fact = ({ icon, words }: { icon: number; words: string }) => (
   </View>
 )
 
+/** What a place has, with a tick before each. Nothing when the list is empty. */
+const Ticks = ({ title, names }: { title: string; names: string[] }) =>
+  names.length > 0 && (
+    <View style={styles.serves}>
+      <Label style={styles.servesTitle}>{title}</Label>
+      <View style={styles.ticks}>
+        {names.map((name) => (
+          <View key={name} style={styles.tick}>
+            <View style={styles.tickRing}>
+              <Icon size={10} source={icons.check} tint={f.sub} />
+            </View>
+            <Label adjustsFontSizeToFit={false} style={[styles.quiet, box.fill]}>
+              {name}
+            </Label>
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+
+/** Photos over the whole screen, to read a menu. A swipe shows the next one. */
+function Viewer({ photos, at, onClose }: { photos: string[]; at: number; onClose: () => void }) {
+  const { width, height } = useWindowDimensions()
+  const { top } = useSafeAreaInsets()
+  return (
+    <Modal navigationBarTranslucent onRequestClose={onClose} statusBarTranslucent visible>
+      <View style={styles.viewer}>
+        <ScrollView contentOffset={{ x: at * width, y: 0 }} horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+          {photos.map((uri, i) => (
+            <Image accessibilityLabel={`Photo ${i + 1} of ${photos.length}`} key={uri} resizeMode="contain" source={{ uri: photoUrl(uri) }} style={{ height, width }} />
+          ))}
+        </ScrollView>
+        <Press accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={[styles.round, styles.roundDark, styles.viewerClose, { top: top + 10 }]}>
+          <Icon size={18} source={icons.close} tint={f.white} />
+        </Press>
+      </View>
+    </Modal>
+  )
+}
+
 /** Photos in blocks of three: a large one and two small ones beside it. */
-function Mosaic({ photos }: { photos: string[] }) {
+function Mosaic({ photos, onOpen }: { photos: string[]; onOpen: (at: number) => void }) {
   const blocks = Array.from({ length: Math.ceil(photos.length / 3) }, (_, i) => photos.slice(i * 3, i * 3 + 3))
-  return blocks.map(([large, ...small]) => (
+  return blocks.map(([large, ...small], block) => (
     <View key={large} style={styles.block}>
-      <Photo style={styles.large} uri={large} />
+      <Press accessibilityLabel="Open the photo" onPress={() => onOpen(block * 3)} style={styles.large}>
+        <Photo style={styles.fullPhoto} uri={large} />
+      </Press>
       {small.length > 0 && (
         <View style={styles.pair}>
-          {small.map((uri) => (
-            <Photo key={uri} style={styles.small} uri={uri} />
+          {small.map((uri, i) => (
+            <Press accessibilityLabel="Open the photo" key={uri} onPress={() => onOpen(block * 3 + i + 1)} style={styles.small}>
+              <Photo style={styles.fullPhoto} uri={uri} />
+            </Press>
           ))}
         </View>
       )}
@@ -311,105 +344,128 @@ const Row = ({ children }: { children: ReactNode }) => (
   </ScrollView>
 )
 
-/**
- * Guests, day, meal and time for a table.
- * ponytail: the server has no tables yet, so the times are the same for every restaurant and nothing is sent.
- * When it can book, take the free times from it and send the choice in place of the "opens soon" words.
- */
-function BookSheet({ shop, onClose }: { shop: Shop; onClose: () => void }) {
-  const [now] = useState(() => new Date())
-  const days = tableDays(now)
-  const [guests, setGuests] = useState(2)
+/** Guests, day and time for a table. The server says whether one is free then. */
+function BookSheet({ shop, dining, onClose }: { shop: Shop; dining: DiningPlaceDto['dining']; onClose: () => void }) {
+  const { open } = useFood()
+  const [days] = useState(() => nextDays(new Date()))
+  const [guests, setGuests] = useState(Math.min(2, dining.seats))
   const [day, setDay] = useState(days[0])
-  const [meal, setMeal] = useState<Meal>(() => (tableTimes('Lunch', days[0], now).length ? 'Lunch' : 'Dinner'))
-  const [time, setTime] = useState<Date>()
-  const [picking, setPicking] = useState<'guests' | 'day' | 'meal'>()
-  const [isAsked, setIsAsked] = useState(false)
+  /** "19:30" */
+  const [time, setTime] = useState('')
+  const [picking, setPicking] = useState<'guests' | 'day' | 'time'>()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  /** The same booking keeps its key, so trying again after a bad connection never books twice. */
+  const sent = useRef({ choice: '', key: '' })
 
-  const dayName = (date: Date) => {
-    const away = Math.round((date.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
-    return ['Today', 'Tomorrow'][away] ?? longDay(date)
-  }
-  const mealsOn = (date: Date) => (Object.keys(meals) as Meal[]).filter((name) => tableTimes(name, date, now).length > 0)
+  const date = dateOf(day)
+  const hours = hoursOf(dining)
+  const load = useCallback(
+    () => (time ? api(`/food/dining/${shop.id}/time?date=${date}&time=${time}&guests=${guests}`, tableTimeSchema) : Promise.resolve(undefined)),
+    [date, guests, shop.id, time],
+  )
+  const { data, error, isLoading, reload } = useLoad(load)
+  // The restaurant can change its hours while this sheet is open.
+  useAdminChanges(true, reload)
+  // The answer to an earlier choice is never booked.
+  const answer = isLoading || error ? undefined : data
+  const startsAt = answer?.startsAt
+
   const pick = (change: () => void) => () => {
     change()
+    setProblem('')
     setPicking(undefined)
   }
-
-  if (isAsked && time) {
-    return (
-      <Sheet footer={<Btn label="Get directions" onPress={() => showWay(shop)} />} onClose={onClose} title="Table booking opens soon">
-        <Notice
-          body={`No table is booked yet. You can still go to ${shop.name} and ask for a table there.`}
-          icon={icons.clock}
-          title={`${guestsOf(guests)} • ${longDay(time)} • ${clock(time)}`}
-        />
-      </Sheet>
-    )
+  const book = async () => {
+    if (!startsAt) return
+    const body = { guests, restaurantId: shop.id, startsAt }
+    const choice = JSON.stringify(body)
+    if (sent.current.choice !== choice) sent.current = { choice, key: newId() }
+    setBusy(true)
+    setProblem('')
+    try {
+      const booking = await api('/food/dining/bookings', tableBookingSchema, { body, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
+      onClose()
+      open({ name: 'booking', id: booking.id })
+    } catch (e) {
+      setProblem(messageOf(e))
+      setBusy(false)
+      void reload()
+    }
   }
 
+  const dayName = (at: Date) => ['Today', 'Tomorrow'][days.indexOf(at)] ?? longDay(at)
   const choices = {
-    guests: Array.from({ length: 10 }, (_, i) => ({ label: guestsOf(i + 1), on: i + 1 === guests, onPick: () => setGuests(i + 1) })),
-    day: days.map((date) => ({
-      label: dayName(date),
-      on: date.getTime() === day.getTime(),
-      onPick: () => {
-        setDay(date)
-        setTime(undefined)
-        if (!mealsOn(date).includes(meal)) setMeal(mealsOn(date)[0])
-      },
-    })),
-    meal: mealsOn(day).map((name) => ({
-      label: name as string,
-      on: name === meal,
-      onPick: () => {
-        setMeal(name)
-        setTime(undefined)
-      },
-    })),
+    day: days.map((at) => ({ label: dayName(at), on: at === day, onPick: () => setDay(at) })),
+    time: halfHours(dining).map((at) => ({ label: clock12(at), on: at === time, onPick: () => setTime(at) })),
   }
-  const shown = { guests: guestsOf(guests), day: dayName(day), meal }
+  const shown = { guests: guestsOf(guests), day: dayName(day), time: time ? clock12(time) : 'Time' }
+  const press = (name: keyof typeof shown) => {
+    if (name === 'time' && openClock(time || soon(new Date()), 'Time of your table', (at) => pick(() => setTime(at))())) setPicking(undefined)
+    else setPicking(picking === name ? undefined : name)
+  }
+  const isOff = !startsAt || busy
+  /** A time after midnight is on the next day, so the date is always shown with it. */
+  const start = startsAt ? new Date(startsAt) : undefined
 
   return (
     <Sheet
       footer={
-        <Press accessibilityState={{ disabled: !time }} disabled={!time} onPress={() => setIsAsked(true)} style={[styles.proceed, !time && styles.off]}>
-          <Label style={styles.proceedText}>{time ? 'Proceed to book' : 'Pick a time'}</Label>
+        <Press accessibilityState={{ busy, disabled: isOff }} disabled={isOff} onPress={() => void book()} style={[styles.proceed, isOff && styles.off]}>
+          <Label style={styles.proceedText}>{busy ? 'Booking...' : time ? 'Book this table' : 'Pick a time'}</Label>
         </Press>
       }
       onClose={onClose}
       title={`Booking at ${shop.name}`}
     >
       <View style={styles.pickers}>
-        {(['guests', 'day', 'meal'] as const).map((name) => (
+        {(['guests', 'day', 'time'] as const).map((name) => (
           <Press
             accessibilityState={{ expanded: picking === name }}
             key={name}
-            onPress={() => setPicking(picking === name ? undefined : name)}
+            onPress={() => press(name)}
             style={[styles.picker, picking === name && styles.pickerOn]}
           >
             <Label style={styles.pickerText}>{shown[name]}</Label>
-            <Arrow size={13} tint={f.text} to={picking === name ? 'up' : 'down'} />
+            {name === 'time' ? <Icon size={14} source={icons.clock} tint={f.red} /> : <Arrow size={13} tint={f.text} to={picking === name ? 'up' : 'down'} />}
           </Press>
         ))}
       </View>
-      {picking && (
+      {picking === 'guests' && (
+        <FlatList
+          contentContainerStyle={styles.sideways}
+          data={Array.from({ length: dining.seats }, (_, i) => i + 1)}
+          extraData={guests}
+          horizontal
+          keyExtractor={String}
+          keyboardShouldPersistTaps="handled"
+          renderItem={({ item }) => <Chip label={guestsOf(item)} on={item === guests} onPress={pick(() => setGuests(item))} />}
+          showsHorizontalScrollIndicator={false}
+        />
+      )}
+      {(picking === 'day' || picking === 'time') && (
         <Row>
           {choices[picking].map(({ label, on, onPick }) => (
             <Chip key={label} label={label} on={on} onPress={pick(onPick)} />
           ))}
         </Row>
       )}
-      <Row key={`${day.getTime()}-${meal}`}>
-        {tableTimes(meal, day, now).map((at) => {
-          const isOn = at.getTime() === time?.getTime()
-          return (
-            <Press accessibilityState={{ selected: isOn }} key={at.getTime()} onPress={() => setTime(at)} style={[styles.time, isOn && styles.timeOn]}>
-              <Label style={[styles.timeText, isOn && styles.timeTextOn]}>{clock(at)}</Label>
-            </Press>
-          )
-        })}
-      </Row>
+      {!time ? (
+        <Words style={styles.quiet}>Open {hours}. Tap the clock to choose your time.</Words>
+      ) : isLoading ? (
+        <Words style={styles.quiet}>Looking for a free table...</Words>
+      ) : error ? (
+        <Failed error={error} onRetry={() => void reload()} />
+      ) : start ? (
+        <Words style={styles.free}>{`A table for ${guestsOf(guests)} is free: ${longDay(start)}, ${clock(start)}`}</Words>
+      ) : (
+        problem === '' && <Words style={text.error}>{answer?.problem}</Words>
+      )}
+      {problem !== '' && (
+        <View accessibilityLiveRegion="polite">
+          <Words style={text.error}>{problem}</Words>
+        </View>
+      )}
     </Sheet>
   )
 }
@@ -433,8 +489,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 12,
   },
-  dot: { backgroundColor: f.success, borderRadius: 4, height: 8, width: 8 },
-  dotClosed: { backgroundColor: f.danger },
   stateText: { color: f.white, fontSize: 12.5, fontWeight: '600' },
   rating: { borderRadius: 12, overflow: 'hidden', width: 72 },
   rate: { alignItems: 'center', backgroundColor: f.rate, flexDirection: 'row', gap: 4, height: 32, justifyContent: 'center' },
@@ -470,16 +524,14 @@ const styles = StyleSheet.create({
   partTitle: { color: f.text, flexShrink: 1, fontSize: 18, fontWeight: '800', lineHeight: 24 },
   partLine: { backgroundColor: f.line, flex: 1, height: 1 },
   quiet: { color: f.sub, fontSize: 13, lineHeight: 19 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
-  dish: { width: '48.5%' },
-  dishPhoto: { borderRadius: 16, height: 120, width: '100%' },
-  dishName: { color: f.text, fontSize: 13.5, fontWeight: '700', marginTop: 7 },
-  more: { alignItems: 'center', alignSelf: 'center', flexDirection: 'row', gap: 5, minHeight: 40, paddingHorizontal: 12 },
-  moreText: { color: f.dark, fontSize: 13.5, fontWeight: '700' },
   block: { flexDirection: 'row', gap: 8, height: 188 },
-  large: { borderRadius: 16, flex: 1.12, height: '100%' },
+  large: { flex: 1.12, height: '100%' },
+  fullPhoto: { borderRadius: 16, height: '100%', width: '100%' },
   pair: { flex: 1, gap: 8 },
-  small: { borderRadius: 16, flex: 1, width: '100%' },
+  small: { flex: 1, width: '100%' },
+  menuPage: { borderRadius: 14, height: 168, width: 120 },
+  viewer: { backgroundColor: '#000000', flex: 1 },
+  viewerClose: { position: 'absolute', right: 14 },
 
   about: { backgroundColor: '#F9FAFB', borderColor: f.line, borderRadius: 18, borderWidth: 1, gap: 14, padding: 16 },
   fact: { flexDirection: 'row', gap: 11 },
@@ -509,10 +561,7 @@ const styles = StyleSheet.create({
   picker: { alignItems: 'center', borderColor: f.line, borderRadius: 18, borderWidth: 1, flexDirection: 'row', flexShrink: 1, gap: 6, height: 38, paddingHorizontal: 14 },
   pickerOn: { borderColor: f.red },
   pickerText: { color: f.text, flexShrink: 1, fontSize: 13.5, fontWeight: '600' },
-  time: { alignItems: 'center', borderColor: f.line, borderRadius: 14, borderWidth: 1, height: 50, justifyContent: 'center', paddingHorizontal: 18 },
-  timeOn: { backgroundColor: f.tint, borderColor: f.red },
-  timeText: { color: f.text, fontSize: 14, fontWeight: '600' },
-  timeTextOn: { color: f.dark, fontWeight: '700' },
+  free: { color: f.successText, fontSize: 14, fontWeight: '600', lineHeight: 20 },
   proceed: { alignItems: 'center', backgroundColor: f.text, borderRadius: 26, height: 52, justifyContent: 'center', marginTop: 12 },
   off: { opacity: 0.4 },
   proceedText: { color: f.white, fontSize: 15.5, fontWeight: '700' },

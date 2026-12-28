@@ -30,12 +30,13 @@ const soon: readonly (readonly [LucideIcon, string, string, string?])[] = [
 ]
 
 /** The More list: the pages of the restaurant, what is set on this phone, what is coming, and the login. */
-export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onExtra, onLogout, onServices }: {
+export function MoreMenu({ shop, user, extra, vibrate, now, onBack, onVibrate, onGo, onExtra, onLogout, onServices }: {
   shop: OwnedRestaurantDto
   user: { phone: string; name: string }
   extra: readonly MoreEntry[]
   vibrate: boolean
   now: number
+  onBack: () => void
   onVibrate: (vibrate: boolean) => void
   onGo: (to: MoreTarget) => void
   onExtra: (key: string) => void
@@ -51,6 +52,7 @@ export function MoreMenu({ shop, user, extra, vibrate, now, onVibrate, onGo, onE
   return (
     <Page
       flush
+      onBack={onBack}
       overlay={
         isLeaving ? (
           <Sheet onClose={() => setLeaving(false)} title="Log out of this phone?">

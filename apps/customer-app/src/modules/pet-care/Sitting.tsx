@@ -6,13 +6,14 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import { AskSitting, Sitters, WishForm } from './SittingAsk'
 import type { Wish } from './SittingAsk'
 import { Sitting } from './SittingOrder'
 import { namesOf, sittingWords } from './SittingParts'
 import type { FeatureProps } from './features'
 import { showTime } from './model'
-import { Body, Btn, Failed, Header, Notice, Press, SectionHead, Stack, StatusPill, Words, box, icons, text } from './parts'
+import { Body, Failed, Header, Press, SectionHead, Stack, StatusPill, Words, box, text } from './parts'
 
 const listSchema = z.array(sittingSchema)
 const fetchSittings = () => api('/pet-care/sittings', listSchema)
@@ -47,14 +48,9 @@ export function SittingPages({ user, pets, pet, address, startId, onAddress, onA
     <>
       <Header onBack={onBack} title="Pet sitting" />
       <Body>
-        <Words>Your pet stays at home, and a sitter whose police check our team has seen comes to it. You get a report with photos of every visit.</Words>
+        <Cover about="A sitter with a police check comes to you. You get photos of every visit." picture="sitting" title="Your pet stays at home" />
         {data ? <Mine list={data} onOpen={(id) => open({ id, name: 'sitting' })} /> : error ? <Failed error={error} onRetry={() => void reload()} /> : null}
-        {pets.length ? <WishForm address={address} onAddress={onAddress} onNext={(wish) => open({ name: 'sitters', wish })} petId={pet?.id} pets={pets} /> : (
-          <>
-            <Notice body="The sitter needs to know who they will look after." icon={icons.paw} title="Add your pet first" />
-            <Btn icon={icons.plus} label="Add a pet" onPress={onAddPet} />
-          </>
-        )}
+        <WishForm address={address} onAddPet={onAddPet} onAddress={onAddress} onNext={(wish) => open({ name: 'sitters', wish })} petId={pet?.id} pets={pets} />
       </Body>
     </>
   )

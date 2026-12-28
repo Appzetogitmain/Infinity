@@ -43,6 +43,9 @@ import { sum } from './reports.service'
  * one day, and the platform owes the driver ("due"). A payout settles that. Trip pay is never paid out apart
  * from this.
  *
+ * Tables add to the restaurant's side: its share of a bill paid online, less our commission on a bill it was paid itself.
+ * The days and the reconciliation count delivered orders only.
+ *
  * Nothing is kept on the order or on the party. A balance is worked out each time from the delivered orders and
  * `food_payouts`. Rows are only added to that table: a wrong row is taken back by a new row holding the same
  * amount below zero, so every sum stays right. Reports keep showing what was earned; paid and due are here.
@@ -76,6 +79,21 @@ async function ledgerSums(client: Client, party: PayoutParty, { id, until }: Who
   return sums
 }
 
+/** What tables add to the balance of each restaurant. Below zero when it owes us commission. */
+async function tableSums(client: Client, { id, until }: Who) {
+  const groups = await client.foodTableBooking.groupBy({
+    by: ['restaurantId', 'paymentMethod'],
+    where: { restaurantId: id, paymentStatus: 'paid', paidAt: until ? { lt: until } : undefined },
+    _sum: { restaurantPaise: true, commissionPaise: true },
+  })
+  const sums = new Map<string, number>()
+  for (const { restaurantId, paymentMethod, _sum } of groups) {
+    const paise = paymentMethod === 'cash' ? -(_sum.commissionPaise ?? 0) : (_sum.restaurantPaise ?? 0)
+    sums.set(restaurantId, (sums.get(restaurantId) ?? 0) + paise)
+  }
+  return sums
+}
+
 /** Every restaurant that earned something or was paid something. The one owed most comes first. */
 async function restaurantBalances(who: Who = {}, client: Client = db): Promise<RestaurantBalance[]> {
   // One after the other: inside a transaction they share one connection.
@@ -86,17 +104,18 @@ async function restaurantBalances(who: Who = {}, client: Client = db): Promise<R
     WHERE ${delivered} ${before(who.until)}
       ${who.id ? Prisma.sql`AND f.restaurant_id = ${who.id}::uuid` : Prisma.empty}
     GROUP BY f.restaurant_id`
+  const tables = await tableSums(client, who)
   const ledger = await ledgerSums(client, 'restaurant', who)
   const byId = new Map(earned.map((row) => [row.id, row]))
   const shops = await client.foodRestaurant.findMany({
-    where: { id: { in: [...new Set([...byId.keys(), ...ledger.keys()])] } },
+    where: { id: { in: [...new Set([...byId.keys(), ...tables.keys(), ...ledger.keys()])] } },
     select: { id: true, name: true, phone: true },
   })
   return shops
     .map((shop) => ({
       ...shop,
       orders: byId.get(shop.id)?.orders ?? 0,
-      ...restaurantBalance(byId.get(shop.id)?.earnedPaise ?? 0, ledger.get(shop.id)?.pay_out ?? 0),
+      ...restaurantBalance((byId.get(shop.id)?.earnedPaise ?? 0) + (tables.get(shop.id) ?? 0), ledger.get(shop.id)?.pay_out ?? 0),
     }))
     .sort((a, b) => b.duePaise - a.duePaise || a.name.localeCompare(b.name))
 }

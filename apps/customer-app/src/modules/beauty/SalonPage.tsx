@@ -11,7 +11,7 @@ import { useLoad } from '../../kit/useLoad'
 import { Pass, People, Reviews, ServiceCard } from './SalonParts'
 import { MAX_ITEMS, asksWho, categoryNames, dateOf, duration, genderNames, hoursOn, isFromPrice, levelNames, minutesOf, nameOf, priceOf, servesNames, servicesFor, totalOf } from './model'
 import type { Choice } from './model'
-import { Button, Failed, Header, Icon, Label, Option, Photo, Press, Sheet, SkeletonList, Words, box, categoryIcons, color, icons, serif, text, useTop } from './parts'
+import { Button, Failed, Header, Icon, Label, Option, Photo, Press, Sheet, SkeletonList, Words, box, categoryIcons, color, icons, serif, text, useTop, useWide } from './parts'
 import { Heart } from './SalonCard'
 import { useBeauty } from './store'
 
@@ -189,13 +189,15 @@ function Gallery({ photos }: { photos: string[] }) {
 
 /** Its name, and what somebody asks before going there. */
 function About({ salon, today }: { salon: SalonDto; today: string }) {
+  const wide = useWide()
   const [isLong, setLong] = useState(false)
   const { latitude, longitude } = salon.location
   const hours = hoursOn(salon.hours, today)
   return (
     <View style={styles.about}>
+      <Words style={[styles.h1, wide < 360 && styles.h1Small]}>{salon.name}</Words>
       <View style={styles.nameRow}>
-        <Words style={styles.h1}>{salon.name}</Words>
+        <Words style={styles.lead}>{`Salon ${servesNames[salon.serves].toLowerCase()} in ${salon.area || salon.city}`}</Words>
         {salon.ratingCount > 0 && (
           <View accessibilityLabel={`${salon.rating} stars from ${salon.ratingCount} reviews`} accessible style={styles.score}>
             <Icon size={14} source={icons.star} tint={color.star} />
@@ -204,7 +206,6 @@ function About({ salon, today }: { salon: SalonDto; today: string }) {
           </View>
         )}
       </View>
-      <Words style={styles.lead}>{`Salon ${servesNames[salon.serves].toLowerCase()} in ${salon.area || salon.city}`}</Words>
       {!salon.isAcceptingBookings && <Words style={styles.closed}>This salon is not taking bookings right now.</Words>}
       <View style={styles.facts}>
         <Fact icon={icons.clock}>{hours === 'Closed' ? 'Usually closed today' : `Usually open today, ${hours}`}</Fact>
@@ -277,12 +278,14 @@ function Chosen({ picks, onPress, onRemove }: { picks: Choice[]; onPress: () => 
   const total = `${picks.some(isFromPrice) ? 'From ' : ''}${rupees(totalOf(picks))}`
   return (
     <View style={styles.chosen}>
-      <View style={box.fill}>
+      <View style={styles.sum}>
         <Label style={text.small}>{picks.length} {picks.length === 1 ? 'service' : 'services'} added</Label>
         <Label style={styles.total}>{total}</Label>
       </View>
-      <Press onPress={() => setOpen(true)} style={[styles.go, styles.cart]}><Label style={styles.cartText}>View cart</Label></Press>
-      <Press onPress={onPress} style={styles.go}><Label style={styles.goText}>Proceed to book</Label></Press>
+      <View style={styles.steps}>
+        <Press onPress={() => setOpen(true)} style={[styles.go, styles.step, styles.cart]}><Label style={styles.cartText}>View cart</Label></Press>
+        <Press onPress={onPress} style={[styles.go, styles.step]}><Label style={styles.goText}>Proceed to book</Label></Press>
+      </View>
       {isOpen && (
         <Sheet
           footer={
@@ -375,11 +378,12 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: color.cream, borderTopLeftRadius: ROUND, borderTopRightRadius: ROUND, marginTop: -ROUND, paddingBottom: 40, paddingHorizontal: 20, paddingTop: PAD },
 
   about: { gap: 6, paddingBottom: 22 },
-  nameRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
-  h1: { ...serif, color: color.text, flex: 1, fontSize: 25, lineHeight: 32 },
+  nameRow: { alignItems: 'center', columnGap: 12, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  h1: { ...serif, color: color.text, fontSize: 25, lineHeight: 32 },
+  h1Small: { fontSize: 22, lineHeight: 28 },
   score: { alignItems: 'center', flexDirection: 'row', gap: 4, height: 30 },
   scoreText: { color: color.text, fontSize: 15, fontWeight: '700' },
-  lead: { color: color.sub, fontSize: 14.5, lineHeight: 20 },
+  lead: { color: color.sub, flexShrink: 1, fontSize: 14.5, lineHeight: 20 },
   closed: { color: color.error, fontSize: 14, fontWeight: '600', lineHeight: 20 },
   facts: { gap: 12, paddingVertical: 14 },
   fact: { alignItems: 'center', flexDirection: 'row', gap: 12 },
@@ -390,7 +394,7 @@ const styles = StyleSheet.create({
   shopText: { color: color.text, fontSize: 14.5, fontWeight: '600' },
   forward: { transform: [{ rotate: '-90deg' }] },
 
-  menuHead: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 66, paddingTop: 30 },
+  menuHead: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', minHeight: 66, paddingTop: 30 },
   h2: { ...serif, color: color.text, fontSize: 22 },
   h3: { ...serif, color: color.text, fontSize: 19 },
   kindHead: { alignItems: 'center', flexDirection: 'row', gap: 14 },
@@ -417,7 +421,11 @@ const styles = StyleSheet.create({
   round: { alignItems: 'center', backgroundColor: color.white, borderRadius: 22, height: 44, justifyContent: 'center', width: 44 },
   backIcon: { transform: [{ rotate: '90deg' }] },
 
-  chosen: { alignItems: 'center', backgroundColor: color.cream, borderTopColor: color.edge, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  // On a small phone the buttons go under the sum.
+  chosen: { alignItems: 'center', backgroundColor: color.cream, borderTopColor: color.edge, borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  sum: { maxWidth: '100%' },
+  steps: { flexDirection: 'row', flexGrow: 1, gap: 10, justifyContent: 'flex-end', maxWidth: 420 },
+  step: { flexGrow: 1 },
   total: { color: color.text, fontSize: 17, fontWeight: '700' },
   go: { alignItems: 'center', backgroundColor: color.deep, borderColor: color.gold, borderRadius: 12, borderWidth: 1.5, height: 46, justifyContent: 'center', paddingHorizontal: 14 },
   goWide: { height: 52 },

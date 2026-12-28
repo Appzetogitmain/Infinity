@@ -10,10 +10,12 @@ import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import { Box, Button, Choices, Failed, Fill, Heading, Loading, MenuRow, Page, Row, Strong, Text, Thumb, Toasts } from '../../ui'
 import { readSaved, storage } from '../../storage'
+import type { Prefill } from '../../signup/model'
 import { useLoad } from '../../useLoad'
 import { sendNow, useWaiting } from './LivestockQueue'
 import { Papers } from './Papers'
 import { ProviderForm } from './ProviderForm'
+import { Steps, Welcome } from './Welcome'
 import { Work } from './Work'
 import { missingPapers, registrationWarning } from './model'
 import { canPickFile } from './upload'
@@ -34,11 +36,12 @@ async function fetchMine() {
   }
 }
 type User = { phone: string; name: string }
+type Shell = { user: User; onLogout: () => void; onServices: () => void; prefill: Prefill | undefined }
 /** A page over the first one. */
 type Sheet = 'details' | 'papers' | 'new'
 
 /** Pet Care (M08) for everyone who works with animals, from a vet to a shelter. */
-export function PetCarePartner(props: { user: User; onLogout: () => void }) {
+export function PetCarePartner(props: Shell) {
   return (
     <Toasts>
       <Owner {...props} />
@@ -46,8 +49,8 @@ export function PetCarePartner(props: { user: User; onLogout: () => void }) {
   )
 }
 
-/** Shows the form to someone new, and the business to someone who registered. */
-function Owner({ user, onLogout }: { user: User; onLogout: () => void }) {
+/** Welcomes someone new, and shows the business to someone who registered. */
+function Owner({ user, onLogout, onServices, prefill }: Shell) {
   const { data: providers, error, reload } = useLoad(fetchMine, 60_000)
   const [providerId, setProviderId] = useState<string>()
   const [sheet, setSheet] = useState<Sheet>()
@@ -73,6 +76,7 @@ function Owner({ user, onLogout }: { user: User; onLogout: () => void }) {
           <Button label="Send them now" onPress={() => void sendNow().catch(() => undefined)} />
         </>
       )}
+      <Button label="My services" onPress={onServices} tone="soft" />
       <Button label={unsent ? 'Log out and lose them' : 'Log out'} onPress={onLogout} tone={unsent ? 'danger' : 'soft'} />
     </Box>
   )
@@ -87,14 +91,14 @@ function Owner({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   const provider = providers.find(({ id }) => id === providerId) ?? providers[0]
   const form = { ownerName: user.name, phone: user.phone }
-  // Someone new goes on to the papers, because nothing is approved without them.
   const registered = async (id: string) => {
     await reload()
     setProviderId(id)
-    setSheet('papers')
+    close()
   }
-  if (!provider) return <ProviderForm {...form} onDone={registered}>{account}</ProviderForm>
-  if (sheet === 'new') return <ProviderForm {...form} key="new" onBack={close} onDone={registered} />
+  if (!provider && sheet !== 'new') return <Welcome name={user.name} onStart={() => setSheet('new')}>{account}</Welcome>
+  // Only the first business is the one that was typed at the sign-up.
+  if (!provider || sheet === 'new') return <ProviderForm {...form} key="new" onBack={close} onDone={registered} prefill={provider ? undefined : prefill} />
 
   return (
     <Business key={provider.id} onChanged={reload} onSheet={setSheet} provider={provider} sheet={sheet} user={user}>
@@ -140,6 +144,21 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
   const about = (
     <>
       <Standing provider={provider} />
+      {provider.approvalStatus === 'pending' && papers && (
+        <Steps
+          steps={[
+            { isDone: true, sub: 'We have what you do and where.', title: 'Your details' },
+            {
+              ...(canPickFile ? { action: { label: 'Send papers', onPress: () => onSheet('papers') } } : {}),
+              isDone: missing.length === 0,
+              sub: missing.length ? `${canPickFile ? 'Still needed' : 'Our team will ask you for'}: ${missing.map((kind) => documentNames[kind].toLowerCase()).join(' and ')}` : 'We have them all.',
+              title: 'Your papers',
+            },
+            { sub: 'Our team looks at them and may call you.', title: 'We check them' },
+            { sub: 'This opens when you are approved.', title: 'Set your prices and start' },
+          ]}
+        />
+      )}
       {error ? <Text tone="danger">{error}</Text> : null}
       {warning !== '' && (
         <Box alert>
@@ -147,7 +166,7 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
           <Text tone="muted">{warning}</Text>
         </Box>
       )}
-      {missing.length > 0 && (
+      {provider.approvalStatus !== 'pending' && missing.length > 0 && (
         <Box alert={canPickFile}>
           <Strong>Papers are missing</Strong>
           <Text tone="muted">
@@ -163,7 +182,7 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
     <>
       <Heading>Your business</Heading>
       <Box>
-        <MenuRow icon={PawPrint} onPress={() => onSheet('details')} sub="What you do, address, animals and fees" title="Details" />
+        <MenuRow icon={PawPrint} onPress={() => onSheet('details')} sub="Address, animals, photo, visits and fees" title="Details" />
         <MenuRow icon={FileText} onPress={() => onSheet('papers')} sub="Identity and registration" title="Papers" />
         <MenuRow icon={Plus} onPress={() => onSheet('new')} sub="Another clinic, shop, shelter or other work with animals" title="Add one more" />
       </Box>

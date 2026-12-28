@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { locationSchema } from '../accounts'
+import { addressSchema } from '../addresses'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 
@@ -94,7 +96,13 @@ export const courseSchema = z.object({
 })
 export type CourseDto = z.infer<typeof courseSchema>
 
-export const shopSchema = z.object({ plans: z.array(planSchema), products: z.array(productSchema), courses: z.array(courseSchema) })
+export const shopSchema = z.object({
+  plans: z.array(planSchema),
+  products: z.array(productSchema),
+  courses: z.array(courseSchema),
+  /** Home delivery of the products of one salon, from its location. Null: they are only collected. */
+  delivery: z.object({ feePaise: z.number().int(), radiusKm: z.number(), location: locationSchema }).nullable().default(null),
+})
 export type ShopDto = z.infer<typeof shopSchema>
 /** What all salons near the customer sell, the nearest salon first. */
 export const marketSchema = shopSchema.extend({
@@ -111,7 +119,10 @@ export const buySchema = z.discriminatedUnion('kind', [
   z.object({
     ...buy,
     kind: z.literal('product'),
+    /** "salon" is later: at the salon, or in cash at the door. */
     payBy: z.enum(['online', 'salon']),
+    /** Home delivery. Null: the customer collects it at the salon. */
+    address: addressSchema.nullable().default(null),
     lines: z
       .array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(20) }))
       .min(1, 'Choose a product.')
@@ -123,8 +134,17 @@ export type Buy = z.infer<typeof buySchema>
 
 export const saleKinds = ['plan', 'product', 'course'] as const
 export type SaleKind = (typeof saleKinds)[number]
-/** A plan is "active", a product order "placed" and then "ready", and a seat in a course "enrolled". */
-export const saleStates = ['awaiting_payment', 'active', 'placed', 'ready', 'enrolled', 'completed', 'expired', 'cancelled'] as const
+/** One package, product or course of any salon, for the admin. */
+export const shopItemSchema = z.object({
+  ...saved, kind: z.enum(saleKinds), salonName: z.string(), pricePaise: z.number().int(),
+})
+export type ShopItemDto = z.infer<typeof shopItemSchema>
+export const shopItemUpdateSchema = z.object({ description: text(1000) })
+/**
+ * A plan is "active", a product order "placed" and then "ready", and a seat in a course "enrolled".
+ * The three states after "ready" are those of a delivery partner.
+ */
+export const saleStates = ['awaiting_payment', 'active', 'placed', 'ready', 'reached_pickup', 'picked_up', 'reached_drop', 'enrolled', 'completed', 'expired', 'cancelled'] as const
 export type SaleState = (typeof saleStates)[number]
 
 export const saleSchema = z.object({
@@ -147,6 +167,18 @@ export const saleSchema = z.object({
   totalPaise: z.number().int(),
   paidPaise: z.number().int(),
   duePaise: z.number().int(),
+  /** Only for home delivery. */
+  delivery: z
+    .object({
+      address: addressSchema,
+      feePaise: z.number().int(),
+      distanceKm: z.number(),
+      /** The customer says it at the door. Nobody else sees it. */
+      code: z.string().nullable(),
+      rider: z.object({ name: z.string(), phone: z.string(), vehicleNumber: z.string() }).nullable(),
+    })
+    .nullable()
+    .default(null),
   payBy: z.enum(['online', 'salon']),
   refundPaise: z.number().int(),
   /** What goes back if the customer cancels now. Null: it can no longer be cancelled. */
@@ -169,5 +201,9 @@ export const listSalesSchema = z.object({
 })
 export type ListSales = z.infer<typeof listSalesSchema>
 /** How the rest was paid when the product was collected. Null: nothing was left to pay. */
-export const handOverSchema = z.object({ paidBy: z.enum(['cash', 'upi', 'card']).nullable().default(null) })
+export const handOverSchema = z.object({
+  paidBy: z.enum(['cash', 'upi', 'card']).nullable().default(null),
+  /** The code of the customer, when the salon brings a home delivery itself. */
+  otp: z.string().regex(/^\d{4}$/, 'Enter the 4-digit code.').optional(),
+})
 export const endSaleSchema = z.object({ reason: text(300).min(3, 'Enter a reason.') })

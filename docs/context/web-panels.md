@@ -33,6 +33,10 @@
 - 2026-12-28, harsh: the Home Service admin has the menu of the Doormeets admin with 15 new pages, and its own small map (`home-services/admin/Map.tsx`, Leaflet), as modules cannot share the one of Rides. Seen in a browser with made-up answers.
 - 2026-12-28, harsh: Home Service admin: new pages for withdrawals and for the texts and sections of the app pages (`Editor.tsx` edits any of them), and options, visits and page sections on each service. Not seen in a browser: it needs an admin login.
 - 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (red logo, links to the Global dashboard), not in the top bar.
+- 2026-12-28, rituRajsinghchouhan: Beauty > Settings has "Home delivery of products": how far, the charge and the pay of the captain. All are 0 at first, which means no home delivery.
+- 2026-12-28, rituRajsinghchouhan: Beauty has a page "Items on sale": an admin writes the description of products, courses and packages.
+- 2026-12-28, ajaypanchal761: Food, Dining Book and Dining Review/Rating load again every 10 seconds, and bills paid from the wallet have their own payment name and filter.
+- 2026-12-28, ajaypanchal761: Food, Dining List: "GST on bills" sets one GST for the dining bills of every restaurant.
 - 2026-12-28, shubhamjamliya: the module box of the admin sidebar opens its list when the mouse is over it; a click still works.
 - 2026-12-28, shubhamjamliya: **Modules Toggle** is now one switch card for each module (shown or hidden for customers). The category form and table are removed; the category API stays. Needs the new backend.
 - 2026-12-28, shubhamjamliya: renamed the Global page **Categories** to **Modules Toggle** (button and title; same address and content).
@@ -74,4 +78,6 @@
 - 2026-12-26, ratneshranve: Fitness has a page "Activities & Pictures" for the tiles of the Customer app. Not tried with a real admin login.
 - 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.
 - 2026-12-26, shubhamjamliya: added the admin page "Partner Applications" (People). The "Vendors" page now holds only older registrations and contact messages.
+- 2026-12-28, ajaypanchal761: Dining List has the button "Dining requests": approve with a commission, or reject with a reason. The page looks for new requests every 10 seconds.
+- 2026-12-28, ajaypanchal761: Food has a new group "Dining" with Dining List, Dining Book and Dining Review/Rating (`src/modules/food/admin/Dining.tsx`). Checked in a browser with stand-in answers, not with the real server.
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.

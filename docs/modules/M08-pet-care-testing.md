@@ -11,6 +11,15 @@ One list for each later feature. The [spec](M08-pet-care.md) says what each one 
 - Pickup and drop, or customer and partner, have to be at different places: a trip needs at least 100 m.
 - In the admin panel, Prices & Rules: set the walk prices and the transport prices. They are 0, so nothing is offered until then.
 
+## Looking around and the start of a partner
+
+1. Customer without a pet: open Pet Care. Every service shows, and nothing asks for a pet.
+2. Open a vet and tap Book. Now the pet is asked for, with four answers. After "Add pet" the booking goes on.
+3. The same with a product of the shop ("Add your pet to buy") and with a place of Boarding.
+4. A customer with a pet: "All animals" in Vets and in the shop shows also what is not for this pet.
+5. New partner: Pet Care opens a welcome page. "Start" asks what you do, then where, and for a vet or an insurance the licence. The name and the address of the sign-up are filled in. No price is asked for.
+6. The page then shows the steps: papers, our check, prices. After the approval in the admin panel, "Get ready for customers" leads to the first service, the hours and the spaces.
+
 ## Packs of days
 
 1. Partner with daycare: Packs, "Your packs and prices", "Add a pack". Save 10 days with a price.

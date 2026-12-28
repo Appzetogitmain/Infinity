@@ -1,6 +1,6 @@
 import {
   Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History,
-  LifeBuoy, Mail, Map as MapIcon, MessageSquare, MessageSquareWarning, PiggyBank, Siren, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
+  LifeBuoy, Mail, Map as MapIcon, MessageSquare, MessageSquareWarning, PiggyBank, Siren, Trash2, Upload, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
@@ -70,9 +70,7 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     heading: 'Setup',
     links: [
       { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
-      { ...page('Locations'), icon: MapPin },
       { ...page('Notifications'), icon: Bell },
-      { ...page('Franchise'), icon: Building2 },
     ],
   },
   // These lists are the pages in sharedPages.tsx: the address is made from the label in both.

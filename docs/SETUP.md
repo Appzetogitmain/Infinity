@@ -57,7 +57,7 @@ npm run android
 
 To try an app in a browser instead, run `npm run web` in the app folder and open http://localhost:5174 (Customer), http://localhost:5175 (Vendor) or http://localhost:5176 (Driver). It uses the backend on your PC, and is a preview only: check real behaviour on a phone.
 
-On Windows, `start-all.bat` in the project root starts the backend, the web panels and the three apps in the browser, each in its own window. The web panels started this way use the backend on your PC. Install the packages of each first.
+On Windows, `start-all.bat` in the project root starts the backend, the web panels and the three apps in the browser, all in one terminal: type `.\start-all.bat` in the VS Code terminal and press Ctrl+C to stop. The web panels started this way use the backend on your PC. Install the packages of each first.
 
 The apps use the live API. To use the backend on your PC, change the address in the app's `src/api.ts` to `http://localhost:5000/api/v1` and run `adb reverse tcp:5000 tcp:5000`. Do not commit that change.
 

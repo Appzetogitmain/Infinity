@@ -57,6 +57,7 @@ model Order {
   fitnessBooking FitnessBooking?
   fitnessMember  FitnessMembership?
   fitnessPackage FitnessPackage?
+  homeService    HomeServiceBooking?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

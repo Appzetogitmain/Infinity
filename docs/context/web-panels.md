@@ -30,6 +30,9 @@
 
 ## Log
 
+- 2026-12-28, harsh: the Home Service admin has the menu of the Doormeets admin with 15 new pages, and its own small map (`home-services/admin/Map.tsx`, Leaflet), as modules cannot share the one of Rides. Seen in a browser with made-up answers.
+- 2026-12-28, harsh: Home Service admin: new pages for withdrawals and for the texts and sections of the app pages (`Editor.tsx` edits any of them), and options, visits and page sections on each service. Not seen in a browser: it needs an admin login.
+- 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (red logo, links to the Global dashboard), not in the top bar.
 - 2026-12-28, shubhamjamliya: the module box of the admin sidebar opens its list when the mouse is over it; a click still works.
 - 2026-12-28, shubhamjamliya: **Modules Toggle** is now one switch card for each module (shown or hidden for customers). The category form and table are removed; the category API stays. Needs the new backend.
 - 2026-12-28, shubhamjamliya: renamed the Global page **Categories** to **Modules Toggle** (button and title; same address and content).
@@ -57,6 +60,7 @@
 - 2026-12-28, shubhamjamliya: partners left Global. Each module has its own partner document page, and the Grocery menu lists its pages open. Checked in a browser with stand-in API answers, not against the real server.
 - 2026-12-28, shubhamjamliya: the Taxi driver pages are in Captain Management too. All Captains is one row per approved captain with their jobs, rides, food deliveries and both balances; ride live map, reviews, owing drivers, cash rules and withdrawals are tabs of the captain pages. Removed from the Taxi menu without a replacement, as they had no backend: account deletion requests, bulk driver upload, driver duty report. Ride money (wallet) and delivery money (Food payouts) are still two separate balances.
 - 2026-12-28, shubhamjamliya: Global has one heading, **Captain Management**, with one page for each job (`src/admin/captainPages.tsx`). Food and Grocery captain pages are merged; the chosen services are a tab of All Captains. Removed the Grocery pages that could never show data and its second partner list. Delivery history, performance, cash and payouts still count Food orders only. Replaces the captain headings of the earlier entry.
+- 2026-12-28, harsh: Home Service has its own admin menu in place of the basic one, keeping Partner Sign-ups and Contact Messages ([M04](modules/M04-home-services.md)), on `feature/M04-home-services`. Not tried against a database.
 - 2026-12-28, shubhamjamliya: the captain pages of Food (Delivery Partners and their settlements) and of Grocery (Delivery Management) are in Global > Captains now (`src/admin/captainPages.ts`); old addresses redirect (`movedPages.ts`). The Taxi section keeps its driver pages. The pages still use the Food and Grocery APIs, so they need those modules switched on.
 - 2026-12-28, shubhamjamliya: the captain pages (Global and Taxi) only show the chosen services; the admin no longer ticks them. This replaces the earlier entry about ticking on approval.
 - 2026-12-28, shubhamjamliya: Global > Captains shows delivery beside the ride ticks, and approving a captain there now ticks all ride services. Approving in the Food, Grocery or Taxi pages does not. No server change.

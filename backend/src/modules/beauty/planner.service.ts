@@ -6,7 +6,7 @@ import { takenBetween } from '@/core/booking/calendar'
 import type { Bookable, Placed, Step, Work } from '@/core/booking/slots'
 import type { BeautyStaff, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { choiceOf, priceOf, workOf, type Choice } from './rules'
+import { choiceOf, placeKindsFor, placesFor, priceOf, workOf, type Choice } from './rules'
 import { toServiceDto } from './salons.service'
 
 type Tx = Prisma.TransactionClient
@@ -59,6 +59,10 @@ export function toLines(salon: SalonFull, items: VisitItem[]): Line[] {
         [`items.${index}.staffId`]: item.staffId ? `This person does not do "${service.name}".` : `Nobody does "${service.name}" at the moment.`,
       })
     }
+    if (!placesFor(service.category, salon.chairs).length) {
+      const place = placeKindsFor(service.category)[0]
+      throw ApiError.validation({ [`items.${index}.serviceId`]: `"${service.name}" needs a ${place}, and this salon has none in use yet.` })
+    }
     return { service, choice, work: workOf(choice, service), staff }
   })
 }
@@ -80,11 +84,14 @@ export const wholeDay = (date: string): Span => ({ start: startOfDate(date), end
 export async function toSteps(salon: SalonFull, lines: Line[], date: string, client: Tx = db, exceptOrderId?: string): Promise<Step[]> {
   const taken = await takenBetween(resourcesOf(salon), wholeDay(date), client, exceptOrderId)
   const open = salonHours(salon, date)
-  const places: Bookable[] = salon.chairs.map(({ id }) => ({ id, open, busy: taken.get(id) ?? [] }))
   const people = new Map(
     salon.staff.map((one): [string, Bookable] => [one.id, { id: one.id, open: staffHours(salon, one, date), busy: taken.get(one.id) ?? [] }])
   )
-  return lines.map(({ work, staff }) => ({ work, places, people: staff.map(({ id }) => people.get(id)!) }))
+  return lines.map(({ service, work, staff }) => ({
+    work,
+    places: placesFor(service.category, salon.chairs).map(({ id }) => ({ id, open, busy: taken.get(id) ?? [] })),
+    people: staff.map(({ id }) => people.get(id)!),
+  }))
 }
 
 export const pricesOf = (lines: Line[], placed: Placed[]) =>

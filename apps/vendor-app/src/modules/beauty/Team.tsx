@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { chairInputSchema, chairSchema, ownedStaffSchema, staffAvailabilitySchema, staffInputSchema, staffLevels } from '@shared/contracts/beauty'
+import { chairInputSchema, chairSchema, placeKinds, ownedStaffSchema, staffAvailabilitySchema, staffInputSchema, staffLevels } from '@shared/contracts/beauty'
 import type { ChairDto, OwnedStaffDto, StaffInput } from '@shared/contracts/beauty'
-import { Armchair, UserRound } from 'lucide-react-native'
+import { Armchair, DoorOpen, UserRound } from 'lucide-react-native'
 import { api, photoUrl } from '../../api'
 import { Box, Button, Card, Choices, Empty, Fill, Heading, Input, Link, Page, Row, Sheet, Strong, Tag, Text, Thumb, useSay } from '../../ui'
 import { salonPath } from './data'
@@ -29,12 +29,15 @@ export function Team({ setup, onStaff, onChair }: { setup: Setup; onStaff: (staf
       ))}
       <Button label="Add a person" onPress={() => onStaff()} tone="soft" />
       <Heading>Chairs and rooms</Heading>
-      <Text size="caption" tone="muted">Two visits at the same time need two of them.</Text>
+      <Text size="caption" tone="muted">Two visits at the same time need two of them. Spa is only booked in a room, and skin care in both.</Text>
       {setup.chairs.map((chair) => (
         <Box key={chair.id} onPress={() => onChair(chair)}>
           <Row>
-            <Thumb icon={Armchair} image="" size={40} />
-            <Fill><Strong>{chair.name}</Strong></Fill>
+            <Thumb icon={chair.kind === 'room' ? DoorOpen : Armchair} image="" size={40} />
+            <Fill>
+              <Strong>{chair.name}</Strong>
+              <Text size="caption" tone="muted">{kindNames[chair.kind]}</Text>
+            </Fill>
             {!chair.isActive && <Tag label="Off" />}
           </Row>
         </Box>
@@ -44,13 +47,16 @@ export function Team({ setup, onStaff, onChair }: { setup: Setup; onStaff: (staf
   )
 }
 
+const kindNames = { chair: 'Chair', room: 'Room' } as const
+
 export function ChairSheet({ salonId, chair, onClose, onDone }: { salonId: string; chair?: ChairDto | undefined; onClose: () => void; onDone: () => Promise<void> }) {
   const say = useSay()
   const { act, busy } = useAct()
   const [name, setName] = useState(chair?.name ?? '')
+  const [kind, setKind] = useState(chair?.kind ?? 'chair')
   const [isActive, setActive] = useState(chair?.isActive ?? true)
   const send = async () => {
-    const checked = chairInputSchema.safeParse({ isActive, name })
+    const checked = chairInputSchema.safeParse({ isActive, kind, name })
     if (!checked.success) return say(checked.error.issues[0]!.message)
     const base = `${salonPath(salonId)}/chairs`
     await act(async () => {
@@ -59,8 +65,9 @@ export function ChairSheet({ salonId, chair, onClose, onDone }: { salonId: strin
     })
   }
   return (
-    <Sheet onClose={onClose} title={chair ? 'Change chair' : 'New chair or room'}>
-      <Input label="Name" maxLength={40} onChangeText={setName} placeholder="Chair 1" value={name} />
+    <Sheet onClose={onClose} title={chair ? `Change ${chair.kind}` : 'New chair or room'}>
+      <Choices label="What is it?" onPress={setKind} options={placeKinds.map((one) => [one, kindNames[one]] as const)} value={kind} />
+      <Input label="Name" maxLength={40} onChangeText={setName} placeholder={`${kindNames[kind]} 1`} value={name} />
       <ToggleRow note="Visits already booked keep it." onChange={setActive} title="In use" value={isActive} />
       <Button busy={busy} label="Save" onPress={() => void send()} />
     </Sheet>

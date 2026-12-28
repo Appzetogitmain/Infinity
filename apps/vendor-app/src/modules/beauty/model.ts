@@ -1,5 +1,5 @@
 import type {
-  AppointmentDto, AppointmentItemDto, BeautyState, OwnedStaffDto, ServiceCategory, ServiceDto, StaffLevel, VisitItem,
+  AppointmentDto, AppointmentItemDto, BeautyState, ChairDto, OwnedStaffDto, ServiceCategory, ServiceDto, StaffLevel, VisitItem,
 } from '@shared/contracts/beauty'
 import type { WeekHours, Weekday } from '@shared/contracts/booking'
 
@@ -48,7 +48,9 @@ export function showTime(iso: string) {
 /* ---------- Words ---------- */
 
 export const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const satisfies readonly Weekday[]
-export const categoryNames: Record<ServiceCategory, string> = { grooming: 'Grooming', hair: 'Hair', nails: 'Nails', skin: 'Skin' }
+export const categoryNames: Record<ServiceCategory, string> = {
+  grooming: 'Grooming', hair: 'Hair', hair_treatment: 'Hair treatment', makeup: 'Makeup', nails: 'Nails', skin: 'Skin', spa: 'Spa',
+}
 export const servesNames = { all: 'Everyone', men: 'Men', women: 'Women' } as const
 export const levelNames: Record<StaffLevel, string> = { expert: 'Expert', junior: 'Junior', senior: 'Senior' }
 
@@ -122,12 +124,25 @@ export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(
 export const toList = (text: string) => [...new Set(text.split(',').map((part) => part.trim()).filter(Boolean))]
 export const toMinutes = (text: string) => (/^\d{1,3}$/.test(text.trim()) ? Number(text) : text.trim() === '' ? 0 : NaN)
 
-/** What is still missing before customers can book. */
-export function missingSteps({ services, staff, chairs }: { services: readonly { isActive: boolean; id: string }[]; staff: readonly OwnedStaffDto[]; chairs: readonly { isActive: boolean }[] }) {
-  const missing: ('services' | 'chairs' | 'staff')[] = []
+/** An example of a name for each kind of service. */
+export const exampleNames: Record<ServiceCategory, string> = {
+  grooming: 'Beard styling', hair: 'Haircut', hair_treatment: 'Hair spa', makeup: 'Party makeup', nails: 'Manicure', skin: 'Facial', spa: 'Body massage',
+}
+
+type SetupParts = {
+  services: readonly Pick<ServiceDto, 'isActive' | 'id' | 'category'>[]
+  staff: readonly OwnedStaffDto[]
+  chairs: readonly Pick<ChairDto, 'isActive' | 'kind'>[]
+}
+/** What is still missing before customers can book. Spa needs a room, skin care takes both, the rest needs a chair. */
+export function missingSteps({ services, staff, chairs }: SetupParts) {
+  const missing: ('services' | 'chairs' | 'rooms' | 'staff')[] = []
+  const has = (kind: ChairDto['kind']) => chairs.some((one) => one.isActive && one.kind === kind)
   const offered = services.filter(({ isActive }) => isActive)
   if (!offered.length) missing.push('services')
-  if (!chairs.some(({ isActive }) => isActive)) missing.push('chairs')
+  const needsChair = offered.length ? offered.some(({ category }) => category !== 'spa' && !(category === 'skin' && has('room'))) : !has('room')
+  if (needsChair && !has('chair')) missing.push('chairs')
+  if (offered.some(({ category }) => category === 'spa') && !has('room')) missing.push('rooms')
   if (!offered.some(({ id }) => doersOf(staff, id).length)) missing.push('staff')
   return missing
 }

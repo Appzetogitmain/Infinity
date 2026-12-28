@@ -21,7 +21,7 @@
 ## In progress
 
 - The payments, location and driver changes are on `feature/M01-taxi`. They need the head's review.
-- Booking and the migration `20261227100000_beauty` (11 new tables, nothing changed or removed) need the head's review. The migration is **not applied to any database**: make a backup and push it to `main` first.
+- Booking and the migrations `20261227100000_beauty` (11 new tables, nothing changed or removed) and `20261228100000_beauty_rooms` (adds `kind` to `beauty_chairs`) need the head's review. They are **not applied to any database**: make a backup and push it to `main` first.
 
 ## Next
 
@@ -37,6 +37,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: migration `20261228100000_beauty_rooms` is written for Beauty and not applied. Only Beauty tables; `core/booking` did not change.
 - 2026-12-26, rituRajsinghchouhan: added `core/booking` (hours, free times, calendar) with its tables, for every module that sells time. Migration `20261227100000_beauty` is not applied yet.
 - 2026-12-26, shubhamjamliya: the website sound is kept in `app_settings` (`LANDING_SOUND`), with no database change: `/developer/landing-sound` to set, switch and delete it, and the open `GET /sounds/landing` that the website asks every 30 seconds (`core/media/sounds.ts`). Up to 5 MB.
 - 2026-12-25, shubhamjamliya: added push notifications (`core/notifications/push.ts`, `PUT /accounts/push-device`, table `push_devices`, migration `20261227090000_push_devices`, not yet applied). They send with the Firebase service account of the developer panel; Google accepted it in a validate-only test. Food, Grocery and Mobility call them for new orders and requests.

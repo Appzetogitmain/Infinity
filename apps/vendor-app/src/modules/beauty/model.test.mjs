@@ -52,9 +52,21 @@ test('minutes and lists are read from text', () => {
 })
 
 test('a new salon is told what is missing', () => {
-  const service = { id: 's', isActive: true }
+  const service = { category: 'hair', id: 's', isActive: true }
+  const chair = { isActive: true, kind: 'chair' }
   const person = { isActive: true, serviceIds: ['s'] }
   assert.deepEqual(m.missingSteps({ chairs: [], services: [], staff: [] }), ['services', 'chairs', 'staff'])
-  assert.deepEqual(m.missingSteps({ chairs: [{ isActive: true }], services: [service], staff: [{ ...person, serviceIds: [] }] }), ['staff'])
-  assert.deepEqual(m.missingSteps({ chairs: [{ isActive: true }], services: [service], staff: [person] }), [])
+  assert.deepEqual(m.missingSteps({ chairs: [chair], services: [service], staff: [{ ...person, serviceIds: [] }] }), ['staff'])
+  assert.deepEqual(m.missingSteps({ chairs: [chair], services: [service], staff: [person] }), [])
+})
+
+test('spa needs a room, and skin care takes a room or a chair', () => {
+  const staff = [{ isActive: true, serviceIds: ['s'] }]
+  const missing = (category, ...kinds) =>
+    m.missingSteps({ chairs: kinds.map((kind) => ({ isActive: true, kind })), services: [{ category, id: 's', isActive: true }], staff })
+  assert.deepEqual(missing('spa', 'chair'), ['rooms'])
+  assert.deepEqual(missing('spa', 'room'), [])
+  assert.deepEqual(missing('skin', 'room'), [])
+  assert.deepEqual(missing('skin', 'chair'), [])
+  assert.deepEqual(missing('makeup', 'room'), ['chairs'])
 })

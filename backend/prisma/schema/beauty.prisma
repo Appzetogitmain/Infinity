@@ -52,6 +52,8 @@ model BeautyChair {
   salonId  String                  @map("salon_id") @db.Uuid
   salon    BeautySalon             @relation(fields: [salonId], references: [id], onDelete: Restrict)
   name     String
+  /// "chair" or "room". Spa services need a room.
+  kind     String                  @default("chair")
   isActive Boolean                 @default(true) @map("is_active")
   items    BeautyAppointmentItem[]
 

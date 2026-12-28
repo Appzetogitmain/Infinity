@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { genders, safetyChecks, serviceCategories, serviceInputSchema, serviceSchema } from '@shared/contracts/beauty'
-import type { ServiceDto } from '@shared/contracts/beauty'
+import type { SalonDto, ServiceDto } from '@shared/contracts/beauty'
 import { ApiRequestError } from '@shared/contracts/http'
 import { api } from '../../api'
 import { Box, Button, Card, Choices, Fill, Input, Link, Page, Row, Text, useSay } from '../../ui'
 import { useBusy } from '../../useLoad'
 import { salonPath } from './data'
-import { categoryNames, inForm, newId, servesNames, toList, toMinutes, toPaise } from './model'
+import { categoryNames, exampleNames, inForm, newId, servesNames, toList, toMinutes, toPaise } from './model'
 import { problemsIn, reasonOf, ToggleRow } from './parts'
 
 type Line = { id: string; label: string; price: string; minutes: string }
@@ -44,11 +44,11 @@ function Lines({ name, lines, errors, onChange, isOptional = false }: { name: 'o
 }
 
 /** Adds a service or changes one. Visits that are already booked keep their name, price and time. */
-export function ServiceForm({ salonId, service, services, onBack, onDone }: { salonId: string; service?: ServiceDto | undefined; services: readonly ServiceDto[]; onBack: () => void; onDone: () => Promise<void> }) {
+export function ServiceForm({ salonId, serves, service, services, onBack, onDone }: { salonId: string; serves: SalonDto['serves']; service?: ServiceDto | undefined; services: readonly ServiceDto[]; onBack: () => void; onDone: () => Promise<void> }) {
   const say = useSay()
   const [busy, run] = useBusy()
   const [category, setCategory] = useState(service?.category ?? 'hair')
-  const [forWhom, setForWhom] = useState(service?.forWhom ?? 'all')
+  const [forWhom, setForWhom] = useState(service?.forWhom ?? serves)
   const [safetyCheck, setCheck] = useState(service?.safetyCheck ?? 'none')
   const [options, setOptions] = useState(() => service?.options.map(toLine) ?? [emptyLine()])
   const [addons, setAddons] = useState(() => service?.addons.map(toLine) ?? [])
@@ -71,6 +71,7 @@ export function ServiceForm({ salonId, service, services, onBack, onDone }: { sa
     senior: inForm(service?.levelExtraPaise.senior ?? 0),
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const kinds = genders.filter((one) => serves === 'all' || one === 'all' || one === serves)
   const type = (name: keyof typeof texts) => ({ onChangeText: (text: string) => setTexts((now) => ({ ...now, [name]: text })), value: texts[name] })
   const others = services.filter(({ id, isActive, comboOf: parts }) => id !== service?.id && isActive && !parts.length)
 
@@ -106,9 +107,11 @@ export function ServiceForm({ salonId, service, services, onBack, onDone }: { sa
   return (
     <Page onBack={onBack} title={service ? 'Change service' : 'New service'}>
       <Choices label="Kind" onPress={setCategory} options={serviceCategories.map((one) => [one, categoryNames[one]] as const)} value={category} />
-      <Input error={errors.name} label="Name" maxLength={80} placeholder="Haircut" {...type('name')} />
+      {category === 'spa' && <Text size="caption" tone="muted">Spa services are only booked in a room. Add your rooms under Team.</Text>}
+      <Input error={errors.name} label="Name" maxLength={80} placeholder={exampleNames[category]} {...type('name')} />
       <Input error={errors.description} label="Description (optional)" maxLength={500} multiline {...type('description')} />
-      <Choices label="For whom?" onPress={setForWhom} options={genders.map((one) => [one, servesNames[one]] as const)} value={forWhom} />
+      <Choices label="For whom?" onPress={setForWhom} options={kinds.map((one) => [one, servesNames[one]] as const)} value={forWhom} />
+      {errors.forWhom ? <Text tone="danger">{errors.forWhom}</Text> : null}
       <Card title="Prices">
         <Text size="caption" tone="muted">Add one line for each choice, such as short and long hair.</Text>
         <Lines errors={errors} lines={options} name="options" onChange={setOptions} />

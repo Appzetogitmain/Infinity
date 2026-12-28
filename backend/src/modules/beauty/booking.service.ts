@@ -72,14 +72,14 @@ export async function searchSlots({ salonId, items, date }: z.infer<typeof slotS
 export async function moveSlots(orderId: string, date: string) {
   const visit = await db.beautyAppointment.findUniqueOrThrow({
     where: { orderId },
-    include: { items: { where: { state: 'planned' }, orderBy: { sortOrder: 'asc' } } },
+    include: { items: { where: { state: 'planned' }, orderBy: { sortOrder: 'asc' }, include: { service: true } } },
   })
   const salon = await loadSalon(visit.salonId)
   const isTested = visit.items.every((item) => !item.needsPatchTest || item.patchResult)
   return slotsFor(salon, linesOf(salon, visit.items), date, orderId, isTested)
 }
 
-type ItemRow = Prisma.BeautyAppointmentItemGetPayload<object>
+type ItemRow = Prisma.BeautyAppointmentItemGetPayload<{ include: { service: true } }>
 /** Booked services as lines again, with the price and time they were booked for. */
 export const linesOf = (salon: SalonFull, items: ItemRow[], staffId?: string | null): Line[] =>
   items.map((item) => {
@@ -87,7 +87,9 @@ export const linesOf = (salon: SalonFull, items: ItemRow[], staffId?: string | n
     const staff = salon.staff.filter((one) => one.id === wanted && (one.id === item.staffId || one.serviceIds.includes(item.serviceId)))
     if (!staff.length) throw ApiError.conflict('This person cannot do every service of the visit.', 'STAFF_CANNOT')
     return {
-      service: { id: item.serviceId, name: item.name, needsPatchTest: item.needsPatchTest, safetyCheck: item.safetyCheck } as Line['service'],
+      service: {
+        id: item.serviceId, category: item.service.category, name: item.name, needsPatchTest: item.needsPatchTest, safetyCheck: item.safetyCheck,
+      } as Line['service'],
       choice: { option: { id: item.optionId, label: item.option, pricePaise: item.pricePaise, minutes: 0 }, addons: [] },
       work: item.work as Line['work'],
       staff,
@@ -277,7 +279,7 @@ export async function walkIn(ownerId: string, salonId: string, input: WalkIn, id
 async function repairLines(customerId: string, itemId: string) {
   const item = await db.beautyAppointmentItem.findFirst({
     where: { id: itemId, state: 'done', appointment: { isWalkIn: false, order: { customerId, status: 'completed' } } },
-    include: { appointment: true },
+    include: { appointment: true, service: true },
   })
   if (!item) throw ApiError.notFound('Service')
   if (!item.repairUntil || item.repairUntil < new Date()) {
@@ -289,7 +291,7 @@ async function repairLines(customerId: string, itemId: string) {
     .filter((one) => one.id === item.staffId || one.serviceIds.includes(item.serviceId))
     .sort((a, b) => Number(b.id === item.staffId) - Number(a.id === item.staffId))
   const line: Line = {
-    service: { id: item.serviceId, name: item.name, needsPatchTest: false, safetyCheck: item.safetyCheck } as Line['service'],
+    service: { id: item.serviceId, category: item.service.category, name: item.name, needsPatchTest: false, safetyCheck: item.safetyCheck } as Line['service'],
     choice: { option: { id: 'repair', label: 'Free repair', pricePaise: 0, minutes: REPAIR_MINUTES }, addons: [] },
     work: { minutes: REPAIR_MINUTES, gapMinutes: 0, finishMinutes: 0, cleanupMinutes: 0, isGapFree: false },
     staff,

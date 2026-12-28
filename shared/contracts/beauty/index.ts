@@ -15,9 +15,12 @@ export const approvalStatuses = ['pending', 'approved', 'rejected'] as const
 export const genders = ['men', 'women', 'all'] as const
 export const staffLevels = ['junior', 'senior', 'expert'] as const
 export type StaffLevel = (typeof staffLevels)[number]
-/** The kinds of service of release 1: F01, F02, F06 and F07. */
-export const serviceCategories = ['hair', 'skin', 'nails', 'grooming'] as const
+/** The kinds of service at the salon: F01, F10, F02, F03, F06, F07 and F05. */
+export const serviceCategories = ['hair', 'hair_treatment', 'skin', 'makeup', 'nails', 'grooming', 'spa'] as const
 export type ServiceCategory = (typeof serviceCategories)[number]
+/** A spa service is only done in a room, skin care in both, and everything else at a chair. */
+export const placeKinds = ['chair', 'room'] as const
+export type PlaceKind = (typeof placeKinds)[number]
 /** What the professional confirms: clean tools before the start, or a new blade before the end. */
 export const safetyChecks = ['none', 'tools', 'blade'] as const
 
@@ -220,8 +223,8 @@ export type ServiceDto = z.infer<typeof serviceSchema>
 
 /* ---------- Chairs and staff ---------- */
 
-export const chairInputSchema = z.object({ name: text(40).min(1, 'Enter a name.'), isActive: z.boolean().default(true) })
-export const chairSchema = z.object({ id: z.uuid(), name: z.string(), isActive: z.boolean() })
+export const chairInputSchema = z.object({ name: text(40).min(1, 'Enter a name.'), kind: z.enum(placeKinds).default('chair'), isActive: z.boolean().default(true) })
+export const chairSchema = z.object({ id: z.uuid(), name: z.string(), kind: z.enum(placeKinds), isActive: z.boolean() })
 export type ChairDto = z.infer<typeof chairSchema>
 
 export const staffInputSchema = z.object({

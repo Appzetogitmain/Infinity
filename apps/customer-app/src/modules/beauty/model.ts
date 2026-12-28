@@ -47,9 +47,19 @@ export function byDayPart(slots: readonly SlotDto[]) {
 
 /* ---------- Words ---------- */
 
-export const categoryNames: Record<ServiceCategory, string> = { grooming: 'Grooming', hair: 'Hair', nails: 'Nails', skin: 'Skin' }
+export const categoryNames: Record<ServiceCategory, string> = {
+  grooming: 'Grooming', hair: 'Hair', hair_treatment: 'Hair treatment', makeup: 'Makeup', nails: 'Nails', skin: 'Skin', spa: 'Spa',
+}
 export const servesNames: Record<SalonDto['serves'], string> = { all: 'For everyone', men: 'For men', women: 'For women' }
 export const levelNames = { expert: 'Expert', junior: 'Junior', senior: 'Senior' } as const
+
+export const genderNames: Record<StaffDto['gender'], string> = { female: 'Female', male: 'Male', other: '' }
+
+/** Services somebody can have. Nobody chosen: all of them. */
+export const servicesFor = <T extends Pick<ServiceDto, 'forWhom'>>(services: readonly T[], who?: 'women' | 'men') =>
+  services.filter(({ forWhom }) => !who || forWhom === 'all' || forWhom === who)
+/** Only a salon with services for one of them alone needs the choice. */
+export const asksWho = (services: readonly Pick<ServiceDto, 'forWhom'>[]) => services.some(({ forWhom }) => forWhom !== 'all')
 
 /** What is happening with a visit, in words for the customer. */
 export function describe({ status, movedBy, items }: Pick<AppointmentDto, 'status' | 'movedBy' | 'items'>): string {

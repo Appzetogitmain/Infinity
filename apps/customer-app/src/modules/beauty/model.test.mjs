@@ -60,3 +60,13 @@ test('a repair is free until its last day', () => {
   assert.equal(m.canRepair({ repairUntil: '2026-12-27T00:00:00Z', state: 'done' }, now), false)
   assert.equal(m.canRepair({ repairUntil: null, state: 'done' }, now), false)
 })
+
+test('services are shown for women, men or everyone', () => {
+  const services = [{ forWhom: 'women', id: 1 }, { forWhom: 'men', id: 2 }, { forWhom: 'all', id: 3 }]
+  const ids = (who) => m.servicesFor(services, who).map(({ id }) => id)
+  assert.deepEqual(ids(), [1, 2, 3])
+  assert.deepEqual(ids('women'), [1, 3])
+  assert.deepEqual(ids('men'), [2, 3])
+  assert.equal(m.asksWho(services), true)
+  assert.equal(m.asksWho([services[2]]), false)
+})

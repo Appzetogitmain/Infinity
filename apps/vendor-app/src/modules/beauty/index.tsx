@@ -175,7 +175,7 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
     if (over.name !== 'addSalon' && setup.data) {
       if (over.name === 'visit') return <VisitPage id={over.id} key={over.id} onBack={close} onChanged={refresh} salonId={salon.id} setup={setup.data} />
       if (over.name === 'walkIn') return <WalkInPage onBack={close} onBooked={(id) => { refresh(); setOver({ id, name: 'visit' }) }} salonId={salon.id} setup={setup.data} />
-      if (over.name === 'service') return <ServiceForm onBack={close} onDone={setupDone} salonId={salon.id} service={over.service} services={setup.data.services} />
+      if (over.name === 'service') return <ServiceForm onBack={close} onDone={setupDone} salonId={salon.id} serves={salon.serves} service={over.service} services={setup.data.services} />
       if (over.name === 'staff') return <StaffForm onBack={close} onDone={setupDone} salonId={salon.id} setup={setup.data} staff={over.staff} />
     }
     return (
@@ -265,7 +265,8 @@ function Salon({ salon, salons, user, reload, onChoose, onAdd, onLogout }: {
 }
 
 const steps = {
-  chairs: ['Add a chair or room', 'team', 'Every visit needs one'],
+  chairs: ['Add a chair', 'team', 'Every visit needs a place'],
+  rooms: ['Add a room', 'team', 'Spa services are only booked in a room'],
   services: ['Add your services', 'services', 'With prices and times'],
   staff: ['Add staff and what they can do', 'team', 'Nobody can be booked yet'],
 } as const

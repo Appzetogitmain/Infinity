@@ -1,4 +1,4 @@
-import type { ServiceInput, StaffLevel } from '@contracts/beauty'
+import type { PlaceKind, ServiceCategory, ServiceInput, StaffLevel } from '@contracts/beauty'
 import type { Work } from '@/core/booking/slots'
 
 const HOUR = 3_600_000
@@ -55,6 +55,17 @@ export function settle(totalPaise: number, paidPaise: number, commissionBps: num
     salonPaise: onlinePaise - commissionPaise,
   }
 }
+
+/** Where a service can be done, best first. A massage is never planned at a haircut chair, nor a haircut in a spa room. */
+export const placeKindsFor = (category: ServiceCategory): readonly PlaceKind[] =>
+  category === 'spa' ? ['room'] : category === 'skin' ? ['room', 'chair'] : ['chair']
+
+/** The places of a salon that suit a service, best first. */
+export const placesFor = <T extends { kind: string }>(category: ServiceCategory, places: T[]) =>
+  placeKindsFor(category).flatMap((kind) => places.filter((place) => place.kind === kind))
+
+/** A salon for men has no services for women only, and the other way round. */
+export const canServe = (serves: string, forWhom: string) => serves === 'all' || forWhom === 'all' || serves === forWhom
 
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 3)
 const smallWords = new Set(['and', 'the', 'not', 'any', 'all', 'none', 'from', 'with', 'have', 'allergy', 'allergic', 'products', 'product'])

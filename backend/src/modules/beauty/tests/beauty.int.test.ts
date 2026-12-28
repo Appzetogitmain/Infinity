@@ -81,6 +81,26 @@ describe('Beauty visits', () => {
     await call('get', `/salons/${salonId}`).expect(200)
   })
 
+  it('books a spa service in a room and never at a chair', async () => {
+    const base = `/partner/salons/${salonId}`
+    const spa = await call('post', `${base}/services`, owner, {
+      category: 'spa', name: 'Body massage', options: [{ id: 'full', label: 'Full', pricePaise: 90_000, minutes: 60 }],
+    }).expect(201)
+    const spaId = spa.body.data.id as string
+    await call('post', `${base}/staff`, owner, { name: 'Ravi', gender: 'male', serviceIds: [spaId] }).expect(201)
+    const search = { salonId, items: [{ serviceId: spaId, optionId: 'full' }], date: tomorrow }
+    await call('post', '/slots/search', {}, search).expect(422)
+    await call('post', `${base}/chairs`, owner, { name: 'Room 1', kind: 'room' }).expect(201)
+    const [first] = slotListSchema.parse((await call('post', '/slots/search', {}, search).expect(200)).body.data).slots
+    const booked = await call('post', '/appointments', { ...customer, 'Idempotency-Key': randomUUID() }, {
+      salonId, items: search.items, startAt: first!.startAt, payBy: 'salon', expectedTotalPaise: 90_000,
+    }).expect(201)
+    expect(appointmentSchema.parse(booked.body.data).items[0]!.chair).toBe('Room 1')
+    // The chair and the hairdresser are still free at that time.
+    expect((await slots()).map(({ startAt }) => startAt)).toContain(first!.startAt)
+    await call('post', `/appointments/${booked.body.data.id}/cancel`, customer, {}).expect(200)
+  })
+
   it('gives one time to only one of two customers', async () => {
     const [first] = await slots()
     const other = await login('customer')

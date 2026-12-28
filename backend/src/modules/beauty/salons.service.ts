@@ -24,7 +24,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween } from '@/core/location/geo'
 import { Prisma, type BeautyChair, type BeautySalon, type BeautyService, type BeautyStaff } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { fromPrice, medicalWord } from './rules'
+import { canServe, fromPrice, medicalWord } from './rules'
 
 /* ---------- What the apps see ---------- */
 
@@ -67,7 +67,7 @@ const toOwnedStaffDto = (row: BeautyStaff): OwnedStaffDto => ({
   exceptions: row.exceptions as DayExceptions,
   isActive: row.isActive,
 })
-const toChairDto = ({ id, name, isActive }: BeautyChair): ChairDto => ({ id, name, isActive })
+const toChairDto = ({ id, name, kind, isActive }: BeautyChair): ChairDto => ({ id, name, kind: kind as ChairDto['kind'], isActive })
 
 type SalonRow = BeautySalon & { services: Pick<BeautyService, 'options'>[] }
 const withPrices = { services: { where: { isActive: true }, select: { options: true } } } as const
@@ -116,13 +116,15 @@ export async function browse(query: z.infer<typeof browseSalonsSchema>): Promise
   const { latitude, longitude, radiusKm, search, category, serves, minRating } = query
   const here = latitude !== undefined && longitude !== undefined ? { latitude, longitude } : null
   const contains = { contains: search, mode: 'insensitive' } as const
+  const isFor = serves && serves !== 'all' ? { in: [serves, 'all'] } : undefined
   const rows = await db.beautySalon.findMany({
     where: {
       ...isPublic,
       ...(here ? boxAround(here, radiusKm) : {}),
       // A unisex salon serves everybody.
-      ...(serves && serves !== 'all' ? { serves: { in: [serves, 'all'] } } : {}),
-      services: { some: { isActive: true, ...(category ? { category } : {}) } },
+      ...(isFor ? { serves: isFor } : {}),
+      // It must also have such a service for them, not only for others.
+      services: { some: { isActive: true, ...(category ? { category } : {}), ...(isFor ? { forWhom: isFor } : {}) } },
       ...(search
         ? { OR: [{ name: contains }, { area: contains }, { services: { some: { isActive: true, name: contains } } }] }
         : {}),
@@ -240,6 +242,10 @@ async function checkService(salonId: string, input: ServiceInput, id?: string) {
   const word = medicalWord(input.name, input.description, ...input.options.map((option) => option.label))
   if (word) {
     throw ApiError.validation({ name: `"${word}" is a medical word. A salon service must not promise to treat or heal.` })
+  }
+  const salon = await db.beautySalon.findUniqueOrThrow({ where: { id: salonId }, select: { serves: true } })
+  if (!canServe(salon.serves, input.forWhom)) {
+    throw ApiError.validation({ forWhom: `Your salon serves ${salon.serves} only.` })
   }
   // Nail tools touch many people, so this check cannot be left out.
   if (input.category === 'nails') input.safetyCheck = 'tools'

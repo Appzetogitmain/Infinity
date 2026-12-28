@@ -5,15 +5,16 @@ import type { ServiceDto, StaffDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { Failed, Footer, Header, Option, Photo, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
+import { Chip, Chips, Failed, Footer, Header, Option, Photo, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
 import { Button, color, themed } from '../../ui'
 import { gap } from './layout'
-import { MAX_ITEMS, categoryNames, dateOf, duration, hoursOn, isFromPrice, levelNames, minutesOf, nameOf, priceOf, servesNames, showDay, totalOf } from './model'
+import { MAX_ITEMS, asksWho, categoryNames, dateOf, duration, genderNames, hoursOn, isFromPrice, levelNames, minutesOf, nameOf, priceOf, servesNames, servicesFor, showDay, totalOf } from './model'
 import type { Choice } from './model'
 import { Heart, Rating } from './SalonCard'
 import { useBeauty } from './store'
 
+const whoOptions = [['women', 'Women'], ['men', 'Men']] as const
 const reviewsSchema = z.array(beautyReviewSchema)
 
 /** One salon: its services, people and reviews. Chosen services are kept here until the time is picked. */
@@ -25,6 +26,7 @@ export function SalonPage({ id }: { id: string }) {
   const { data: reviews } = useLoad(loadReviews, 0, `beauty-reviews-${id}`)
   const [picks, setPicks] = useState<Choice[]>([])
   const [choosing, setChoosing] = useState<ServiceDto>()
+  const [who, setWho] = useState<'women' | 'men'>()
   const [allReviews, setAllReviews] = useState(false)
   const [today] = useState(() => dateOf(Date.now()))
 
@@ -39,6 +41,7 @@ export function SalonPage({ id }: { id: string }) {
   const { salon, services, staff } = data
   const doers = (service: ServiceDto) => staff.filter(({ serviceIds }) => serviceIds.includes(service.id))
   const { latitude, longitude } = salon.location
+  const shown = servicesFor(services, who)
 
   return (
     <>
@@ -57,8 +60,14 @@ export function SalonPage({ id }: { id: string }) {
           {!salon.isAcceptingBookings && <Words style={text.error}>This salon is not taking bookings right now.</Words>}
         </View>
 
+        {salon.serves === 'all' && asksWho(services) && (
+          <Chips>
+            <Chip label="All" on={!who} onPress={() => setWho(undefined)} />
+            {whoOptions.map(([one, label]) => <Chip key={one} label={label} on={who === one} onPress={() => setWho(one)} />)}
+          </Chips>
+        )}
         {serviceCategories.map((category) => {
-          const list = services.filter((service) => service.category === category)
+          const list = shown.filter((service) => service.category === category)
           if (!list.length) return null
           return (
             <View key={category} style={gap}>
@@ -72,6 +81,7 @@ export function SalonPage({ id }: { id: string }) {
                     <View style={box.fill}>
                       <Words style={text.strong}>{service.name}</Words>
                       <Words style={styles.price}>{service.options.length > 1 ? 'From ' : ''}{rupees(from)} · {duration(Math.min(...service.options.map(({ id: optionId }) => minutesOf({ addonIds: [], optionId, service }))))}</Words>
+                      {salon.serves === 'all' && service.forWhom !== 'all' && <Words style={text.small}>{servesNames[service.forWhom]}</Words>}
                       {service.description ? <Words style={text.small}>{service.description}</Words> : null}
                       {service.comboOf.length > 0 && <Words style={text.small}>Includes {service.comboOf.map((part) => services.find((one) => one.id === part)?.name).filter(Boolean).join(', ')}</Words>}
                       {service.needsPatchTest && <Words style={text.small}>Needs a patch test at the salon before</Words>}
@@ -95,7 +105,7 @@ export function SalonPage({ id }: { id: string }) {
             </View>
           )
         })}
-        {!services.length && <Words>This salon has not added its services yet.</Words>}
+        {!shown.length && <Words>{services.length ? 'This salon has no services for this choice.' : 'This salon has not added its services yet.'}</Words>}
 
         {staff.length > 0 && (
           <View style={box.card}>
@@ -188,7 +198,7 @@ function ChooseSheet({ service, doers, onAdd, onClose }: { service: ServiceDto; 
         {doers.map((one) => (
           <Option
             key={one.id}
-            label={`${one.name} · ${levelNames[one.level]}`}
+            label={[one.name, levelNames[one.level], genderNames[one.gender]].filter(Boolean).join(' · ')}
             on={staff?.id === one.id}
             onPress={() => setStaff(one)}
             role="radio"

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { appointmentSchema, bookVisitSchema, slotListSchema } from '@shared/contracts/beauty'
-import type { SalonDto, SlotDto } from '@shared/contracts/beauty'
+import type { SalonDto, ServiceCategory, SlotDto } from '@shared/contracts/beauty'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { BillCard, Chip, Chips, Field, Footer, Header, Option, Words, box, text } from '../../kit/parts'
@@ -29,7 +29,7 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
   const [payBy, setPayBy] = useState<'online' | 'salon'>('salon')
   /** The same booking sent again has the same key, so it is never booked twice. */
   const sent = useRef({ body: '', key: '' })
-  const has = (category: string) => picks.some(({ service }) => service.category === category)
+  const has = (...kinds: ServiceCategory[]) => picks.some(({ service }) => kinds.includes(service.category))
 
   const load = useCallback(
     (date: string) => api('/beauty/slots/search', slotListSchema, { body: { date, items: picks.map(toItem), salonId: salon.id }, method: 'POST' }),
@@ -75,7 +75,7 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
             <View style={box.card}>
               <Words style={text.strong}>For your safety</Words>
               <Field label="Allergies (leave empty for none)" maxLength={300} onChangeText={(allergies) => setHealth({ ...health, allergies })} placeholder="Latex, ammonia" value={health.allergies} />
-              {has('skin') && (
+              {has('skin', 'makeup') && (
                 <>
                   <Words style={text.small}>Skin type</Words>
                   <Chips>
@@ -84,11 +84,11 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
                   <Field label="Laser, peel or strong products lately?" maxLength={300} onChangeText={(recentTreatments) => setHealth({ ...health, recentTreatments })} value={health.recentTreatments} />
                 </>
               )}
-              {has('hair') && <Field label="Hair colour or henna in the last months?" maxLength={300} onChangeText={(pastColour) => setHealth({ ...health, pastColour })} value={health.pastColour} />}
+              {has('hair', 'hair_treatment') && <Field label="Hair colour or henna in the last months?" maxLength={300} onChangeText={(pastColour) => setHealth({ ...health, pastColour })} value={health.pastColour} />}
               <Option label="This visit is for a child" on={isForChild} onPress={() => setChild(!isForChild)} role="checkbox" />
               {isForChild && <Option label="An adult will be there" on={adultPresent} onPress={() => setAdult(!adultPresent)} role="checkbox" />}
               <Option label="The salon may keep notes about my hair, skin and style" on={mayKeepNotes} onPress={() => setKeep(!mayKeepNotes)} role="checkbox" />
-              <Field label="Note for the salon (optional)" maxLength={500} multiline onChangeText={setNote} value={note} />
+              <Field label="Note for the salon (optional)" maxLength={500} multiline onChangeText={setNote} value={note} {...(has('spa') ? { placeholder: 'Soft or firm pressure, or parts to leave out' } : {})} />
             </View>
             {slot.totalPaise > 0 && (
               <View accessibilityRole="radiogroup" style={box.card}>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bookVisitSchema, closeBillSchema, patchTestSchema, salonStepSchema, serviceInputSchema } from '@contracts/beauty'
+import { bookVisitSchema, chairInputSchema, closeBillSchema, patchTestSchema, salonStepSchema, serviceInputSchema } from '@contracts/beauty'
 import { assertTransition, defineOrderFlow } from '@/core/orders/order-flow'
 import { beautyFlow, customerCanCancel, flowFrom } from '../beauty.flow'
-import { allergyMatches, choiceOf, fromPrice, lateFee, medicalWord, priceOf, settle, workOf } from '../rules'
+import { allergyMatches, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, settle, workOf } from '../rules'
 
 const service = serviceInputSchema.parse({
   category: 'hair',
@@ -48,6 +48,25 @@ describe('prices', () => {
   it('refuses a choice the salon took away', () => {
     expect(choiceOf(service, 'gone', [])).toBeUndefined()
     expect(choiceOf(service, 'short', ['gone'])).toBeUndefined()
+  })
+})
+
+describe('places and people', () => {
+  const places = [{ id: 'c', kind: 'chair' }, { id: 'r', kind: 'room' }]
+  const ids = (...args: Parameters<typeof placesFor<(typeof places)[number]>>) => placesFor(...args).map(({ id }) => id)
+
+  it('does spa only in a room, skin care in a room first, and the rest at a chair', () => {
+    expect(ids('spa', places)).toEqual(['r'])
+    expect(ids('spa', [places[0]!])).toEqual([])
+    expect(ids('skin', places)).toEqual(['r', 'c'])
+    for (const category of ['hair', 'hair_treatment', 'makeup', 'nails', 'grooming'] as const) expect(ids(category, places)).toEqual(['c'])
+    expect(chairInputSchema.parse({ name: 'One' }).kind).toBe('chair')
+  })
+  it('keeps services for women out of a salon for men', () => {
+    expect(canServe('men', 'women')).toBe(false)
+    expect(canServe('men', 'men')).toBe(true)
+    expect(canServe('men', 'all')).toBe(true)
+    expect(canServe('all', 'women')).toBe(true)
   })
 })
 

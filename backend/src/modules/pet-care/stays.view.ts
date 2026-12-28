@@ -12,7 +12,7 @@ import { getSettings } from './settings.service'
 import { isUpdateMissing, nightsOf, nightsToPay, stayRefund } from './stays.rules'
 
 export const stayParts = {
-  order: true, pet: true, provider: true, space: true, lines: { orderBy: { createdAt: 'asc' } }, updates: { orderBy: { createdAt: 'desc' } }, contacts: true,
+  order: true, pet: true, provider: true, space: true, lines: { orderBy: { createdAt: 'asc' } }, updates: { orderBy: { createdAt: 'desc' } }, contacts: true, pack: true,
 } satisfies Prisma.PetStayInclude
 export type StayRow = Prisma.PetStayGetPayload<{ include: typeof stayParts }>
 
@@ -63,6 +63,7 @@ function stayDto(row: StayRow, reader: Reader, review: StayDto['review'], trial:
     },
     isTrial: row.isTrial,
     trial: trial ? ({ result: trial.result, energy: trial.energy, note: trial.note } as StayDto['trial']) : null,
+    pack: row.pack ? { id: row.pack.orderId, name: row.pack.name } : null,
     space: { id: space.id, name: space.name, opensAt: space.opensAt, closesAt: space.closesAt, lateFeePaise: row.lateFeePaise },
     firstDay: dayOf(row.firstDay)!,
     lastDay: dayOf(row.lastDay)!,

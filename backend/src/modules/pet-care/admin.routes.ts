@@ -1,6 +1,7 @@
 import { Router, type RequestHandler, type Response } from 'express'
 import * as a from '@contracts/pet-care/admin'
 import { PAPER_MAX_MB, uploadDocumentSchema } from '@contracts/pet-care/partner'
+import { listPacksSchema } from '@contracts/pet-care/packs'
 import { listStaysSchema } from '@contracts/pet-care/stays'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { uploadSingle } from '@/middleware/upload'
@@ -9,6 +10,7 @@ import { parse } from '@/utils/parse'
 import * as bookings from './bookings.service'
 import * as earnings from './earnings.service'
 import * as incidents from './incidents.service'
+import * as packs from './packs.service'
 import * as providers from './providers.service'
 import * as reviews from './reviews.service'
 import { param, send } from './send'
@@ -58,6 +60,8 @@ export const adminRoutes = Router()
   .get('/missing-updates', send(() => stays.missingForAdmin()))
   .post('/stays/:id/cancel', send((req, res) => stays.cancelForAdmin(staff(res), param(req, 'id'), parse(a.cancelForSchema, req.body))))
   .post('/stays/:id/end', send((req, res) => stays.endForAdmin(staff(res), param(req, 'id'), parse(a.endWalkSchema, req.body).note)))
+  .get('/packs', send((req) => packs.listForAdmin(parse(listPacksSchema, req.query).status)))
+  .post('/packs/:id/cancel', send((req, res) => packs.cancelForAdmin(staff(res), param(req, 'id'), parse(a.endWalkSchema, req.body).note)))
   .get('/incidents', send((req) => incidents.listAll(parse(a.listIncidentsSchema, req.query).status)))
   .patch('/incidents/:id', send((req, res) => incidents.update(staff(res), param(req, 'id'), parse(a.updateIncidentSchema, req.body))))
   .get('/reviews', send(() => reviews.listAll()))

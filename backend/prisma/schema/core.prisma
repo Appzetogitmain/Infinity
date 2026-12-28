@@ -47,6 +47,7 @@ model Order {
   petBooking     PetBooking?
   petWalk        PetWalk?
   petStay        PetStay?
+  petPack        PetPack?
   payments       Payment[]
   fitnessBooking FitnessBooking?
   fitnessMember  FitnessMembership?

@@ -1,4 +1,5 @@
 import type { BookingState, WalkState } from '@contracts/pet-care'
+import type { PackState } from '@contracts/pet-care/packs'
 import type { StayState } from '@contracts/pet-care/stays'
 
 type Flow<S extends string> = { initial: S; transitions: Record<S, readonly S[]> }
@@ -58,6 +59,18 @@ export const stayFlow = {
   },
 } as const satisfies Flow<StayState>
 
+/** A pack of days or lessons. The PRD has no flow for it; this one was decided on 2026-12-28. */
+export const packFlow = {
+  initial: 'awaiting_payment',
+  transitions: {
+    awaiting_payment: ['active', 'cancelled'],
+    active: ['finished', 'cancelled', 'expired'],
+    finished: [],
+    cancelled: [],
+    expired: [],
+  },
+} as const satisfies Flow<PackState>
+
 const bookingMoves: Record<Actor, readonly BookingState[]> = {
   customer: ['cancelled'],
   partner: ['confirmed', 'declined', 'checked_in', 'in_service', 'completed', 'refused', 'no_show', 'cancelled'],
@@ -78,6 +91,13 @@ const stayMoves: Record<Actor, readonly StayState[]> = {
   system: ['confirmed', 'declined', 'cancelled', 'completed'],
 }
 
+const packMoves: Record<Actor, readonly PackState[]> = {
+  customer: ['cancelled'],
+  partner: ['cancelled'],
+  admin: ['cancelled'],
+  system: ['active', 'finished', 'expired', 'cancelled'],
+}
+
 export const nextBookingStates = (actor: Actor, from: BookingState): BookingState[] =>
   bookingFlow.transitions[from].filter((to) => bookingMoves[actor].includes(to))
 export const nextWalkStates = (actor: Actor, from: WalkState): WalkState[] =>
@@ -85,6 +105,9 @@ export const nextWalkStates = (actor: Actor, from: WalkState): WalkState[] =>
 
 export const nextStayStates = (actor: Actor, from: StayState): StayState[] =>
   stayFlow.transitions[from].filter((to) => stayMoves[actor].includes(to))
+
+export const nextPackStates = (actor: Actor, from: PackState): PackState[] =>
+  packFlow.transitions[from].filter((to) => packMoves[actor].includes(to))
 
 /** The pet is with the partner. */
 export const inCare: readonly StayState[] = ['checked_in', 'in_care', 'emergency', 'ready_for_pickup']

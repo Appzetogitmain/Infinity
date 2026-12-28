@@ -1,4 +1,5 @@
 import { declineUnanswered } from './bookings.service'
+import { keepPackLimits } from './packs.service'
 import { keepStayLimits } from './stays.service'
 import { closeUnfilled, deleteOldRoutes } from './walks.service'
 
@@ -8,4 +9,5 @@ export async function keepTimeLimits() {
   await closeUnfilled()
   await deleteOldRoutes()
   await keepStayLimits()
+  await keepPackLimits()
 }

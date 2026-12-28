@@ -1,6 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express'
 import { incidentInputSchema } from '@contracts/pet-care'
 import * as p from '@contracts/pet-care/partner'
+import * as k from '@contracts/pet-care/packs'
 import * as s from '@contracts/pet-care/stays'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { uploadSingle } from '@/middleware/upload'
@@ -9,6 +10,7 @@ import * as bookings from './bookings.service'
 import * as earnings from './earnings.service'
 import { savePhoto } from './files'
 import * as incidents from './incidents.service'
+import * as packs from './packs.service'
 import * as providers from './providers.service'
 import { param, send } from './send'
 import * as services from './services.service'
@@ -75,6 +77,11 @@ const providerRoutes = Router({ mergeParams: true })
   .get('/spaces', send((req) => spaces.listSpaces(provider(req))))
   .post('/spaces', send((req) => spaces.saveSpace(provider(req), null, parse(s.spaceInputSchema, req.body)), 201))
   .put('/spaces/:id', send((req) => spaces.saveSpace(provider(req), param(req, 'id'), parse(s.spaceInputSchema, req.body))))
+  .get('/pack-offers', send((req) => packs.listOffers(provider(req))))
+  .post('/pack-offers', send((req) => packs.saveOffer(provider(req), null, parse(k.packOfferInputSchema, req.body)), 201))
+  .put('/pack-offers/:id', send((req) => packs.saveOffer(provider(req), param(req, 'id'), parse(k.packOfferInputSchema, req.body))))
+  .get('/packs', send((req) => packs.listForPartner(provider(req))))
+  .post('/packs/:id/cancel', send((req, res) => packs.cancelForPartner(me(res), provider(req), param(req, 'id'), parse(p.declineSchema, req.body).reason)))
   .get('/calendar', send((req) => spaces.calendar(provider(req), parse(s.calendarQuerySchema, req.query).from)))
   .get('/stays', send((req) => stays.listForPartner(provider(req), parse(s.listStaysSchema, req.query).status)))
   .get('/stays/:id', send((req) => stays.getForPartner(provider(req), param(req, 'id'))))

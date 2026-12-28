@@ -12,6 +12,7 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { allow, mayRead } from './consents.service'
 import { dateOf, dayOf, momentOf, plusMinutes, today } from './days'
+import * as packs from './packs.service'
 import { holdsSpace, inCare, nextStayStates, stayFlow as flow, type Actor } from './pet-care.flow'
 import * as pets from './pets.service'
 import { visible } from './providers.service'
@@ -99,7 +100,8 @@ export async function request(customer: Account, providerId: string, input: Requ
   if (missing.length) {
     throw ApiError.validation({ petId: `${pet.name} needs a vaccination that is valid ${isDaycare ? 'on this day' : 'until the last night'}: ${missing.map((one) => vaccineNames[one]).join(', ')}.` })
   }
-  const totalPaise = nights * space.pricePaise
+  if (input.packId && !isDaycare) throw ApiError.validation({ packId: 'A pack is only for daycare.' })
+  const totalPaise = input.packId ? 0 : nights * space.pricePaise
   if (totalPaise !== input.expectedTotalPaise) throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
 
   const order = await createOrder({
@@ -109,9 +111,10 @@ export async function request(customer: Account, providerId: string, input: Requ
       await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${providerId}::uuid FOR UPDATE`
       if ((await freeIn(tx, space, days)) < 1) throw ApiError.conflict('This space is no longer free on these days. Please choose another one.', 'NOT_FREE')
       const isTrial = isDaycare && (await needsTrial(tx, providerId, pet.id))
+      if (input.packId) await packs.reserveDay(tx, input.packId, { customerId, petId: pet.id, spaceId: space.id, day: firstDay })
       await tx.petStay.create({
         data: {
-          orderId: id, kind: space.kind, isTrial, petId: pet.id, providerId, spaceId: space.id, customerName: customer.name, customerPhone: customer.phone,
+          orderId: id, kind: space.kind, isTrial, packId: input.packId, petId: pet.id, providerId, spaceId: space.id, customerName: customer.name, customerPhone: customer.phone,
           firstDay: dateOf(firstDay)!, lastDay: dateOf(lastDay)!, nightPaise: space.pricePaise, lateFeePaise: space.lateFeePaise,
           foodPlan: input.foodPlan, medicine: pets.sealed(input.medicine), note: input.note,
           vetName: emergency.vetName, vetPhone: emergency.vetPhone, vetLimitPaise: emergency.limitPaise,
@@ -119,7 +122,7 @@ export async function request(customer: Account, providerId: string, input: Requ
           commissionBps: provider.commissionBps, startCode: newCode(), returnCode: newCode(),
         },
       })
-      await tx.petStayLine.create({ data: { orderId: id, kind: 'night', name: isDaycare ? '1 day' : nights === 1 ? '1 night' : `${nights} nights`, amountPaise: totalPaise } })
+      await tx.petStayLine.create({ data: { orderId: id, kind: 'night', name: input.packId ? '1 day of the pack' : isDaycare ? '1 day' : nights === 1 ? '1 night' : `${nights} nights`, amountPaise: totalPaise } })
       await tx.petStayContact.createMany({ data: contactRows(id, contacts) })
       if (input.shareHealth) await allow(tx, pet.id, providerId, plusMinutes(momentOf(lastDay, '24:00'), SHARE_DAYS * 24 * HOUR))
     },
@@ -274,6 +277,8 @@ export async function accept(actorId: string, providerId: string, id: string) {
   const { stayPayHours } = await getSettings()
   const payBy = earlier(plusMinutes(new Date(), stayPayHours * HOUR), momentOf(dayOf(firstDay)!, space.closesAt))
   await move({ id, to: 'accepted', actor: 'partner', actorId, save: async () => ({ payBy }) })
+  // Nothing to pay: a day of a pack is confirmed at once.
+  await settlePaid(id)
   void closeStay(id)
   return getForPartner(providerId, id)
 }
@@ -312,7 +317,15 @@ export async function checkIn(actorId: string, providerId: string, id: string, {
     throw ApiError.conflict(`These vaccinations are not valid long enough: ${missing.map((one) => vaccineNames[one]).join(', ')}.`, 'NOT_VACCINATED')
   }
   await checkCode(row, 'start', code)
-  await move({ id, to: 'checked_in', actor: 'partner', actorId, save: async () => ({ checkedInAt: new Date(), handoverNote, handoverPhotos: photos }) })
+  await move({
+    id, to: 'checked_in', actor: 'partner', actorId,
+    save: async (tx) => {
+      // The only moment a day of a pack is used.
+      if (row.packId) await packs.useUnit(tx, row.packId, { kind: 'used', note: dayOf(row.firstDay)!, reference: `stay:${id}` })
+      return { checkedInAt: new Date(), handoverNote, handoverPhotos: photos }
+    },
+  })
+  if (row.packId) await packs.finishUsed(row.packId)
   return getForPartner(providerId, id)
 }
 
@@ -475,9 +488,9 @@ export async function keepStayLimits() {
   }
 
   // Paid, but the server stopped before it was confirmed.
-  for (const { orderId } of await late({ paidOnlinePaise: { gt: 0 }, order: { status: 'accepted' } })) await settlePaid(orderId)
+  for (const { orderId } of await late({ OR: [{ paidOnlinePaise: { gt: 0 } }, { packId: { not: null } }], order: { status: 'accepted' } })) await settlePaid(orderId)
   const unpaid = 'It was not paid in time.'
-  for (const { orderId } of await late({ payBy: { lte: now }, paidOnlinePaise: 0, order: { status: 'accepted' } })) {
+  for (const { orderId } of await late({ payBy: { lte: now }, paidOnlinePaise: 0, packId: null, order: { status: 'accepted' } })) {
     await move({
       id: orderId, to: 'cancelled', actor: 'system', reason: unpaid,
       save: async (_tx, { paidOnlinePaise }) => {

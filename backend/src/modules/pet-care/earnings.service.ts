@@ -6,6 +6,7 @@ import type { PetPayout } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { momentOf, today } from './days'
 import { inCare } from './pet-care.flow'
+import { packEarned } from './packs.service'
 import { earningsOf, type Sold } from './money'
 import { withoutUpdate } from './stays.service'
 import { getSettings } from './settings.service'
@@ -15,14 +16,15 @@ import { stayEarned } from './stays.rules'
 const finished = { order: { status: { in: ['completed', 'returned', 'refused', 'no_show', 'cancelled'] } } }
 const columns = { providerId: true, paidOnlinePaise: true, paidCashPaise: true, refundPaise: true, commissionBps: true } as const
 
-type Client = Pick<typeof db, 'petBooking' | 'petWalk' | 'petStay' | 'petPayout'>
+type Client = Pick<typeof db, 'petBooking' | 'petWalk' | 'petStay' | 'petPack' | 'petPayout'>
 export async function soldBy(client: Client, providerId?: string) {
   const where = { ...finished, ...(providerId ? { providerId } : {}) }
-  const [bookings, walks, stays] = await Promise.all([
+  const [bookings, walks, stays, packs] = await Promise.all([
     client.petBooking.findMany({ where, select: columns }), client.petWalk.findMany({ where, select: columns }),
     client.petStay.findMany({ where, include: { order: true, lines: true } }),
+    client.petPack.findMany({ where: { paidOnlinePaise: { gt: 0 }, ...(providerId ? { providerId } : {}) }, include: { order: true, entries: true } }),
   ])
-  return [...bookings, ...walks, ...stays.map(stayEarned)] satisfies (Sold & { providerId: string | null })[]
+  return [...bookings, ...walks, ...stays.map(stayEarned), ...packs.map(packEarned)] satisfies (Sold & { providerId: string | null })[]
 }
 const sum = (payouts: PetPayout[]) => payouts.reduce((total, { amountPaise }) => total + amountPaise, 0)
 

@@ -1,17 +1,22 @@
 import type { ReactNode } from 'react'
 
 /** The page frame of the Aodo admin: one large card with a gradient heading. */
-export function AdminPage({ eyebrow, title, action, children }: { eyebrow: string; title: string; action?: ReactNode; children: ReactNode }) {
+type PageProps = { eyebrow: string; title: string; action?: ReactNode; children: ReactNode; noHeading?: boolean }
+
+/** `noHeading`: for a dashboard, whose name the top bar already shows. */
+export function AdminPage({ eyebrow, title, action, children, noHeading }: PageProps) {
   return (
     <div className="px-4 pt-4 pb-10 lg:px-6">
       <div className="overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-[0_30px_120px_-60px_rgba(0,0,0,0.28)]">
-        <div className="flex flex-col gap-4 border-b border-neutral-200 bg-linear-to-br from-white via-neutral-50 to-neutral-100 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-xs tracking-[0.2em] text-neutral-500 uppercase">{eyebrow}</p>
-            <h1 className="text-2xl font-semibold text-neutral-900">{title}</h1>
+        {!noHeading && (
+          <div className="flex flex-col gap-4 border-b border-neutral-200 bg-linear-to-br from-white via-neutral-50 to-neutral-100 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="text-xs tracking-[0.2em] text-neutral-500 uppercase">{eyebrow}</p>
+              <h1 className="text-2xl font-semibold text-neutral-900">{title}</h1>
+            </div>
+            {action}
           </div>
-          {action}
-        </div>
+        )}
         <div className="space-y-8 px-6 py-6">{children}</div>
       </div>
     </div>

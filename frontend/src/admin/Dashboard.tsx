@@ -55,7 +55,7 @@ export function Dashboard() {
   const state = useLoad(fetchOverview)
 
   return (
-    <AdminPage eyebrow="Admin Overview" title="Operations Command">
+    <AdminPage eyebrow="Admin Overview" title="Operations Command" noHeading>
       <LoadState {...state}>
         {(data) => (
           <>

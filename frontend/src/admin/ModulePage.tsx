@@ -22,7 +22,7 @@ export function ModulePage() {
   if (!page) return <AdminComingSoon eyebrow="Module" title={name} />
   if (page.Content) {
     return (
-      <AdminPage key={page.to} eyebrow={name} title={page.label}>
+      <AdminPage key={page.to} eyebrow={name} title={page.label} noHeading={page.label === 'Dashboard'}>
         <page.Content />
       </AdminPage>
     )

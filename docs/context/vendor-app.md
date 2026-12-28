@@ -55,6 +55,7 @@
 
 ## Log
 
+- 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
 - 2026-12-28, pet care developer: Pet Care has a tab for boarding and daycare, with spaces and a calendar. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: new Android parts: `PhotoPickerModule.kt` (camera and gallery, usable by every module as `NativeModules.PhotoPicker`) and `WalkTrackService.kt` (sends the place during a dog walk, also with the screen off). Google Play asks for a declaration about the location service before the next release. A debug build works; not tried on a phone. iOS has neither.
 - 2026-12-28, rituRajsinghchouhan: the salon side has home visits, advance, packages, products, courses, orders and the clinic licence. Tried only in the browser with stand-in answers.
@@ -74,6 +75,3 @@
 - 2026-12-25, shubhamjamliya: new orders also show as a card over other apps, with Accept, sent by Firebase push while the app is closed (`src/requestCard.tsx`, `Request*.kt`). Needs `android/app/google-services.json` (not in Git) and the backend and migration deployed. The Android code compiles (checked when merged into `main`), but no APK was built and nothing was tried on a phone.
 - 2026-12-25, shubhamjamliya: added an animated splash with sound, removed the loader that followed it, and put a wallet in place of the rating on the restaurant's Home. New native module and library (`animated-webp`): rebuild the app. Seen in the browser preview, not on a phone.
 - 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR". `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store
-- 2026-12-25, Ankit: the photo at the top of the login screens (`Hero` in `src/auth/ui.tsx`) and the green of the page headers (`Gradient` in `src/ui.tsx`) now fill the whole banner. On a phone it stopped before the right edge; the browser preview does not show this.
-- 2026-12-25, shubhamjamliya: new orders ring with the sound set in the developer panel (new native module `OrderSound`: rebuild the app), and accepted orders without a delivery partner can be sent to them again.
-- 2026-12-25, shubhamjamliya: sending a code now holds the button after a failure (30 seconds, 5 when nothing answered), goes to the code step when the server says one was just asked for, and gives up after 20 seconds. One tap stays one request.

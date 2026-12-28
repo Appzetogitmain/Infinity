@@ -17,7 +17,7 @@ import type { Cart, CartLine } from './model'
 type Saved = { cart: Cart | null }
 
 export type Route =
-  | { name: 'restaurant'; id: string }
+  | { name: 'restaurant' | 'table'; id: string }
   | { name: 'cart' | 'addresses' | 'new-address' | 'orders' | 'saved' | 'dining' | 'under150' }
   | { name: 'order' | 'placed'; id: string }
   | { name: 'dishes'; id: 'popular' | 'deals' | 'budget' | 'store99' }

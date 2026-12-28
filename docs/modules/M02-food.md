@@ -50,7 +50,7 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 - The categories on the first page are all shared ones that are switched on, also those without a dish. What an admin changes shows at once on an open page (`/changes`).
 - The first page: the address and the search with "Veg Mode", which stay in view, a strip of banners (our own first, then those of the admin), the categories, up to 16 open restaurants as "Recommended for you", and all restaurants that deliver here. The "Filters" button beside the title of the list opens the order of the list and the filters. While a filter is on, only the list shows.
-- "Under ₹150" lists dishes below that price under the name of their restaurant, at most 60. "Dining" lists the restaurants with address, menu and directions, without booking a table.
+- "Under ₹150" lists dishes below that price under the name of their restaurant, at most 60. "Dining" lists the restaurants with address and directions. "Book table" opens one with its menu, photos and details, where the customer picks guests, day and time. Nothing is booked and "Pay bill" is always empty: the server has no tables or dining bills yet.
 - Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
 - The restaurant page: the name and details on plain white without the cover photo, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
 - The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.

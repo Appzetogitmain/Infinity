@@ -3,11 +3,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { StyleProp, TextStyle } from 'react-native'
-import { ArrowRight, CirclePause, IndianRupee, Play, Power, TrendingUp, Wallet } from 'lucide-react-native'
+import { ArrowRight, IndianRupee, Play, Power, TrendingUp, Wallet } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 import { linePath, niceScale, shortRupees } from './chartMath'
-import { colors, fs, heroTone, shadow, statTones } from './theme'
+import { colors, fs, shadow } from './theme'
 import { Segment } from './ui'
 import { useLandings } from './walletSpot'
 
@@ -78,52 +78,51 @@ const states = {
 } as const
 
 /**
- * Whether the shop takes orders, with one big button to go online or offline. During a break the button ends it.
- * `onBreak` adds the small "Take a break" under the title.
+ * Whether the shop takes orders, with one big button to go online or offline.
  */
-export function StatusCard({ state, title, sub, disabled, onPress, onBreak }: {
+export function StatusCard({ state, title, sub, disabled, onPress }: {
   state: ShopState
   title: string
   sub?: string | undefined
   disabled: boolean
   onPress: () => void
-  onBreak?: (() => void) | undefined
 }) {
-  const { word, fill, card, edge } = states[state]
+  const { card, edge } = states[state]
+  return (
+    <View style={[styles.status, { backgroundColor: card, borderColor: edge }]}>
+      <View style={styles.fill}>
+        <NativeText numberOfLines={1} style={styles.statusTitle}>{title}</NativeText>
+        {sub ? <NativeText numberOfLines={2} style={styles.note}>{sub}</NativeText> : null}
+      </View>
+      <OnlineToggle disabled={disabled} onPress={onPress} state={state} />
+    </View>
+  )
+}
+
+/** The big button to go online or offline. During a break it ends the break. */
+export function OnlineToggle({ state, disabled, onPress }: { state: ShopState; disabled: boolean; onPress: () => void }) {
+  const { word, fill } = states[state]
   const isOn = state === 'on'
   const [slide] = useState(() => new Animated.Value(isOn ? 1 : 0))
   useEffect(() => {
     Animated.spring(slide, { friction: 7, tension: 80, toValue: isOn ? 1 : 0, useNativeDriver: true }).start()
   }, [isOn, slide])
   const Icon = state === 'paused' ? Play : Power
-
   return (
-    <View style={[styles.status, { backgroundColor: card, borderColor: edge }]}>
-      <View style={styles.fill}>
-        <NativeText numberOfLines={1} style={styles.statusTitle}>{title}</NativeText>
-        {sub ? <NativeText numberOfLines={2} style={styles.note}>{sub}</NativeText> : null}
-        {onBreak && (
-          <Pressable accessibilityLabel="Take a break" accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} hitSlop={8} onPress={onBreak} style={styles.break}>
-            <CirclePause color={colors.accent} size={13} />
-            <NativeText style={styles.breakText}>Take a break</NativeText>
-          </Pressable>
-        )}
-      </View>
-      <Pressable
-        accessibilityLabel={state === 'paused' ? 'Resume orders now' : 'Take orders'}
-        accessibilityRole={state === 'paused' ? 'button' : 'switch'}
-        accessibilityState={state === 'paused' ? { disabled } : { checked: isOn, disabled }}
-        disabled={disabled}
-        onPress={onPress}
-        style={[styles.track, { backgroundColor: fill, boxShadow: isOn ? `0px 4px 12px ${colors.success}55` : 'none' }, disabled && styles.dim]}
-      >
-        {/* The word stands on the side the knob has left. */}
-        <NativeText style={[styles.trackText, isOn ? { left: INSET, right: KNOB + INSET } : { left: KNOB + INSET, right: INSET }]}>{word}</NativeText>
-        <Animated.View style={[styles.knob, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, TRACK - KNOB - INSET * 2] }) }] }]}>
-          <Icon color={fill} size={15} strokeWidth={3} />
-        </Animated.View>
-      </Pressable>
-    </View>
+    <Pressable
+      accessibilityLabel={state === 'paused' ? 'Resume orders now' : 'Take orders'}
+      accessibilityRole={state === 'paused' ? 'button' : 'switch'}
+      accessibilityState={state === 'paused' ? { disabled } : { checked: isOn, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.track, { backgroundColor: fill }, disabled && styles.dim]}
+    >
+      {/* The word stands on the side the knob has left. */}
+      <NativeText style={[styles.trackText, isOn ? { left: INSET, right: KNOB + INSET } : { left: KNOB + INSET, right: INSET }]}>{word}</NativeText>
+      <Animated.View style={[styles.knob, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, TRACK - KNOB - INSET * 2] }) }] }]}>
+        <Icon color={fill} size={15} strokeWidth={3} />
+      </Animated.View>
+    </Pressable>
   )
 }
 
@@ -135,23 +134,16 @@ const AROUND = 2 * Math.PI * RADIUS
 /** A circle that fills up as today's sales come near those of yesterday, and turns green when they pass them. */
 function Ring({ percent }: { percent: number }) {
   const now = useTween(percent)
-  const id = `ring${useId().replace(/\W/g, '')}`
-  const shades = percent >= 100 ? ['#34D399', colors.success] : heroTone.ring
   return (
     <View accessibilityLabel={`${percent}% of yesterday's sales`} accessible style={styles.ring}>
       <Svg height={RING} width={RING}>
-        <Defs>
-          <LinearGradient id={id} x1="0" x2="1" y1="0" y2="1">
-            {shades.map((shade, i) => <Stop key={shade} offset={i / (shades.length - 1)} stopColor={shade} />)}
-          </LinearGradient>
-        </Defs>
-        <Circle cx={RING / 2} cy={RING / 2} fill={colors.surface} r={RADIUS} stroke="rgba(124,58,237,0.12)" strokeWidth={STROKE} />
+        <Circle cx={RING / 2} cy={RING / 2} fill={colors.surface} r={RADIUS} stroke={colors.surfaceLight} strokeWidth={STROKE} />
         <Circle
           cx={RING / 2}
           cy={RING / 2}
           fill="none"
           r={RADIUS}
-          stroke={`url(#${id})`}
+          stroke={percent >= 100 ? colors.success : colors.accent}
           strokeDasharray={`${AROUND} ${AROUND}`}
           strokeDashoffset={AROUND * (1 - Math.min(100, now) / 100)}
           strokeLinecap="round"
@@ -192,14 +184,9 @@ export function SalesHero({ sales, yesterday, earned, money, note }: {
 
   return (
     <View style={styles.hero}>
-      <Shade shades={heroTone.wash} />
       <View style={styles.heroTop}>
         <View style={styles.heroIcon}>
-          <Shade shades={heroTone.mark} />
-          {/* In a view of its own, or the browser draws the fill over the icon. */}
-          <View>
-            <IndianRupee color={colors.white} size={16} strokeWidth={2.5} />
-          </View>
+          <IndianRupee color={colors.accent} size={16} strokeWidth={2.5} />
         </View>
         <View style={styles.fill}>
           <NativeText accessibilityRole="header" style={styles.heroTitle}>Today&apos;s sales</NativeText>
@@ -227,8 +214,8 @@ export function SalesHero({ sales, yesterday, earned, money, note }: {
       <View style={styles.heroRow}>
         <View style={styles.heroCell}>
           <View style={styles.cellTop}>
-            <View style={[styles.cellIcon, { backgroundColor: statTones.green.to }]}>
-              <Wallet color={statTones.green.ink} size={12} />
+            <View style={styles.cellIcon}>
+              <Wallet color={colors.accent} size={12} />
             </View>
             <NativeText style={styles.note}>You earned</NativeText>
           </View>
@@ -236,8 +223,8 @@ export function SalesHero({ sales, yesterday, earned, money, note }: {
         </View>
         <View style={styles.heroCell}>
           <View style={styles.cellTop}>
-            <View style={[styles.cellIcon, { backgroundColor: statTones.orange.to }]}>
-              <TrendingUp color={statTones.orange.ink} size={12} />
+            <View style={styles.cellIcon}>
+              <TrendingUp color={colors.accent} size={12} />
             </View>
             <NativeText style={styles.note}>Sales yesterday</NativeText>
           </View>
@@ -249,25 +236,8 @@ export function SalesHero({ sales, yesterday, earned, money, note }: {
   )
 }
 
-/** A fill that runs through the shades, from the top left to the bottom right. */
-function Shade({ shades }: { shades: readonly string[] }) {
-  const id = `shade${useId().replace(/\W/g, '')}`
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Svg height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 100 100" width="100%">
-        <Defs>
-          <LinearGradient id={id} x1="0" x2="1" y1="0" y2="1">
-            {shades.map((shade, i) => <Stop key={shade} offset={i / (shades.length - 1)} stopColor={shade} />)}
-          </LinearGradient>
-        </Defs>
-        <Rect fill={`url(#${id})`} height="100" width="100" />
-      </Svg>
-    </View>
-  )
-}
-
-/** One figure of the day, on a light card of its own colour. Two stand next to each other. */
-export function Kpi({ icon: Icon, label, value, format = String, money = false, note, tone }: {
+/** One figure of the day, on a white card. Two stand next to each other. */
+export function Kpi({ icon: Icon, label, value, format = String, money = false, note }: {
   icon: LucideIcon
   label: string
   /** Undefined until it is known. */
@@ -275,17 +245,14 @@ export function Kpi({ icon: Icon, label, value, format = String, money = false, 
   format?: (value: number) => string
   money?: boolean
   note: string
-  tone: keyof typeof statTones
 }) {
-  const { from, to, edge, ink } = statTones[tone]
   return (
-    <View accessibilityLabel={`${label}: ${value === undefined ? 'loading' : format(value)}. ${note}`} accessible style={[styles.kpi, { backgroundColor: from, borderColor: edge }]}>
-      <Shade shades={[from, to]} />
+    <View accessibilityLabel={`${label}: ${value === undefined ? 'loading' : format(value)}. ${note}`} accessible style={styles.kpi}>
       <View style={styles.kpiIcon}>
-        <Icon color={ink} size={16} strokeWidth={2.4} />
+        <Icon color={colors.accent} size={16} strokeWidth={2.4} />
       </View>
       <View style={styles.fill}>
-        {value === undefined ? <NativeText style={[styles.kpiValue, { color: ink }]}>–</NativeText> : <Count format={format} money={money} style={[styles.kpiValue, { color: ink }]} value={value} />}
+        {value === undefined ? <NativeText style={styles.kpiValue}>–</NativeText> : <Count format={format} money={money} style={styles.kpiValue} value={value} />}
         <NativeText numberOfLines={1} style={styles.kpiLabel}>{label}</NativeText>
         <NativeText numberOfLines={1} style={styles.kpiNote}>{note}</NativeText>
       </View>
@@ -445,22 +412,20 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   status: { alignItems: 'center', borderRadius: 18, borderWidth: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
   statusTitle: { color: colors.text, fontSize: fs.card, fontWeight: '700' },
-  break: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 4, marginTop: 3 },
-  breakText: { color: colors.accent, fontSize: fs.secondary, fontWeight: '600' },
   track: { borderRadius: 18, height: KNOB + INSET * 2, padding: INSET, width: TRACK },
   trackText: { color: colors.white, fontSize: fs.body, fontWeight: '800', lineHeight: KNOB + INSET * 2, position: 'absolute', textAlign: 'center', top: 0 },
   knob: { alignItems: 'center', backgroundColor: colors.white, borderRadius: KNOB / 2, height: KNOB, justifyContent: 'center', width: KNOB },
   dim: { opacity: 0.55 },
-  hero: { backgroundColor: heroTone.wash[0], borderColor: heroTone.edge, borderRadius: 22, borderWidth: 1, gap: 14, overflow: 'hidden', padding: 16, ...shadow },
+  hero: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 22, borderWidth: 1, gap: 14, padding: 16, ...shadow },
   heroTop: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  heroIcon: { alignItems: 'center', borderRadius: 12, height: 34, justifyContent: 'center', overflow: 'hidden', width: 34 },
+  heroIcon: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 12, height: 34, justifyContent: 'center', width: 34 },
   heroTitle: { color: colors.text, fontSize: fs.card, fontWeight: '700' },
   live: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 12, flexDirection: 'row', gap: 5, paddingHorizontal: 10, paddingVertical: 4 },
   liveDot: { backgroundColor: colors.success, borderRadius: 3, height: 6, width: 6 },
   liveText: { color: colors.success, fontSize: fs.label, fontWeight: '700' },
   heroMiddle: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: RING },
-  heroValue: { color: heroTone.ink, fontSize: 36, fontVariant: ['tabular-nums'], fontWeight: '800', letterSpacing: -0.5 },
-  compare: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.8)', borderRadius: 10, flexDirection: 'row', gap: 4, marginTop: 4, paddingHorizontal: 8, paddingVertical: 4 },
+  heroValue: { color: colors.text, fontSize: 36, fontVariant: ['tabular-nums'], fontWeight: '800', letterSpacing: -0.5 },
+  compare: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: colors.surfaceLight, borderRadius: 10, flexDirection: 'row', gap: 4, marginTop: 4, paddingHorizontal: 8, paddingVertical: 4 },
   compareAhead: { backgroundColor: '#E7F8F0' },
   compareText: { color: colors.textSecondary, fontSize: fs.label, fontWeight: '700' },
   compareTextAhead: { color: colors.success },
@@ -469,14 +434,14 @@ const styles = StyleSheet.create({
   ringValue: { color: colors.text, fontSize: fs.amount, fontVariant: ['tabular-nums'], fontWeight: '800' },
   ringLabel: { color: colors.textSecondary, fontSize: 9 },
   heroRow: { flexDirection: 'row', gap: 10 },
-  heroCell: { backgroundColor: 'rgba(255,255,255,0.8)', borderRadius: 14, flex: 1, gap: 4, padding: 12 },
+  heroCell: { borderColor: colors.border, borderRadius: 14, borderWidth: 1, flex: 1, gap: 4, padding: 12 },
   cellTop: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  cellIcon: { alignItems: 'center', borderRadius: 7, height: 20, justifyContent: 'center', width: 20 },
+  cellIcon: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 7, height: 20, justifyContent: 'center', width: 20 },
   heroNumber: { color: colors.text, fontSize: fs.section, fontVariant: ['tabular-nums'], fontWeight: '800' },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpi: { alignItems: 'center', borderRadius: 16, borderWidth: 1, flexBasis: '47%', flexDirection: 'row', flexGrow: 1, gap: 9, overflow: 'hidden', padding: 10 },
-  kpiIcon: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 11, height: 32, justifyContent: 'center', width: 32 },
-  kpiValue: { fontSize: fs.title, fontVariant: ['tabular-nums'], fontWeight: '800' },
+  kpi: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 16, borderWidth: 1, flexBasis: '47%', flexDirection: 'row', flexGrow: 1, gap: 9, padding: 10 },
+  kpiIcon: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 11, height: 32, justifyContent: 'center', width: 32 },
+  kpiValue: { color: colors.text, fontSize: fs.title, fontVariant: ['tabular-nums'], fontWeight: '800' },
   kpiLabel: { color: colors.text, fontSize: fs.secondary, fontWeight: '700' },
   kpiNote: { color: colors.textSecondary, fontSize: fs.meta },
   note: { color: colors.textSecondary, fontSize: fs.label },

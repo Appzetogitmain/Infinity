@@ -19,7 +19,7 @@ export function InsightsPage({ store, onBack }: { store: OwnedStoreDto; onBack: 
   const most = data?.topProducts[0]?.quantity ?? 0
 
   return (
-    <Page onBack={onBack} onRefresh={reload} tail={<Choices dark label="Period" onPress={setPeriod} options={periods} value={period} />} title="Insights">
+    <Page onBack={onBack} onRefresh={reload} tail={<Choices inBar label="Period" onPress={setPeriod} options={periods} value={period} />} title="Insights">
       {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
       {data && error && <Text tone="danger">{error}</Text>}
       {data && (

@@ -1,0 +1,16 @@
+/// Time that is taken of a person, chair or room, for every module that books by time (core/booking).
+/// One booking can have several rows. They are deleted when the time is given back.
+model BookedTime {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  module     String
+  /// The id of the person, chair or room in its module.
+  resourceId String   @map("resource_id") @db.Uuid
+  orderId    String?  @map("order_id") @db.Uuid
+  startAt    DateTime @map("start_at") @db.Timestamptz(3)
+  endAt      DateTime @map("end_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([resourceId, startAt])
+  @@index([orderId])
+  @@map("booked_times")
+}

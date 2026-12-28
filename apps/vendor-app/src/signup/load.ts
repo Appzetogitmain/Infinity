@@ -14,14 +14,22 @@ const owns = (path: string) =>
     }
   )
 
+/** Where each built module lists the partner's own businesses. */
+const businesses: readonly (readonly [PartnerService, string])[] = [
+  ['restaurant', '/food/partner/restaurants'],
+  ['seller', '/grocery/partner/stores'],
+  ['fitness', '/fitness/partner/venues'],
+  ['pet-care', '/pet-care/partner/providers'],
+  ['beauty', '/beauty/partner/salons'],
+]
+
 /** Everything that decides what the partner sees: their sign-up and the businesses that already run. */
 export async function loadPartner() {
-  const [signup, restaurant, store] = await Promise.all([
+  const [signup, ...has] = await Promise.all([
     api('/partner/signup', partnerSignupSchema),
-    owns('/food/partner/restaurants'),
-    owns('/grocery/partner/stores'),
+    ...businesses.map(([, path]) => owns(path)),
   ])
-  const running: PartnerService[] = [...(restaurant ? (['restaurant'] as const) : []), ...(store ? (['seller'] as const) : [])]
+  const running: PartnerService[] = businesses.filter((_, index) => has[index]).map(([service]) => service)
   return { running, signup }
 }
 export type Partner = Awaited<ReturnType<typeof loadPartner>>

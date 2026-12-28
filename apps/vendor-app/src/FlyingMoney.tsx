@@ -9,7 +9,7 @@ const LIGHT_AFTER_MS = 99
 const LIGHT_MS = 1188
 const CLOSE_MS = 900 // glides back to where it began, which ends the round
 const HOVER_MS = 250
-const AWAY_MS = 650 // up into the wallet
+const AWAY_MS = 650 // up to the corner
 const FLAP_MS = 320
 const STEPS = 80 // of the round
 
@@ -62,7 +62,7 @@ const way = Array.from({ length: STEPS + 1 }, (_, i) => {
 /** As the animation moves the light: a little steady, mostly easing in and out. */
 const likeTheLight = (t: number) => 0.3 * t + 0.7 * t * t * (3 - 2 * t)
 
-/** 💸 draws the infinity road, goes once round it and flies up into the wallet of the top bar. */
+/** 💸 draws the infinity road, goes once round it and flies up to the corner of the top bar. */
 export function FlyingMoney({
   width,
   to,
@@ -71,7 +71,7 @@ export function FlyingMoney({
 }: {
   /** How wide the splash animation under it is drawn. */
   width: number
-  /** The wallet in the top bar, measured from the top left of the animation. */
+  /** Where it ends, measured from the top left of the animation. */
   to: { x: number; y: number }
   /** True once the animation has started. */
   isRunning: boolean

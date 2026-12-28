@@ -1,13 +1,19 @@
+import { beautyAdmin } from '../modules/beauty/admin'
+import { fitnessAdmin } from '../modules/fitness/admin'
 import { foodAdmin } from '../modules/food/admin'
 import { groceryAdmin } from '../modules/grocery/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
+import { petCareAdmin } from '../modules/pet-care/admin'
 import type { ModuleAdmin } from './moduleAdmin'
 
 /** Add a module's admin menu here and its pages appear. */
 export const moduleAdmins: Record<string, ModuleAdmin> = {
+  [beautyAdmin.id]: beautyAdmin,
   [foodAdmin.id]: foodAdmin,
+  [fitnessAdmin.id]: fitnessAdmin,
   [groceryAdmin.id]: groceryAdmin,
   [mobilityAdmin.id]: mobilityAdmin,
+  [petCareAdmin.id]: petCareAdmin,
 }
 
 export const pathOf = (id: string, slug: string) => `/admin/modules/${id}${slug ? `/${slug}` : ''}`

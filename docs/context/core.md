@@ -15,28 +15,38 @@
 - Module on/off switches
 - Order sounds (`core/media/sounds.ts`): `GET /sounds/order` without login, and add, choose and delete under `/developer/order-sounds` (MP3, WAV, OGG or M4A, at most 1 MB). Saving needs `ENCRYPTION_KEY`; without it the built-in sound rings. Unit tests only.
 - Asking delivery partners again (`core/dispatch/calls.ts`), kept in the API's memory: a restart forgets it, and it works with one API process only
+- Booking (`core/booking`): opening hours, free times and a calendar in which one person or chair cannot be booked twice. Beauty is the first module that uses it. Unit tests only; its tables are in a migration that is not applied yet, see In progress.
 - Audit log for staff actions
 - Developer keys, stored encrypted in the database. Needs `ENCRYPTION_KEY`.
 
 ## In progress
 
 - The payments, location and driver changes are on `feature/M01-taxi`. They need the head's review.
+- Booking and the migrations `20261227100000_beauty` (11 new tables, nothing changed or removed) and `20261228100000_beauty_rooms` (adds `kind` to `beauty_chairs`) need the head's review. They are **not applied to any database**: make a backup and push it to `main` first.
 
 ## Next
 
 - Raise the API limit of 120 requests a minute for each IP address, or count by account. Many phones can share one address on a mobile network.
-- Notifications, booking and the other empty core folders
+- Notifications and the other empty core folders
 
 ## Blocked
 
 - Notifications are not built
 - Only staff can upload photos (`core/media/files.ts`). Drivers and customers cannot yet.
-- Online payment needs Razorpay keys and the webhook secret in the developer panel
-- Google refuses road distance until the Routes API is switched on for the key in Google Cloud
+- Razorpay test keys are saved (2026-12-26). The webhook secret is still missing in the developer panel, so a payment is only booked when the app reports it
 
 ## Log
 
 - 2026-12-26, shubhamjamliya: added partner sign-up with documents (`/partner/signup`, `/admin/partners`). Four new tables (`partner_profiles`, `partner_applications`, `partner_documents`, `partner_settings`), migration `20261228090000_partner_signup`, applied to `infinity_dev`. Pull and run `npx prisma generate`. Only the app asks for an approval: the Food and Grocery APIs do not check it, and a restaurant or store still needs its own approval. Needs the head's review.
+- 2026-12-28, pet care developer: one more table in `pet-care.prisma` for daycare trials. The migration `20261231090000_pet_daycare` only adds, and has not run on any database.
+- 2026-12-28, pet care developer: one relation line for boarding stays on `Order` in `core.prisma`, and 5 new tables in `pet-care.prisma`. The migration `20261230090000_pet_stays` only adds, and has not run on any database. No core code changed.
+- 2026-12-28, pet care developer: a new job `pet-care.time-limits` in `backend/src/jobs/index.ts` runs each minute. It needs the tables of `20261229090000_pet_care`, which has not run on any database. No core code changed.
+- 2026-12-28, rituRajsinghchouhan: migration `20261229100000_beauty_release_2` is written for Beauty and not applied. Only Beauty tables; the `Order` model has one more relation, without a column. The worker has a new job `beauty.sweep-sales`.
+- 2026-12-28, rituRajsinghchouhan: migration `20261228100000_beauty_rooms` is written for Beauty and not applied. Only Beauty tables; `core/booking` did not change.
+- 2026-12-26, pet care developer: two relation lines for Pet Care on `Order` in `core.prisma`, and 18 new tables in `pet-care.prisma`. The migration `20261229090000_pet_care` has not run on any database. No core code changed.
+- 2026-12-26, rituRajsinghchouhan: added `core/booking` (hours, free times, calendar) with its tables, for every module that sells time. Migration `20261227100000_beauty` is not applied yet.
+- 2026-12-26, ratneshranve: `20261229090000_fitness_release_2` on `feature/M07-fitness-release-2` adds 6 tables for Fitness and changes no other. **Not applied.** Needs Ankit's approval.
+- 2026-12-26, ratneshranve: new tables for Fitness in `fitness.prisma`, two relation lines on `Order` in `core.prisma` and the job `fitness.sweep` (every minute), on `feature/M07-fitness`. The migration `20261228090000_fitness` only adds tables and is applied to `infinity_dev`. That database also has `20261228090000_partner_signup`, which is on no pushed branch: whoever made it should push it. Until both are on `main`, use `db:deploy`, because `db:migrate` may ask to reset; answer no. Run `npx prisma generate` after pulling. Needs the head's review.
 - 2026-12-26, shubhamjamliya: the website sound is kept in `app_settings` (`LANDING_SOUND`), with no database change: `/developer/landing-sound` to set, switch and delete it, and the open `GET /sounds/landing` that the website asks every 30 seconds (`core/media/sounds.ts`). Up to 5 MB.
 - 2026-12-25, shubhamjamliya: added push notifications (`core/notifications/push.ts`, `PUT /accounts/push-device`, table `push_devices`, migration `20261227090000_push_devices`, not yet applied). They send with the Firebase service account of the developer panel; Google accepted it in a validate-only test. Food, Grocery and Mobility call them for new orders and requests.
 - 2026-12-25, Ankit: Default OTP is switched off in `infinity_dev`, which the live site uses. Leave it off, and use Test phones in the developer panel for tests.

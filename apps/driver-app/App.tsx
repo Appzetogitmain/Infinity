@@ -6,6 +6,7 @@ import { EarningsScreen } from './src/EarningsScreen'
 import { HomeScreen } from './src/HomeScreen'
 import { LoginScreen } from './src/LoginScreen'
 import { ProfileScreen } from './src/ProfileScreen'
+import { RequestBar } from './src/RequestBar'
 import { ReviewScreen } from './src/ReviewScreen'
 import { SignUpScreen } from './src/SignUpScreen'
 import { Splash } from './src/Splash'
@@ -218,13 +219,16 @@ function Approved({
     }
   }
 
-  // What the driver closed without an answer. A delivery that is sent again has a new key.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
+  // Requests the driver made small. They stay in a bar and do not ring again. A new one opens at full size.
+  const [small, setSmall] = useState<ReadonlySet<string>>(() => new Set())
+  const [quiet, setQuiet] = useState<ReadonlySet<string>>(() => new Set())
   const waiting = [...offers.map((offer) => offer.rideId), ...deliveries.offers.map(ringKey)]
   const isAway = route !== undefined || tab !== 'home' || ride !== null
-  const hasSheet = isAway && waiting.some((key) => !hidden.has(key))
-  const closeSheet = () => {
-    setHidden((now) => new Set([...now, ...waiting]))
+  const isSmall = waiting.every((key) => small.has(key))
+  const makeSmall = (next: boolean) => {
+    setSmall(new Set(next ? waiting : []))
+    if (!next) return
+    setQuiet((now) => new Set([...now, ...waiting]))
     deliveries.silence(deliveries.offers)
   }
 
@@ -235,7 +239,7 @@ function Approved({
   /** Rings until the driver answers or the offer ends, while the bell is on. */
   useOrderRing(
     isAlerting &&
-      (offers.some(({ askedPaise, rideId }) => askedPaise === null && !hidden.has(rideId)) || deliveries.ringing.length > 0)
+      (offers.some(({ askedPaise, rideId }) => askedPaise === null && !quiet.has(rideId)) || deliveries.ringing.length > 0)
   )
 
   const { phone } = session
@@ -301,12 +305,20 @@ function Approved({
         driver={driver}
         duty={duty}
         earnings={earnings}
+        isSmall={isSmall}
         mode={mode}
         onDuty={changeDuty}
+        onSmall={makeSmall}
         rides={{ ...rides, offers }}
       />
     )
   }
+
+  const bar = isAway && isSmall && waiting.length > 0 && (
+    <View style={[styles.bar, { paddingBottom: route ? insets.bottom + 10 : 32 }]}>
+      <RequestBar deliveries={deliveries.offers} offers={offers} onOpen={() => makeSmall(false)} />
+    </View>
+  )
 
   const page = () => {
     switch (route?.name) {
@@ -345,6 +357,7 @@ function Approved({
             {/* The top bar already stands below the status bar, so the page does not leave that room again. */}
             <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
               <View style={styles.tabPage}>{tabPage()}</View>
+              {bar}
               <TabBar mode={mode} onChange={setTab} tab={tab} />
             </SafeAreaInsetsContext.Provider>
           </>
@@ -374,8 +387,9 @@ function Approved({
   return (
     <TaxiProvider value={taxi}>
       {page()}
-      {hasSheet && (
-        <Sheet onClose={closeSheet} title={mode === 'rides' ? 'New ride for you' : 'New delivery for you'}>
+      {route && bar}
+      {isAway && !isSmall && (
+        <Sheet isFold onClose={() => makeSmall(true)} title={mode === 'rides' ? 'New ride for you' : 'New delivery for you'}>
           {offers.length > 0 && <Offers offers={offers} onAccepted={show} onChanged={rides.refresh} />}
           <DeliveryOffers deliveries={deliveries} from={duty.place} />
         </Sheet>
@@ -385,4 +399,8 @@ function Approved({
   )
 }
 
-const styles = StyleSheet.create({ root: { backgroundColor: color.night, flex: 1 }, tabPage: { flex: 1 } })
+const styles = StyleSheet.create({
+  root: { backgroundColor: color.night, flex: 1 },
+  tabPage: { flex: 1 },
+  bar: { backgroundColor: color.page, paddingHorizontal: 16, paddingTop: 10 }, // the tab bar lies over the last 22 points
+})

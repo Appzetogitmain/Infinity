@@ -1,0 +1,33 @@
+import { CalendarDays, LayoutDashboard, Scissors, Settings, ShoppingBag } from 'lucide-react'
+import type { ModuleAdmin } from '../../admin/moduleAdmin'
+import { SalesPage } from './admin/Sales'
+import { SalonRequestsPage, SalonsPage } from './admin/Salons'
+import { SettingsPage } from './admin/Settings'
+import { DashboardPage, VisitsPage } from './admin/Visits'
+
+/* The menu of the Beauty admin. Every page reads the module's API. */
+export const beautyAdmin: ModuleAdmin = {
+  id: 'beauty',
+  headings: [
+    ['', ['Dashboard']],
+    ['OPERATIONS', ['Visits', 'Packages, products, courses']],
+    ['PEOPLE', ['Salons']],
+    ['SYSTEM', ['Settings']],
+  ],
+  links: [
+    { slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage },
+    { slug: 'visits', label: 'Visits', icon: CalendarDays, Content: VisitsPage },
+    { slug: 'sales', label: 'Packages, products, courses', icon: ShoppingBag, Content: SalesPage },
+    { slug: 'settings', label: 'Settings', icon: Settings, Content: SettingsPage },
+  ],
+  groups: [
+    {
+      label: 'Salons',
+      icon: Scissors,
+      pages: [
+        { slug: 'salons', label: 'All Salons', Content: SalonsPage },
+        { slug: 'salons/requests', label: 'New Join Requests', Content: SalonRequestsPage },
+      ],
+    },
+  ],
+}

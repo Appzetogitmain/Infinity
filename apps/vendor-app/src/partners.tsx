@@ -1,8 +1,11 @@
 import type { ComponentType } from 'react'
 import { partnerServices } from '@shared/contracts/partners'
 import type { PartnerService } from '@shared/contracts/partners'
+import { BeautyPartner } from './modules/beauty'
+import { FitnessPartner } from './modules/fitness'
 import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
+import { PetCarePartner } from './modules/pet-care'
 import type { Prefill } from './signup/model'
 
 /** Every kind of partner: the services of the shared contract, so the server and the app have one list. */
@@ -25,6 +28,9 @@ export type PartnerModuleProps = {
  * A kind without a component can already sign up: `src/signup` collects the papers and an admin approves them.
  */
 export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerModuleProps>>> = {
+  'pet-care': PetCarePartner,
+  fitness: FitnessPartner,
   restaurant: Food,
   seller: GroceryPartner,
+  beauty: BeautyPartner,
 }

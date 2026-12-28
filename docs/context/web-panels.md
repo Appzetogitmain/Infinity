@@ -29,8 +29,8 @@
 ## Log
 
 - 2026-12-28, pet care developer: Pet Care pages for bookings, walks, incidents, reviews, partner payments, and prices and rules. Checked in a browser with a stand-in for the database.
-- 2026-12-26, pet care developer: first Pet Care pages: dashboard, partners, approvals and support. Its applications left the global page "Vendors". Checked in a browser with a stand-in for the database.
 - 2026-12-28, rituRajsinghchouhan: Beauty admin: a page for packages, products and courses, the check of a clinic licence for laser, and three new settings.
+- 2026-12-26, pet care developer: first Pet Care pages: dashboard, partners, approvals and support. Its applications left the global page "Vendors". Checked in a browser with a stand-in for the database.
 - 2026-12-26, rituRajsinghchouhan: added the Beauty admin pages (`src/modules/beauty`).
 - 2026-12-26, ratneshranve: Fitness has a page "Trainers & Coaches" to check certificates and who may teach children, on `feature/M07-fitness-release-2`.
 - 2026-12-26, ratneshranve: Fitness has a page "Activities & Pictures" for the tiles of the Customer app. Not tried with a real admin login.

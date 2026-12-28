@@ -39,8 +39,8 @@
 ## Log
 
 - 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.
-- 2026-12-26, pet care developer: the Pet Care card opens its module (`built` in `App.tsx`). It needs the tables of `20261229090000_pet_care`. Seen in the browser preview, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: Beauty has bridal, visits at home, packages, products, courses and laser. It needs a backend with the third Beauty migration. Tried only in the browser with stand-in answers.
+- 2026-12-26, pet care developer: the Pet Care card opens its module (`built` in `App.tsx`). It needs the tables of `20261229090000_pet_care`. Seen in the browser preview, not on a phone.
 - 2026-12-26, rituRajsinghchouhan: the Beauty card opens the new Beauty module. It needs a backend with `/beauty` and its migration.
 - 2026-12-26, ratneshranve: `FitnessModule` now takes `onLocation` and `onNotifications`, which open those pages of the app above it. Its colours are teal and lime. No new package.
 - 2026-12-26, ratneshranve: the Fitness card opens the new Fitness module, in the violet of its card, on `feature/M07-fitness`. No new package. Until the backend has its tables the pages show an error. On Node older than 22.18 `npm test` cannot read the `.ts` files: use `node --experimental-strip-types --test`.
@@ -58,8 +58,3 @@
 - 2026-12-24, ajaypanchal761: the location pages and the address form of Food and Grocery use Google through our server. For an address or a search use `lineAt` and `PlaceResults` of `src/PlaceSearch.tsx`. The list of nearby places and the map pictures stay on the free OpenStreetMap data, so no key is in the app.
 - 2026-12-24, ajaypanchal761: `Banners` of `makeLook` takes `dots` (false hides the dots) and `ratio` (its height for a width of 1). Without them it is as before, so Grocery did not change.
 - 2026-12-24, ajaypanchal761: tried the app on a phone with the development database: the local address in `src/api.ts`, `npm run dev` in `backend`, Metro, and `adb reverse` for ports 5000 and 8081. Only a debug build works this way, because a release build blocks `http`. Never commit the local address.
-- 2026-12-24, Ankit: the newest test APK, with Mobility, is built from the tag `customer-test-apk-6`. It has no real login, so pages that need an account, such as booking a ride or ordering, do not work in it. Never merge that tag.
-- 2026-12-24, Ankit: all work is on `main` and the other branches are deleted. The code of the test APKs is kept as the tag `archive/customer-test-login`, and the older phone login as `archive/customer-login`. Never merge either.
-- 2026-12-24, Ankit: opening Services or History from the profile now also closes the module below it, when the profile was opened from Food or Grocery.
-- 2026-12-24, Aman: added the Mobility module. New native package `react-native-razorpay`: run `npm install` and rebuild.
-- 2026-12-24, ajaypanchal761: added the location pages, wallet, services, history, notifications, edit profile, themes and languages, and joined them with the phone login and the Food module. The main colour of the app is teal, so Food is teal too (`color.purple` is now the colour of the theme). New native packages: run `npm install` and rebuild.

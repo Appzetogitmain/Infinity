@@ -5,7 +5,7 @@ import { dateOf } from '../days'
 import { packs } from '../packs.feature'
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 it('shows packs to pay, active and ended ones on the first page of the customer', async () => {
   const customerId = crypto.randomUUID()

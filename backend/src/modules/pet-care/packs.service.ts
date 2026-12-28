@@ -9,6 +9,7 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, dayOf, plusMinutes, today } from './days'
 import { unitsValue } from './money'
+import { stepNotice } from './notices'
 import { nextPackStates, packFlow as flow, type Actor } from './pet-care.flow'
 import * as pets from './pets.service'
 import { visible } from './providers.service'
@@ -162,6 +163,7 @@ async function lock(tx: Tx, id: string) {
 
 type Move = { id: string; to: PackState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: PackRow) => Promise<Prisma.PetPackUncheckedUpdateInput> }
 async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('pack', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -172,8 +174,10 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       await tx.petPack.update({ where: { orderId: id }, data })
+      notice.saved(before, { isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
 }
 /** Someone else did it at this very moment. */
 const ignoreConflict = (error: unknown) => {

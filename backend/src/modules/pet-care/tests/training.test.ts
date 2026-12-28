@@ -16,11 +16,12 @@ import { onPackPaid, packDue, settlePack } from '../packs.service'
 import { petCareRoutes } from '../pet-care.routes'
 import { keepTimeLimits } from '../time-limits'
 import { oldestAssessment } from '../training.view'
+import { told } from './told'
 
 /** Training through the real routes: the assessment, the plan, its lessons and the final summary, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -584,4 +585,14 @@ it('hides the phone number of the owner until the assessment is confirmed, and p
   const { data } = await call('admin', 'get', '/admin/training/plans')
   expect(adminPlanSchema.array().parse(data)).toMatchObject([{ state: 'offered', method: words.method, skills: 2, skillsDone: 0, trainer: { isPaused: false } }])
   expect(JSON.stringify(data)).not.toContain(words.goals)
+})
+
+describe('messages to the phone of the owner', () => {
+  it('tell about the plan, the homework and the end', async () => {
+    const { id, packId } = await paid()
+    await onPlan(id, 'post', '/homework', { text: 'Five minutes a day' })
+    expect(told(id).slice(0, 1)).toEqual(['Your training plan is ready'])
+    expect(told(id)).toContain('There is new homework')
+    expect(told(packId)).toEqual(['Your pack is ready'])
+  })
 })

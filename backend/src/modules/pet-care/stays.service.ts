@@ -13,6 +13,7 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { allow, mayRead } from './consents.service'
 import { dateOf, dayOf, momentOf, plusMinutes, today } from './days'
+import { stepNotice, tellCustomer } from './notices'
 import * as packs from './packs.service'
 import { holdsSpace, inCare, nextStayStates, stayFlow as flow, type Actor } from './pet-care.flow'
 import * as pets from './pets.service'
@@ -165,13 +166,16 @@ async function lock(tx: Tx, id: string) {
 
 async function savePaymentStatus(tx: Tx, id: string) {
   const row = await tx.petStay.findUniqueOrThrow({ where: { orderId: id }, include: stayParts })
-  await tx.petStay.update({ where: { orderId: id }, data: { paymentStatus: stayBill(row).paymentStatus } })
+  const { duePaise, paymentStatus } = stayBill(row)
+  await tx.petStay.update({ where: { orderId: id }, data: { paymentStatus } })
+  return { duePaise, payBy: row.payBy }
 }
 
 type Move = { id: string; to: StayState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: StayRow) => Promise<Prisma.PetStayUncheckedUpdateInput> }
 
 /** Changes the status when this person may do so, together with what belongs to it. */
 async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('stay', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -183,9 +187,11 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       const { packId } = await tx.petStay.update({ where: { orderId: id }, data })
       if (packId && (to === 'declined' || (to === 'cancelled' && actor === 'partner'))) await packs.giveTime(tx, packId)
-      await savePaymentStatus(tx, id)
+      const { duePaise, payBy } = await savePaymentStatus(tx, id)
+      notice.saved(before, { payBy, isDue: duePaise > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
 }
 /** Someone else did it at this very moment. */
 const ignoreConflict = (error: unknown) => {
@@ -363,6 +369,8 @@ export async function addUpdate(actorId: string, providerId: string, id: string,
   if (row.updates.length >= MAX_UPDATES) throw ApiError.conflict('This stay has too many updates.', 'TOO_MANY_UPDATES')
   await startCare(actorId, row)
   await db.petStayUpdate.create({ data: { ...input, orderId: id, day: dateOf(today())! } })
+  // Once a day is enough: a sitter of many pets writes all day.
+  if (!row.updates.some(({ day }) => dayOf(day) === today())) tellCustomer(row.order.customerId, id, 'There is news about your pet', 'Open the app to see it.')
   return getForPartner(providerId, id)
 }
 
@@ -402,17 +410,20 @@ export async function emergencyOver(actorId: string, providerId: string, id: str
 
 /** A vet bill counts at once up to the limit of the owner. Everything else waits for the owner. */
 export async function addExtra(providerId: string, id: string, { kind, name, amountPaise, receipt }: StayExtra) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
+  let isAgreed = false
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     mustBe(row, ...inCare)
     if (row.returnedAt) throw ApiError.conflict('The pet is home already.', 'TOO_LATE')
     if (row.lines.length >= 60) throw ApiError.conflict('This bill has too many lines.', 'TOO_MANY_LINES')
     const spent = row.lines.reduce((sum, line) => sum + (line.kind === 'vet' && line.status === 'approved' ? line.amountPaise : 0), 0)
-    const isAgreed = kind === 'vet' && spent + amountPaise <= row.vetLimitPaise
+    isAgreed = kind === 'vet' && spent + amountPaise <= row.vetLimitPaise
     await tx.petStayLine.create({ data: { orderId: id, kind, name, amountPaise, receipt, status: isAgreed ? 'approved' : 'proposed' } })
     await savePaymentStatus(tx, id)
   })
+  if (isAgreed) tellCustomer(order.customerId, id, 'There is a new bill for your stay', 'Open the app to see it.')
+  else tellCustomer(order.customerId, id, 'Please answer about an extra', 'It is charged only if you agree in the app.')
   return getForPartner(providerId, id)
 }
 
@@ -443,6 +454,7 @@ export async function giveBack(actorId: string, providerId: string, id: string, 
     await savePaymentStatus(tx, id)
   })
   await recordAudit(actorId, 'pet-care.stay.return', 'order', id, { contactId })
+  tellCustomer(found.order.customerId, id, 'Your pet was picked up', 'Please confirm in the app that it is back with you.')
   return getForPartner(providerId, id)
 }
 

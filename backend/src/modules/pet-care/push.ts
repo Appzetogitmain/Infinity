@@ -2,7 +2,7 @@ import type { Address } from '@contracts/addresses'
 import { db } from '@/config/database'
 import { pushClosed, pushRequest } from '@/core/notifications/push'
 
-/** Pushes to the Vendor app. Customers get none yet: their app does not take any. */
+/** Pushes to the Vendor app. Those to customers are in notices.ts. */
 
 const time = (at: Date) => at.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })
 

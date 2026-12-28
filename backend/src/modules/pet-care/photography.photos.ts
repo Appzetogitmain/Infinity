@@ -8,6 +8,7 @@ import { publishPhoto, removePaper, savePrivatePhoto } from './files'
 import { checkPortfolioRoom, dropPublic } from './photography.catalog'
 import { closeShoot } from './photography.push'
 import { isOver, lateDaysOf, lateOffOf, shootBill } from './photography.rules'
+import { tellCustomer } from './notices'
 import { change, find, ignoreConflict, lockOrder, move, read, type Tx, type Whose } from './photography.service'
 import { canDownload, stageFor, statusOf, termsOf, type ShootRow } from './photography.view'
 import { getSettings } from './settings.service'
@@ -62,13 +63,14 @@ export async function removePreview(providerId: string, id: string, photoId: str
 }
 /** From now on the owner chooses, and no day of that counts as late. */
 export async function sendPreviews(providerId: string, id: string) {
-  await find(id, { providerId })
+  const { order } = await find(id, { providerId })
   await change(id, async (_tx, row) => {
     mustBeAt(row, 'previews', previewsClosed)
     const { photos } = termsOf(row)
     if (row.files.length < photos) throw ApiError.conflict(`Add at least ${photos} previews. So many photos are in the package.`, 'TOO_FEW_PHOTOS')
     return { previewsAt: new Date(), lateDays: lateDaysOf(row, today()), deliverBy: null }
   })
+  tellCustomer(order.customerId, id, 'Choose your photos', 'The previews of your session are in the app.')
   return read(id, { providerId })
 }
 

@@ -16,12 +16,13 @@ import { addDays, dateOf, plusMinutes, today } from '../days'
 import { petCareRoutes } from '../pet-care.routes'
 import { keepTimeLimits } from '../time-limits'
 import { onWalkPaid } from '../walks.service'
+import { lastBody, told } from './told'
 
 /** Whole visits and walks through the real routes, from the first search to the payout. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
 // Nothing is sent to a phone.
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -393,5 +394,38 @@ describe('a walk', () => {
     expect(adminSummarySchema.parse((await call('admin', 'get', '/admin/summary')).data)).toMatchObject({ openIncidents: 0, pets: 1 })
     expect((await call('admin', 'get', '/admin/bookings?status=requested')).data).toHaveLength(1)
     expect((await call('admin', 'get', '/admin/walks')).data).toHaveLength(1)
+  })
+})
+
+describe('messages to the phone of the customer', () => {
+  it('tell each step of a visit, but not what the customer did', async () => {
+    const id = await confirmed()
+    expect(lastBody()).toMatch(/am\.$/)
+    await partner(id, 'check-in', checkIn)
+    await partner(id, 'start')
+    await partner(id, 'extras', { name: 'Bandage', amountPaise: 7_000 })
+    await partner(id, 'finish', { visitNote: 'Healthy dog' })
+    expect(told(id)).toEqual(['Your booking is confirmed', 'Your booking has started', 'Please answer about an extra', 'Your booking is finished'])
+    expect(lastBody()).toBe('Please pay the rest in the app.')
+  })
+  it('say that nobody answered, and nothing about an own cancellation', async () => {
+    const own = (await book()).data.id
+    expect((await call('asha', 'post', `/bookings/${own}/cancel`, { reason: 'Not needed any more' })).status).toBe(200)
+    expect(told()).toEqual([])
+    const late = (await book()).data.id
+    setTime('petBooking', { replyBy: new Date(Date.now() - 1) })
+    await keepTimeLimits()
+    await keepTimeLimits()
+    expect(told()).toEqual(['Your booking is not possible'])
+    expect(told(late)).toHaveLength(1)
+  })
+  it('say that the money is back only when some is', async () => {
+    const id = await confirmed()
+    await payOnline(id, 50_000)
+    await partner(id, 'cancel', { reason: 'The vet is ill' })
+    expect(lastBody()).toBe('Open the app to see why. Your refund is in your balance.')
+    const unpaid = await confirmed()
+    await partner(unpaid, 'cancel', { reason: 'The vet is ill' })
+    expect(lastBody()).toBe('Open the app to see why.')
   })
 })

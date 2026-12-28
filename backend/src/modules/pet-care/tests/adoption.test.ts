@@ -16,11 +16,12 @@ import { addMonths, ageGroupOf, marksOf, wildIn, yearsOld } from '../adoption.ru
 import { addDays, momentOf, plusMinutes, today } from '../days'
 import { petCareRoutes } from '../pet-care.routes'
 import { keepTimeLimits } from '../time-limits'
+import { told } from './told'
 
 /** Whole adoptions through the real routes, from the review of a listing to the follow-ups, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: vi.fn(async () => undefined) }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: vi.fn(async () => undefined) }))
 // The photos of these tests are real files, because the check for the same photo reads them.
 vi.hoisted(() => {
   process.env.STORAGE_ROOT = `${process.env.TMPDIR ?? '/tmp'}/pet-adoption-test-${process.pid}`
@@ -626,5 +627,22 @@ describe('an application that ended', () => {
     expect((await call('kind', 'post', `${at()}/listings/${listing}/switch`, { to: 'closed' })).status).toBe(200)
     expect(statuses.sort()).toEqual([[first, 'rejected'], [second, 'rejected']].sort())
     vi.mocked(pushClosed).mockImplementation(async () => undefined)
+  })
+})
+
+describe('messages to the phone of the applicant', () => {
+  it('tell each step, and the others kindly that it is over', async () => {
+    const listing = await listed()
+    const [other, id] = [await applied(listing, 'ravi'), await adopted(listing)]
+    await vi.waitFor(() => expect(told(other)).toEqual(['Your application has ended']))
+    expect(told(id)).toEqual(['The shelter is looking at your application', 'The shelter wants to meet you', 'Your application is approved', 'Welcome home'])
+  })
+  it('tell when nobody signed in time, and nothing when it was signed', async () => {
+    const [late, inTime] = [await met(await listed()), await signed(await listed({ name: 'Moti', story: 'A second dog with another story.' }), 'ravi')]
+    await shelterDoes(late, 'approve', agreement)
+    pass(30)
+    await keepTimeLimits()
+    expect(told(late).at(-1)).toBe('Your application has ended')
+    expect(told(inTime).at(-1)).toBe('Your application is approved')
   })
 })

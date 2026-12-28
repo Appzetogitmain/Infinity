@@ -3,6 +3,7 @@ import { db } from '@/config/database'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { plusMinutes } from './days'
+import { tellCustomer } from './notices'
 import { getSettings } from './settings.service'
 import { endReturn, find, getOrder, ignoreConflict, lock, move, pieceRefund } from './shop.orders'
 import { isFault, isSoldAgain, returnRefund, takeFrom } from './shop.rules'
@@ -73,6 +74,7 @@ async function lockReturn(tx: Tx, id: string, status: readonly string[]) {
 /** Yes: the item may come back. The size that is wanted is kept for the owner. */
 async function approve(id: string, answer: string, isBySystem = false) {
   const { shop } = await getSettings()
+  const { order } = await find(id, null)
   await db.$transaction(async (tx) => {
     const row = await lockReturn(tx, id, ['requested'])
     const { offerId, quantity } = row.shopReturn!
@@ -91,6 +93,7 @@ async function approve(id: string, answer: string, isBySystem = false) {
     }
     await tx.petShopReturn.update({ where: { orderId: id }, data: change })
   })
+  tellCustomer(order.customerId, id, 'You can send it back', 'Open the app to see what to do now.')
 }
 
 /** The item is back and can be sold again, except food and what is damaged. */

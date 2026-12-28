@@ -11,6 +11,7 @@ import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, plusMinutes, today } from './days'
+import { stepNotice } from './notices'
 import { stayFlow as flow, type Actor } from './pet-care.flow'
 import { sealed } from './pets.service'
 import { visible } from './providers.service'
@@ -144,6 +145,7 @@ export async function lock(tx: Tx, id: string) {
 type Move = { id: string; to: SittingState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: SittingRow) => Promise<Prisma.PetSittingUncheckedUpdateInput> }
 /** Changes the status when this person may do so, together with what belongs to it. In `save` the status is already the new one. */
 export async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('sitting', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -153,9 +155,11 @@ export async function move({ id, to, actor, actorId, reason, save }: Move) {
       const data = (await save?.(tx, await lock(tx, id))) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
-      await tx.petSitting.update({ where: { orderId: id }, data })
+      const after = await tx.petSitting.update({ where: { orderId: id }, data, include: { claims: true, visits: true } })
+      notice.saved(before, { payBy: after.payBy, isDue: sittingDue(after, to) > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
 }
 /** Someone else did it at this very moment. */
 export const ignoreConflict = (error: unknown) => {

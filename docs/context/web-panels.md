@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: removed the Global > Customers pages that could never show data: Customer Complaints and Subscribed Users (no app or website sends them), Support Deposits, Deletion Requests and Bulk Upload (no server). The server routes stay.
 - 2026-12-28, shubhamjamliya: removed **Locations** and **Franchise** from Global > Setup (empty pages with no backend).
 - 2026-12-28, shubhamjamliya: the module box of the admin sidebar opens its list when the mouse is over it; a click still works.
 - 2026-12-28, shubhamjamliya: **Modules Toggle** is now one switch card for each module (shown or hidden for customers). The category form and table are removed; the category API stays. Needs the new backend.

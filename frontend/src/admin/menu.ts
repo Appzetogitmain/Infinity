@@ -1,6 +1,6 @@
 import {
   Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History,
-  LifeBuoy, Mail, Map as MapIcon, MessageSquare, MessageSquareWarning, PiggyBank, Siren, Trash2, Upload, Star, Headset, LayoutDashboard, Newspaper,
+  LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
@@ -28,12 +28,7 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     links: [
       { to: '/admin/customers', label: 'All Customers', icon: Users },
       { to: '/admin/customers/blocked', label: 'Blocked Customers', icon: UserX },
-      { to: '/admin/customers/complaints', label: 'Customer Complaints', icon: MessageSquareWarning },
       { to: '/admin/customers/ride-balances', label: 'Ride Balances', icon: Wallet },
-      { to: '/admin/customers/subscribers', label: 'Subscribed Users', icon: Mail },
-      { to: '/admin/customers/support-deposits', label: 'Support Deposits', icon: PiggyBank },
-      { to: '/admin/customers/deletion-requests', label: 'Deletion Requests', icon: Trash2 },
-      { to: '/admin/customers/bulk-upload', label: 'Bulk Upload', icon: Upload },
     ],
   },
   {

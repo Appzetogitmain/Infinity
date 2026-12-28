@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import type { z } from 'zod'
 import type { cancelForSchema } from '@contracts/pet-care/admin'
-import type { CheckInStay, contactsSchema, NotTaken, readyStaySchema, RequestStay, ReturnStay, StayDto, StayExtra, StayState, StayUpdateInput } from '@contracts/pet-care/stays'
+import type { CheckInStay, contactsSchema, NotTaken, readyStaySchema, RequestStay, ReturnStay, StayDto, StayExtra, StayState, StayUpdateInput, TrialInput } from '@contracts/pet-care/stays'
 import { MAX_NIGHTS } from '@contracts/pet-care/stays'
 import { vaccineNames } from '@contracts/pet-care'
 import { db } from '@/config/database'
@@ -12,13 +12,13 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { allow, mayRead } from './consents.service'
 import { dateOf, dayOf, momentOf, plusMinutes, today } from './days'
-import { inCare, nextStayStates, stayFlow as flow, type Actor } from './pet-care.flow'
+import { holdsSpace, inCare, nextStayStates, stayFlow as flow, type Actor } from './pet-care.flow'
 import * as pets from './pets.service'
 import { visible } from './providers.service'
 import { closeStay, tellStay } from './push'
 import { getSettings } from './settings.service'
 import { checkDays, fits, freeIn, missingFor } from './spaces.service'
-import { daysBetween, lateCharge, stayRefund } from './stays.rules'
+import { lateCharge, nightsOf, stayRefund } from './stays.rules'
 import { lacksUpdate, paidFor, stayBill, stayDtos, stayParts, stayStatus, type StayRow } from './stays.view'
 
 /** A stay from the request to the pet being home again. */
@@ -82,7 +82,7 @@ export async function request(customer: Account, providerId: string, input: Requ
   const { firstDay, lastDay, contacts, emergency } = input
   const days = { firstDay, lastDay }
   checkDays(days)
-  const nights = daysBetween(firstDay, lastDay)
+  const nights = nightsOf(firstDay, lastDay)
   if (nights > MAX_NIGHTS) throw ApiError.validation({ lastDay: `A stay is at most ${MAX_NIGHTS} nights.` })
   const [pet, provider, space, settings] = await Promise.all([
     pets.get(customerId, input.petId),
@@ -91,11 +91,13 @@ export async function request(customer: Account, providerId: string, input: Requ
     getSettings(),
   ])
   if (!provider || !space) throw ApiError.notFound('Space')
+  const isDaycare = space.kind === 'daycare'
+  if (isDaycare !== (firstDay === lastDay)) throw ApiError.validation({ lastDay: isDaycare ? 'Daycare is booked day by day.' : 'The pickup is after the first day.' })
   if (!provider.isAccepting) throw ApiError.conflict('This partner takes no new stays right now.', 'NOT_ACCEPTING')
   if (!fits(space, pet)) throw ApiError.validation({ petId: `This space is not for ${pet.name}. Choose another one.` })
-  const missing = await missingFor(pet.id, space, pet.species, lastDay)
+  const missing = await missingFor(pet.id, space, pet.species, days)
   if (missing.length) {
-    throw ApiError.validation({ petId: `${pet.name} needs a vaccination that is valid until the last night: ${missing.map((one) => vaccineNames[one]).join(', ')}.` })
+    throw ApiError.validation({ petId: `${pet.name} needs a vaccination that is valid ${isDaycare ? 'on this day' : 'until the last night'}: ${missing.map((one) => vaccineNames[one]).join(', ')}.` })
   }
   const totalPaise = nights * space.pricePaise
   if (totalPaise !== input.expectedTotalPaise) throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
@@ -106,9 +108,10 @@ export async function request(customer: Account, providerId: string, input: Requ
       // One stay of a provider at a time, so the last place is sold once.
       await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${providerId}::uuid FOR UPDATE`
       if ((await freeIn(tx, space, days)) < 1) throw ApiError.conflict('This space is no longer free on these days. Please choose another one.', 'NOT_FREE')
+      const isTrial = isDaycare && (await needsTrial(tx, providerId, pet.id))
       await tx.petStay.create({
         data: {
-          orderId: id, kind: space.kind, petId: pet.id, providerId, spaceId: space.id, customerName: customer.name, customerPhone: customer.phone,
+          orderId: id, kind: space.kind, isTrial, petId: pet.id, providerId, spaceId: space.id, customerName: customer.name, customerPhone: customer.phone,
           firstDay: dateOf(firstDay)!, lastDay: dateOf(lastDay)!, nightPaise: space.pricePaise, lateFeePaise: space.lateFeePaise,
           foodPlan: input.foodPlan, medicine: pets.sealed(input.medicine), note: input.note,
           vetName: emergency.vetName, vetPhone: emergency.vetPhone, vetLimitPaise: emergency.limitPaise,
@@ -116,13 +119,24 @@ export async function request(customer: Account, providerId: string, input: Requ
           commissionBps: provider.commissionBps, startCode: newCode(), returnCode: newCode(),
         },
       })
-      await tx.petStayLine.create({ data: { orderId: id, kind: 'night', name: nights === 1 ? '1 night' : `${nights} nights`, amountPaise: totalPaise } })
+      await tx.petStayLine.create({ data: { orderId: id, kind: 'night', name: isDaycare ? '1 day' : nights === 1 ? '1 night' : `${nights} nights`, amountPaise: totalPaise } })
       await tx.petStayContact.createMany({ data: contactRows(id, contacts) })
       if (input.shareHealth) await allow(tx, pet.id, providerId, plusMinutes(momentOf(lastDay, '24:00'), SHARE_DAYS * 24 * HOUR))
     },
   })
   void tellStay(order.id)
   return getStay(customerId, order.id)
+}
+
+/** The first day in a daycare is a trial. Until it is passed there is no second one. */
+async function needsTrial(tx: Tx, providerId: string, petId: string) {
+  const trial = await tx.petTrial.findFirst({ where: { providerId, petId } })
+  if (trial?.result === 'failed') throw ApiError.conflict('After the trial day this daycare could not take your pet. Please choose another one.', 'TRIAL_FAILED')
+  if (trial) return false
+  if (await tx.petStay.count({ where: { providerId, petId, kind: 'daycare', order: { status: { in: [...holdsSpace] } } } })) {
+    throw ApiError.conflict('The first day here is a trial. You can book more days once it is passed.', 'TRIAL_FIRST')
+  }
+  return true
 }
 
 /** Who may be called and who may collect. It can change until the pet is given back. */
@@ -289,9 +303,13 @@ export async function checkIn(actorId: string, providerId: string, id: string, {
   const row = await find(id, { providerId })
   mustBe(row, 'confirmed')
   if (dayOf(row.firstDay)! > today()) throw ApiError.conflict('This stay has not started yet.', 'TOO_EARLY')
-  const missing = await missingFor(row.petId, row.space, row.pet.species as StayDto['pet']['species'], dayOf(row.lastDay)!)
+  // The partner may have changed the result since the day was booked.
+  if (row.kind === 'daycare' && !row.isTrial && !(await db.petTrial.count({ where: { providerId, petId: row.petId, result: 'passed' } }))) {
+    throw ApiError.conflict('This pet has not passed the trial here, so it cannot join a group.', 'NO_TRIAL')
+  }
+  const missing = await missingFor(row.petId, row.space, row.pet.species as StayDto['pet']['species'], { firstDay: dayOf(row.firstDay)!, lastDay: dayOf(row.lastDay)! })
   if (missing.length) {
-    throw ApiError.conflict(`These vaccinations are not valid until the last night: ${missing.map((one) => vaccineNames[one]).join(', ')}.`, 'NOT_VACCINATED')
+    throw ApiError.conflict(`These vaccinations are not valid long enough: ${missing.map((one) => vaccineNames[one]).join(', ')}.`, 'NOT_VACCINATED')
   }
   await checkCode(row, 'start', code)
   await move({ id, to: 'checked_in', actor: 'partner', actorId, save: async () => ({ checkedInAt: new Date(), handoverNote, handoverPhotos: photos }) })
@@ -324,6 +342,19 @@ export async function addUpdate(actorId: string, providerId: string, id: string,
   if (row.updates.length >= MAX_UPDATES) throw ApiError.conflict('This stay has too many updates.', 'TOO_MANY_UPDATES')
   await startCare(actorId, row)
   await db.petStayUpdate.create({ data: { ...input, orderId: id, day: dateOf(today())! } })
+  return getForPartner(providerId, id)
+}
+
+/** How the pet was with the others on its first day. The partner can correct it on a later day. */
+export async function saveTrial(actorId: string, providerId: string, id: string, { result, energy, note }: TrialInput) {
+  const row = await find(id, { providerId })
+  mustBe(row, 'checked_in', 'in_care', 'emergency')
+  if (row.kind !== 'daycare') throw ApiError.conflict('Only daycare has a trial.', 'NO_DAYCARE')
+  await startCare(actorId, row)
+  const { petId } = row
+  await db.petTrial.upsert({
+    where: { providerId_petId: { providerId, petId } }, create: { providerId, petId, orderId: id, result, energy, note }, update: { orderId: id, result, energy, note },
+  })
   return getForPartner(providerId, id)
 }
 
@@ -367,6 +398,7 @@ export async function addExtra(providerId: string, id: string, { kind, name, amo
 export async function ready(actorId: string, providerId: string, id: string, { report, photos }: z.infer<typeof readyStaySchema>) {
   const row = await find(id, { providerId })
   mustBe(row, 'checked_in', 'in_care', 'emergency')
+  if (row.isTrial && !(await db.petTrial.count({ where: { providerId, petId: row.petId } }))) throw ApiError.conflict('Write the result of the trial first.', 'TRIAL_OPEN')
   await startCare(actorId, row)
   await move({ id, to: 'ready_for_pickup', actor: 'partner', actorId, save: async () => ({ report, returnPhotos: photos }) })
   return getForPartner(providerId, id)

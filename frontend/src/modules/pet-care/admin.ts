@@ -18,7 +18,7 @@ export const petCareAdmin: ModuleAdmin = {
       pages: [
         { slug: 'bookings', label: 'Vet & Grooming Bookings', Content: BookingsPage },
         { slug: 'walks', label: 'Dog Walks', Content: WalksPage },
-        { slug: 'stays', label: 'Boarding', Content: StaysPage },
+        { slug: 'stays', label: 'Boarding & Daycare', Content: StaysPage },
         { slug: 'missing-updates', label: 'Missing Updates', Content: MissingUpdatesPage },
         { slug: 'incidents', label: 'Incident Desk', Content: IncidentsPage },
         { slug: 'reviews', label: 'Reviews', Content: ReviewsPage },

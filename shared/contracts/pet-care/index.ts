@@ -139,9 +139,9 @@ export type ConsentDto = z.infer<typeof consentSchema>
 
 /* ---------- Vets, clinics, groomers and walkers ---------- */
 
-export const works = ['veterinary', 'grooming', 'walking', 'boarding'] as const
+export const works = ['veterinary', 'grooming', 'walking', 'boarding', 'daycare'] as const
 export type Work = (typeof works)[number]
-export const workNames: Record<Work, string> = { veterinary: 'Vet & clinic', grooming: 'Grooming', walking: 'Dog walking', boarding: 'Boarding' }
+export const workNames: Record<Work, string> = { veterinary: 'Vet & clinic', grooming: 'Grooming', walking: 'Dog walking', boarding: 'Boarding', daycare: 'Daycare' }
 /** Work that is booked as a service with a time. */
 export const serviceWorks = ['veterinary', 'grooming'] as const
 export type ServiceWork = (typeof serviceWorks)[number]

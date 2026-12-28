@@ -16,7 +16,7 @@
 - The logged-in user is remembered on the phone
 - The Food and Grocery cards open their modules, and the Mobility card opens rides, parcels and rental ([M01](modules/M01-mobility.md))
 - The Beauty card opens salons and booking ([M11](modules/M11-beauty.md)). Tried only in the browser preview with stand-in answers.
-- The Pet Care card opens vets, clinics, groomers, dog walks and boarding ([M08](modules/M08-pet-care.md))
+- The Pet Care card opens vets, clinics, groomers, dog walks, boarding and daycare ([M08](modules/M08-pet-care.md))
 
 ## In progress
 
@@ -38,7 +38,7 @@
 
 ## Log
 
-- 2026-12-28, pet care developer: Pet Care can now book boarding. Seen in the browser preview with a stand-in for the database, not on a phone.
+- 2026-12-28, pet care developer: Pet Care can now book boarding and daycare. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: Beauty has bridal, visits at home, packages, products, courses and laser. It needs a backend with the third Beauty migration. Tried only in the browser with stand-in answers.
 - 2026-12-26, pet care developer: the Pet Care card opens its module (`built` in `App.tsx`). It needs the tables of `20261229090000_pet_care`. Seen in the browser preview, not on a phone.

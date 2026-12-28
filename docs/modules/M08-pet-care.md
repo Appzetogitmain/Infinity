@@ -141,7 +141,7 @@ Each step is one small pull request with its tests. The acceptance points on pag
 
 ## Release 2 plan
 
-Steps 7 to 9 (boarding) are built. Steps 10 to 14 are only planned. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
+Steps 7 to 10 (boarding and daycare) are built. Steps 11 to 14 are only planned. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
 
 ### How the four features fit together
 
@@ -184,7 +184,7 @@ Under `/api/v1/pet-care`. The contracts come first in `shared/contracts/pet-care
 | Who | Routes |
 |---|---|
 | Customer | `/stays/search` (each offer holds its price), `/providers/:id/stays`; `/stays` and under one `/cancel`, `/contacts`, `/access`, `/updates`, `/extras`, `/confirm-return`, `/review`; `/packs`; `/training-plans` and under one `/accept` |
-| Partner | Under `/partner/providers/:providerId`: `/spaces`, `/calendar`, `/stays` and under one `/accept`, `/decline`, `/check-in`, `/not-taken`, `/updates`, `/emergency`, `/extras`, `/ready`, `/return`; `/trials`, `/visits`, `/training-plans` |
+| Partner | Under `/partner/providers/:providerId`: `/spaces`, `/calendar`, `/stays` and under one `/accept`, `/decline`, `/check-in`, `/not-taken`, `/updates`, `/trial`, `/emergency`, `/extras`, `/ready`, `/return`; `/visits`, `/training-plans` |
 | Admin | `/admin/stays`, `/admin/missing-updates`, `/admin/packs`, `/admin/providers/:id/pause` |
 
 ### Rules that need care
@@ -196,7 +196,7 @@ Under `/api/v1/pet-care`. The contracts come first in `shared/contracts/pet-care
 - **Daily update.** At least one with a photo each day. When it is missing, the partner sees it from 18:00 and our team from 21:00 (settings). There is no push for it yet.
 - **Emergency.** The owner names a vet, a backup contact and a spending limit before the stay. The partner sees them at once in an emergency, and it opens an incident. A vet bill inside the limit counts at once, above it the owner agrees first. We take no commission on it.
 - **Pickup.** The partner picks the person from the owner's list and enters the code of the owner's app. The owner confirms, or the stay ends by itself after a day. Late costs a fee from an hour after closing, and each further day a night.
-- **Daycare.** No group day without a passed trial. A pet leaves only with a listed person. A pack day is used at check-in, never at booking.
+- **Daycare.** It is booked day by day. The first day at a partner is always the trial, at the normal price. The partner writes the result before the pet goes home; after "passed" the owner can book more days there, after "failed" none. The group is the size of the pet and its energy. A half day is a space of its own with its own hours and price, and its places are counted apart. No group day without a passed trial. A pet leaves only with a listed person. A pack day is used at check-in, never at booking.
 - **Access to a home.** The door code is sealed, shown only near the visit, and each look goes to the audit log. A replacement sitter sees nothing before the owner says yes. A sitter needs a police check to be approved.
 - **Training.** No plan before the assessment. Lessons used are the lessons completed. The method is stated and cruel tools are banned. A cruelty report hides the trainer until our team has looked at it.
 

@@ -14,7 +14,7 @@ const statusWords: Record<IncidentDto['status'], [string, Tone]> = { open: ['New
 const fetchIncidents = () => api('/incidents', z.array(incidentSchema))
 
 /** The desk for lost pets, injuries and everything else that cannot wait. */
-const subjectWords = { booking: 'At a visit', walk: 'On a walk', stay: 'In boarding' }
+const subjectWords = { booking: 'At a visit', walk: 'On a walk', stay: 'In boarding or daycare' }
 export function IncidentsPage() {
   const state = useLoad(fetchIncidents)
   const [tab, setTab] = useState<IncidentDto['status']>('open')

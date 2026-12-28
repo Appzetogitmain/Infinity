@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { bookingSchema, petSchema, walkSchema } from '@shared/contracts/pet-care'
+import { bookingSchema, petSchema, walkSchema, workNames } from '@shared/contracts/pet-care'
 import { staySchema } from '@shared/contracts/pet-care/stays'
 import type { StayOffer } from '@shared/contracts/pet-care/stays'
 import { z } from 'zod'
@@ -29,7 +29,7 @@ type Route =
   | { name: 'ask-stay'; offer: StayOffer }
   | { name: 'book'; id: string; serviceId: string }
   | { name: 'find'; id: 'veterinary' | 'grooming' }
-  | { name: 'add' | 'pets' | 'emergency' | 'ask-walk' | 'boarding' | 'history' | 'addresses' | 'new-address' }
+  | { name: 'add' | 'pets' | 'emergency' | 'ask-walk' | 'boarding' | 'daycare' | 'history' | 'addresses' | 'new-address' }
 
 const petsSchema = z.array(petSchema)
 const fetchPets = () => api('/pet-care/pets', petsSchema)
@@ -146,9 +146,10 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
       case 'walk':
         return <Walk id={page.id} onAgain={() => open({ name: 'ask-walk' })} onBack={back} onChanged={going.reload} user={user} />
       case 'boarding':
+      case 'daycare':
         return chosen ? (
-          <FindStay days={stayDays} near={near} onBack={back} onDays={setStayDays} onOpen={(offer) => open({ name: 'ask-stay', offer })} onPet={() => open({ id: chosen.id, name: 'pet' })} onPetId={setPetId} pet={chosen} pets={list} />
-        ) : waiting('Boarding')
+          <FindStay key={page.name} kind={page.name} days={stayDays} near={near} onBack={back} onDays={setStayDays} onOpen={(offer) => open({ name: 'ask-stay', offer })} onPet={() => open({ id: chosen.id, name: 'pet' })} onPetId={setPetId} pet={chosen} pets={list} />
+        ) : waiting(workNames[page.name])
       case 'ask-stay':
         return chosen ? (
           <AskStay
@@ -163,9 +164,9 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
             onPet={() => open({ id: chosen.id, name: 'pet' })}
             pet={chosen}
           />
-        ) : waiting('Boarding')
+        ) : waiting('Your booking')
       case 'stay':
-        return <Stay id={page.id} onAgain={() => open({ name: 'boarding' })} onBack={back} onChanged={going.reload} user={user} />
+        return <Stay id={page.id} onAgain={(kind) => open({ name: kind })} onBack={back} onChanged={going.reload} user={user} />
       case 'history':
         return <History going={going.data} onBack={back} onBooking={(id) => open({ id, name: 'booking' })} onOpenWalk={(id) => open({ id, name: 'walk' })} onStay={(id) => open({ id, name: 'stay' })} />
       case 'addresses':
@@ -191,6 +192,7 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
             onPet={(id) => open({ id, name: 'pet' })}
             onPets={() => open({ name: 'pets' })}
             onBoarding={() => open({ name: 'boarding' })}
+            onDaycare={() => open({ name: 'daycare' })}
             onStay={(id) => open({ id, name: 'stay' })}
             onWalk={() => open({ name: 'ask-walk' })}
             pets={pets}

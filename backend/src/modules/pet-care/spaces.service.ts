@@ -10,7 +10,7 @@ import { holdsSpace, inCare } from './pet-care.flow'
 import * as pets from './pets.service'
 import { visible } from './providers.service'
 import { getSettings } from './settings.service'
-import { daysBetween, freeSpaces, missingVaccines } from './stays.rules'
+import { freeFrom, freeSpaces, missingVaccines, nightsOf } from './stays.rules'
 
 /** The spaces of a partner, and what is free in them. */
 
@@ -46,8 +46,10 @@ export async function saveSpace(providerId: string, id: string | null, input: Sp
   if (!provider.works.includes(input.kind)) throw ApiError.validation({ kind: 'Add this work to your details first.' })
   if (input.species.some((one) => !provider.species.includes(one))) throw ApiError.validation({ species: 'Add this animal to your details first.' })
   if (id) {
-    const { count } = await db.petSpace.updateMany({ where: { id, providerId }, data: input })
-    if (!count) throw ApiError.notFound('Space')
+    const space = await db.petSpace.findFirst({ where: { id, providerId } })
+    if (!space) throw ApiError.notFound('Space')
+    if (space.kind !== input.kind) throw ApiError.validation({ kind: 'Add a new space for this.' })
+    await db.petSpace.update({ where: { id }, data: input })
     return spaceDto(await db.petSpace.findUniqueOrThrow({ where: { id } }))
   }
   if ((await db.petSpace.count({ where: { providerId } })) >= MAX_SPACES) throw ApiError.conflict('You have too many spaces.', 'TOO_MANY_SPACES')
@@ -60,20 +62,21 @@ type Client = Prisma.TransactionClient
 type Days = { firstDay: string; lastDay: string }
 
 /** Reads through `client`, so a request can ask again while it holds the lock. */
-async function staysIn(client: Client, spaceIds: string[], { firstDay, lastDay }: Days) {
+async function staysIn(client: Client, spaceIds: string[], { firstDay, lastDay: last }: Days) {
+  const lastDay = freeFrom(firstDay, last)
   const rows = await client.petStay.findMany({
     where: {
       spaceId: { in: spaceIds }, firstDay: { lt: dateOf(lastDay)! }, returnedAt: null,
       // One that is over by the days may still be there.
-      OR: [{ lastDay: { gt: dateOf(firstDay)! }, order: { status: { in: [...holdsSpace] } } }, { order: { status: { in: [...inCare] } } }],
+      OR: [{ OR: [{ lastDay: { gt: dateOf(firstDay)! } }, { firstDay: { gte: dateOf(firstDay)! } }], order: { status: { in: [...holdsSpace] } } }, { order: { status: { in: [...inCare] } } }],
     },
     select: { spaceId: true, firstDay: true, lastDay: true, checkedInAt: true },
   })
-  return rows.map((row) => ({ spaceId: row.spaceId, firstDay: dayOf(row.firstDay)!, lastDay: dayOf(row.lastDay)!, isHere: row.checkedInAt !== null }))
+  return rows.map((row) => ({ spaceId: row.spaceId, firstDay: dayOf(row.firstDay)!, lastDay: freeFrom(dayOf(row.firstDay)!, dayOf(row.lastDay)!), isHere: row.checkedInAt !== null }))
 }
 
 export async function freeIn(client: Client, space: Pick<PetSpace, 'id' | 'count'>, days: Days) {
-  return freeSpaces(space.count, await staysIn(client, [space.id], days), days)
+  return freeSpaces(space.count, await staysIn(client, [space.id], days), { ...days, lastDay: freeFrom(days.firstDay, days.lastDay) })
 }
 
 export async function calendar(providerId: string, from: string): Promise<StayCalendar> {
@@ -82,9 +85,9 @@ export async function calendar(providerId: string, from: string): Promise<StayCa
   const stays = await staysIn(db, spaces.map(({ id }) => id), { firstDay: from, lastDay: addDays(from, CALENDAR_DAYS) })
   return {
     days,
-    spaces: spaces.map(({ id, name, count }) => {
+    spaces: spaces.map(({ id, kind, name, count }) => {
       const own = stays.filter(({ spaceId }) => spaceId === id)
-      return { id, name, count, free: days.map((day) => freeSpaces(count, own, { firstDay: day, lastDay: addDays(day, 1) })) }
+      return { id, kind: kind as SpaceDto['kind'], name, count, free: days.map((day) => freeSpaces(count, own, { firstDay: day, lastDay: addDays(day, 1) })) }
     }),
   }
 }
@@ -98,41 +101,45 @@ export function checkDays({ firstDay }: Days) {
 
 export const fits = (space: PetSpace, pet: { species: string; size: string }) => space.species.includes(pet.species) && space.sizes.includes(pet.size)
 
-export async function missingFor(petId: string, space: PetSpace, animal: Species, lastDay: string) {
+export async function missingFor(petId: string, space: PetSpace, animal: Species, { firstDay, lastDay }: Days) {
   const given = await db.petHealthRecord.findMany({ where: { petId, kind: 'vaccination' }, select: { vaccine: true, validUntil: true } })
   return missingVaccines(
-    given.map(({ vaccine, validUntil }) => ({ vaccine, validUntil: dayOf(validUntil) })), neededVaccines(animal, space.vaccines as SpaceDto['vaccines']), lastDay
+    given.map(({ vaccine, validUntil }) => ({ vaccine, validUntil: dayOf(validUntil) })), neededVaccines(animal, space.vaccines as SpaceDto['vaccines']), freeFrom(firstDay, lastDay)
   )
 }
 
 /** Spaces that fit this pet and are free in every night, nearest first. */
 export async function search(customerId: string, query: SearchStays): Promise<StayOffer[]> {
-  const { petId, firstDay, lastDay, latitude, longitude, maxKm } = query
+  const { petId, kind, firstDay, lastDay, latitude, longitude, maxKm } = query
   const days = { firstDay, lastDay }
   checkDays(days)
   const [pet, { stayFreeCancelDays: freeCancelDays }] = await Promise.all([pets.get(customerId, petId), getSettings()])
   const from = latitude !== undefined && longitude !== undefined ? { latitude, longitude } : null
   const providers = await db.petProvider.findMany({
-    where: { AND: [visible(), { isAccepting: true, works: { has: 'boarding' }, species: { has: pet.species } }, ...(from ? [boxAround(from, maxKm)] : [])] }, take: 500,
+    where: { AND: [visible(), { isAccepting: true, works: { has: kind }, species: { has: pet.species } }, ...(from ? [boxAround(from, maxKm)] : [])] }, take: 500,
   })
-  const spaces = (await db.petSpace.findMany({ where: { providerId: { in: providers.map(({ id }) => id) }, isActive: true } })).filter((space) => fits(space, pet))
+  const spaces = (await db.petSpace.findMany({ where: { providerId: { in: providers.map(({ id }) => id) }, kind, isActive: true } })).filter((space) => fits(space, pet))
   const stays = await staysIn(db, spaces.map(({ id }) => id), days)
-  const nights = daysBetween(firstDay, lastDay)
+  const trials = kind === 'daycare' ? await db.petTrial.findMany({ where: { petId } }) : []
+  const nights = nightsOf(firstDay, lastDay)
   const offers: StayOffer[] = []
   for (const row of spaces) {
     const provider = providers.find(({ id }) => id === row.providerId)!
     const distanceKm = from ? Math.round(metersBetween(provider, from) / 100) / 10 : null
-    const free = freeSpaces(row.count, stays.filter(({ spaceId }) => spaceId === row.id), days)
+    const free = freeSpaces(row.count, stays.filter(({ spaceId }) => spaceId === row.id), { firstDay, lastDay: freeFrom(firstDay, lastDay) })
     if (!free || (distanceKm !== null && distanceKm > maxKm)) continue
     const { id, name, about, image, photos, area, city, ratingCount } = provider
+    const trial = trials.find(({ providerId }) => providerId === id)?.result
+    // This daycare has seen the pet and cannot take it.
+    if (trial === 'failed') continue
     offers.push({
       provider: { id, name, about, image, photos, area, city, rating: ratingOf(provider), ratingCount, distanceKm },
       space: spaceDto(row),
       quote: {
-        nights, free, freeCancelDays,
+        nights, free, freeCancelDays, isTrial: kind === 'daycare' && !trial,
         totalPaise: nights * row.pricePaise,
         firstPaise: Math.min(nights, WEEK) * row.pricePaise,
-        missingVaccines: await missingFor(petId, row, pet.species, lastDay),
+        missingVaccines: await missingFor(petId, row, pet.species, days),
       },
     })
   }

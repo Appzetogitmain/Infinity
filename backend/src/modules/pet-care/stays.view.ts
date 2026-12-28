@@ -2,14 +2,14 @@ import type { BillLineDto } from '@contracts/pet-care'
 import type { StayDto, StayLine, StayState } from '@contracts/pet-care/stays'
 import type { PetCareSettings } from '@contracts/pet-care/admin'
 import { db } from '@/config/database'
-import type { Prisma } from '@/generated/prisma/client'
+import type { PetTrial, Prisma } from '@/generated/prisma/client'
 import { petCard } from './bookings.view'
 import { addDays, dayOf, today } from './days'
 import { billTotal, heldOf, paymentStatusOf } from './money'
 import { inCare, nextStayStates, payableStay } from './pet-care.flow'
 import { readSealed } from './pets.service'
 import { getSettings } from './settings.service'
-import { daysBetween, isUpdateMissing, nightsToPay, stayRefund } from './stays.rules'
+import { isUpdateMissing, nightsOf, nightsToPay, stayRefund } from './stays.rules'
 
 export const stayParts = {
   order: true, pet: true, provider: true, space: true, lines: { orderBy: { createdAt: 'asc' } }, updates: { orderBy: { createdAt: 'desc' } }, contacts: true,
@@ -27,7 +27,7 @@ export const paidFor = ({ paidOnlinePaise, refundPaise }: Pick<StayRow, 'paidOnl
 /** The bill as it is on this day. In care, the nights of the coming weeks are not asked for yet. */
 export function stayBill(row: StayRow, day = today()) {
   const status = stayStatus(row)
-  const nights = daysBetween(dayOf(row.firstDay)!, dayOf(row.lastDay)!)
+  const nights = nightsOf(dayOf(row.firstDay)!, dayOf(row.lastDay)!)
   const totalPaise = billTotal(row.lines as Pick<BillLineDto, 'amountPaise' | 'status'>[])
   const isWeekly = status !== 'ready_for_pickup' && status !== 'completed'
   const laterPaise = isWeekly ? (nights - nightsToPay(nights, dayOf(row.firstDay)!, day)) * row.nightPaise : 0
@@ -44,7 +44,7 @@ export const lacksUpdate = (row: Pick<StayRow, 'order' | 'checkedInAt' | 'update
 
 type Reader = 'customer' | 'partner' | 'admin'
 
-function stayDto(row: StayRow, reader: Reader, review: StayDto['review'], settings: PetCareSettings): StayDto {
+function stayDto(row: StayRow, reader: Reader, review: StayDto['review'], trial: PetTrial | undefined, settings: PetCareSettings): StayDto {
   const status = stayStatus(row)
   const bill = stayBill(row)
   const { provider, space, pet } = row
@@ -61,6 +61,8 @@ function stayDto(row: StayRow, reader: Reader, review: StayDto['review'], settin
       id: provider.id, name: provider.name, phone: provider.phone, image: provider.image, addressLine: provider.addressLine, area: provider.area,
       city: provider.city, location: { latitude: provider.latitude, longitude: provider.longitude },
     },
+    isTrial: row.isTrial,
+    trial: trial ? ({ result: trial.result, energy: trial.energy, note: trial.note } as StayDto['trial']) : null,
     space: { id: space.id, name: space.name, opensAt: space.opensAt, closesAt: space.closesAt, lateFeePaise: row.lateFeePaise },
     firstDay: dayOf(row.firstDay)!,
     lastDay: dayOf(row.lastDay)!,
@@ -102,9 +104,14 @@ function stayDto(row: StayRow, reader: Reader, review: StayDto['review'], settin
 
 export async function stayDtos(rows: StayRow[], reader: Reader): Promise<StayDto[]> {
   if (!rows.length) return []
-  const [settings, reviews] = await Promise.all([getSettings(), db.petReview.findMany({ where: { orderId: { in: rows.map(({ orderId }) => orderId) } } })])
+  const daycare = rows.filter(({ kind }) => kind === 'daycare')
+  const [settings, reviews, trials] = await Promise.all([
+    getSettings(), db.petReview.findMany({ where: { orderId: { in: rows.map(({ orderId }) => orderId) } } }),
+    daycare.length ? db.petTrial.findMany({ where: { petId: { in: daycare.map(({ petId }) => petId) } } }) : [],
+  ])
   return rows.map((row) => {
     const review = reviews.find(({ orderId }) => orderId === row.orderId)
-    return stayDto(row, reader, review ? { rating: review.rating, comment: review.comment } : null, settings)
+    const trial = row.kind === 'daycare' ? trials.find((one) => one.petId === row.petId && one.providerId === row.providerId) : undefined
+    return stayDto(row, reader, review ? { rating: review.rating, comment: review.comment } : null, trial, settings)
   })
 }

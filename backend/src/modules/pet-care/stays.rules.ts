@@ -7,6 +7,11 @@ import { addDays, momentOf, plusMinutes, today } from './days'
 const DAY = 86_400_000
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
 
+/** In boarding the nights, in daycare the one day. */
+export const nightsOf = (firstDay: string, lastDay: string) => Math.max(1, daysBetween(firstDay, lastDay))
+/** The first day on which the place is free again. */
+export const freeFrom = (firstDay: string, lastDay: string) => addDays(firstDay, nightsOf(firstDay, lastDay))
+
 type Nights = { firstDay: string; lastDay: string; isHere: boolean }
 
 /** Free places in the fullest night. A pet that is still there after its last day keeps its place tonight. */

@@ -1,17 +1,17 @@
 import { useCallback, useState } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
-import { vaccineNames } from '@shared/contracts/pet-care'
+import { vaccineNames, workNames } from '@shared/contracts/pet-care'
 import type { PetDto } from '@shared/contracts/pet-care'
 import { requestStaySchema, stayOfferSchema, staySchema } from '@shared/contracts/pet-care/stays'
-import type { StayDto, StayOffer } from '@shared/contracts/pet-care/stays'
+import type { StayDto, StayKind, StayOffer } from '@shared/contracts/pet-care/stays'
 import { z } from 'zod'
 import { api } from '../../api'
 import type { User } from '../../auth'
 import { newId, rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import type { Point } from '../../places'
-import { addDays, appetiteWords, inForm, maskDate, nightWords, problemsOf, showDay, showKm, showTime, stayCancelWords, stayStep, staySteps, stayWords, toDay, toPaise, today } from './model'
+import { addDays, appetiteWords, energyWords, inForm, maskDate, nightWords, problemsOf, showDay, showDays, showKm, showTime, stayCancelWords, stayStep, staySteps, stayWords, toDay, toPaise, today } from './model'
 import { Body, Btn, CancelSheet, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Photo, Photos, Pick, Press, SectionHead, Sheet, Stars, StatusPill, TextLink, Timeline, Words, box, icons, k, text } from './parts'
 import { CancelNote, MoneyLines, PaySheet, ProblemSheet, ReviewSheet, cancelReasons } from './sheets'
 import { whyOf } from './why'
@@ -20,9 +20,9 @@ const offersSchema = z.array(stayOfferSchema)
 export type StayDays = { firstDay: string; lastDay: string }
 
 /** Who is free. Asked again when the pet changes, because a new vaccination can make a space possible. */
-function useOffers(pet: PetDto, { firstDay, lastDay }: StayDays, near: Point | undefined) {
+function useOffers(kind: StayKind, pet: PetDto, { firstDay, lastDay }: StayDays, near: Point | undefined) {
   const place = near ? `&latitude=${near.latitude}&longitude=${near.longitude}` : ''
-  const query = `&firstDay=${firstDay}&lastDay=${lastDay}${place}`
+  const query = `&kind=${kind}&firstDay=${firstDay}&lastDay=${kind === 'daycare' ? firstDay : lastDay}${place}`
   const load = useCallback(() => api(`/pet-care/stays/search?petId=${pet.id}${query}`, offersSchema), [pet, query])
   return useLoad(load, 0, `pet-care/stays/${pet.id}${query}`)
 }
@@ -30,8 +30,9 @@ function useOffers(pet: PetDto, { firstDay, lastDay }: StayDays, near: Point | u
 const inWords = (at: string) => showTime(at).replace(/^T/, 't')
 const open = (url: string) => void Linking.openURL(url).catch(() => undefined)
 
-/** Boarding for one pet: the days first, then who is free. */
-export function FindStay({ pets, pet, near, days, onDays, onPetId, onPet, onBack, onOpen }: {
+/** Boarding or daycare for one pet: the days first, then who is free. */
+export function FindStay({ kind, pets, pet, near, days, onDays, onPetId, onPet, onBack, onOpen }: {
+  kind: StayKind
   pets: PetDto[]
   pet: PetDto
   near: Point | undefined
@@ -50,12 +51,13 @@ export function FindStay({ pets, pet, near, days, onDays, onPetId, onPet, onBack
     firstDay: !firstDay ? 'Write the day as day/month/year.' : firstDay <= today() ? 'Choose a day from tomorrow on.' : '',
     lastDay: !lastDay ? 'Write the day as day/month/year.' : firstDay && lastDay <= firstDay ? 'The pickup is after the first day.' : '',
   }
-  const isWrong = wrong.firstDay !== '' || wrong.lastDay !== ''
+  const isDaycare = kind === 'daycare'
+  const isWrong = wrong.firstDay !== '' || (!isDaycare && wrong.lastDay !== '')
   const type = (name: keyof StayDays, value: string) => {
     const next = { ...typed, [name]: maskDate(value) }
     setTyped(next)
     const [first, last] = [toDay(next.firstDay), toDay(next.lastDay)]
-    if (first && last && first > today() && last > first) onDays({ firstDay: first, lastDay: last })
+    if (first && first > today() && (isDaycare || (last && last > first))) onDays({ firstDay: first, lastDay: last && last > first ? last : addDays(first, 1) })
   }
   const stay = (count: number) => {
     const first = firstDay && firstDay > today() ? firstDay : days.firstDay
@@ -65,26 +67,26 @@ export function FindStay({ pets, pet, near, days, onDays, onPetId, onPet, onBack
   }
   return (
     <>
-      <Header onBack={onBack} title="Boarding" />
+      <Header onBack={onBack} title={isDaycare ? 'Daycare' : 'Boarding'} />
       <Body>
-        <Words>Your pet sleeps at a checked home or hostel while you are away, and you get a photo each day.</Words>
+        <Words>{isDaycare ? 'Your pet plays and rests at a checked place while you are at work, and is home in the evening.' : 'Your pet sleeps at a checked home or hostel while you are away, and you get a photo each day.'}</Words>
         {pets.length > 1 && <Pick label="For" onPick={onPetId} options={pets.map(({ id, name }) => [id, name] as const)} value={pet.id} />}
         <View style={box.row}>
-          <View style={box.fill}><Field error={typed.firstDay.length === 10 ? wrong.firstDay : ''} keyboardType="number-pad" label="First day" maxLength={10} onChangeText={(value) => type('firstDay', value)} placeholder="DD/MM/YYYY" value={typed.firstDay} /></View>
-          <View style={box.fill}><Field error={typed.lastDay.length === 10 ? wrong.lastDay : ''} keyboardType="number-pad" label="Pickup" maxLength={10} onChangeText={(value) => type('lastDay', value)} placeholder="DD/MM/YYYY" value={typed.lastDay} /></View>
+          <View style={box.fill}><Field error={typed.firstDay.length === 10 ? wrong.firstDay : ''} keyboardType="number-pad" label={isDaycare ? 'Day' : 'First day'} maxLength={10} onChangeText={(value) => type('firstDay', value)} placeholder="DD/MM/YYYY" value={typed.firstDay} /></View>
+          {!isDaycare && <View style={box.fill}><Field error={typed.lastDay.length === 10 ? wrong.lastDay : ''} keyboardType="number-pad" label="Pickup" maxLength={10} onChangeText={(value) => type('lastDay', value)} placeholder="DD/MM/YYYY" value={typed.lastDay} /></View>}
         </View>
-        <View style={styles.chips}>{[1, 2, 3, 7, 14].map((count) => <Chip key={count} label={nightWords(count)} on={!isWrong && count === nights} onPress={() => stay(count)} />)}</View>
-        {isWrong ? <Words>Enter both days to see who is free.</Words> : <Offers days={days} near={near} onOpen={onOpen} onPet={onPet} pet={pet} />}
+        {!isDaycare && <View style={styles.chips}>{[1, 2, 3, 7, 14].map((count) => <Chip key={count} label={nightWords(count)} on={!isWrong && count === nights} onPress={() => stay(count)} />)}</View>}
+        {isWrong ? <Words>{isDaycare ? 'Enter the day' : 'Enter both days'} to see who is free.</Words> : <Offers kind={kind} days={days} near={near} onOpen={onOpen} onPet={onPet} pet={pet} />}
       </Body>
     </>
   )
 }
 
-function Offers({ pet, days, near, onOpen, onPet }: { pet: PetDto; days: StayDays; near: Point | undefined; onOpen: (offer: StayOffer) => void; onPet: () => void }) {
-  const { data, error, isLoading, reload } = useOffers(pet, days, near)
+function Offers({ kind, pet, days, near, onOpen, onPet }: { kind: StayKind; pet: PetDto; days: StayDays; near: Point | undefined; onOpen: (offer: StayOffer) => void; onPet: () => void }) {
+  const { data, error, isLoading, reload } = useOffers(kind, pet, days, near)
   if (error && !isLoading) return <Failed error={error} onRetry={() => void reload()} />
   if (isLoading || !data) return <Loading />
-  if (!data.length) return <Notice body={`No space near you fits ${pet.name} on all of these days. Try other days.`} icon={icons.search} title="Nothing free" />
+  if (!data.length) return <Notice body={`No space near you fits ${pet.name} on ${kind === 'daycare' ? 'this day. Try another one.' : 'all of these days. Try other days.'}`} icon={icons.search} title="Nothing free" />
   const missing = data.every(({ quote }) => quote.missingVaccines.length > 0) ? data[0]!.quote.missingVaccines : []
   return (
     <>
@@ -97,7 +99,8 @@ function Offers({ pet, days, near, onOpen, onPet }: { pet: PetDto; days: StayDay
             <Words>{offer.space.name}</Words>
             <Words>{[offer.provider.distanceKm === null ? '' : showKm(offer.provider.distanceKm), offer.provider.area || offer.provider.city].filter(Boolean).join(' · ')}</Words>
             {offer.provider.ratingCount > 0 ? <View style={box.row}><Stars value={offer.provider.rating} /><Words>{offer.provider.rating} ({offer.provider.ratingCount})</Words></View> : <Words>New here</Words>}
-            <Words style={text.strong}>{rupees(offer.quote.totalPaise)} for {nightWords(offer.quote.nights)}</Words>
+            <Words style={text.strong}>{rupees(offer.quote.totalPaise)} for {nightWords(offer.quote.nights, kind)}</Words>
+            {offer.quote.isTrial && <Words>The first day here is a trial</Words>}
           </View>
         </Press>
       ))}
@@ -108,15 +111,16 @@ function Offers({ pet, days, near, onOpen, onPet }: { pet: PetDto; days: StayDay
 const MissingVaccines = ({ pet, missing, onPet }: { pet: PetDto; missing: StayOffer['quote']['missingVaccines']; onPet: () => void }) => (
   <View style={styles.warn}>
     <Words style={text.strong}>A vaccination is missing</Words>
-    <Words>{pet.name} needs one that is valid until the last night: {missing.map((one) => vaccineNames[one]).join(', ')}. The partner looks at the paper too.</Words>
+    <Words>{pet.name} needs one that is still valid then: {missing.map((one) => vaccineNames[one]).join(', ')}. The partner looks at the paper too.</Words>
     <TextLink label={`Add it to ${pet.name}`} onPress={onPet} />
   </View>
 )
 
 /** What the partner has to know, and what may happen in an emergency. */
 export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { offer: StayOffer; days: StayDays; pet: PetDto; near: Point | undefined; onPet: () => void; onBack: () => void; onDone: (id: string) => Promise<void> }) {
-  const { data: offers } = useOffers(pet, days, near)
+  const { data: offers } = useOffers(offer.space.kind, pet, days, near)
   const { provider, space, quote } = offers?.find((one) => one.space.id === offer.space.id) ?? offer
+  const isDaycare = space.kind === 'daycare'
   const [words, setWords] = useState({ foodPlan: '', limit: '5000', medicine: '', name: '', note: '', phone: '', vetName: '', vetPhone: '' })
   const [mayCollect, setMayCollect] = useState(true)
   const [isAgreed, setAgreed] = useState(false)
@@ -133,7 +137,7 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
   const ask = async () => {
     const limitPaise = toPaise(words.limit)
     const checked = requestStaySchema.safeParse({
-      ...days, contacts: [{ isBackup: true, mayCollect, name: words.name, phone: words.phone }], emergency: { isAgreed, limitPaise, vetName: words.vetName, vetPhone: words.vetPhone },
+      firstDay: days.firstDay, lastDay: isDaycare ? days.firstDay : days.lastDay, contacts: [{ isBackup: true, mayCollect, name: words.name, phone: words.phone }], emergency: { isAgreed, limitPaise, vetName: words.vetName, vetPhone: words.vetPhone },
       expectedTotalPaise: quote.totalPaise, foodPlan: words.foodPlan, medicine: words.medicine, note: words.note, petId: pet.id, shareHealth, spaceId: space.id,
     })
     if (!checked.success) {
@@ -163,9 +167,15 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
           {space.about !== '' && <Words>{space.about}</Words>}
           {provider.about !== '' && <Words>{provider.about}</Words>}
           <Line name="Bring your pet" value={showDay(days.firstDay)} />
-          <Line name="Pick it up" value={showDay(days.lastDay)} />
+          <Line name="Pick it up" value={showDay(isDaycare ? days.firstDay : days.lastDay)} />
           <Line name="Open for this" value={`${space.opensAt} to ${space.closesAt}`} />
         </View>
+        {quote.isTrial && (
+          <View style={box.card}>
+            <Words style={text.strong}>The first day is a trial</Words>
+            <Words>The partner sees how {pet.name} gets on with the others. You can book more days once it goes well.</Words>
+          </View>
+        )}
         {isBlocked && <MissingVaccines missing={quote.missingVaccines} onPet={onPet} pet={pet} />}
         <View style={styles.group}>
           <SectionHead title={`About ${pet.name}`} />
@@ -190,17 +200,17 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
           {errors.isAgreed ? <Words style={text.error}>{errors.isAgreed}</Words> : null}
         </View>
         <View style={box.card}>
-          <Line name={`${nightWords(quote.nights)} at ${rupees(space.pricePaise)}`} value={rupees(quote.totalPaise)} />
+          <Line name={`${nightWords(quote.nights, space.kind)} at ${rupees(space.pricePaise)}`} value={rupees(quote.totalPaise)} />
           {quote.firstPaise < quote.totalPaise && <Line name="To pay first, for 7 nights" value={rupees(quote.firstPaise)} />}
           <Line name="Total" strong value={rupees(quote.totalPaise)} />
           <Words style={text.small}>
-            You pay online after they accept, and the space is yours once it is paid. {stayCancelWords(quote.freeCancelDays, rupees(space.pricePaise))}
+            You pay online after they accept, and the space is yours once it is paid. {stayCancelWords(quote.freeCancelDays, rupees(space.pricePaise), space.kind)}
             {space.lateFeePaise > 0 ? ` A pickup long after ${space.closesAt} costs ${rupees(space.lateFeePaise)}.` : ''}
           </Words>
         </View>
       </Body>
       <Footer problem={errors.all ?? ''}>
-        <Btn busy={busy} disabled={isBlocked} label={`Ask for ${nightWords(quote.nights)} · ${rupees(quote.totalPaise)}`} onPress={() => void ask()} />
+        <Btn busy={busy} disabled={isBlocked} label={`Ask for ${nightWords(quote.nights, space.kind)} · ${rupees(quote.totalPaise)}`} onPress={() => void ask()} />
       </Footer>
     </>
   )
@@ -209,7 +219,7 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
 const isHere = (status: StayDto['status']) => ['checked_in', 'in_care', 'emergency', 'ready_for_pickup'].includes(status)
 
 /** One stay: the answer, the codes, the daily updates, and home again. */
-export function Stay({ id, user, onBack, onChanged, onAgain }: { id: string; user: User; onBack: () => void; onChanged: () => Promise<unknown>; onAgain: () => void }) {
+export function Stay({ id, user, onBack, onChanged, onAgain }: { id: string; user: User; onBack: () => void; onChanged: () => Promise<unknown>; onAgain: (kind: StayKind) => void }) {
   const path = `/pet-care/stays/${id}`
   const load = useCallback(() => api(path, staySchema), [path])
   const { data: stay, error, reload } = useLoad(load, 15_000)
@@ -229,7 +239,7 @@ export function Stay({ id, user, onBack, onChanged, onAgain }: { id: string; use
     }
     setBusy('')
   }
-  if (!stay) return <><Header onBack={onBack} title="Boarding" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
+  if (!stay) return <><Header onBack={onBack} title="Your booking" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
 
   const { status, provider, pet, space } = stay
   const { label, tone } = stayWords[status]
@@ -239,19 +249,26 @@ export function Stay({ id, user, onBack, onChanged, onAgain }: { id: string; use
   const money = { ...stay, paidCashPaise: 0, paidOnlinePaise: stay.paidPaise }
   return (
     <>
-      <Header onBack={onBack} title={`Boarding for ${pet.name}`} />
+      <Header onBack={onBack} title={`${workNames[stay.kind]} for ${pet.name}`} />
       <Body>
         <View style={box.card}>
           <View style={box.between}>
-            <Words style={[text.strong, box.fill]}>{showDay(stay.firstDay)} to {showDay(stay.lastDay)}</Words>
+            <Words style={[text.strong, box.fill]}>{showDays(stay)}</Words>
             <StatusPill label={label} tone={tone} />
           </View>
-          <Words>{space.name} · {nightWords(stay.nights)}</Words>
+          <Words>{space.name} · {nightWords(stay.nights, stay.kind)}{stay.isTrial ? ', a trial' : ''}</Words>
           {stay.replyBy && <Words>{provider.name} answers before {inWords(stay.replyBy)}. If not, it ends by itself and costs nothing.</Words>}
           {stay.payBy && <Words>Pay before {inWords(stay.payBy)}. After that the space is free for others.</Words>}
           {stay.cancelReason !== '' && <Words>{stay.cancelReason}</Words>}
-          {step >= 0 ? <Timeline names={staySteps} step={step} /> : <Btn label="Look for another place" onPress={onAgain} />}
+          {step >= 0 ? <Timeline names={staySteps} step={step} /> : <Btn label="Look for another place" onPress={() => onAgain(stay.kind)} />}
         </View>
+        {stay.isTrial && stay.trial && (
+          <View style={box.card}>
+            <Words style={text.strong}>{stay.trial.result === 'passed' ? `The trial went well: ${pet.name} joins ${energyWords[stay.trial.energy]}` : 'This daycare is not right for your pet'}</Words>
+            <Words>{stay.trial.note}</Words>
+            {stay.trial.result === 'passed' && status === 'completed' && <Btn label="Book another day" onPress={() => onAgain(stay.kind)} />}
+          </View>
+        )}
         {status === 'emergency' && (
           <View style={styles.danger}>
             <Words style={text.strong}>There is an emergency</Words>
@@ -287,7 +304,7 @@ export function Stay({ id, user, onBack, onChanged, onAgain }: { id: string; use
           </View>
         ))}
 
-        {isHere(status) && stay.updates.length === 0 && <Words>The first update comes tomorrow at the latest.</Words>}
+        {isHere(status) && stay.kind === 'boarding' && stay.updates.length === 0 && <Words>The first update comes tomorrow at the latest.</Words>}
         {stay.updates.length > 0 && <SectionHead title="How it is going" />}
         {stay.updates.map((update) => (
           <View key={update.id} style={box.card}>
@@ -384,6 +401,7 @@ function ContactSheet({ onClose, onSave }: { onClose: () => void; onSave: (perso
 
 export function StayRow({ stay, onPress }: { stay: StayDto; onPress: () => void }) {
   const { label, tone } = stayWords[stay.status]
+  const title = `${workNames[stay.kind]} for ${stay.pet.name}`
   const asks = isHere(stay.status) && stay.lines.some(({ status }) => status === 'proposed')
   const todo =
     stay.status === 'emergency' ? 'Emergency: call the partner'
@@ -392,12 +410,12 @@ export function StayRow({ stay, onPress }: { stay: StayDto; onPress: () => void 
     : stay.canPayOnline ? `${rupees(stay.duePaise)} to pay`
     : stay.status === 'ready_for_pickup' && stay.returnedAt ? 'Is your pet back with you?' : ''
   return (
-    <Press accessibilityLabel={`Boarding for ${stay.pet.name}, ${label}`} onPress={onPress} style={box.card}>
+    <Press accessibilityLabel={`${title}, ${label}`} onPress={onPress} style={box.card}>
       <View style={box.between}>
-        <Words style={[text.strong, box.fill]}>Boarding for {stay.pet.name}</Words>
+        <Words style={[text.strong, box.fill]}>{title}</Words>
         <StatusPill label={label} tone={tone} />
       </View>
-      <Words>{stay.provider.name} · {showDay(stay.firstDay)}, {nightWords(stay.nights)}</Words>
+      <Words>{stay.provider.name} · {showDay(stay.firstDay)}, {nightWords(stay.nights, stay.kind)}</Words>
       {todo !== '' && <Words style={styles.ask}>{todo}</Words>}
     </Press>
   )

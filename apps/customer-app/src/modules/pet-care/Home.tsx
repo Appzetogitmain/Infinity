@@ -20,7 +20,7 @@ const OneRow = ({ one, onBooking, onOpenWalk, onStay }: Openers & { one: One }) 
 type Loaded<T> = { data: T | undefined; error: string | undefined; reload: () => Promise<void> }
 
 /** The first page of the module: the pets, what can be booked for them, and what is going on. */
-export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWalk, onBoarding, onEmergency, onBooking, onOpenWalk, onStay, onHistory }: {
+export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWalk, onBoarding, onDaycare, onEmergency, onBooking, onOpenWalk, onStay, onHistory }: {
   pets: Loaded<PetDto[]>
   going: Loaded<Going>
   onClose: () => void
@@ -30,6 +30,7 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
   onFind: (work: 'veterinary' | 'grooming') => void
   onWalk: () => void
   onBoarding: () => void
+  onDaycare: () => void
   onStay: (id: string) => void
   onEmergency: () => void
   onBooking: (id: string) => void
@@ -86,6 +87,7 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
               <Row about="Bath, haircut, nails and tick care, there or at home" icon={icons.sparkle} onPress={() => onFind('grooming')} title="Grooming" />
               <Row about="20, 30 or 60 minutes, with a live map" icon={icons.pin} onPress={onWalk} title="Dog walking" />
               <Row about="Nights at a checked home or hostel, with a photo each day" icon={icons.house} onPress={onBoarding} title="Boarding" />
+              <Row about="A day of play and rest while you work" icon={icons.sparkle} onPress={onDaycare} title="Daycare" />
             </View>
           </View>
         )}

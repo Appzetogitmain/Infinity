@@ -95,7 +95,7 @@ const defaults: Record<string, () => Row> = {
     returnPhoto: '', returnNote: '', meters: 0, commissionBps: 0,
   }),
   petStay: () => ({
-    paymentStatus: 'due', paidOnlinePaise: 0, refundPaise: 0, cancelReason: '', payBy: null, startCodeAttempts: 0, returnCodeAttempts: 0, checkedInAt: null,
+    isTrial: false, paymentStatus: 'due', paidOnlinePaise: 0, refundPaise: 0, cancelReason: '', payBy: null, startCodeAttempts: 0, returnCodeAttempts: 0, checkedInAt: null,
     handoverNote: '', handoverPhotos: [], report: '', returnPhotos: [], returnedAt: null, returnedTo: '',
   }),
   petStayLine: () => ({ status: 'approved', receipt: '' }),

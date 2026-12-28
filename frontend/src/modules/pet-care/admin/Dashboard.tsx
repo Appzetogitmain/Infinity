@@ -21,7 +21,7 @@ export function DashboardPage() {
             { title: 'Problems', value: s.openIncidents, helper: 'Reports not closed yet', icon: Siren, colour: 'red', to: to('incidents') },
             { title: 'Visits today', value: s.bookingsToday, helper: 'Vets, clinics and groomers', icon: CalendarCheck, colour: 'indigo', to: to('bookings') },
             { title: 'Walks today', value: s.walksToday, helper: 'Dog walks', icon: Dog, colour: 'cyan', to: to('walks') },
-            { title: 'Pets staying', value: s.staying, helper: 'In boarding now', icon: BedDouble, colour: 'blue', to: to('stays') },
+            { title: 'Pets staying', value: s.staying, helper: 'In boarding and daycare', icon: BedDouble, colour: 'blue', to: to('stays') },
             { title: 'No update today', value: s.missingUpdates, helper: 'Call the partner', icon: CameraOff, colour: 'red', to: to('missing-updates') },
             { title: 'Sold', value: rupees(s.soldPaise), helper: 'All finished work', icon: IndianRupee, colour: 'emerald', to: to('payouts') },
             { title: 'Commission', value: rupees(s.commissionPaise), helper: 'What we keep of it', icon: Percent, colour: 'orange', to: to('payouts') },

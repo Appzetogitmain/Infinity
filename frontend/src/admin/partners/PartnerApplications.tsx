@@ -4,7 +4,6 @@ import { adminApplicationRowSchema, type PartnerService } from '@shared/contract
 import { LoadState } from '../../shell/Page'
 import { useLoad } from '../../shell/useLoad'
 import { Cell, PillTabs, SearchBox, smallButton, TableCard, usePager } from '../look'
-import { AdminPage } from '../ui'
 import { api, dateTime } from './api'
 import { DocumentListsEditor } from './DocumentLists'
 import { ApplicationStatusPill, ReviewWindow } from './Review'
@@ -19,14 +18,11 @@ const statusTabs = [
 ] as const
 type Status = (typeof statusTabs)[number]['value']
 
-/** The papers every partner is asked for, and those of each service. One place, because some papers count for all of them. */
-export function PartnerDocuments() {
-  return (
-    <AdminPage eyebrow="Global" title="Partner Documents">
-      <DocumentListsEditor />
-    </AdminPage>
-  )
-}
+/** A module's page with the papers its partners are asked for, and those asked of every partner. */
+export const partnerDocumentsPage = (service: PartnerService) =>
+  function PartnerDocumentsPage() {
+    return <DocumentListsEditor scopes={[service, 'all']} />
+  }
 
 /** A module's page with the sign-ups that its partners sent from the Vendor app. */
 export const partnerSignupsPage = (service: PartnerService) =>

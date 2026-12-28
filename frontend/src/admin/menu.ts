@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, FileText, HandCoins, History,
+  BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, HandCoins, History,
   LifeBuoy, Map as MapIcon, Star, Headset, LayoutDashboard, MapPin, Newspaper,
   Percent, RotateCcw, Settings, ShieldCheck, Tags, Ticket, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -45,9 +45,8 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     ],
   },
   {
-    heading: 'Partners & Staff',
+    heading: 'Staff',
     links: [
-      { ...page('Partner Documents'), icon: FileText },
       { ...page('Roles'), icon: ShieldCheck },
     ],
   },
@@ -86,7 +85,7 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
   (item) => !item.to.startsWith('/admin/captains') && ![
-    '/admin', '/admin/categories', '/admin/partner-documents',
+    '/admin', '/admin/categories',
     '/admin/customers', '/admin/customers/blocked',
   ].includes(item.to)
 )

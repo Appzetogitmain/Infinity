@@ -3,7 +3,7 @@ import {
   ShoppingBasket, Store, Users, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
-import { partnerSignupsPage } from '../../admin/partners/PartnerApplications'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { BusinessSetupPage } from './admin/BusinessSetup'
 import {
@@ -89,6 +89,7 @@ export const groceryAdmin: ModuleAdmin = {
       pages: [
         { slug: 'stores', label: 'All Sellers', Content: StoresPage },
         { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('seller') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('seller') },
         { slug: 'stores/joining-request', label: 'Seller Approvals', Content: SellerApprovalsPage },
         { slug: 'stores/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'stores/commission', label: 'Seller Commission', Content: CommissionPage },

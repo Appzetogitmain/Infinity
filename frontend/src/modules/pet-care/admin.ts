@@ -1,6 +1,6 @@
 import { CalendarCheck, IndianRupee, LayoutDashboard, Settings, Stethoscope } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
-import { partnerSignupsPage } from '../../admin/partners/PartnerApplications'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { IncidentsPage, ReviewsPage } from './admin/Care'
 import { DashboardPage } from './admin/Dashboard'
@@ -31,6 +31,7 @@ export const petCareAdmin: ModuleAdmin = {
       pages: [
         { slug: 'partners', label: 'All Partners', Content: PartnersPage },
         { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('pet-care') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('pet-care') },
         { slug: 'partners/joining-request', label: 'Partner Approvals', Content: ApprovalsPage },
       ],
     },

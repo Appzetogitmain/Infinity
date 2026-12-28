@@ -1,6 +1,6 @@
 import { CalendarDays, LayoutDashboard, MessageSquare, Scissors, Settings, ShoppingBag } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
-import { partnerSignupsPage } from '../../admin/partners/PartnerApplications'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { SalesPage } from './admin/Sales'
 import { SalonRequestsPage, SalonsPage } from './admin/Salons'
@@ -31,6 +31,7 @@ export const beautyAdmin: ModuleAdmin = {
       pages: [
         { slug: 'salons', label: 'All Salons', Content: SalonsPage },
         { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('beauty') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('beauty') },
         { slug: 'salons/requests', label: 'New Join Requests', Content: SalonRequestsPage },
       ],
     },

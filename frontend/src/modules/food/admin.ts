@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import { createElement } from 'react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
-import { partnerSignupsPage } from '../../admin/partners/PartnerApplications'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { AdminUsersPage, staffModuleOf } from '../../admin/staff'
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
@@ -115,6 +115,7 @@ export const foodAdmin: ModuleAdmin = {
       pages: [
         { slug: 'restaurants', label: 'All Restaurants', Content: RestaurantsPage },
         { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('restaurant') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('restaurant') },
         { slug: 'restaurants/joining-request', label: 'Joining Requests', Content: RestaurantRequestsPage },
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', Content: DocumentReviewsPage },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },

@@ -31,7 +31,7 @@
 ## Log
 
 - 2026-12-28, rituRajsinghchouhan: the Beauty admin has a page Banners for the pictures on the first page of Beauty in the Customer app.
-- 2026-12-28, shubhamjamliya: the sidebar module box is its own list (`src/admin/ModuleSwitcher.tsx`) with an icon and colour for each module, and the sidebar shows no scrollbar.
+- 2026-12-28, shubhamjamliya: the sidebar module box is its own list (`src/admin/ModuleSwitcher.tsx`), a popover that slides out over the page beside the sidebar, with an icon and colour for each module, and the sidebar shows no scrollbar. The list starts with Food, then Grocery.
 - 2026-12-28, pet care developer: Pet Care pages for packs, sitting, training, transport, photo sessions, farm visits, shop, adoption and insurance, and a pause for partners. Checked in a browser with a stand-in for the database.
 - 2026-12-28, shubhamjamliya: the sidebar module box has no Global entry, shows each module in its own colour, and in Global opens the last module used.
 - 2026-12-28, ratneshranve: Fitness: admin pages for services, trainers, packages, coupons and reports, and `/vendor` pages for services, bookings and reports. The menu of `/vendor` follows from the services and the role. The admin pages were not tried with a real admin login.

@@ -1,8 +1,8 @@
 import {
-  Boxes, Building2, Car, Check, ChevronDown, Dumbbell, HeartPulse, House, PawPrint, Shirt, ShoppingBasket, Sparkles,
+  Boxes, Building2, Car, Check, ChevronRight, Dumbbell, HeartPulse, House, PawPrint, Shirt, ShoppingBasket, Sparkles,
   UtensilsCrossed, Warehouse, Wrench, type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { moduleNames } from './menu'
 
 type Look = { icon: LucideIcon; box: string; row: string; ink: string }
@@ -26,6 +26,10 @@ const plain: Look = { icon: Boxes, box: 'border-neutral-600 bg-neutral-600 text-
 
 export const lookOf = (id: string) => looks[id] ?? plain
 
+/** Width of the list, and its space from the box. */
+const WIDTH = 240
+const GAP = 16
+
 type Props = {
   modules: { id: string; name: string }[]
   /** The module that is open. None in Global. */
@@ -37,32 +41,34 @@ type Props = {
 
 /** In a module the whole box opens the list. In Global the name goes back to the module, and the arrow opens the list. */
 export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
+  // Where the list opens: beside the box, over the page.
+  const [at, setAt] = useState({ top: 0, left: 0 })
   const [isOpen, setOpen] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const listId = useId()
+  const place = () => {
+    const box = boxRef.current!.getBoundingClientRect()
+    // On a phone there is no room beside the sidebar, so the list stays inside the screen.
+    setAt({ top: box.top, left: Math.min(box.right + GAP, window.innerWidth - WIDTH - 8) })
+  }
   const { icon: Icon, box } = lookOf(shown.id)
   const name = (module: { id: string; name: string }) => moduleNames[module.id] ?? module.name
   const choose = (id: string) => {
-    setOpen(false)
+    listRef.current?.hidePopover()
     onOpen(id)
   }
-  const toggle = { type: 'button', 'aria-label': 'Switch admin module', 'aria-expanded': isOpen, onClick: () => setOpen(!isOpen) } as const
+  const toggle = { type: 'button', 'aria-label': 'Switch admin module', 'aria-expanded': isOpen, popoverTarget: listId, onClick: place } as const
   const label = (
     <>
       <Icon size={16} className="shrink-0" />
       <span className="truncate">{name(shown)}</span>
     </>
   )
-  const arrow = <ChevronDown size={16} className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+  const arrow = <ChevronRight size={16} className={`shrink-0 transition-transform duration-200 ${isOpen ? 'translate-x-0.5' : ''}`} />
 
   return (
-    <div
-      className="relative mb-2"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') setOpen(false)
-      }}
-    >
+    <div ref={boxRef} className="mb-2">
       <div className={`flex h-9 overflow-hidden rounded-lg border text-sm font-bold shadow-sm ${box}`}>
         {activeId ? (
           <button {...toggle} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-left">
@@ -80,28 +86,33 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
           </>
         )}
       </div>
-      {isOpen && (
-        <ul className="absolute inset-x-0 top-10 z-20 max-h-[60dvh] space-y-0.5 overflow-y-auto rounded-lg border border-neutral-700 bg-[#111111] p-1 shadow-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {modules.map((module) => {
-            const { icon: RowIcon, box: chosen, row, ink } = lookOf(module.id)
-            const isActive = module.id === activeId
-            return (
-              <li key={module.id}>
-                <button
-                  type="button"
-                  aria-current={isActive ? 'true' : undefined}
-                  onClick={() => choose(module.id)}
-                  className={`group flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-sm font-bold ${isActive ? chosen : `text-white ${row}`}`}
-                >
-                  <RowIcon size={16} className={`shrink-0 ${isActive ? '' : `${ink} group-hover:text-current group-focus-visible:text-current`}`} />
-                  <span className="truncate">{name(module)}</span>
-                  {isActive && <Check size={16} className="ml-auto shrink-0" />}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      {/* A popover is drawn over the whole page, so the sidebar does not cut it off. A click outside closes it. */}
+      <ul
+        ref={listRef}
+        id={listId}
+        popover="auto"
+        onToggle={(e) => setOpen(e.newState === 'open')}
+        style={{ top: at.top, left: at.left, width: WIDTH, maxHeight: `calc(100dvh - ${at.top + 12}px)` }}
+        className="fixed inset-auto m-0 space-y-0.5 overflow-y-auto rounded-xl border border-neutral-700 bg-[#111111] p-1.5 text-white shadow-2xl transition-[opacity,translate,scale] duration-200 ease-out motion-reduce:transition-none starting:-translate-x-3 starting:scale-95 starting:opacity-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {modules.map((module) => {
+          const { icon: RowIcon, box: chosen, row, ink } = lookOf(module.id)
+          const isActive = module.id === activeId
+          return (
+            <li key={module.id}>
+              <button
+                type="button"
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => choose(module.id)}
+                className={`group flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-sm font-bold ${isActive ? chosen : `text-white ${row}`}`}
+              >
+                <RowIcon size={16} className={`shrink-0 ${isActive ? '' : `${ink} group-hover:text-current group-focus-visible:text-current`}`} />
+                <span className="truncate">{name(module)}</span>
+                {isActive && <Check size={16} className="ml-auto shrink-0" />}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

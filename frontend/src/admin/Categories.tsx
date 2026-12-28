@@ -18,7 +18,7 @@ export function Categories() {
   const state = useLoad(fetchCategories)
 
   return (
-    <AdminPage eyebrow="Catalog" title="Categories">
+    <AdminPage eyebrow="Catalog" title="Modules Toggle">
       <LoadState {...state}>
         {(categories) => (
           <>

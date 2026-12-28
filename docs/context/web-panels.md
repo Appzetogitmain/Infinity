@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: renamed the Global page **Categories** to **Modules Toggle** (button and title; same address and content).
 - 2026-12-28, shubhamjamliya: added `start-all.bat` in the root (with `start-all.mjs`), which runs the backend, the web panels and the three apps in the browser in one terminal. The panels it starts use the backend on the PC (`API_TARGET`), not the live server.
 - 2026-12-28, shubhamjamliya: Rides has the heading **Rider Fee Management**: the three fare pages (User Side) and **Riders: Commission**. Commission is changed only there; a new fare starts at 0. No server change.
 - 2026-12-28, shubhamjamliya: Grocery has the same **Delivery Fee Management** heading: **User Side** (moved off Fees & Order Limits) and **Delivery Men** (the Delivery Boy Commission page). No server change.

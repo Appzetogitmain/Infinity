@@ -142,7 +142,6 @@ const fareFields: FieldSpec[] = [
   { name: 'rule.perMinutePaise', label: 'Per minute (₹)', kind: 'money' },
   { name: 'rule.taxBps', label: 'Tax (%)', kind: 'percent' },
   { name: 'rule.platformFee', label: 'Platform fee', kind: 'charge', note: 'Added to the bill of the customer' },
-  { name: 'rule.commission', label: 'Commission', kind: 'charge', note: 'Kept from what the driver earns' },
   { name: 'rule.flatSurgePaise', label: 'Flat surge (₹)', kind: 'money', note: 'Used while the flat surge of the zone is on' },
   { name: 'rule.freeWaitingMinutes', label: 'Free waiting (minutes)', kind: 'number' },
   { name: 'rule.waitingPerMinutePaise', label: 'Waiting per minute (₹)', kind: 'money' },
@@ -190,7 +189,7 @@ const fares = (kind: FareKind, note: string) =>
         ...(kind === 'outstation' ? outstationFields : []),
       ]}
       start={{ service: kind === 'parcel' ? 'parcel' : 'ride', cityId: lists.cities[0]?.id, zoneId: null, rule: startRule }}
-      columns={['Vehicle', 'Where', 'Base', 'Per km', kind === 'outstation' ? 'Outstation' : 'Per minute', 'Commission']}
+      columns={['Vehicle', 'Where', 'Base', 'Per km', kind === 'outstation' ? 'Outstation' : 'Per minute']}
       cells={({ vehicleTypeId, cityId, zoneId, rule }) => [
         nameIn(lists.vehicles, vehicleTypeId),
         <Two top={nameIn(lists.cities, cityId)} bottom={zoneId ? nameIn(lists.zones, zoneId) : 'Whole city'} />,
@@ -198,7 +197,6 @@ const fares = (kind: FareKind, note: string) =>
         rupees(rule.perKmPaise),
         kind !== 'outstation' ? rupees(rule.perMinutePaise)
           : rule.outstation ? `${rupees(rule.outstation.basePaise)} + ${rupees(rule.outstation.perKmPaise)}/km` : 'Not offered',
-        rule.commission.type === 'percent' ? `${rule.commission.bps / 100}%` : rupees(rule.commission.paise),
       ]}
       {...(kind === 'outstation' ? { finish: withoutEmptyOutstation } : {})}
       searchOf={(fare) => `${nameIn(lists.vehicles, fare.vehicleTypeId)} ${nameIn(lists.cities, fare.cityId)}`}
@@ -208,6 +206,34 @@ const fares = (kind: FareKind, note: string) =>
 export const FaresPage = fares('ride', 'The fare of a zone is used before the fare of its city. A change affects new rides only.')
 export const ParcelFeesPage = fares('parcel', 'What a customer pays to send a parcel. The price of the weight is added to it.')
 export const OutstationFaresPage = fares('outstation', 'Outstation uses the ride fare of a vehicle with these extra rates. With both prices at 0 the vehicle makes no outstation trips.')
+
+/* ---------- Rider Fee Management: Riders ---------- */
+
+/** The commission of each ride and parcel fare. Saving keeps the rest of the fare as it is. */
+export const RiderCommissionPage = withLists((lists) => {
+  const where = (fare: c.FareDto) => (fare.zoneId ? nameIn(lists.zones, fare.zoneId) : 'Whole city')
+  const which = (fare: c.FareDto) => `${nameIn(lists.vehicles, fare.vehicleTypeId)}, ${nameIn(lists.cities, fare.cityId)}, ${where(fare)}`
+  return (
+    <Entries
+      path="/fares"
+      schema={c.fareSchema}
+      noun="commission"
+      note="The share the platform keeps from what a rider earns. A fare appears here once it is added under User Side. A change affects new rides only."
+      fields={[{ name: 'rule.commission', label: 'Commission', kind: 'charge', note: 'Kept from what the rider earns' }]}
+      start={{}}
+      onlyChange
+      noteOf={(fare) => `${fare.service === 'parcel' ? 'Parcel' : 'Ride'}: ${which(fare)}`}
+      columns={['Vehicle', 'Where', 'For', 'Commission']}
+      cells={(fare) => [
+        nameIn(lists.vehicles, fare.vehicleTypeId),
+        <Two top={nameIn(lists.cities, fare.cityId)} bottom={where(fare)} />,
+        fare.service === 'parcel' ? 'Parcel' : 'Ride and outstation',
+        fare.rule.commission.type === 'percent' ? `${fare.rule.commission.bps / 100}%` : rupees(fare.rule.commission.paise),
+      ]}
+      searchOf={which}
+    />
+  )
+})
 
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const SurgePage = withLists((lists) => (

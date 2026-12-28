@@ -1,11 +1,12 @@
 import {
-  Activity, ChartNoAxesCombined, FileText, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Wallet,
+  Activity, ChartNoAxesCombined, FileText, IndianRupee, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
 import { NegativeBalancePage, PassengersPage, RatingsPage, WithdrawalsPage } from './admin/People'
 import {
   AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
+  RiderCommissionPage,
   PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
   VehicleTypesPage, ZonesPage,
 } from './admin/Pricing'
@@ -34,6 +35,7 @@ export const mobilityAdmin: ModuleAdmin = {
     ['', ['Dashboard']],
     ['OPERATIONS', ['Live Operations', 'Trip Management', 'Self-drive Rental']],
     ['PRICING', ['Pricing & Service Areas']],
+    ['RIDER FEE MANAGEMENT', ['Rider Fee Management']],
     ['MONEY', ['Finance & Payments', 'Marketing & Promotions']],
     ['REPORTS', ['Reports & Analytics']],
     ['SYSTEM', ['Content & Communication', 'Settings & Configuration']],
@@ -76,14 +78,22 @@ export const mobilityAdmin: ModuleAdmin = {
         { slug: 'pricing/cities', label: 'Cities', Content: CitiesPage },
         { slug: 'pricing/zones', label: 'Operating Zones', Content: ZonesPage },
         { slug: 'pricing/vehicle-types', label: 'Vehicle Types', Content: VehicleTypesPage },
-        { slug: 'pricing/fares', label: 'Ride Fares', Content: FaresPage },
-        { slug: 'pricing/parcel-fees', label: 'Parcel Delivery Fees', Content: ParcelFeesPage },
         { slug: 'pricing/goods-types', label: 'Parcel Goods Types', Content: GoodsTypesPage },
-        { slug: 'pricing/outstation', label: 'Outstation Fares', Content: OutstationFaresPage },
         { slug: 'pricing/surge', label: 'Surge Pricing', Content: SurgePage },
         { slug: 'pricing/own-price', label: 'Set Your Own Price', Content: OwnPricePage },
         { slug: 'pricing/airports', label: 'Airports & Stations', Content: AirportsPage },
         { slug: 'pricing/insurance', label: 'Ride Insurance', Content: InsurancePage },
+      ],
+    },
+    {
+      label: 'Rider Fee Management',
+      icon: IndianRupee,
+      listed: true,
+      pages: [
+        { slug: 'pricing/fares', label: 'User Side: Ride Fares', Content: FaresPage },
+        { slug: 'pricing/parcel-fees', label: 'User Side: Parcel Fees', Content: ParcelFeesPage },
+        { slug: 'pricing/outstation', label: 'User Side: Outstation', Content: OutstationFaresPage },
+        { slug: 'pricing/rider-commission', label: 'Riders: Commission', Content: RiderCommissionPage },
       ],
     },
     {

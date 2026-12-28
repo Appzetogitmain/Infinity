@@ -10,6 +10,7 @@ import {
   describe,
   directions,
   endedAt,
+  fromBeauty,
   fromFood,
   fromGrocery,
   isOver,
@@ -211,4 +212,33 @@ test('how long a request has waited counts up, and never below zero', () => {
   assert.equal(after(29), '29s ago')
   assert.equal(after(150), '2 min ago')
   assert.equal(after(7300), '2 h ago')
+})
+
+test('a beauty order is taken from the salon, with cash only when it is not paid', () => {
+  const beauty = (data) =>
+    fromBeauty({
+      address: { city: 'Indore', label: '', landmark: '', line: '2 Test Road', location: { latitude: 22.7, longitude: 75.8 }, pincode: '452001' },
+      askedAt: at('10:05'),
+      cashPaise: 34_000,
+      createdAt: at('10:00'),
+      customer: { name: 'Asha', phone: null },
+      distanceKm: 2.1,
+      events: [],
+      id: 'b1',
+      lines: [{ name: 'Shampoo', quantity: 2 }],
+      number: 'S-1',
+      riderPayPaise: 3_000,
+      status: 'ready_for_pickup',
+      store: { address: '1 Test Road', location: { latitude: 22.7, longitude: 75.8 }, name: 'Salon', phone: '9000000002' },
+      totalPaise: 34_000,
+      ...data,
+    })
+  assert.equal(nextStep(beauty()).label, 'I have reached the salon')
+  assert.equal(beauty().dropAddress, '2 Test Road, Indore, 452001')
+  assert.equal(cashDue(beauty()), 34_000)
+  assert.equal(cashDue(beauty({ cashPaise: 0 })), 0)
+  assert.equal(cashTaken(beauty({ status: 'delivered' })), 34_000)
+  assert.equal(cashDue(beauty({ status: 'delivered' })), 0)
+  assert.equal(cashTaken(beauty({ cashPaise: 0, status: 'delivered' })), 0)
+  assert.equal(isOver(beauty({ status: 'cancelled' })), true)
 })

@@ -1,27 +1,27 @@
 import { useCallback, useState } from 'react'
 import { Alert, FlatList, Linking, RefreshControl, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { restaurantSchema } from '@shared/contracts/food'
+import { diningPlaceSchema } from '@shared/contracts/food/dining'
+import type { DiningPlaceDto } from '@shared/contracts/food/dining'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Icon, Label } from '../../ui'
 import { useLoad } from '../../kit/useLoad'
+import { BookingCard, useTables } from './Booking'
 import { useAdminChanges } from './changes'
 import { distanceOf, ratingOf } from './model'
 import type { Shop } from './model'
 import { CartBar, f, Failed, Header, icons, Notice, Photo, Press, SearchBox, SkeletonList, Words } from './parts'
 import { useFood } from './store'
+import { isDue, isOpenTable } from './tables'
 
-const shopsSchema = z.array(restaurantSchema)
+const placesSchema = z.array(diningPlaceSchema)
 
 export const mapLink = ({ location }: Shop) => `https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}`
 export const showWay = (shop: Shop) =>
   void Linking.openURL(mapLink(shop)).catch(() => Alert.alert('Could not open the map', shop.addressLine))
 
-/**
- * The page of the bar at the bottom for eating out: the restaurants, each with the way there and its page for a table.
- * ponytail: shows every restaurant, because the server does not know yet which ones have tables.
- */
+/** The page of the bar at the bottom for eating out: the tables this customer booked, then every restaurant that takes bookings. */
 export function Dining({ isInFront }: { isInFront: boolean }) {
   const { address, back, cart, open, tabSpace } = useFood()
   const { bottom } = useSafeAreaInsets()
@@ -29,19 +29,20 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
   const [refreshing, setRefreshing] = useState(false)
   const { latitude, longitude } = address?.location ?? {}
   const load = useCallback(
-    () => api(`/food/restaurants${latitude === undefined ? '' : `?latitude=${latitude}&longitude=${longitude}`}`, shopsSchema),
+    () => api(`/food/dining${latitude === undefined ? '' : `?latitude=${latitude}&longitude=${longitude}`}`, placesSchema),
     [latitude, longitude]
   )
   const { data, error, isLoading, reload } = useLoad(load, isInFront ? 30_000 : 0, `food:dining:${latitude},${longitude}`)
+  const tables = useTables(isInFront)
   useAdminChanges(isInFront, reload)
   const refresh = async () => {
     setRefreshing(true)
-    await reload()
+    await Promise.all([reload(), tables.reload()])
     setRefreshing(false)
   }
 
   const wanted = query.trim().toLowerCase()
-  const shops = (data ?? []).filter(({ name, area, cuisines }) => [name, area, ...cuisines].join(' ').toLowerCase().includes(wanted))
+  const places = (data ?? []).filter(({ restaurant: { name, area, cuisines } }) => [name, area, ...cuisines].join(' ').toLowerCase().includes(wanted))
 
   return (
     <>
@@ -55,22 +56,25 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
           ) : wanted ? (
             <Notice action={{ label: 'Clear search', onPress: () => setQuery('') }} body="Try another name, area or food." icon={icons.search} title="No restaurants found" />
           ) : (
-            <Notice body="Please check again soon." icon={icons.store} title="No restaurants yet" />
+            <Notice body="Please check again soon." icon={icons.store} title="No restaurants take table bookings yet" />
           )
         }
         ListHeaderComponent={
           <View style={styles.lead}>
+            {tables.data?.filter((booking) => isOpenTable(booking) && !isDue(booking)).map((booking) => (
+              <BookingCard booking={booking} key={booking.id} onOpen={() => open({ name: 'booking', id: booking.id })} />
+            ))}
             <Words>Eat out today. Find a place, see its photos and pick a table.</Words>
             <SearchBox editable={isInFront} label="Search a restaurant or an area" onChange={setQuery} value={query} />
           </View>
         }
         contentContainerStyle={[styles.content, { paddingBottom: bottom + tabSpace + (cart ? 110 : 24) }]}
-        data={shops}
-        keyExtractor={({ id }) => id}
+        data={places}
+        keyExtractor={({ restaurant }) => restaurant.id}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl colors={[f.red]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={f.red} />}
-        renderItem={({ item: shop }) => <Place onOpen={() => open({ name: 'table', id: shop.id })} shop={shop} />}
+        renderItem={({ item }) => <Place onOpen={() => open({ name: 'table', id: item.restaurant.id })} place={item} />}
         showsVerticalScrollIndicator={false}
       />
       <CartBar />
@@ -78,17 +82,16 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
   )
 }
 
-/** One restaurant on a card: a wide photo with its state and rating, what it is and where, and the two things to do. */
-function Place({ shop, onOpen }: { shop: Shop; onOpen: () => void }) {
+/** One restaurant on a card: a wide photo with its rating, what it is and where, and the two things to do. */
+function Place({ place: { restaurant: shop, dining }, onOpen }: { place: DiningPlaceDto; onOpen: () => void }) {
   const where = [shop.addressLine, shop.area, shop.city].filter(Boolean).join(', ')
   return (
     <View style={styles.place}>
-      <Press accessibilityLabel={`${shop.name}, ${shop.isOpen ? 'open now' : shop.closedReason}, ${where}`} onPress={onOpen}>
-        <Photo icon={icons.store} style={styles.photo} uri={shop.coverImage} />
-        <Label style={[styles.state, !shop.isOpen && styles.closed]}>{shop.isOpen ? 'Open now' : 'Closed'}</Label>
+      <Press accessibilityLabel={`${shop.name}, ${where}`} onPress={onOpen}>
+        <Photo icon={icons.store} style={styles.photo} uri={dining.coverImage || shop.coverImage} />
         <View style={styles.rate}>
           <Icon size={11} source={icons.star} tint={f.white} />
-          <Label style={styles.rateText}>{ratingOf(shop)}</Label>
+          <Label style={styles.rateText}>{ratingOf(dining)}</Label>
         </View>
         <View style={styles.words}>
           <Label adjustsFontSizeToFit={false} style={styles.name}>
@@ -125,20 +128,6 @@ const styles = StyleSheet.create({
   lead: { gap: 12 },
   place: { backgroundColor: f.white, borderColor: f.line, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
   photo: { height: 180, width: '100%' },
-  state: {
-    backgroundColor: f.success,
-    borderRadius: 8,
-    color: f.white,
-    fontSize: 11,
-    fontWeight: '700',
-    left: 12,
-    overflow: 'hidden',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    position: 'absolute',
-    top: 12,
-  },
-  closed: { backgroundColor: f.danger },
   rate: {
     alignItems: 'center',
     backgroundColor: f.rate,

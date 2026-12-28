@@ -2,6 +2,7 @@ import { View } from 'react-native'
 import type { User } from '../../auth'
 import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack } from '../../kit/pages'
+import { BookingPage } from './Booking'
 import { Browse } from './Browse'
 import { CartPage } from './Cart'
 import { Dining } from './Dining'
@@ -29,7 +30,18 @@ export function FoodModule({ user, onClose }: { user: User; onClose: () => void 
   )
 }
 
-const Ready = () => (useFoodLoading() ? <Loading /> : <Pages />)
+/** "Orders & bookings" of the profile: the same lists, without the rest of Food around them. */
+export function FoodOrdersPage({ user, onClose }: { user: User; onClose: () => void }) {
+  return (
+    <FoodProvider onClose={onClose} user={user}>
+      <Page>
+        <Ready isOrders />
+      </Page>
+    </FoodProvider>
+  )
+}
+
+const Ready = ({ isOrders = false }: { isOrders?: boolean }) => (useFoodLoading() ? <Loading /> : <Pages isOrders={isOrders} />)
 
 const tabs: Tab[] = [
   { icon: icons.house, key: 'home', label: 'Home' },
@@ -38,7 +50,7 @@ const tabs: Tab[] = [
   { icon: icons.receipt, key: 'orders', label: 'Orders' },
 ]
 
-function Pages() {
+function Pages({ isOrders }: { isOrders: boolean }) {
   const { pages, back, open, book, onClose, home, reset, tab } = useFood()
   const go = (key: string) => {
     if (key === 'home') home()
@@ -57,7 +69,7 @@ function Pages() {
       case 'new-address':
         return <NewAddress back={back} book={book} />
       case 'orders':
-        return <Orders />
+        return <Orders onBack={back} onOrder={home} />
       case 'dining':
         return <Dining isInFront={isInFront} />
       case 'under150':
@@ -66,6 +78,8 @@ function Pages() {
         return <Saved isInFront={isInFront} />
       case 'order':
         return <OrderPage id={page.id} />
+      case 'booking':
+        return <BookingPage id={page.id} />
       case 'placed':
         return <Placed id={page.id} />
       case 'dishes':
@@ -77,12 +91,12 @@ function Pages() {
     <>
       <Stack
         back={back}
-        first={(isInFront) => <Browse isInFront={isInFront} />}
+        first={(isInFront) => (isOrders ? <View style={box.page}><Orders onBack={onClose} title="Orders & bookings" /></View> : <Browse isInFront={isInFront} />)}
         onClose={onClose}
         pages={pages}
         show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>}
       />
-      {tab !== '' && <TabBar active={tab} isFull onPress={go} tabs={tabs} />}
+      {tab !== '' && !isOrders && <TabBar active={tab} isFull onPress={go} tabs={tabs} />}
     </>
   )
 }

@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { clinicInputSchema, ownedSalonSchema } from '@shared/contracts/beauty'
 import type { OwnedSalonDto } from '@shared/contracts/beauty'
 import { api } from '../../api'
-import { Box, Button, Input, Page, Strong, Text } from '../../ui'
+import { Box, Input, Page, Strong, Text } from '../../ui'
 import { salonPath } from './data'
+import { SaveBar } from './look'
 import { maskDate } from './model'
 import { problemsIn, useAct } from './parts'
 
@@ -38,7 +39,7 @@ export function ClinicPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; on
     }, 'Sent. We will check it.')
   }
   return (
-    <Page onBack={onBack} title="Clinic licence">
+    <Page bar={<SaveBar busy={busy} label="Send for checking" onPress={() => void send()} />} onBack={onBack} title="Clinic licence">
       <Box alert={salon.clinicStatus === 'rejected'}>
         <Strong>{words[salon.clinicStatus]}</Strong>
         {salon.clinicReason ? <Text tone="danger">{salon.clinicReason}</Text> : null}
@@ -48,7 +49,6 @@ export function ClinicPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; on
       ))}
       <Input error={errors.licenceUntil && 'Type it as 2027-12-31.'} keyboardType="number-pad" label="Licence valid until (year-month-day)" maxLength={10} onChangeText={(text) => set({ licenceUntil: maskDate(text) })} placeholder="2027-12-31" value={values.licenceUntil} />
       <Input autoCapitalize="none" error={errors.document && 'The link must start with https://'} keyboardType="url" label="Link to a photo of the licence (optional)" maxLength={500} onChangeText={(document) => set({ document })} value={values.document} />
-      <Button busy={busy} label="Send for checking" onPress={() => void send()} />
     </Page>
   )
 }

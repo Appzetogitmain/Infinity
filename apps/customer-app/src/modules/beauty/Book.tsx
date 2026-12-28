@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { appointmentSchema, bookVisitSchema, saleSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { SalonDto, ServiceCategory, SlotDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
@@ -91,9 +91,10 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
 
   return (
     <>
-      <Header onBack={back} title={salon.name} />
+      <Header onBack={back} title="Book your visit" />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled">
         <View style={box.card}>
+          <Words style={text.title}>{salon.name}</Words>
           {picks.map((pick) => (
             <View key={pick.service.id}>
               <Words style={text.strong}>{pick.service.name}</Words>
@@ -187,10 +188,11 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
         )}
       </ScrollView>
       <Footer problem={error}>
+        {slot && <Words style={[text.strong, styles.when]}>{showWhen(slot.startAt, today)}</Words>}
         <Button
           busy={busy}
           disabled={!slot || isShort || (isHome && !address)}
-          label={slot ? `Book ${showWhen(slot.startAt, today)} · ${rupees(slot.totalPaise)}` : 'Choose a time'}
+          label={slot ? `Book for ${rupees(slot.totalPaise)}` : 'Choose a time'}
           onPress={() => void book()}
         />
       </Footer>
@@ -198,3 +200,5 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
     </>
   )
 }
+
+const styles = StyleSheet.create({ when: { textAlign: 'center' } })

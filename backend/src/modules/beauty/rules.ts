@@ -80,6 +80,15 @@ export function settle(totalPaise: number, paidPaise: number, commissionBps: num
   }
 }
 
+/**
+ * The same for products. A delivery partner brings the cash to the platform, so the salon gets its whole price,
+ * and the delivery charge stays with the platform. A salon that brings the order itself keeps the charge.
+ */
+export function settleProducts(totalPaise: number, paidPaise: number, commissionBps: number, deliveryPaise: number, byRider: boolean) {
+  const bill = settle(totalPaise, paidPaise, commissionBps, deliveryPaise)
+  return byRider ? { ...bill, salonPaise: totalPaise - deliveryPaise - bill.commissionPaise } : bill
+}
+
 /** Where a service can be done, best first. A massage is never planned at a haircut chair, nor a haircut in a spa room. */
 export const placeKindsFor = (category: ServiceCategory): readonly PlaceKind[] =>
   category === 'spa' || category === 'laser' ? ['room'] : category === 'skin' || category === 'bridal' ? ['room', 'chair'] : ['chair']

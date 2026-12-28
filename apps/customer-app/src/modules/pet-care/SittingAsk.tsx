@@ -26,9 +26,11 @@ const clockWords = (time: string) => showClock(`2026-01-01T${time}:00+05:30`)
 export type Wish = { kind: SittingKind; days: string[]; times: string[]; petIds: string[]; address: Address }
 
 /** The pets, the days, the times and the place. It stays open below the sitters, so that nothing has to be typed again. */
-export function WishForm({ pets, petId, address, onAddress, onNext }: { pets: PetDto[]; petId: string | undefined; address: Address | undefined; onAddress: () => void; onNext: (wish: Wish) => void }) {
+export function WishForm({ pets, petId, address, onAddress, onAddPet, onNext }: { pets: PetDto[]; petId: string | undefined; address: Address | undefined; onAddress: () => void; onAddPet: () => void; onNext: (wish: Wish) => void }) {
   const [kind, setKind] = useState<SittingKind>('visit')
-  const [petIds, setPetIds] = useState<string[]>(petId ? [petId] : [])
+  const [picked, setPicked] = useState<string[]>()
+  // A pet that was added from here is taken at once.
+  const petIds = picked ?? (petId ? [petId] : [])
   const [typed, setTyped] = useState({ first: inForm(addDays(today(), 1)), last: inForm(addDays(today(), 3)) })
   /** Days in between on which nobody has to come. */
   const [skipped, setSkipped] = useState<string[]>([])
@@ -44,6 +46,7 @@ export function WishForm({ pets, petId, address, onAddress, onNext }: { pets: Pe
   const days = range.filter((day) => !skipped.includes(day))
   const toggle = (list: string[], one: string) => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one])
   const next = () => {
+    if (!pets.length) return onAddPet()
     const missing = !petIds.length ? 'Choose a pet.' : !days.length ? 'Choose the days.' : kind === 'visit' && !times.length ? 'Choose when the sitter should come.' : !address ? 'Choose your address.' : ''
     setProblem(missing)
     if (!missing && address) onNext({ address, days, kind, petIds, times: kind === 'visit' ? [...times].sort() : [] })
@@ -52,10 +55,12 @@ export function WishForm({ pets, petId, address, onAddress, onNext }: { pets: Pe
     <>
       <Pick label="What do you need?" onPick={setKind} options={kinds} value={kind} />
       <Words>{kind === 'visit' ? 'The sitter comes one or more times a day, feeds and walks your pet, and leaves again.' : kind === 'day' ? 'The sitter stays with your pet for the whole day.' : 'The sitter sleeps at your home, so your pet is never alone at night.'}</Words>
-      <View>
-        <Words style={styles.label}>For</Words>
-        <View style={styles.chips}>{pets.map(({ id, name }) => <Chip key={id} label={name} on={petIds.includes(id)} onPress={() => setPetIds((now) => toggle(now, id))} />)}</View>
-      </View>
+      {pets.length > 0 && (
+        <View>
+          <Words style={styles.label}>For</Words>
+          <View style={styles.chips}>{pets.map(({ id, name }) => <Chip key={id} label={name} on={petIds.includes(id)} onPress={() => setPicked(toggle(petIds, id))} />)}</View>
+        </View>
+      )}
       <View style={box.row}>
         <View style={box.fill}><Field error={typed.first.length === 10 ? wrong.first : ''} keyboardType="number-pad" label={kind === 'overnight' ? 'First night' : 'First day'} maxLength={10} onChangeText={(value) => setTyped((now) => ({ ...now, first: maskDate(value) }))} placeholder="DD/MM/YYYY" value={typed.first} /></View>
         <View style={box.fill}><Field error={typed.last.length === 10 ? wrong.last : ''} keyboardType="number-pad" label={kind === 'overnight' ? 'Last night' : 'Last day'} maxLength={10} onChangeText={(value) => setTyped((now) => ({ ...now, last: maskDate(value) }))} placeholder="DD/MM/YYYY" value={typed.last} /></View>
@@ -79,7 +84,7 @@ export function WishForm({ pets, petId, address, onAddress, onNext }: { pets: Pe
         <Words style={text.small}>Until you have paid, a sitter sees only the area and how far it is.</Words>
       </View>
       {problem !== '' && <Words style={text.error}>{problem}</Words>}
-      <Btn icon={icons.search} label="See sitters and prices" onPress={next} />
+      <Btn icon={icons.search} label={pets.length ? 'See sitters and prices' : 'Add your pet and see sitters'} onPress={next} />
     </>
   )
 }

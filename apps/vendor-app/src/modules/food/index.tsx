@@ -3,15 +3,23 @@ import type { FunctionComponent } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { ownedRestaurantSchema, ownerMenuSchema } from '@shared/contracts/food'
 import type { ItemDto, OwnedRestaurantDto } from '@shared/contracts/food'
+import { diningSchema, tableBookingSchema } from '@shared/contracts/food/dining'
 import { ApiRequestError } from '@shared/contracts/http'
-import { House, LayoutGrid, ShoppingBag, UtensilsCrossed, Wallet } from 'lucide-react-native'
+import { Armchair, House, ShoppingBag, UserRound, UtensilsCrossed, Wallet } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import type { PartnerModuleProps } from '../../partners'
-import { Box, Button, Choices, Failed, Link, Loading, MenuRow, Page, Shown, Strong, Tabs, Text, Toasts, useNow, useSay } from '../../ui'
+import { Box, Button, Choices, Failed, Link, Loading, MenuRow, Page, RoundButton, Shown, Strong, Tabs, Text, Toasts, useNow, useSay } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { useBack } from './back'
+import { Details } from './dining/Details'
+import { Locked } from './dining/Locked'
+import { tablesIn } from './dining/model'
+import type { Section } from './dining/model'
+import { Side } from './dining/Side'
+import type { SaveDining } from './dining/Side'
+import { Tables } from './dining/Tables'
 import { Home } from './Home'
 import type { Go, SaveShop } from './Home'
 import { Insights } from './Insights'
@@ -36,13 +44,16 @@ import { loadHistory, useOrders } from './useOrders'
 
 const listSchema = z.array(ownedRestaurantSchema)
 const fetchMine = () => api('/food/partner/restaurants', listSchema)
-const tabs = [['home', 'Home', House], ['orders', 'Orders', ShoppingBag], ['menu', 'Menu', UtensilsCrossed], ['earnings', 'Earnings', Wallet], ['more', 'More', LayoutGrid]] as const
+const tabs = [['home', 'Home', House], ['orders', 'Orders', ShoppingBag], ['dining', 'Dining', Armchair], ['menu', 'Menu', UtensilsCrossed], ['earnings', 'Earnings', Wallet]] as const
 type Tab = (typeof tabs)[number][0]
 
 /** How often the open app reads what changes slowly: the restaurant, the menu and the past orders. */
 const SHOPS_MS = 60_000
 const MENU_MS = 60_000
 const HISTORY_MS = 5 * 60_000
+/** Tables are booked at least half an hour ahead, so they need no reading every few seconds. */
+const TABLES_MS = 20_000
+const tablesSchema = z.array(tableBookingSchema)
 
 /** A whole page with its own title and back button, shown from the More list. */
 type MorePageProps = { shop: OwnedRestaurantDto; onBack: () => void; onChoose: (id: string) => void; onShopsChanged: () => Promise<void> }
@@ -64,6 +75,7 @@ type Over =
   | { name: 'order'; id: string }
   | { name: 'item'; item?: ItemDto | undefined; categoryId?: string | undefined }
   | { name: 'extra'; key: string }
+  | { name: 'dining'; section: Section }
   | { name: MoreTarget; from?: 'insights' }
 
 /** Food & Dining (M02) for restaurant owners. */
@@ -178,7 +190,7 @@ function Restaurants({ user, onLogout, onServices, prefill }: PartnerModuleProps
 }
 
 /**
- * An approved restaurant: five tabs, the pages that open over them, and the alert for a new order over all of it.
+ * An approved restaurant: five tabs, the More list behind the profile button of every tab but Home, the pages that open over them, and the alert for a new order over all of it.
  * The orders, the past 30 days and the menu are read here, so every tab shows them at once and a new order is never missed.
  */
 function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices }: {
@@ -193,6 +205,10 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
   const base = `/food/partner/restaurants/${shop.id}`
   const say = useSay()
   const [tab, setTab] = useState<Tab>('home')
+  /** The More list stands in place of the open tab. */
+  const [isMore, setMore] = useState(false)
+  /** The sidebar with the dining details lies over the Dining tab. */
+  const [isSide, setSide] = useState(false)
   const [orderTab, setOrderTab] = useState<OrderTab>('new')
   const [over, setOver] = useState<Over>()
   /** New orders whose alert the owner closed or opened. */
@@ -205,6 +221,11 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
   const loadMenu = useCallback(() => api(`${base}/menu`, ownerMenuSchema), [base])
   const menu = useLoad(loadMenu, MENU_MS, `food.menu.${shop.id}`)
 
+  const loadDining = useCallback(() => api(`${base}/dining`, diningSchema), [base])
+  const dining = useLoad(loadDining, MENU_MS, `food.dining.${shop.id}`)
+  const loadTables = useCallback(() => api(`${base}/dining/bookings`, tablesSchema), [base])
+  const tables = useLoad(loadTables, tab === 'dining' ? 5_000 : TABLES_MS, `food.tables.${shop.id}`)
+
   const orders = useMemo(() => mergeOrders(live.orders ?? [], past.data?.orders ?? []), [live.orders, past.data])
   const waiting = useMemo(() => (live.orders ?? []).filter((order) => order.status === 'created'), [live.orders])
   const openOrder = over?.name === 'order' ? over.id : undefined
@@ -216,7 +237,9 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
   // Reviews opened from Insights go back to Insights.
   const closeOver = useCallback(() => setOver((page) => (page && 'from' in page && page.from ? { name: page.from } : undefined)), [])
   const goHome = useCallback(() => setTab('home'), [])
-  useBack(over ? closeOver : tab !== 'home' ? goHome : undefined)
+  const closeMore = useCallback(() => setMore(false), [])
+  const closeSide = useCallback(() => setSide(false), [])
+  useBack(over ? closeOver : isSide ? closeSide : isMore ? closeMore : tab !== 'home' ? goHome : undefined)
 
   const refresh = () => Promise.all([live.reload(), past.reload(), menu.reload(), onReload()])
   const openOrderPage = (id: string) => setOver({ id, name: 'order' })
@@ -228,24 +251,32 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
     else if (to === 'offers' && morePages.some(({ key }) => key === 'coupons')) setOver({ key: 'coupons', name: 'extra' })
     else setOver({ name: to })
   }
+  const openTab = (next: Tab) => {
+    setTab(next)
+    setMore(false)
+  }
+  const saveDining: SaveDining = async (body) => {
+    try {
+      const next = await api(`${base}/dining`, diningSchema, { body, method: 'PATCH' })
+      dining.change(() => next)
+      return true
+    } catch (e) {
+      say((e instanceof ApiRequestError && Object.values(e.fieldErrors ?? {})[0]) || messageOf(e))
+      return false
+    }
+  }
   const goOnline = () =>
     void onSave({ isAcceptingOrders: true }, { isAcceptingOrders: true }).then((refused) => {
       if (refused) say(refused)
     })
 
+  const profile = <RoundButton icon={UserRound} label="Profile and more" onPress={() => setMore(true)} />
   const page =
-    tab === 'home' ? (
-      <Home history={past.data} historyError={past.error} live={live} menu={menu.data} now={now} onGo={go} onOpen={openOrderPage} onRefresh={refresh} onSave={onSave} orders={orders} shop={shop} />
-    ) : tab === 'orders' ? (
-      <Orders isComplete={past.data?.isComplete ?? true} live={live} now={now} onOnline={goOnline} onOpen={openOrderPage} onTab={setOrderTab} orders={orders} shop={shop} tab={orderTab} />
-    ) : tab === 'menu' ? (
-      <Menu error={menu.error} menu={menu.data} onChange={menu.change} onOpen={(item, categoryId) => setOver({ categoryId, item, name: 'item' })} onReload={menu.reload} shopId={shop.id} />
-    ) : tab === 'earnings' ? (
-      <Earnings shop={shop} />
-    ) : (
+    isMore ? (
       <MoreMenu
         extra={listedPages}
         now={now}
+        onBack={closeMore}
         onExtra={(key) => setOver({ key, name: 'extra' })}
         onGo={(to) => setOver({ name: to })}
         onLogout={onLogout}
@@ -255,6 +286,18 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
         user={user}
         vibrate={vibrate}
       />
+    ) : tab === 'home' ? (
+      <Home history={past.data} historyError={past.error} live={live} menu={menu.data} now={now} onGo={go} onOpen={openOrderPage} onRefresh={refresh} onSave={onSave} orders={orders} shop={shop} />
+    ) : tab === 'orders' ? (
+      <Orders action={profile} isComplete={past.data?.isComplete ?? true} live={live} now={now} onOnline={goOnline} onOpen={openOrderPage} onTab={setOrderTab} orders={orders} shop={shop} tab={orderTab} />
+    ) : tab === 'dining' && dining.data?.access !== 'approved' ? (
+      <Locked action={profile} dining={dining} shopId={shop.id} />
+    ) : tab === 'dining' ? (
+      <Tables action={profile} bookings={tables} dining={dining.data} now={now} onSide={() => setSide(true)} shopId={shop.id} />
+    ) : tab === 'menu' ? (
+      <Menu action={profile} error={menu.error} menu={menu.data} onChange={menu.change} onOpen={(item, categoryId) => setOver({ categoryId, item, name: 'item' })} onReload={menu.reload} shopId={shop.id} />
+    ) : (
+      <Earnings action={profile} shop={shop} />
     )
 
   const Extra = over?.name === 'extra' ? morePages.find(({ key }) => key === over.key)?.Component : undefined
@@ -262,6 +305,8 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
     <OrderPage key={over.id} live={live} onBack={closeOver} order={orders.find(({ id }) => id === over.id)} />
   ) : over.name === 'item' ? (
     <ItemForm categoryId={over.categoryId} item={over.item} key={over.item?.id ?? 'new'} menu={menu.data} onBack={closeOver} onSaved={menu.reload} shopId={shop.id} />
+  ) : over.name === 'dining' ? (
+    dining.data && <Details dining={dining.data} key={over.section} onBack={closeOver} onSave={saveDining} section={over.section} shopId={shop.id} />
   ) : over.name === 'info' ? (
     <Settings now={now} onBack={closeOver} onSave={onSave} shop={shop} />
   ) : over.name === 'insights' ? (
@@ -280,7 +325,10 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices
       <Shown.Provider value={!overPage}>
         <View style={[styles.fill, overPage ? styles.hidden : null]}>
           <View style={styles.fill}>{page}</View>
-          <Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />
+          <Tabs badges={{ dining: tablesIn('today', tables.data ?? [], now).length, orders: waiting.length }} onChange={openTab} tabs={tabs} value={tab} />
+          {isSide && (
+            <Side dining={dining.data} error={dining.error} name={shop.name} onClose={closeSide} onOpen={(section) => setOver({ name: 'dining', section })} onRetry={() => void dining.reload()} onSave={saveDining} />
+          )}
         </View>
       </Shown.Provider>
       {overPage}

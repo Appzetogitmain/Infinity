@@ -1,9 +1,11 @@
-import type { CourseDto, CourseInput, MarketDto, PlanDto, PlanInput, ProductDto, ProductInput, SalonDto, ServiceDto, ShopDto } from '@contracts/beauty'
+import type { CourseDto, CourseInput, MarketDto, PlanDto, PlanInput, ProductDto, ProductInput, SaleKind, SalonDto, ServiceDto, ShopDto, ShopItemDto } from '@contracts/beauty'
 import { db } from '@/config/database'
+import { recordAudit } from '@/core/audit/audit'
 import { dateOf } from '@/core/booking/hours'
 import type { BeautyCourse, BeautyPlan, BeautyProduct, BeautyService, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { medicalWord } from './rules'
+import { getSettings } from './settings.service'
 
 type Tx = Prisma.TransactionClient
 const day = (date: Date) => date.toISOString().slice(0, 10)
@@ -44,7 +46,7 @@ export const seatsTaken = (courseId: string, client: Tx = db) =>
     where: { kind: 'course', itemId: courseId, order: { status: { in: ['awaiting_payment', 'enrolled', 'completed'] } } },
   })
 
-async function shop(salonId: string | { in: string[] }, isPublic: boolean): Promise<ShopDto> {
+async function shop(salonId: string | { in: string[] }, isPublic: boolean): Promise<Omit<ShopDto, 'delivery'>> {
   const where = { salonId, ...(isPublic ? { isActive: true } : {}) }
   const today = new Date(dateOf(new Date()))
   const [plans, products, courses, services] = await Promise.all([
@@ -62,9 +64,12 @@ async function shop(salonId: string | { in: string[] }, isPublic: boolean): Prom
   }
 }
 
-export async function publicShop(salonId: string) {
-  if (!(await db.beautySalon.count({ where: { id: salonId, status: 'approved', isActive: true } }))) throw ApiError.notFound('Salon')
-  return shop(salonId, true)
+export async function publicShop(salonId: string): Promise<ShopDto> {
+  const salon = await db.beautySalon.findFirst({ where: { id: salonId, status: 'approved', isActive: true } })
+  if (!salon) throw ApiError.notFound('Salon')
+  const [items, { deliveryFeePaise, deliveryKm }] = await Promise.all([shop(salonId, true), getSettings()])
+  const location = { latitude: salon.latitude, longitude: salon.longitude }
+  return { ...items, delivery: deliveryKm ? { feePaise: deliveryFeePaise, radiusKm: deliveryKm, location } : null }
 }
 
 const NEAREST = 60
@@ -80,15 +85,16 @@ export async function market(salons: SalonDto[]): Promise<MarketDto> {
     // What is sold out comes last.
     products: sorted(products).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)),
     courses: sorted(courses),
+    delivery: null,
   }
 }
-export const ownShop = (salonId: string) => shop(salonId, false)
+export const ownShop = async (salonId: string): Promise<ShopDto> => ({ ...(await shop(salonId, false)), delivery: null })
 
 /* ---------- Owner ---------- */
 
-function checkWords(...texts: string[]) {
+function checkWords(texts: string[], field = 'name') {
   const word = medicalWord(...texts)
-  if (word) throw ApiError.validation({ name: `"${word}" is a medical word. A salon must not promise to treat or heal.` })
+  if (word) throw ApiError.validation({ [field]: `"${word}" is a medical word. A salon must not promise to treat or heal.` })
 }
 const found = <T>(row: T | null, name: string) => {
   if (!row) throw ApiError.notFound(name)
@@ -97,7 +103,7 @@ const found = <T>(row: T | null, name: string) => {
 
 /** Plans that were already sold keep their visits, price and days. */
 export async function savePlan(salonId: string, input: PlanInput, id?: string) {
-  checkWords(input.name, input.description)
+  checkWords([input.name, input.description])
   const services = await db.beautyService.findMany({ where: { salonId, isActive: true } })
   const sessions = pricedSessions(input.sessions, services)
   if (sessions.some(({ pricePaise }) => pricePaise === undefined)) throw ApiError.validation({ sessions: 'Choose services that you offer.' })
@@ -112,7 +118,7 @@ export async function savePlan(salonId: string, input: PlanInput, id?: string) {
 }
 
 export async function saveProduct(salonId: string, input: ProductInput, id?: string) {
-  checkWords(input.name, input.description)
+  checkWords([input.name, input.description])
   if (!id) return toProduct(await db.beautyProduct.create({ data: { salonId, ...input } }))
   await db.beautyProduct.updateMany({ where: { id, salonId }, data: input })
   return toProduct(found(await db.beautyProduct.findFirst({ where: { id, salonId } }), 'Product'))
@@ -137,3 +143,30 @@ export async function saveCourse(salonId: string, { startDate, endDate, ...input
 }
 /** Two people who want the last seat wait for each other here. */
 export const lockCourse = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM beauty_courses WHERE id = ${id}::uuid FOR UPDATE`
+
+/* ---------- Admin ---------- */
+
+const itemFields = {
+  id: true, salonId: true, name: true, description: true, image: true, isActive: true, pricePaise: true, salon: { select: { name: true } },
+} as const
+const readers = {
+  product: (where: object) => db.beautyProduct.findMany({ where, select: itemFields, orderBy: { name: 'asc' } }),
+  course: (where: object) => db.beautyCourse.findMany({ where, select: itemFields, orderBy: { name: 'asc' } }),
+  plan: (where: object) => db.beautyPlan.findMany({ where, select: itemFields, orderBy: { name: 'asc' } }),
+}
+const readItems = async (kind: SaleKind, where: object): Promise<ShopItemDto[]> =>
+  (await readers[kind](where)).map(({ salon, ...row }) => ({ ...row, kind, salonName: salon.name }))
+
+/** What all salons sell, also what is switched off. */
+export const listItems = async () => (await Promise.all((['product', 'course', 'plan'] as const).map((kind) => readItems(kind, {})))).flat()
+
+export async function describeItem(staffId: string, kind: SaleKind, id: string, description: string) {
+  checkWords([description], 'description')
+  const change = { where: { id }, data: { description } }
+  const { count } = await (kind === 'product'
+    ? db.beautyProduct.updateMany(change)
+    : kind === 'course' ? db.beautyCourse.updateMany(change) : db.beautyPlan.updateMany(change))
+  if (!count) throw ApiError.notFound('Item')
+  await recordAudit(staffId, 'beauty.item.describe', `beauty_${kind}`, id, { description })
+  return (await readItems(kind, { id }))[0]!
+}

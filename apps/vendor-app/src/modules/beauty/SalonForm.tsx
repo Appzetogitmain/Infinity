@@ -8,6 +8,7 @@ import { locate } from '../../location'
 import { Box, Button, Choices, Heading, Input, Page, Strong, Text } from '../../ui'
 import { messageOf } from '../../useLoad'
 import { salonPath } from './data'
+import { SaveBar } from './look'
 import { fromForm, servesNames, toForm } from './model'
 import { HoursEditor, problemsIn } from './parts'
 import { MAX_PHOTOS, Photos, usePhotos } from './Photos'
@@ -81,7 +82,11 @@ export function SalonForm({ user, salon, onDone, onBack, children }: {
   }
 
   return (
-    <Page onBack={onBack} title={salon ? 'Salon details' : 'Register your salon'}>
+    <Page
+      bar={<SaveBar busy={busy === 'save'} disabled={busy !== undefined || photos.busy} error={errors.all} label={salon ? 'Send again' : 'Submit for approval'} onPress={() => void send()} />}
+      onBack={onBack}
+      title={salon ? 'Salon details' : 'Register your salon'}
+    >
       {!salon && <Text tone="muted">Tell us about your salon. An admin checks it, and then customers can book with you.</Text>}
       {fields.map(([name, label, props]) => (
         <Input error={errors[name]} key={name} label={label} onChangeText={(text) => setValues((now) => ({ ...now, [name]: text }))} value={values[name]} {...props} />
@@ -98,8 +103,6 @@ export function SalonForm({ user, salon, onDone, onBack, children }: {
       <Heading>Opening hours</Heading>
       <HoursEditor errors={errors} form={hours} onChange={setHours} />
       {errors.hours ? <Text tone="danger">{errors.hours}</Text> : null}
-      {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
-      <Button busy={busy === 'save'} disabled={busy !== undefined || photos.busy} label={salon ? 'Send again' : 'Submit for approval'} onPress={() => void send()} />
       {children}
     </Page>
   )

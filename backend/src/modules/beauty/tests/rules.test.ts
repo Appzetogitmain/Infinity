@@ -4,7 +4,7 @@ import { assertTransition, defineOrderFlow } from '@/core/orders/order-flow'
 import { beautyFlow, customerCanCancel, flowFrom } from '../beauty.flow'
 import { photoEnding } from '../photos'
 import { HOME, planVisit, takenBy } from '../planner.service'
-import { advanceOf, allergyMatches, bestOffer, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, shareValue, withoutClinicWords, workOf } from '../rules'
+import { advanceOf, allergyMatches, bestOffer, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, settleProducts, shareValue, withoutClinicWords, workOf } from '../rules'
 
 const service = serviceInputSchema.parse({
   category: 'hair',
@@ -102,6 +102,14 @@ describe('money', () => {
   })
   it('takes no commission on the travel charge', () => {
     expect(settle(110_000, 110_000, 1_000, 10_000)).toMatchObject({ commissionPaise: 10_000, salonPaise: 100_000 })
+  })
+  it('gives the salon its whole price when a delivery partner took the cash', () => {
+    // 1,000 of products and 50 of delivery, 10% commission on the products only.
+    expect(settleProducts(105_000, 0, 1_000, 5_000, true)).toMatchObject({ collectPaise: 105_000, commissionPaise: 10_000, salonPaise: 90_000 })
+    expect(settleProducts(105_000, 105_000, 1_000, 5_000, true)).toMatchObject({ collectPaise: 0, salonPaise: 90_000 })
+    // The salon brought it itself: it has the cash and keeps the delivery charge.
+    expect(settleProducts(105_000, 0, 1_000, 5_000, false)).toMatchObject({ collectPaise: 105_000, salonPaise: -10_000 })
+    expect(settleProducts(105_000, 105_000, 1_000, 5_000, false)).toMatchObject({ salonPaise: 95_000 })
   })
   it('settles a visit paid online, at the salon, and one that became cheaper', () => {
     expect(settle(100_000, 100_000, 1_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 10_000, salonPaise: 90_000 })

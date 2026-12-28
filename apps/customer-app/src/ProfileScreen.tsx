@@ -19,6 +19,7 @@ import { languages } from './languages'
 import { LanguageScreen } from './LanguageScreen'
 import { privacy, terms } from './legal'
 import { LegalScreen } from './LegalScreen'
+import { FoodOrdersPage } from './modules/food'
 import { Popup } from './Popup'
 import { RevealScreen, Under, rise } from './RevealScreen'
 import { themes } from './theme'
@@ -29,7 +30,7 @@ import { rupees } from './kit/format'
 import { fetchWallet } from './kit/pay'
 import { useLoad } from './kit/useLoad'
 
-type Page = 'about' | 'edit' | 'language' | 'notifications' | 'privacy' | 'terms' | 'wallet'
+type Page = 'about' | 'edit' | 'language' | 'notifications' | 'orders' | 'privacy' | 'terms' | 'wallet'
 
 type Row = {
   icon: number
@@ -44,7 +45,7 @@ type Row = {
 const soon = (label: string) => Alert.alert(t(label), t('Coming soon.'))
 
 const activity: Row[] = [
-  { icon: require('./images/orders.png'), label: 'Orders & bookings' },
+  { icon: require('./images/orders.png'), label: 'Orders & bookings', page: 'orders' },
   { icon: require('./images/pin.png'), label: 'Saved addresses' },
   { icon: require('./images/card.png'), label: 'Payment methods' },
   { icon: require('./images/coupon.png'), label: 'Coupons & offers' },
@@ -209,6 +210,7 @@ export function ProfileScreen({
           onPick={(code) => onSave({ ...user, language: code })}
         />
       )}
+      {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} user={user} />}
       {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
       {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
       {page?.name === 'terms' && (

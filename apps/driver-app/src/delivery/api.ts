@@ -1,13 +1,15 @@
 import { z } from 'zod'
+import { beautyDeliverySchema } from '@shared/contracts/beauty/delivery'
 import { foodOrderSchema } from '@shared/contracts/food'
 import { groceryOrderSchema } from '@shared/contracts/grocery'
 import { ApiRequestError } from '@shared/contracts/http'
 import { api } from '../api'
-import { businesses, fromFood, fromGrocery, unavailable } from './model'
+import { businesses, fromBeauty, fromFood, fromGrocery, unavailable } from './model'
 import type { Business, Delivery, RiderStatus } from './model'
 
-/** The rider API of Food and of Grocery has the same shape. Only the address and the order differ. */
+/** The rider API of Food, Grocery and Beauty has the same shape. Only the address and the order differ. */
 const sides = {
+  beauty: { one: beautyDeliverySchema.transform(fromBeauty), root: '/beauty/driver' },
   food: { one: foodOrderSchema.transform(fromFood), root: '/food/driver' },
   grocery: { one: groceryOrderSchema.transform(fromGrocery), root: '/grocery/driver' },
 } satisfies Record<Business, { one: z.ZodType<Delivery>; root: string }>

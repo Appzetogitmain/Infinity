@@ -2,15 +2,15 @@ import { useCallback, useState } from 'react'
 import { Linking } from 'react-native'
 import { saleSchema } from '@shared/contracts/beauty'
 import type { SaleDto } from '@shared/contracts/beauty'
-import { PackageOpen, Phone } from 'lucide-react-native'
+import { Bike, GraduationCap, PackageOpen, Phone, ShoppingBag, Ticket } from 'lucide-react-native'
 import { api } from '../../api'
-import { Box, Button, Choices, Empty, Failed, Fill, Link, Loading, Page, Row, Sheet, Strong, Tag, Text } from '../../ui'
+import { Box, Button, Choices, Empty, Failed, Fill, Input, Link, Loading, Page, Row, Segment, Sheet, Strong, Tag, Text, Thumb } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { saleList, salonPath } from './data'
-import { dateOf, isSaleOpen, rupees, saleNames, saleTone, showDay } from './model'
+import { dateOf, isOut, isSaleOpen, rupees, saleNames, saleTone, showDay } from './model'
 import { ReasonSheet, useAct, useToday } from './parts'
 
-const filters = [['open', 'Open'], ['all', 'All']] as const
+const kindIcons = { course: GraduationCap, plan: Ticket, product: ShoppingBag } as const
 const ways = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']] as const
 type Open = { name: 'cancel' | 'give'; sale: SaleDto }
 
@@ -20,14 +20,14 @@ export function OrdersPage({ salonId, onBack }: { salonId: string; onBack: () =>
   const load = useCallback(() => api(`${base}?limit=200`, saleList), [base])
   const { data, error, reload } = useLoad(load, 20_000)
   const { act, busy } = useAct()
-  const [filter, setFilter] = useState<(typeof filters)[number][0]>('open')
+  const [filter, setFilter] = useState<'open' | 'all'>('open')
   const [open, setOpen] = useState<Open>()
   const today = useToday()
-  const send = async (sale: SaleDto, to: string, body: object = {}) => {
+  const send = async (sale: SaleDto, to: string, body: object = {}, done = '') => {
     await act(async () => {
       await api(`${base}/${sale.id}/${to}`, saleSchema, { body, method: 'POST' })
       setOpen(undefined)
-    })
+    }, done)
     await reload()
   }
   const shown = data?.filter((sale) => filter === 'all' || isSaleOpen(sale))
@@ -46,34 +46,40 @@ export function OrdersPage({ salonId, onBack }: { salonId: string; onBack: () =>
             title="Cancel this order?"
           />
         ) : open ? (
-          <GiveSheet busy={busy} onClose={() => setOpen(undefined)} onSend={(paidBy) => void send(open.sale, 'hand-over', { paidBy })} sale={open.sale} />
+          <GiveSheet busy={busy} onClose={() => setOpen(undefined)} onSend={(body) => void send(open.sale, 'hand-over', body)} sale={open.sale} />
         ) : undefined
       }
       title="Orders"
     >
-      <Choices label="Show" onPress={setFilter} options={filters} value={filter} />
+      <Segment onChange={setFilter} options={[['open', 'Open', data?.filter(isSaleOpen).length], ['all', 'All', data?.length]]} value={filter} />
       {!shown ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : !shown.length ? <Empty icon={PackageOpen}>Nothing here now.</Empty> : null}
       {shown?.map((sale) => (
-        <Box alert={sale.status === 'placed'} key={sale.id}>
+        <Box key={sale.id}>
           <Row>
-            <Fill><Strong>{sale.name}</Strong></Fill>
+            <Thumb icon={kindIcons[sale.kind]} image="" radius={12} size={44} />
+            <Fill>
+              <Strong>{sale.name}</Strong>
+              <Text size="caption" tone="muted">{sale.customer.name || 'Customer'}, {showDay(dateOf(sale.createdAt), today)}</Text>
+            </Fill>
             <Tag label={saleNames[sale.status]} tone={saleTone(sale.status)} />
           </Row>
-          <Text>{sale.customer.name || 'Customer'} · {rupees(sale.totalPaise)}{sale.duePaise ? ` · ${rupees(sale.duePaise)} to collect` : ''}</Text>
-          {sale.kind === 'product' && sale.lines.map((line) => <Text key={line.name}>{line.quantity} × {line.name}</Text>)}
+          {sale.kind === 'product' && sale.lines.length > 1 && sale.lines.map((line) => <Text key={line.name}>{line.quantity} × {line.name}</Text>)}
           {sale.sessions.map((session) => (
             <Text key={`${session.serviceId} ${session.optionId}`} size="caption" tone="muted">{session.name} ({session.option}): {session.left} left, {session.booked} booked, {session.used} used</Text>
           ))}
-          <Text size="caption" tone="muted">
-            #{sale.number} · {showDay(dateOf(sale.createdAt), today)}{sale.startsAt ? ` · starts ${showDay(dateOf(sale.startsAt), today)}` : ''}{sale.kind === 'plan' && sale.expiresAt ? ` · until ${showDay(dateOf(sale.expiresAt), today)}` : ''}
-          </Text>
+          <Row>
+            <Fill><Text size="caption" tone="muted">#{sale.number}{sale.startsAt ? `, starts ${showDay(dateOf(sale.startsAt), today)}` : ''}{sale.kind === 'plan' && sale.expiresAt ? `, until ${showDay(dateOf(sale.expiresAt), today)}` : ''}</Text></Fill>
+            <Strong>{rupees(sale.totalPaise)}</Strong>
+          </Row>
+          {sale.duePaise > 0 && isSaleOpen(sale) && <Text size="caption" tone="danger">{sale.delivery ? `${rupees(sale.duePaise)} in cash at the door` : `${rupees(sale.duePaise)} to collect when you hand it over`}</Text>}
+          {sale.delivery && <Delivery busy={busy} onAsk={() => void send(sale, 'ask-riders', {}, 'Delivery partners were asked again')} onGive={() => setOpen({ name: 'give', sale })} sale={sale} />}
           {sale.reason ? <Text size="caption" tone="muted">{sale.reason}</Text> : null}
           {sale.status === 'placed' && <Button busy={busy} label="Packed and ready" onPress={() => void send(sale, 'ready')} />}
-          {sale.status === 'ready' && <Button busy={busy} label="Hand it over" onPress={() => (sale.duePaise ? setOpen({ name: 'give', sale }) : void send(sale, 'hand-over'))} />}
+          {sale.status === 'ready' && !sale.delivery && <Button busy={busy} label="Hand it over" onPress={() => (sale.duePaise ? setOpen({ name: 'give', sale }) : void send(sale, 'hand-over'))} />}
           {isSaleOpen(sale) && (
             <Row>
-              {sale.customer.phone ? <Button icon={Phone} label="Call" onPress={() => void Linking.openURL(`tel:+91${sale.customer.phone}`)} tone="soft" /> : null}
-              <Link danger disabled={busy} label="Cancel" onPress={() => setOpen({ name: 'cancel', sale })} />
+              <Fill>{sale.customer.phone ? <Button icon={Phone} label="Call customer" onPress={() => void Linking.openURL(`tel:+91${sale.customer.phone}`)} tone="soft" /> : null}</Fill>
+              {!isOut(sale) && <Fill><Button disabled={busy} label="Cancel" onPress={() => setOpen({ name: 'cancel', sale })} tone="danger" /></Fill>}
             </Row>
           )}
         </Box>
@@ -82,12 +88,47 @@ export function OrdersPage({ salonId, onBack }: { salonId: string; onBack: () =>
   )
 }
 
-function GiveSheet({ sale, busy, onClose, onSend }: { sale: SaleDto; busy: boolean; onClose: () => void; onSend: (paidBy: string) => void }) {
-  const [paidBy, setPaidBy] = useState<(typeof ways)[number][0]>()
+/** Where a home delivery goes, and who brings it. */
+function Delivery({ sale, busy, onAsk, onGive }: { sale: SaleDto; busy: boolean; onAsk: () => void; onGive: () => void }) {
+  const { address, distanceKm, rider } = sale.delivery!
   return (
-    <Sheet onClose={onClose} title={`Collect ${rupees(sale.duePaise)}`}>
-      <Choices label="How did the customer pay?" onPress={setPaidBy} options={ways} value={paidBy} />
-      <Button busy={busy} disabled={!paidBy} label="Paid and handed over" onPress={() => onSend(paidBy!)} />
+    <>
+      <Text size="caption" tone="muted">Home delivery, {distanceKm} km: {[address.line, address.landmark, address.city].filter(Boolean).join(', ')}</Text>
+      {sale.status === 'placed' && <Text size="caption" tone="muted">Delivery partners are asked once it is packed.</Text>}
+      {rider ? (
+        <Row>
+          <Thumb icon={Bike} image="" radius={12} size={40} />
+          <Fill>
+            <Strong>{rider.name || 'Delivery partner'}</Strong>
+            <Text size="caption" tone="muted">{sale.status === 'ready' ? 'Is coming to you' : sale.status === 'reached_pickup' ? `Give them order #${sale.number}` : 'Has your order'}{rider.vehicleNumber ? `, ${rider.vehicleNumber}` : ''}</Text>
+          </Fill>
+          {isSaleOpen(sale) && <Link label="Call" onPress={() => void Linking.openURL(`tel:+91${rider.phone}`)} />}
+        </Row>
+      ) : sale.status === 'ready' && (
+        <>
+          <Text>Looking for a delivery partner near you.</Text>
+          <Row>
+            <Fill><Button disabled={busy} label="Ask again" onPress={onAsk} tone="soft" /></Fill>
+            <Fill><Button disabled={busy} label="I deliver it" onPress={onGive} tone="soft" /></Fill>
+          </Row>
+        </>
+      )}
+    </>
+  )
+}
+
+/** The last step at the counter, or at the door when the salon brings it itself. */
+function GiveSheet({ sale, busy, onClose, onSend }: { sale: SaleDto; busy: boolean; onClose: () => void; onSend: (body: { paidBy: string | null; otp?: string }) => void }) {
+  const [paidBy, setPaidBy] = useState<(typeof ways)[number][0]>()
+  const [otp, setOtp] = useState('')
+  const isHome = sale.delivery !== null
+  const isMissing = (sale.duePaise > 0 && !paidBy) || (isHome && otp.length !== 4)
+  return (
+    <Sheet onClose={onClose} title={sale.duePaise ? `Collect ${rupees(sale.duePaise)}` : 'Hand it over'}>
+      {isHome && <Text tone="muted">Fill this in at the door. The customer sees the code in their order.</Text>}
+      {isHome && <Input keyboardType="number-pad" label="4-digit code of the customer" maxLength={4} onChangeText={setOtp} value={otp} />}
+      {sale.duePaise > 0 && <Choices label="How did the customer pay?" onPress={setPaidBy} options={ways} value={paidBy} />}
+      <Button busy={busy} disabled={isMissing} label={sale.duePaise ? 'Paid and handed over' : 'Handed over'} onPress={() => onSend({ paidBy: paidBy ?? null, ...(isHome ? { otp } : {}) })} />
     </Sheet>
   )
 }

@@ -26,7 +26,7 @@ import { statusOf } from './shop.view'
 const customer = featureRouter()
   .get('/shop/products', send((req, res) => browse.browse(me(res), parse(c.browseProductsSchema, req.query))))
   .get('/shop/products/:id', send((req, res) => browse.productPage(me(res), param(req, 'id'), parse(c.productPageQuerySchema, req.query).petId)))
-  .get('/shop/vet-notes', send((req, res) => notes.listNotes(me(res), parse(c.productPageQuerySchema, req.query).petId)))
+  .get('/shop/vet-notes', send((req, res) => notes.listNotes(me(res), parse(c.vetNotesQuerySchema, req.query).petId)))
   .post(
     '/shop/vet-notes',
     uploadSingle('file', 'document', PAPER_MAX_MB),

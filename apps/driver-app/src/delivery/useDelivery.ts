@@ -21,7 +21,7 @@ const REFRESH = 7_000
 const LIVE_EVERY = 30_000
 
 /**
- * The delivery of now and, without one, the delivery requests of Food and Grocery.
+ * The delivery of now and, without one, the delivery requests of Food, Grocery and Beauty.
  * A driver has one delivery at a time.
  */
 export function useDelivery(

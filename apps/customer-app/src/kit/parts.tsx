@@ -68,13 +68,13 @@ export const Words = ({ style, children }: { style?: StyleProp<TextStyle>; child
   </Text>
 )
 
-/** A page that slides in over the one before it. */
-export function Page({ children }: { children: ReactNode }) {
+/** A page that slides in over the one before it. With `isStill` it is there at once. */
+export function Page({ children, isStill = false }: { children: ReactNode; isStill?: boolean }) {
   const { width } = useWindowDimensions()
-  const shown = useAnimatedValue(0)
+  const shown = useAnimatedValue(isStill ? 1 : 0)
   useEffect(() => {
-    Animated.timing(shown, { duration: 240, toValue: 1, useNativeDriver: true }).start()
-  }, [shown])
+    if (!isStill) Animated.timing(shown, { duration: 240, toValue: 1, useNativeDriver: true }).start()
+  }, [isStill, shown])
   const translateX = shown.interpolate({ inputRange: [0, 1], outputRange: [width, 0] })
   return <Animated.View style={[styles.page, { transform: [{ translateX }] }]}>{children}</Animated.View>
 }

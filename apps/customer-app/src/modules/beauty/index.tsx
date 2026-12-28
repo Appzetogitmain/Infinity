@@ -7,7 +7,7 @@ import { BookPage } from './Book'
 import { Home, SalonsPage } from './Home'
 import { MarketPage } from './Market'
 import { NavBar } from './NavBar'
-import { Loading, Page, box } from './parts'
+import { Loading, Page, Sized, box } from './parts'
 import { ProfilePage } from './Profile'
 import { PurchasePage, PurchasesPage } from './Purchases'
 import { SalonPage } from './SalonPage'
@@ -24,8 +24,10 @@ type Around = { unread: number; onLocation: (event: GestureResponderEvent) => vo
 export function BeautyModule({ user, onClose, ...around }: Around & { user: User; onClose: () => void }) {
   return (
     <BeautyProvider onClose={onClose} user={user}>
-      <Page>
-        <Pages {...around} />
+      <Page isStill>
+        <Sized>
+          <Pages {...around} />
+        </Sized>
       </Page>
     </BeautyProvider>
   )
@@ -42,7 +44,7 @@ function Pages(around: Around) {
   return (
     <>
       <View style={box.page}>
-        <Stack back={back} first={(isInFront) => <Home isInFront={isInFront} {...around} />} onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>} />
+        <Stack isStill back={back} first={(isInFront) => <Home isInFront={isInFront} {...around} />} onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>} />
       </View>
       <NavBar />
     </>

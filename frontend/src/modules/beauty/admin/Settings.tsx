@@ -15,6 +15,11 @@ const percents: Line[] = [
   ['courseBps', 'Commission on courses (%)', 'Taken when the course is over.', [0, 100]],
   ['lateFeeBps', 'Late cancellation fee (%)', 'Kept when a customer cancels late or does not come. Never more than was paid.', [0, 100]],
 ]
+const amounts: Line[] = [
+  ['deliveryFeePaise', 'Delivery charge (₹)', 'What the customer pays for one home delivery.', [0, 1000]],
+  ['riderPayPaise', 'Pay of the delivery partner (₹)', 'For one delivery. Applies to new orders only.', [0, 1000]],
+]
+const distance: Line = ['deliveryKm', 'Deliver up to (km)', 'From the salon to the customer. 0: no home delivery, customers collect products.', [0, 50]]
 const numbers: Line[] = [
   ['freeCancelHours', 'Free cancellation until (hours before)', 'Applies to new bookings only.', [0, 72]],
   ['payWithinMinutes', 'Time to pay online (minutes)', 'After that the time is given to others.', [3, 60]],
@@ -24,7 +29,8 @@ const numbers: Line[] = [
   ['maxDaysAhead', 'Book ahead (days)', '', [1, 180]],
   ['bridalDaysAhead', 'Book ahead for bridal (days)', 'Weddings are planned long before.', [1, 540]],
 ]
-const isPercent = (name: Name) => percents.some(([one]) => one === name)
+/** Kept in hundredths: percent and rupees. */
+const isHundredths = (name: Name) => [...percents, ...amounts].some(([one]) => one === name)
 
 const fetchSettings = () => api('/settings', beautySettingsSchema)
 
@@ -35,7 +41,7 @@ export function SettingsPage() {
 
 function Form({ settings, onSaved }: { settings: BeautySettings; onSaved: (settings: BeautySettings) => void }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, isPercent(name as Name) ? inForm(value) : String(value)]))
+    Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, isHundredths(name as Name) ? inForm(value) : String(value)]))
   )
   const [isSaved, setIsSaved] = useState(false)
   const { run, busy, error } = useAction()
@@ -45,13 +51,13 @@ function Form({ settings, onSaved }: { settings: BeautySettings; onSaved: (setti
   }
   const save = () =>
     run(async () => {
-      const body = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, isPercent(name as Name) ? toBps(value) : Number(value)]))
+      const body = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, isHundredths(name as Name) ? toBps(value) : Number(value)]))
       onSaved(await api('/settings', beautySettingsSchema, { method: 'PUT', body }))
       setIsSaved(true)
     })
   const field = ([name, label, note, [min, max]]: Line) => (
     <Field key={name} label={label} note={note}>
-      <input type="number" required min={min} max={max} step={isPercent(name) ? 0.01 : 1} value={values[name] ?? ''} onChange={(e) => set(name, e.target.value)} className={box} />
+      <input type="number" required min={min} max={max} step={isHundredths(name) ? 0.01 : 1} value={values[name] ?? ''} onChange={(e) => set(name, e.target.value)} className={box} />
     </Field>
   )
   return (
@@ -63,6 +69,7 @@ function Form({ settings, onSaved }: { settings: BeautySettings; onSaved: (setti
       }}
     >
       <Panel title="Money"><div className="grid gap-5 md:grid-cols-2">{percents.map(field)}</div></Panel>
+      <Panel title="Home delivery of products"><div className="grid gap-5 md:grid-cols-2">{[distance, ...amounts].map(field)}</div></Panel>
       <Panel title="Booking rules">
         <div className="grid gap-5 md:grid-cols-2">
           {numbers.map(field)}

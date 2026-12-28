@@ -60,19 +60,18 @@ export const problemsIn = (error: z.ZodError) => {
 }
 
 /** One day back and forward. */
-export function DayStepper({ date, today, onChange, min, light = false }: { date: string; today: string; onChange: (date: string) => void; min?: string; light?: boolean }) {
-  const tint = light ? colors.white : colors.text
+export function DayStepper({ date, today, onChange, min }: { date: string; today: string; onChange: (date: string) => void; min?: string }) {
   const atStart = min !== undefined && date <= min
   return (
     <View style={styles.stepper}>
-      <Pressable accessibilityLabel="Day before" accessibilityRole="button" disabled={atStart} hitSlop={8} onPress={() => onChange(addDays(date, -1))} style={[styles.arrow, light && styles.arrowLight, atStart && styles.off]}>
-        <ChevronLeft color={tint} size={20} />
+      <Pressable accessibilityLabel="Day before" accessibilityRole="button" disabled={atStart} hitSlop={8} onPress={() => onChange(addDays(date, -1))} style={[styles.arrow, atStart && styles.off]}>
+        <ChevronLeft color={colors.text} size={20} />
       </Pressable>
       <Pressable accessibilityHint="Goes back to today" accessibilityRole="button" onPress={() => onChange(today)} style={styles.day}>
-        <NativeText style={[styles.dayText, { color: tint }]}>{showDay(date, today)}</NativeText>
+        <NativeText style={styles.dayText}>{showDay(date, today)}</NativeText>
       </Pressable>
-      <Pressable accessibilityLabel="Day after" accessibilityRole="button" hitSlop={8} onPress={() => onChange(addDays(date, 1))} style={[styles.arrow, light && styles.arrowLight]}>
-        <ChevronRight color={tint} size={20} />
+      <Pressable accessibilityLabel="Day after" accessibilityRole="button" hitSlop={8} onPress={() => onChange(addDays(date, 1))} style={styles.arrow}>
+        <ChevronRight color={colors.text} size={20} />
       </Pressable>
     </View>
   )
@@ -109,43 +108,49 @@ const MAX_SLOTS = 5
 export function HoursEditor({ form, onChange, errors }: { form: HoursForm; onChange: (form: HoursForm) => void; errors: Record<string, string> }) {
   const setDay = (day: Weekday, slots: Slot[]) => onChange({ ...form, [day]: slots })
   const first = weekdays.find((day) => form[day].length)
+  /** The day whose times are being typed. The others show them on one line. */
+  const [editing, setEditing] = useState<Weekday>()
   return (
     <>
-      <Text size="caption" tone="muted">Type 24-hour times: 0930 becomes 09:30, and 2000 is 8 pm.</Text>
-      {weekdays.map((day) => {
-        const slots = form[day]
-        const wrong = Object.entries(errors).find(([path]) => path.split('.').includes(day))?.[1]
-        return (
-          <View key={day} style={[styles.hours, wrong ? styles.hoursWrong : null]}>
-            <ToggleRow
-              onChange={(on) => setDay(day, on ? (first ? form[first].map((slot) => ({ ...slot })) : [{ ...usual }]) : [])}
-              title={day}
-              value={slots.length > 0}
-              {...(slots.length ? {} : { note: 'Closed' })}
-            />
-            {slots.map((slot, i) => {
-              const change = (part: Partial<Slot>) => setDay(day, slots.map((one, at) => (at === i ? { ...one, ...part } : one)))
-              return (
-                <View key={i} style={styles.slot}>
-                  <Fill>
-                    <Input accessibilityLabel={`${day}, opens at`} keyboardType="number-pad" label="Opens" maxLength={5} onChangeText={(text) => change({ open: maskTime(text) })} value={slot.open} />
-                  </Fill>
-                  <Fill>
-                    <Input accessibilityLabel={`${day}, closes at`} keyboardType="number-pad" label="Closes" maxLength={5} onChangeText={(text) => change({ close: maskTime(text) })} value={slot.close} />
-                  </Fill>
-                  {slots.length > 1 && (
-                    <Pressable accessibilityLabel={`Remove this time of ${day}`} accessibilityRole="button" hitSlop={8} onPress={() => setDay(day, slots.filter((_, at) => at !== i))} style={styles.remove}>
-                      <X color={colors.danger} size={16} />
-                    </Pressable>
-                  )}
-                </View>
-              )
-            })}
-            {slots.length > 0 && slots.length < MAX_SLOTS && <Link label="+ Add a time, for example after a lunch break" onPress={() => setDay(day, [...slots, { close: '', open: '' }])} />}
-            {wrong ? <Text size="caption" tone="danger">{wrong}</Text> : null}
-          </View>
-        )
-      })}
+      <View style={styles.hours}>
+        {weekdays.map((day, at) => {
+          const slots = form[day]
+          const wrong = Object.entries(errors).find(([path]) => path.split('.').includes(day))?.[1]
+          const isOpen = slots.length > 0 && (editing === day || Boolean(wrong))
+          return (
+            <View key={day} style={[styles.dayBox, at > 0 && styles.dayLine]}>
+              <View style={styles.dayRow}>
+                <Pressable accessibilityLabel={`${day}, change the times`} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} disabled={!slots.length} onPress={() => setEditing(isOpen ? undefined : day)} style={styles.dayTap}>
+                  <NativeText style={styles.dayName}>{day}</NativeText>
+                  <NativeText style={[styles.dayTimes, slots.length > 0 && !isOpen && styles.dayLink]}>{!slots.length ? 'Closed' : isOpen ? 'Done' : slots.map(({ open, close }) => `${open || '?'} – ${close || '?'}`).join(', ')}</NativeText>
+                </Pressable>
+                <Toggle label={`${day} is open`} onChange={(on) => setDay(day, on ? (first ? form[first].map((slot) => ({ ...slot })) : [{ ...usual }]) : [])} value={slots.length > 0} />
+              </View>
+              {isOpen && <Text size="caption" tone="muted">Type 24-hour times: 0930 becomes 09:30, and 2000 is 8 pm.</Text>}
+              {isOpen && slots.map((slot, i) => {
+                const change = (part: Partial<Slot>) => setDay(day, slots.map((one, n) => (n === i ? { ...one, ...part } : one)))
+                return (
+                  <View key={i} style={styles.slot}>
+                    <Fill>
+                      <Input accessibilityLabel={`${day}, opens at`} keyboardType="number-pad" label="Opens" maxLength={5} onChangeText={(text) => change({ open: maskTime(text) })} value={slot.open} />
+                    </Fill>
+                    <Fill>
+                      <Input accessibilityLabel={`${day}, closes at`} keyboardType="number-pad" label="Closes" maxLength={5} onChangeText={(text) => change({ close: maskTime(text) })} value={slot.close} />
+                    </Fill>
+                    {slots.length > 1 && (
+                      <Pressable accessibilityLabel={`Remove this time of ${day}`} accessibilityRole="button" hitSlop={8} onPress={() => setDay(day, slots.filter((_, n) => n !== i))} style={styles.remove}>
+                        <X color={colors.danger} size={16} />
+                      </Pressable>
+                    )}
+                  </View>
+                )
+              })}
+              {isOpen && slots.length < MAX_SLOTS && <Link label="+ Add a time, for example after a lunch break" onPress={() => setDay(day, [...slots, { close: '', open: '' }])} />}
+              {wrong ? <Text size="caption" tone="danger">{wrong}</Text> : null}
+            </View>
+          )
+        })}
+      </View>
       {first && <Link label={`Use the times of ${first} on every open day`} onPress={() => onChange(Object.fromEntries(weekdays.map((day) => [day, form[day].length ? form[first].map((slot) => ({ ...slot })) : []])) as unknown as HoursForm)} />}
     </>
   )
@@ -154,12 +159,17 @@ export function HoursEditor({ form, onChange, errors }: { form: HoursForm; onCha
 const styles = StyleSheet.create({
   stepper: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   arrow: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
-  arrowLight: { backgroundColor: 'rgba(255,255,255,0.14)' },
   off: { opacity: 0.35 },
   day: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: 40 },
-  dayText: { fontSize: fs.card, fontWeight: '700' },
-  hours: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 16, borderWidth: 1, gap: 8, padding: 12 },
-  hoursWrong: { borderColor: colors.danger },
+  dayText: { color: colors.text, fontSize: fs.card, fontWeight: '700' },
+  hours: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1, paddingHorizontal: 14 },
+  dayBox: { gap: 10, paddingVertical: 8 },
+  dayLine: { borderTopColor: colors.border, borderTopWidth: 1 },
+  dayRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  dayTap: { alignItems: 'center', flex: 1, flexDirection: 'row', justifyContent: 'space-between', minHeight: 38 },
+  dayName: { color: colors.text, fontSize: fs.card, fontWeight: '600' },
+  dayTimes: { color: colors.textSecondary, fontSize: fs.body, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  dayLink: { color: colors.accent },
   slot: { alignItems: 'flex-end', flexDirection: 'row', gap: 10 },
   remove: { alignItems: 'center', backgroundColor: colors.dangerSoft, borderRadius: 16, height: 32, justifyContent: 'center', marginBottom: 8, width: 32 },
 })

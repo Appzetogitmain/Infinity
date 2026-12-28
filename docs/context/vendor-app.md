@@ -55,6 +55,8 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: Beauty orders show home deliveries: the address, the captain, "Ask again", and "I deliver it" when no captain takes it. Seen in the browser preview with made-up answers, not on a phone.
+- 2026-12-28, rituRajsinghchouhan: new layout for the salon side of the Vendor app, in the same colours as the rest of the app. Home is a dashboard (switch for bookings, next customer, numbers of today, shortcuts), the calendar has a week strip, and services, team and shop are lists with a floating add button. Save stays at the bottom of every form. The shared parts are in `src/modules/beauty/look.tsx`. Seen in the browser preview, not on a phone.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
 - 2026-12-28, rituRajsinghchouhan: Beauty owners choose photos from the gallery (`src/photo.ts`, `apiForm` in `src/api.ts`, new package `react-native-image-picker`). The app needs a new build. Tried in the browser, not on a phone.
 - 2026-12-28, pet care developer: Pet Care partners have pages for the same nine features. `WalkTrackService.kt` now also follows a pet trip. Logging out warns when farm notes were not sent. Seen in the browser preview, not on a phone.

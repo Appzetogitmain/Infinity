@@ -90,3 +90,17 @@ test('numbers, percentages and dates are read from text', () => {
   assert.equal(m.maskDate('20270201'), '2027-02-01')
   assert.equal(m.maskDate('2027-0'), '2027-0')
 })
+
+test('the diary shows the week from Monday, and who comes next', () => {
+  assert.deepEqual(m.weekOf('2027-01-03').map(({ number }) => number), [28, 29, 30, 31, 1, 2, 3])
+  assert.equal(m.weekOf('2026-12-28')[0].name, 'Mon')
+  const visit = (id, status, hour) => ({ endAt: `2026-12-28T${hour + 1}:00:00Z`, id, startAt: `2026-12-28T${hour}:00:00Z`, status })
+  const now = Date.parse('2026-12-28T12:30:00Z')
+  const list = [visit('late', 'confirmed', 15), visit('over', 'confirmed', 10), visit('soon', 'confirmed', 13), visit('off', 'cancelled', 12)]
+  assert.equal(m.nextUp(list, now).id, 'soon')
+  assert.equal(m.nextUp([...list, visit('here', 'in_service', 14)], now).id, 'here')
+  assert.equal(m.nextUp([], now), undefined)
+  assert.equal(m.stepOf('checked_in'), 2)
+  assert.equal(m.stepOf('no_show'), undefined)
+  assert.equal(m.initialsOf('Asha (Demo)'), 'A')
+})

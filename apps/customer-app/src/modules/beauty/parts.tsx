@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
+import { createContext, useContext, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
 import type { ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { serviceCategories } from '@shared/contracts/beauty'
@@ -98,14 +99,27 @@ export const text = { ...look.text, ...StyleSheet.create({ title: { ...serif, co
 /** A gradient behind a view. Browsers and phones have another name for it. */
 export const shade = (css: string): ViewStyle => (Platform.OS === 'web' ? { backgroundImage: css } : { experimental_backgroundImage: css })
 
+const Wide = createContext(0)
+/** How wide the pages are. In a browser that is less than the window. */
+export const useWide = () => useContext(Wide)
+export function Sized({ children }: { children: ReactNode }) {
+  const { width } = useWindowDimensions()
+  const [measured, setMeasured] = useState(0)
+  return (
+    <View onLayout={(event) => setMeasured(event.nativeEvent.layout.width)} style={box.fill}>
+      <Wide value={measured || width}>{children}</Wide>
+    </View>
+  )
+}
+
 /** The visit that comes next, over the bottom of the page. */
 export function NextVisit({ title, body, onPress }: { title: string; body: string; onPress: () => void }) {
   return (
     <Press onPress={onPress} style={styles.next}>
       <Icon size={22} source={icons.calendar} tint={color.brand} />
       <View style={box.fill}>
-        <Label style={text.strong}>{title}</Label>
-        <Label style={text.small}>{body}</Label>
+        <Words style={text.strong}>{title}</Words>
+        <Words style={text.small}>{body}</Words>
       </View>
       <Label style={styles.view}>View</Label>
     </Press>

@@ -31,26 +31,34 @@ export function Heart({ salon }: { salon: Pick<SalonDto, 'id' | 'name'> }) {
 export function SalonCard({ salon }: { salon: SalonDto }) {
   const { open } = useBeauty()
   return (
-    <Press onPress={() => open({ id: salon.id, name: 'salon' })} style={[box.card, !salon.isAcceptingBookings && styles.closed]}>
-      <Photo icon={icons.store} style={styles.photo} uri={salon.photos[0] ?? ''} />
-      <View style={box.row}>
-        <View style={box.fill}>
-          <Words style={text.strong}>{salon.name}</Words>
+    <View style={[box.card, !salon.isAcceptingBookings && styles.closed]}>
+      <Press onPress={() => open({ id: salon.id, name: 'salon' })} style={styles.whole}>
+        <Photo icon={icons.store} style={styles.photo} uri={salon.photos[0] ?? ''} />
+        <View style={styles.words}>
+          <View style={styles.nameRow}>
+            <Words style={[text.strong, box.fill]}>{salon.name}</Words>
+            <Rating salon={salon} />
+          </View>
           <Words style={text.small}>
             {[salon.area || salon.city, salon.distanceKm !== null && `${salon.distanceKm} km`, servesNames[salon.serves]].filter(Boolean).join(' · ')}
           </Words>
-          <Words style={text.small}>
-            {salon.isAcceptingBookings ? (salon.fromPaise === null ? '' : `From ${rupees(salon.fromPaise)}`) : 'Not taking bookings right now'}
-          </Words>
+          {!salon.isAcceptingBookings ? (
+            <Words style={text.small}>Not taking bookings right now</Words>
+          ) : salon.fromPaise !== null ? (
+            <Words style={text.strong}>From {rupees(salon.fromPaise)}</Words>
+          ) : null}
         </View>
-        <Rating salon={salon} />
-        <Heart salon={salon} />
-      </View>
-    </Press>
+      </Press>
+      <View style={styles.heart}><Heart salon={salon} /></View>
+    </View>
   )
 }
 
 const styles = themed(() => ({
+  whole: { gap: 10 },
+  words: { gap: 3 },
+  nameRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 10 },
+  heart: { position: 'absolute', right: 22, top: 22 },
   photo: { alignItems: 'center', aspectRatio: 2.2, backgroundColor: color.field, borderRadius: 14, justifyContent: 'center', width: '100%' },
   closed: { opacity: 0.6 },
   rating: { alignItems: 'center', backgroundColor: color.success, borderRadius: 9, flexDirection: 'row', gap: 3, paddingHorizontal: 7, paddingVertical: 3 },

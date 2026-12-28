@@ -39,6 +39,7 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.
 - 2026-12-28, pet care developer: 45 new tables in `pet-care.prisma` for the rest of Pet Care, and their relation lines in `core.prisma`. The migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest` only add, and have not run on any database. No core code changed.
 - 2026-12-28, ratneshranve: 23 more Fitness tables in `fitness.prisma` (releases 2 and 3) and one more relation line on `Order`, `fitnessPackage`. Migrations `20261229090000_fitness_release_2` and `20261230090000_fitness_services` are applied to `infinity_dev` and not on `main` yet. Nothing in `src/core` changed.
 - 2026-12-28, ratneshranve: `pushNotice` in `core/notifications/push.ts` sends an ordinary notification to customers, for every module, and `PUT /accounts/push-device` now takes customers too. New migration `20261229090000_fitness_closures`: one table and five columns, only in Fitness tables. Applied to `infinity_dev` the same day.

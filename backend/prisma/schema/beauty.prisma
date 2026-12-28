@@ -373,6 +373,17 @@ model BeautySale {
   expiresAt       DateTime?       @map("expires_at") @db.Timestamptz(3)
   answerBy        DateTime?       @map("answer_by") @db.Timestamptz(3)
   reason          String          @default("")
+  /// Where products are brought to. Empty: the customer collects them at the salon.
+  address         Json?
+  distanceKm      Float           @default(0) @map("distance_km")
+  /// Part of the total. It has no commission.
+  deliveryPaise   Int             @default(0) @map("delivery_paise")
+  /// What the delivery partner gets, as set when the order was placed.
+  riderPayPaise   Int             @default(0) @map("rider_pay_paise")
+  /// The delivery partner who took it. Empty while nobody has.
+  driverId        String?         @map("driver_id") @db.Uuid
+  deliveryOtp     String          @default("") @map("delivery_otp")
+  otpAttempts     Int             @default(0) @map("otp_attempts")
   completedAt     DateTime?       @map("completed_at") @db.Timestamptz(3)
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -380,6 +391,7 @@ model BeautySale {
 
   @@index([salonId, createdAt])
   @@index([kind, itemId])
+  @@index([driverId, createdAt])
   @@index([answerBy])
   @@index([expiresAt])
   @@map("beauty_sales")

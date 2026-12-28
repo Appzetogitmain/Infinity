@@ -21,7 +21,7 @@ export function PurchasesPage({ isInFront }: { isInFront: boolean }) {
   const { data, error, reload } = useLoad(fetchSales, isInFront ? 30_000 : 0, 'beauty-sales')
   return (
     <>
-      <Header onBack={back} title="Packages, products, courses" />
+      <Header onBack={back} title="My purchases" />
       <ScrollView contentContainerStyle={box.content}>
         {!data ? (
           error ? <Failed error={error} onRetry={() => void reload()} /> : <SkeletonList heights={[100, 100, 100]} />
@@ -68,7 +68,7 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
         await reload()
       }
     })
-  const { salon, status, kind } = sale
+  const { salon, status, kind, delivery } = sale
   const note = saleCancelNote(sale, rupees)
   return (
     <>
@@ -86,6 +86,27 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
           {sale.expiresAt && <Words>{kind === 'plan' ? 'Use it before' : 'Ends'} {showDay(dateOf(kind === 'plan' ? sale.expiresAt : Date.parse(sale.expiresAt) - 1), today)}</Words>}
           {sale.reason ? <Words>{sale.reason}</Words> : null}
         </View>
+
+        {delivery && (
+          <View style={box.card}>
+            {delivery.code !== null && (
+              <View style={box.between}>
+                <Words style={styles.shrink}>Tell this code to the delivery partner once you have your order</Words>
+                <Words style={[text.title, styles.status]}>{delivery.code}</Words>
+              </View>
+            )}
+            {delivery.rider && isSaleOpen(sale) && (
+              <View style={box.between}>
+                <View style={styles.shrink}>
+                  <Words style={text.strong}>{delivery.rider.name || 'Your delivery partner'}</Words>
+                  {delivery.rider.vehicleNumber ? <Words style={text.small}>{delivery.rider.vehicleNumber}</Words> : null}
+                </View>
+                <IconButton icon={icons.phone} label="Call the delivery partner" onPress={() => void Linking.openURL(`tel:+91${delivery.rider?.phone}`)} />
+              </View>
+            )}
+            <Words style={text.small}>To {[delivery.address.line, delivery.address.landmark, delivery.address.city].filter(Boolean).join(', ')}</Words>
+          </View>
+        )}
 
         {sale.sessions.length > 0 && (
           <View style={box.card}>
@@ -113,6 +134,12 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
                 <Words>{rupees(line.quantity * line.pricePaise)}</Words>
               </View>
             ))}
+            {delivery && (
+              <View style={box.between}>
+                <Words>Delivery</Words>
+                <Words>{delivery.feePaise ? rupees(delivery.feePaise) : 'Free'}</Words>
+              </View>
+            )}
           </View>
         )}
         <BillCard
@@ -124,7 +151,7 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
           <View style={gap}>
             <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(sale.duePaise)} online`} onPress={() => pay(() => payOnline(id, user.phone))} />
             <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />
-            {status !== 'awaiting_payment' && <Words style={text.small}>You can also pay when you collect it.</Words>}
+            {status !== 'awaiting_payment' && <Words style={text.small}>{delivery ? 'You can also pay in cash at the door.' : 'You can also pay when you collect it.'}</Words>}
           </View>
         )}
         {action.error !== '' && <Words style={text.error}>{action.error}</Words>}

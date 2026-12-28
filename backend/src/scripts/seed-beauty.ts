@@ -58,9 +58,9 @@ const demos: Demo[] = [
       { kind: 'membership', name: 'Rose membership', description: 'Six haircuts and a lower price on everything else.', pricePaise: 200_000, validDays: 365, discountBps: 1_000, visits: [['Haircut', 6]] },
     ],
     products: [
-      { name: 'Colour care shampoo', brand: 'Demo Care', size: '200 ml', pricePaise: 45_000, stock: 20 },
-      { name: 'Hair serum', brand: 'Demo Care', size: '50 ml', pricePaise: 35_000, stock: 15 },
-      { name: 'Nail polish', brand: 'Demo Care', size: '9 ml', pricePaise: 19_900, stock: 30 },
+      { name: 'Colour care shampoo', description: 'Mild shampoo for coloured hair. Keeps the colour fresh for longer. Use two or three times a week.', brand: 'Demo Care', size: '200 ml', pricePaise: 45_000, stock: 20 },
+      { name: 'Hair serum', description: 'A light serum for dry and frizzy hair. Two drops on damp hair are enough.', brand: 'Demo Care', size: '50 ml', pricePaise: 35_000, stock: 15 },
+      { name: 'Nail polish', description: 'Glossy finish that dries in a minute. Two coats give the full colour.', brand: 'Demo Care', size: '9 ml', pricePaise: 19_900, stock: 30 },
     ],
     courses: [
       { name: 'Makeup basics', description: 'Base, eyes and a full party look.', startDate: addDays(today, 21), endDate: addDays(today, 35), timing: 'Monday to Friday, 11 am to 1 pm', certificate: 'Certificate of the salon', seats: 10, pricePaise: 800_000, freeCancelDays: 7 },
@@ -82,8 +82,8 @@ const demos: Demo[] = [
     staff: [{ name: 'Ravi (Demo)', gender: 'male', level: 'senior' }, { name: 'Imran (Demo)', gender: 'male', does: ['Haircut', 'Beard styling', 'Face clean-up'] }],
     plans: [{ kind: 'package', name: 'Haircut package, 6 visits', pricePaise: 100_000, validDays: 180, visits: [['Haircut', 6]] }],
     products: [
-      { name: 'Beard oil', brand: 'Demo Care', size: '30 ml', pricePaise: 29_900, stock: 25 },
-      { name: 'Hair wax', brand: 'Demo Care', size: '75 g', pricePaise: 24_900, stock: 0 },
+      { name: 'Beard oil', description: 'Softens the beard and the skin below it. Rub in a few drops after a bath.', brand: 'Demo Care', size: '30 ml', pricePaise: 29_900, stock: 25 },
+      { name: 'Hair wax', description: 'Strong hold with a natural look. Washes out with water.', brand: 'Demo Care', size: '75 g', pricePaise: 24_900, stock: 0 },
     ],
   },
   {
@@ -107,7 +107,7 @@ const demos: Demo[] = [
       { kind: 'package', name: 'Spa package, 4 visits', pricePaise: 600_000, validDays: 120, visits: [['Full body massage', 4]] },
       { kind: 'package', name: 'Hair removal package, 6 visits', pricePaise: 750_000, validDays: 365, visits: [['Laser hair removal', 6]] },
     ],
-    products: [{ name: 'Aloe gel', brand: 'Demo Care', size: '100 ml', pricePaise: 22_000, stock: 40 }],
+    products: [{ name: 'Aloe gel', description: 'Cooling gel for face and body, also after waxing. Light and not sticky.', brand: 'Demo Care', size: '100 ml', pricePaise: 22_000, stock: 40 }],
   },
 ]
 
@@ -180,6 +180,8 @@ for (const { salon, home, isClinic, places, services, staff, plans, products, co
   if (old) {
     if (old.status !== 'approved') throw new Error(`${salon.name} was only added in part. Remove it first.`)
     await addPictures(old.id, salon.name)
+    // Only where nobody has written something yet.
+    for (const { name, description = '' } of products) await db.beautyProduct.updateMany({ where: { salonId: old.id, name, description: '' }, data: { description } })
     console.log(`${salon.name} is there already`)
     continue
   }

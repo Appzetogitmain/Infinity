@@ -94,6 +94,12 @@ function Details({ sale, onClose, onDone }: { sale: SaleDto; onClose: () => void
           ))}
         </ul>
       )}
+      {sale.delivery && (
+        <>
+          <p>Home delivery ({sale.delivery.distanceKm} km, {rupees(sale.delivery.feePaise)}): {[sale.delivery.address.line, sale.delivery.address.landmark, sale.delivery.address.city, sale.delivery.address.pincode].filter(Boolean).join(', ')}</p>
+          <p>Delivery partner: {sale.delivery.rider ? `${sale.delivery.rider.name} ${sale.delivery.rider.phone} ${sale.delivery.rider.vehicleNumber}` : 'nobody yet'}</p>
+        </>
+      )}
       {sale.startsAt && <p>Starts {when(sale.startsAt)}</p>}
       {sale.expiresAt && <p>Ends {when(sale.expiresAt)}</p>}
       <p>Total {rupees(sale.totalPaise)} · Paid {rupees(sale.paidPaise)} · Refunded {rupees(sale.refundPaise)}</p>

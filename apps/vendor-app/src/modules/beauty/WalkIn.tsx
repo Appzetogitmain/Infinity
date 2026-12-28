@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { appointmentSchema, walkInSchema } from '@shared/contracts/beauty'
 import type { VisitItem } from '@shared/contracts/beauty'
 import { api } from '../../api'
-import { Box, Button, Card, Empty, Fill, Input, Link, Page, Row, Strong, Text, useSay } from '../../ui'
+import { Box, Card, Empty, Fill, Input, Link, Page, Row, Strong, Text, useSay } from '../../ui'
 import { salonPath } from './data'
 import type { Setup } from './data'
+import { SaveBar } from './look'
 import { newId, priceOf, rupees } from './model'
 import { useAct } from './parts'
 import { ItemPicker } from './Picker'
@@ -34,8 +35,18 @@ export function WalkInPage({ salonId, setup, onBack, onBooked }: { salonId: stri
     }, 'Booked. The time is taken in the calendar.')
   }
 
+  const total = items.reduce((sum, item) => {
+    const service = setup.services.find(({ id }) => id === item.serviceId)
+    return sum + (service ? priceOf(service, item, setup.staff.find(({ id }) => id === item.staffId)?.level) : 0)
+  }, 0)
+  const isFrom = items.some(({ staffId }) => !staffId)
+
   return (
-    <Page onBack={onBack} title="Walk-in customer">
+    <Page
+      bar={<SaveBar busy={busy} disabled={!items.length} label={items.length ? `Book now, ${isFrom ? 'from ' : ''}${rupees(total)}` : 'Book the next free time'} onPress={() => void send()} />}
+      onBack={onBack}
+      title="Walk-in customer"
+    >
       <Input label="Name" maxLength={80} onChangeText={setName} value={name} />
       <Input keyboardType="phone-pad" label="Phone (optional)" maxLength={10} onChangeText={setPhone} value={phone} />
       <Input label="Allergies (ask the customer)" maxLength={300} onChangeText={setAllergies} value={allergies} />
@@ -48,7 +59,7 @@ export function WalkInPage({ salonId, setup, onBack, onBooked }: { salonId: stri
             <Row>
               <Fill>
                 <Strong>{service.name}</Strong>
-                <Text size="caption" tone="muted">{person?.name ?? 'Anyone'} · {person ? '' : 'from '}{rupees(priceOf(service, item, person?.level))}</Text>
+                <Text size="caption" tone="muted">{person?.name ?? 'Anyone'}, {person ? '' : 'from '}{rupees(priceOf(service, item, person?.level))}</Text>
               </Fill>
               <Link danger label="Remove" onPress={() => change(items.filter((_, at) => at !== i))} />
             </Row>
@@ -70,7 +81,6 @@ export function WalkInPage({ salonId, setup, onBack, onBooked }: { salonId: stri
       ) : (
         items.length < 8 && <Link label="+ Add another service" onPress={() => setAdding(true)} />
       )}
-      <Button busy={busy} disabled={!items.length} label="Book the next free time" onPress={() => void send()} />
     </Page>
   )
 }

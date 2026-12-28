@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: captains deliver Beauty products too, with the same requests, steps, cash and code as Food and Grocery (`/beauty/driver`). They switch it on under Profile > My services; captains from before this job have it off. The server does not know a balance for this pay and cash either. Seen in the browser preview with made-up answers, not on a phone. Needs a new build.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
 - 2026-12-28, shubhamjamliya: an approved captain is asked once, on the first start, which jobs they take (`FirstJobsScreen`). Not seen on a phone.
 - 2026-12-28, shubhamjamliya: new page Profile > My services (`src/ServicesScreen.tsx`) with a switch for each job. Needs the backend with `PUT /driver/jobs`; typecheck only, not seen on a phone or in the browser.

@@ -1,10 +1,12 @@
+import type { BeautyDeliveryDto } from '@shared/contracts/beauty/delivery'
 import type { FoodOrderDto } from '@shared/contracts/food'
 import type { GroceryOrderDto } from '@shared/contracts/grocery'
 
-/** A delivery of Food or Grocery, and what the driver reads and does with it. No screens here. */
-export type Business = 'food' | 'grocery'
-export const businesses: Business[] = ['food', 'grocery']
+/** A delivery of Food, Grocery or Beauty, and what the driver reads and does with it. No screens here. */
+export type Business = 'food' | 'grocery' | 'beauty'
+export const businesses: Business[] = ['food', 'grocery', 'beauty']
 export const names: Record<Business, { label: string; store: string }> = {
+  beauty: { label: 'Beauty', store: 'salon' },
   food: { label: 'Food', store: 'restaurant' },
   grocery: { label: 'Grocery', store: 'store' },
 }
@@ -21,7 +23,7 @@ export type Item = { name: string; detail: string; quantity: number }
 export type Delivery = {
   business: Business
   id: string
-  /** Unique over both businesses. */
+  /** Unique over all businesses. */
   key: string
   number: string
   status: string
@@ -47,6 +49,9 @@ export type Delivery = {
 
 type AnyOrder = FoodOrderDto | GroceryOrderDto
 
+const addressOf = ({ line, landmark, city, pincode }: AnyOrder['address']) =>
+  [line, landmark, city, pincode].filter(Boolean).join(', ')
+
 const common = (business: Business, order: AnyOrder) => ({
   askedAt: order.askedAt ?? order.createdAt,
   business,
@@ -55,14 +60,7 @@ const common = (business: Business, order: AnyOrder) => ({
   customer: { name: order.customer.name, phone: order.customer.phone || null },
   distanceKm: order.distanceKm,
   drop: order.address.location,
-  dropAddress: [
-    order.address.line,
-    order.address.landmark,
-    order.address.city,
-    order.address.pincode,
-  ]
-    .filter(Boolean)
-    .join(', '),
+  dropAddress: addressOf(order.address),
   events: order.events,
   id: order.id,
   key: `${business}:${order.id}`,
@@ -105,6 +103,30 @@ export const fromGrocery = (order: GroceryOrderDto): Delivery => ({
     phone: order.store.phone,
   },
   tipPaise: 0,
+})
+
+export const fromBeauty = (order: BeautyDeliveryDto): Delivery => ({
+  askedAt: order.askedAt,
+  business: 'beauty',
+  createdAt: order.createdAt,
+  customer: order.customer,
+  distanceKm: order.distanceKm,
+  drop: order.address.location,
+  dropAddress: addressOf(order.address),
+  events: order.events,
+  id: order.id,
+  items: order.lines.map(({ name, quantity }) => ({ detail: '', name, quantity })),
+  key: `beauty:${order.id}`,
+  note: '',
+  number: order.number,
+  payPaise: order.riderPayPaise,
+  // The products are paid for in one go: all of it in cash, or nothing.
+  paymentMethod: order.cashPaise ? 'cash' : 'online',
+  paymentStatus: order.cashPaise && order.status !== 'delivered' ? 'due' : 'paid',
+  status: order.status,
+  store: order.store,
+  tipPaise: 0,
+  totalPaise: order.totalPaise,
 })
 
 export const itemCount = ({ items }: Pick<Delivery, 'items'>) =>
@@ -207,7 +229,7 @@ export const endedAt = ({ events, createdAt }: Pick<Delivery, 'events' | 'create
 /** Changes when drivers are asked again, so the phone rings again. */
 export const ringKey = ({ key, askedAt }: Pick<Delivery, 'key' | 'askedAt'>) => `${key}@${askedAt}`
 
-/** Both businesses together, the longest waiting request first. Skipped ones are left out until they are sent again. */
+/** All businesses together, the longest waiting request first. Skipped ones are left out until they are sent again. */
 export const openOffers = <T extends Pick<Delivery, 'key' | 'askedAt'>>(
   offers: T[],
   skipped: ReadonlySet<string>

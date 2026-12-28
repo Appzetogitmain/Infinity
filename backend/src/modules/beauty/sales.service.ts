@@ -1,16 +1,20 @@
+import { randomInt } from 'node:crypto'
+import type { Address } from '@contracts/addresses'
 import type { Buy, ListSales, PlanInput, SaleDto, SaleKind, SaleState } from '@contracts/beauty'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { startOfDate } from '@/core/booking/hours'
+import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { newNumber } from './number'
 import type { Line } from './planner.service'
-import { settle, shareOf, shareValue } from './rules'
-import { paidState, saleFlow } from './sale.flow'
+import { calls, askRiders, closeRiders } from './riders'
+import { settleProducts, shareOf, shareValue } from './rules'
+import { deliveryStates, outStates, paidState, saleFlow } from './sale.flow'
 import { getSettings } from './settings.service'
 import { lockCourse, pricedSessions, seatsTaken } from './shop.service'
 
@@ -20,12 +24,13 @@ const DAY = 86_400_000
 const MAX_UNPAID = 2
 /** Products that wait at a salon for one customer without being paid. */
 const MAX_TO_COLLECT = 5
+const CODE_TRIES = 5
 
 type Tx = Prisma.TransactionClient
-const parts = { order: true, salon: true, sessions: { orderBy: { id: 'asc' } } } as const satisfies Prisma.BeautySaleInclude
-type SaleRow = Prisma.BeautySaleGetPayload<{ include: typeof parts }>
-type SavedLine = { productId?: string; name: string; quantity: number; pricePaise: number }
-const refuse = (message: string, code = 'NOT_ALLOWED') => ApiError.conflict(message, code)
+export const saleParts = { order: true, salon: true, sessions: { orderBy: { id: 'asc' } } } as const satisfies Prisma.BeautySaleInclude
+export type SaleRow = Prisma.BeautySaleGetPayload<{ include: typeof saleParts }>
+export type SavedLine = { productId?: string; name: string; quantity: number; pricePaise: number }
+export const refuse = (message: string, code = 'NOT_ALLOWED') => ApiError.conflict(message, code)
 
 /* ---------- Reading ---------- */
 
@@ -34,10 +39,10 @@ export const saleOfCustomer = (customerId: string): Scope => ({ order: { custome
 export const saleOfSalon = (salonId: string): Scope => ({ salonId })
 export const anySale: Scope = {}
 
-const totalOf = (row: SaleRow) => Number(row.order.totalPaise)
+export const totalOf = (row: SaleRow) => Number(row.order.totalPaise)
 const statusOf = (row: SaleRow) => row.order.status as SaleState
-const dueOf = (row: SaleRow) =>
-  ['awaiting_payment', 'placed', 'ready'].includes(row.order.status) ? Math.max(0, totalOf(row) - row.paidPaise - row.collectedPaise) : 0
+export const dueOf = (row: SaleRow) =>
+  ['awaiting_payment', 'placed', 'ready', ...deliveryStates].includes(row.order.status) ? Math.max(0, totalOf(row) - row.paidPaise - row.collectedPaise) : 0
 
 /** What the customer gets back when they cancel now. Null: they no longer can. */
 export function refundNow(row: SaleRow, now = Date.now()): number | null {
@@ -55,7 +60,10 @@ export function refundNow(row: SaleRow, now = Date.now()): number | null {
   return null
 }
 
-function toDto(row: SaleRow, person?: { name: string; phone: string }): SaleDto {
+type Person = { name: string; phone: string }
+type Rider = Person & { vehicleNumber: string }
+
+function toDto(row: SaleRow, isCustomer: boolean, person?: Person, rider?: Rider): SaleDto {
   const sessions = new Map<string, SaleDto['sessions'][number]>()
   for (const { serviceId, optionId, name, option, state } of row.sessions) {
     const key = `${serviceId} ${optionId}`
@@ -79,6 +87,12 @@ function toDto(row: SaleRow, person?: { name: string; phone: string }): SaleDto 
     totalPaise: totalOf(row),
     paidPaise: row.paidPaise + row.collectedPaise,
     duePaise: dueOf(row),
+    delivery: row.address
+      ? {
+          address: row.address as Address, feePaise: row.deliveryPaise, distanceKm: row.distanceKm, rider: rider ?? null,
+          code: isCustomer && ['placed', 'ready', ...deliveryStates].includes(row.order.status) ? row.deliveryOtp : null,
+        }
+      : null,
     payBy: row.payBy as SaleDto['payBy'],
     refundPaise: row.refundPaise,
     cancelRefundPaise: refundNow(row),
@@ -89,33 +103,38 @@ function toDto(row: SaleRow, person?: { name: string; phone: string }): SaleDto 
     createdAt: row.createdAt.toISOString(),
   }
 }
-async function toDtos(rows: SaleRow[]) {
+/** Name and phone number of customers and delivery partners, by account. */
+export async function peopleOf(ids: (string | null)[]) {
   const people = await db.account.findMany({
-    where: { id: { in: rows.map(({ order }) => order.customerId) } }, select: { id: true, name: true, phone: true },
+    where: { id: { in: ids.flatMap((id) => id ?? []) } }, select: { id: true, name: true, phone: true, driver: { select: { vehicleNumber: true } } },
   })
-  const byId = new Map(people.map((person) => [person.id, person]))
-  return rows.map((row) => toDto(row, byId.get(row.order.customerId)))
+  return new Map(people.map(({ id, name, phone, driver }) => [id, { name, phone, vehicleNumber: driver?.vehicleNumber ?? '' }]))
+}
+/** Only the customer sees the delivery code. */
+async function toDtos(rows: SaleRow[], isCustomer: boolean) {
+  const people = await peopleOf(rows.flatMap(({ order, driverId }) => [order.customerId, driverId]))
+  return rows.map((row) => toDto(row, isCustomer, people.get(row.order.customerId), people.get(row.driverId ?? '')))
 }
 
-async function findSale(scope: Scope, orderId: string) {
-  const row = await db.beautySale.findFirst({ where: { AND: [scope, { orderId }] }, include: parts })
+export async function findSale(scope: Scope, orderId: string) {
+  const row = await db.beautySale.findFirst({ where: { AND: [scope, { orderId }] }, include: saleParts })
   if (!row) throw ApiError.notFound('Order')
   return row
 }
-export async function getSale(scope: Scope, orderId: string) {
+export async function getSale(scope: Scope, orderId: string, isCustomer = false) {
   let row = await findSale(scope, orderId)
   if (row.order.status === 'awaiting_payment' && row.paidPaise > 0) {
     await settlePaidSale(orderId)
     row = await findSale(scope, orderId)
   }
-  return (await toDtos([row]))[0]!
+  return (await toDtos([row], isCustomer))[0]!
 }
-export async function listSales(scope: Scope, { kind, status, salonId, limit }: ListSales) {
+export async function listSales(scope: Scope, { kind, status, salonId, limit }: ListSales, isCustomer = false) {
   const rows = await db.beautySale.findMany({
     where: { AND: [scope, kind ? { kind } : {}, salonId ? { salonId } : {}, status ? { order: { status } } : {}] },
-    include: parts, orderBy: { createdAt: 'desc' }, take: limit,
+    include: saleParts, orderBy: { createdAt: 'desc' }, take: limit,
   })
-  return toDtos(rows)
+  return toDtos(rows, isCustomer)
 }
 
 /* ---------- Buying ---------- */
@@ -183,14 +202,28 @@ async function wantedOf(input: Buy): Promise<Wanted> {
   }
 }
 
+/** What home delivery costs for this address, or why it is not possible. */
+async function deliveryOf(salonId: string, address: Address) {
+  const { deliveryFeePaise, deliveryKm, riderPayPaise } = await getSettings()
+  if (!deliveryKm) throw refuse('Home delivery is not possible now. You can collect it at the salon.', 'NO_DELIVERY')
+  const salon = await db.beautySalon.findUniqueOrThrow({ where: { id: salonId } })
+  const meters = metersBetween(salon, address.location)
+  if (meters > deliveryKm * 1000) throw refuse(`This address is too far. Delivery is possible up to ${deliveryKm} km from the salon.`, 'TOO_FAR')
+  return {
+    address, riderPayPaise, deliveryPaise: deliveryFeePaise, distanceKm: Math.round(meters / 100) / 10,
+    deliveryOtp: String(randomInt(10_000)).padStart(4, '0'),
+  }
+}
+
 export async function buy(customerId: string, input: Buy, idempotencyKey: string) {
   const mine = saleOfCustomer(customerId)
   const earlier = await db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
-  if (earlier) return getSale(mine, earlier.id)
+  if (earlier) return getSale(mine, earlier.id, true)
   if (!(await db.beautySalon.count({ where: { id: input.salonId, status: 'approved', isActive: true } }))) throw ApiError.notFound('Salon')
 
   const { save, lines, ...wanted } = await wantedOf(input)
-  const totalPaise = lines.reduce((sum, { quantity, pricePaise }) => sum + quantity * pricePaise, 0)
+  const delivery = input.kind === 'product' && input.address ? await deliveryOf(input.salonId, input.address) : undefined
+  const totalPaise = lines.reduce((sum, { quantity, pricePaise }) => sum + quantity * pricePaise, delivery?.deliveryPaise ?? 0)
   if (totalPaise !== input.expectedTotalPaise) throw refuse('The price has changed. Please check it again.', 'PRICE_CHANGED')
   const payBy = input.kind === 'product' ? input.payBy : 'online'
   const initial = payBy === 'online' && totalPaise > 0 ? 'awaiting_payment' : paidState[input.kind]
@@ -202,31 +235,31 @@ export async function buy(customerId: string, input: Buy, idempotencyKey: string
       await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${customerId}::uuid FOR UPDATE`
       await tx.beautySale.create({
         data: {
-          ...wanted, orderId, salonId: input.salonId, number: newNumber('S'), kind: input.kind, lines, payBy,
+          ...wanted, ...delivery, orderId, salonId: input.salonId, number: newNumber('S'), kind: input.kind, lines, payBy,
           answerBy: initial === 'awaiting_payment' ? new Date(Date.now() + payWithinMinutes * MINUTE) : null,
         },
       })
       const count = (where: Prisma.BeautySaleWhereInput) => tx.beautySale.count({ where: { AND: [mine, where] } })
       if ((await count({ order: { status: 'awaiting_payment' } })) > MAX_UNPAID) throw refuse('Please pay for or cancel your other order first.', 'TOO_MANY_UNPAID')
-      if ((await count({ payBy: 'salon', order: { status: { in: ['placed', 'ready'] } } })) > MAX_TO_COLLECT) {
-        throw refuse('Please collect your other orders first.', 'TOO_MANY_ORDERS')
+      if ((await count({ payBy: 'salon', order: { status: { in: ['placed', 'ready', ...deliveryStates] } } })) > MAX_TO_COLLECT) {
+        throw refuse('Please wait for or collect your other orders first.', 'TOO_MANY_ORDERS')
       }
       await save(tx, orderId)
     },
   })
-  return getSale(mine, order.id)
+  return getSale(mine, order.id, true)
 }
 
 /* ---------- Paying ---------- */
 
-async function lock(tx: Tx, orderId: string): Promise<SaleRow> {
+export async function lock(tx: Tx, orderId: string): Promise<SaleRow> {
   await tx.$queryRaw`SELECT order_id FROM beauty_sales WHERE order_id = ${orderId}::uuid FOR UPDATE`
-  return tx.beautySale.findUniqueOrThrow({ where: { orderId }, include: parts })
+  return tx.beautySale.findUniqueOrThrow({ where: { orderId }, include: saleParts })
 }
 export const isSale = async (tx: Tx, orderId: string) => (await tx.beautySale.count({ where: { orderId } })) > 0
 
 export async function saleDue(tx: Tx, orderId: string) {
-  const due = dueOf(await tx.beautySale.findUniqueOrThrow({ where: { orderId }, include: parts }))
+  const due = dueOf(await tx.beautySale.findUniqueOrThrow({ where: { orderId }, include: saleParts }))
   if (!due) throw refuse('There is nothing to pay for this order.', 'NOTHING_TO_PAY')
   return due
 }
@@ -246,7 +279,7 @@ const ignoreConflict = (error: unknown) => {
 
 export async function settlePaidSale(orderId: string) {
   try {
-    const row = await db.beautySale.findUniqueOrThrow({ where: { orderId }, include: parts })
+    const row = await db.beautySale.findUniqueOrThrow({ where: { orderId }, include: saleParts })
     if (row.order.status !== 'awaiting_payment' || row.paidPaise < totalOf(row)) return
     await changeOrderStatus({
       module, flow: saleFlow, id: orderId, to: paidState[row.kind as SaleKind],
@@ -263,9 +296,10 @@ export async function settlePaidSale(orderId: string) {
 
 /* ---------- Ending ---------- */
 
-type Ending = { to: 'cancelled' | 'expired'; actorId?: string; reason: string; byCustomer?: boolean }
+type Ending = { to: 'cancelled' | 'expired'; actorId?: string; reason: string; by: 'customer' | 'salon' | 'admin' | 'system' }
 
-async function end(orderId: string, { to, actorId, reason, byCustomer = false }: Ending) {
+async function end(orderId: string, { to, actorId, reason, by }: Ending) {
+  let wasWaiting = false
   await changeOrderStatus({
     module, flow: saleFlow, id: orderId, to, reason, ...(actorId ? { actorId } : {}),
     alsoSave: async (tx, before) => {
@@ -274,9 +308,11 @@ async function end(orderId: string, { to, actorId, reason, byCustomer = false }:
       if (before.status === 'active' && row.sessions.some(({ state }) => state === 'held')) {
         throw refuse('First cancel the visits that are booked with it.', 'VISITS_BOOKED')
       }
+      if (outStates.includes(before.status) && by !== 'admin') throw refuse('The order is already on its way. Please contact support.', 'TOO_LATE')
+      wasWaiting = before.status === 'ready' && !!row.address && !row.driverId
       const now = refundNow(row)
       // The salon gives everything back for a course it does not hold. What is left of a plan goes back in any case.
-      const refundPaise = byCustomer || before.status !== 'enrolled' ? now : row.paidPaise
+      const refundPaise = by === 'customer' || !['enrolled', ...deliveryStates].includes(before.status) ? now : row.paidPaise
       if (refundPaise === null) throw refuse('This can no longer be cancelled.', 'TOO_LATE')
 
       await tx.beautySession.updateMany({ where: { saleId: orderId, state: 'free' }, data: { state: 'refunded' } })
@@ -292,24 +328,25 @@ async function end(orderId: string, { to, actorId, reason, byCustomer = false }:
       await postEntry(tx, { accountId: row.salon.ownerId, amountPaise: keptPaise - commissionPaise, kind: 'beauty.late-fee', reference: `beauty-fee:${orderId}` })
     },
   })
+  if (wasWaiting) void closeRiders(orderId)
 }
 
 export async function cancelSaleAsCustomer(customerId: string, orderId: string, reason: string) {
   const scope = saleOfCustomer(customerId)
   await findSale(scope, orderId)
-  await end(orderId, { to: 'cancelled', actorId: customerId, reason, byCustomer: true })
-  return getSale(scope, orderId)
+  await end(orderId, { to: 'cancelled', actorId: customerId, reason, by: 'customer' })
+  return getSale(scope, orderId, true)
 }
 export async function cancelSaleAsSalon(ownerId: string, salonId: string, orderId: string, reason: string) {
   const scope = saleOfSalon(salonId)
   await findSale(scope, orderId)
-  await end(orderId, { to: 'cancelled', actorId: ownerId, reason })
+  await end(orderId, { to: 'cancelled', actorId: ownerId, reason, by: 'salon' })
   await recordAudit(ownerId, 'beauty.sale.cancel', 'order', orderId, { reason })
   return getSale(scope, orderId)
 }
 export async function cancelSaleAsAdmin(staffId: string, orderId: string, reason: string) {
   await findSale(anySale, orderId)
-  await end(orderId, { to: 'cancelled', actorId: staffId, reason })
+  await end(orderId, { to: 'cancelled', actorId: staffId, reason, by: 'admin' })
   await recordAudit(staffId, 'beauty.sale.cancel', 'order', orderId, { reason })
   return getSale(anySale, orderId)
 }
@@ -318,16 +355,39 @@ export async function markReady(ownerId: string, salonId: string, orderId: strin
   const scope = saleOfSalon(salonId)
   await findSale(scope, orderId)
   await changeOrderStatus({ module, flow: saleFlow, id: orderId, to: 'ready', actorId: ownerId })
+  void askRiders(orderId)
   return getSale(scope, orderId)
 }
 
-/** The product was collected, or the course is over: the salon gets its money. */
-async function complete(orderId: string, bps: number, paidBy: string | null, actorId?: string) {
+const readyAt = async (orderId: string) =>
+  (await db.orderEvent.findFirst({ where: { orderId, toStatus: 'ready' }, orderBy: { createdAt: 'desc' } }))?.createdAt ?? null
+
+/** The salon asks the delivery partners again, while nobody has taken the order. */
+export async function askAgain(salonId: string, orderId: string) {
+  const scope = saleOfSalon(salonId)
+  const row = await findSale(scope, orderId)
+  if (!row.address || row.driverId || row.order.status !== 'ready') throw refuse('This order is not waiting for a delivery partner.', 'NOT_WAITING')
+  calls.resend(orderId, await readyAt(orderId))
+  void askRiders(orderId)
+  return getSale(scope, orderId)
+}
+
+/** Counts wrong codes. After five the order can only be cancelled, so nobody can try all 10,000. */
+export async function checkCode(row: SaleRow, otp?: string) {
+  if (!otp) throw ApiError.validation({ otp: "Enter the customer's 4-digit code." })
+  const { otpAttempts } = await db.beautySale.update({ where: { orderId: row.orderId }, data: { otpAttempts: { increment: 1 } } })
+  if (otpAttempts > CODE_TRIES) throw new ApiError(429, 'Too many wrong codes for this order.', 'OTP_LOCKED')
+  if (otp !== row.deliveryOtp) throw new ApiError(400, 'This code is wrong. Ask the customer for the code in their app.', 'OTP_WRONG')
+}
+
+/** The product was collected or delivered, or the course is over: the salon gets its money. `driverId` is who delivered it. */
+export async function complete(orderId: string, bps: number, paidBy: string | null, actorId?: string, driverId: string | null = null) {
   await changeOrderStatus({
     module, flow: saleFlow, id: orderId, to: 'completed', ...(actorId ? { actorId } : {}),
     alsoSave: async (tx) => {
       const row = await lock(tx, orderId)
-      const bill = settle(totalOf(row), row.paidPaise, bps)
+      if (row.driverId !== driverId) throw refuse('A delivery partner has this order now.', 'NOT_ALLOWED')
+      const bill = settleProducts(totalOf(row), row.paidPaise, bps, row.deliveryPaise, driverId !== null)
       if (bill.collectPaise && !paidBy) throw ApiError.validation({ paidBy: 'Choose how the customer paid.' })
       await tx.beautySale.update({
         where: { orderId },
@@ -339,10 +399,17 @@ async function complete(orderId: string, bps: number, paidBy: string | null, act
     },
   })
 }
-export async function handOver(ownerId: string, salonId: string, orderId: string, paidBy: string | null) {
+export async function handOver(ownerId: string, salonId: string, orderId: string, paidBy: string | null, otp?: string) {
   const scope = saleOfSalon(salonId)
-  if ((await findSale(scope, orderId)).kind !== 'product') throw refuse('Only products are handed over.')
+  const row = await findSale(scope, orderId)
+  if (row.kind !== 'product') throw refuse('Only products are handed over.')
+  // The salon may bring a home delivery itself while no delivery partner has it.
+  if (row.address) {
+    if (row.driverId || row.order.status !== 'ready') throw refuse('A delivery partner has this order now.', 'NOT_ALLOWED')
+    await checkCode(row, otp)
+  }
   await complete(orderId, (await getSettings()).productBps, paidBy, ownerId)
+  if (row.address) void closeRiders(orderId)
   return getSale(scope, orderId)
 }
 
@@ -350,7 +417,7 @@ export async function handOver(ownerId: string, salonId: string, orderId: string
 
 /** Pays services with the visits of a plan, and lowers the price of the others when it is a membership. */
 export async function applyPlan(customerId: string, saleId: string, salonId: string, lines: Line[]) {
-  const sale = await db.beautySale.findFirst({ where: { orderId: saleId, salonId, kind: 'plan', order: { customerId, status: 'active' } }, include: parts })
+  const sale = await db.beautySale.findFirst({ where: { orderId: saleId, salonId, kind: 'plan', order: { customerId, status: 'active' } }, include: saleParts })
   if (!sale || sale.expiresAt!.getTime() <= Date.now()) throw refuse('This package can no longer be used here.', 'PLAN_OVER')
   const free = sale.sessions.filter(({ state }) => state === 'free')
   const used = new Set<string>()
@@ -428,10 +495,10 @@ async function closePlan(orderId: string, isOver: boolean) {
 /** Runs in the worker every minute. */
 export async function sweepSales() {
   const now = new Date()
-  const find = (where: Prisma.BeautySaleWhereInput) => db.beautySale.findMany({ where, include: parts, orderBy: { createdAt: 'asc' }, take: 200 })
+  const find = (where: Prisma.BeautySaleWhereInput) => db.beautySale.findMany({ where, include: saleParts, orderBy: { createdAt: 'asc' }, take: 200 })
   for (const { orderId, paidPaise } of await find({ answerBy: { lte: now }, order: { status: 'awaiting_payment' } })) {
     if (paidPaise > 0) await settlePaidSale(orderId)
-    else await end(orderId, { to: 'expired', reason: 'It was not paid in time.' }).catch(ignoreConflict)
+    else await end(orderId, { to: 'expired', reason: 'It was not paid in time.', by: 'system' }).catch(ignoreConflict)
   }
   const { courseBps } = await getSettings()
   for (const { orderId } of await find({ kind: 'course', expiresAt: { lte: now }, order: { status: 'enrolled' } })) {
@@ -446,9 +513,17 @@ export async function sweepSales() {
 
 /** Products and courses that were finished between two moments. */
 export async function shopTotals(salonId: string, within: { gte: Date; lt: Date }) {
-  const { _sum } = await db.beautySale.aggregate({
-    where: { salonId, kind: { in: ['product', 'course'] }, completedAt: within, order: { status: 'completed' } },
-    _sum: { paidPaise: true, collectedPaise: true, commissionPaise: true },
-  })
-  return { onlinePaise: _sum.paidPaise ?? 0, salonPaise: _sum.collectedPaise ?? 0, commissionPaise: _sum.commissionPaise ?? 0 }
+  const add = (driverId: null | { not: null }) =>
+    db.beautySale.aggregate({
+      where: { salonId, driverId, kind: { in: ['product', 'course'] }, completedAt: within, order: { status: 'completed' } },
+      _sum: { paidPaise: true, collectedPaise: true, commissionPaise: true, deliveryPaise: true },
+    })
+  const [{ _sum: own }, { _sum: byRider }] = await Promise.all([add(null), add({ not: null })])
+  // What a delivery partner collected goes to the platform, like an online payment. The delivery charge is not the salon's.
+  const viaRiders = (byRider.paidPaise ?? 0) + (byRider.collectedPaise ?? 0) - (byRider.deliveryPaise ?? 0)
+  return {
+    onlinePaise: (own.paidPaise ?? 0) + viaRiders,
+    salonPaise: own.collectedPaise ?? 0,
+    commissionPaise: (own.commissionPaise ?? 0) + (byRider.commissionPaise ?? 0),
+  }
 }

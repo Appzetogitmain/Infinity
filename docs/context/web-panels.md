@@ -30,6 +30,8 @@
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: Beauty > Settings has "Home delivery of products": how far, the charge and the pay of the captain. All are 0 at first, which means no home delivery.
+- 2026-12-28, rituRajsinghchouhan: Beauty has a page "Items on sale": an admin writes the description of products, courses and packages.
 - 2026-12-28, shubhamjamliya: Global has the headings **Content & Policies** and **Settings** in the sidebar, one button for each page, instead of one page with tabs each. Old Food addresses open the matching page. No server change.
 - 2026-12-28, shubhamjamliya: removed the **Money** heading of Global (Commission, Payments, Settlements, Coupons, Memberships: empty pages with no backend). The dashboard money cards open Reports & Analytics. Module money pages are unchanged.
 - 2026-12-28, shubhamjamliya: Global > Reports & Analytics has an Overall tab (orders and sales of each module) and a tab of each module's own report pages, which stay in the module menus too.

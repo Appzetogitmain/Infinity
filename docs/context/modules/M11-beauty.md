@@ -17,7 +17,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 - Bridal (F08): the salon sets an advance and the days until cancelling is free (`advanceBps`, `freeCancelDays`, for any service). Bookable 365 days ahead (admin setting)
 - Home visits (F09): the salon sets travel charge, distance and travel time. One person does everything, no chair is taken, and the way is kept free in the calendar. No commission on the travel charge
 - Packages and memberships (F11, F15): `sales.service.ts`. Each visit of a plan is a row in `beauty_sessions` with its share of the price. The salon gets it when the visit is done, or after the last day
-- Products (F12): stock, ordered in the app, collected and paid at the salon or online before
+- Products (F12): stock, ordered in the app, collected at the salon or delivered by a captain, paid online, at the salon or in cash at the door
 - Laser (F13): only with a licence that an admin approved and that is valid on the day, a room, a person with a qualification and a patch test. Not for children, not at home
 - Courses (F14): seats, dates, and full price back until the days the salon sets
 - Packages, products and courses are orders of their own (`sale.flow.ts`), next to the visits (`beauty.flow.ts`)
@@ -26,6 +26,8 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 - Push release 2 and read the result of `tests/beauty.int.test.ts` on GitHub
 - The three Beauty migrations are applied to `infinity_dev` (2026-12-28)
+- Apply `20270103090000_beauty_delivery`, then set distance, charge and captain pay under Beauty > Settings. Try one delivery with the three test phones
+- Cash that captains hand in is not recorded on the server, as in Food and Grocery
 - Before the launch: switch off or remove the three demo salons of `src/scripts/seed-beauty.ts`. Customers of the live site see them too
 - Try with two test phones: a visit, an advance, a package with a refund, a product, and an online payment
 - A push message when a product is ready: the customer only sees it in the app
@@ -43,6 +45,10 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-28, rituRajsinghchouhan: the Beauty pages of the Customer app no longer slide in, and their cards and banners fit every screen width. Next idea: zones made by an admin.
+- 2026-12-28, rituRajsinghchouhan: home delivery of products by captains (`delivery.service.ts`, `riders.ts`, `shared/contracts/beauty/delivery.ts`). Captains near the salon are asked when the salon marks an order as packed. The salon gets the whole price less commission, also when the captain took cash; the delivery charge stays with the platform, unless the salon brings the order itself. New migration `20270103090000_beauty_delivery` (only new columns), not applied: until it is, orders of packages, products and courses fail. Run `npx prisma generate` after pulling. The new integration case has not run yet.
+- 2026-12-28, rituRajsinghchouhan: redesigned the salon side of the Vendor app (`Home.tsx`, `Services.tsx`, `look.tsx`). The main step of a visit is a button at the bottom, and rarely used settings of a service are folded. The date and arrows of the calendar were white on a light page and are visible now. No change to the API.
+- 2026-12-28, rituRajsinghchouhan: an admin can write the description of an item (`GET /beauty/admin/items`, `PATCH /beauty/admin/items/:kind/:id`). The salon writes it in the Vendor app, and the last one who saves wins. The demo products got descriptions in `seed-beauty.ts`; run it to add them.
 - 2026-12-28, rituRajsinghchouhan: `GET /beauty/market` gives the products, courses and packages of the nearest 60 salons, for the new Shop tab of the Customer app.
 - 2026-12-28, rituRajsinghchouhan: new look for Beauty in the Customer app: a first page with a hero, filters, a grid of salons and banners. An admin uploads the banners under Beauty > Banners (`/beauty/admin/banners`, kept in `beauty_settings` under the key `banners`, no migration). A banner changes no price. "Save up to" on a salon is worked out from its packages and memberships (`bestOffer`).
 - 2026-12-28, rituRajsinghchouhan: salon owners upload photos of the salon, services, staff, packages, products and courses (`POST /beauty/partner/photos`, `photos.ts`). The Customer app shows them all. The demo salons have photos (links to Unsplash).

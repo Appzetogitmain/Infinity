@@ -147,3 +147,17 @@ Customer app again:
 8. Set the registration of the vet to yesterday during a visit: a treatment is refused.
 9. Leave an urgent request alone for 20 minutes: it ends, and the owner sees "Ask another vet" with the same form.
 10. Admin: Pet Care, Farm visits. Open the medical words with a reason, mark the outbreak as handled, cancel a visit. A visit that began and is over by now can be ended with "End this visit".
+
+## Messages to the customer
+
+Needs a phone with the Customer app, built with its `google-services.json`, and the Firebase service account in the developer panel. Without them nothing is sent, and everything else works.
+
+1. Customer: sign in, allow notifications, book a vet, then close the app.
+2. Partner: accept. The phone shows "Your booking is confirmed" with the time.
+3. Partner: check in, start, add an extra, finish. Each new message takes the place of the one before.
+4. Customer: cancel a booking yourself. No message comes.
+5. Partner: cancel a booking that was paid online. The message says that the refund is in the balance.
+6. Leave a request alone until its time is over: "Your booking is not possible".
+7. Boarding: send two updates on one day. Only the first one gives a message. Then report an emergency: "Please open the app now".
+8. Food and accessories: pack, send and deliver an order. Then stop its batch as an admin: the buyer is warned.
+9. Read each message on the locked phone: no name, address, code, amount or word about health.

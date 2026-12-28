@@ -5,6 +5,7 @@ import { metersBetween } from '@/core/location/geo'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { plusMinutes } from './days'
+import { tellCustomer } from './notices'
 import { readSealed } from './pets.service'
 import { getSettings } from './settings.service'
 import { EARLY_MINUTES, NEAR_METERS } from './sitting.rules'
@@ -51,15 +52,20 @@ export async function checkIn(actorId: string, providerId: string, id: string, v
   const visit = visitOf(row, visitId, providerId)
   mustBeTime(visit)
   let checkInMeters: number | null = null
+  // Asked once, not at every try.
+  const askOwner = async () => {
+    await db.petSittingVisit.update({ where: { id: visitId }, data: { arrivalAskedAt: new Date() } })
+    if (!visit.arrivalAskedAt) tellCustomer(row.order.customerId, id, 'Is your sitter at the door?', 'Please answer in the app, so the visit can begin.')
+  }
   if (!visit.arrivalConfirmedAt) {
     if (!location) {
-      await db.petSittingVisit.update({ where: { id: visitId }, data: { arrivalAskedAt: new Date() } })
+      await askOwner()
       throw ApiError.conflict('Your phone finds no location. Turn it on, or ask the owner to confirm in their app that you are there. Then try again.', 'NO_LOCATION')
     }
     checkInMeters = Math.round(metersBetween(row, location))
     if (checkInMeters > NEAR_METERS) {
       // The pin of the address or the phone can be wrong. The owner then says who is at the door.
-      await db.petSittingVisit.update({ where: { id: visitId }, data: { arrivalAskedAt: new Date() } })
+      await askOwner()
       throw ApiError.conflict(`You are ${checkInMeters} m from the address. Check in at the door. If you are there, ask the owner to confirm it in their app, then try again.`, 'TOO_FAR')
     }
   }
@@ -83,6 +89,7 @@ export async function checkIn(actorId: string, providerId: string, id: string, v
       await tx.petSitting.update({ where: { orderId: id }, data: await begin(tx, now) })
     })
   }
+  tellCustomer(row.order.customerId, id, 'A visit has started', 'Your sitter has checked in.')
   return getForPartner(providerId, id)
 }
 
@@ -119,13 +126,15 @@ export async function finish(actorId: string, providerId: string, id: string, vi
     if (open) throw ApiError.validation({ tasks: `Tick "${open}", or write why it was not done.` })
     await tx.petSittingVisit.update({ where: { id: visitId }, data: { state: 'done', note, photos, finishedAt: new Date() } })
   })
-  await startCare(actorId, await findOwn(id, providerId))
+  const row = await findOwn(id, providerId)
+  await startCare(actorId, row)
+  tellCustomer(row.order.customerId, id, 'A visit is finished', 'Open the app to see how it went.')
   return getForPartner(providerId, id)
 }
 
 /** Our team sees it at once. The sitter has the numbers of the owner and the backup contact in the sitting. */
 export async function cannotEnter(actorId: string, providerId: string, id: string, visitId: string, note: string) {
-  await findOwn(id, providerId)
+  const { order } = await findOwn(id, providerId)
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     mustBe(row, ...active)
@@ -134,6 +143,7 @@ export async function cannotEnter(actorId: string, providerId: string, id: strin
     await tx.petSittingVisit.update({ where: { id: visitId }, data: { noEntryAt: visit.noEntryAt ?? new Date(), noEntryNote: note } })
     if (!visit.noEntryAt) await tx.petIncident.create({ data: { orderId: id, providerId, accountId: actorId, kind: 'other', note: `The sitter cannot get into the home: ${note}` } })
   })
+  tellCustomer(order.customerId, id, 'Please open the app now', 'Your sitter needs your help.')
   return getForPartner(providerId, id)
 }
 
@@ -158,7 +168,7 @@ const saveKeyOut = async (tx: Tx, orderId: string) =>
 
 /** The sitter writes down that they got the key, or gave it back. A sitter who was replaced can still give it back. */
 export async function noteKey(actorId: string, providerId: string, id: string, step: 'received' | 'returned') {
-  await (step === 'received' ? findOwn(id, providerId) : find(id, { providerId }))
+  const { order } = await (step === 'received' ? findOwn(id, providerId) : find(id, { providerId }))
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     const open = row.keys.find((key) => key.providerId === providerId && !key.returnConfirmedAt)
@@ -176,6 +186,7 @@ export async function noteKey(actorId: string, providerId: string, id: string, s
     await saveKeyOut(tx, id)
   })
   await recordAudit(actorId, `pet-care.sitting.key-${step}`, 'pet_sitting', id, { providerId })
+  tellCustomer(order.customerId, id, 'Please confirm a step of your sitting', 'Your sitter wrote something down. Open the app to check it.')
   return getForPartner(providerId, id)
 }
 /** The owner agrees with what the sitter wrote down. */

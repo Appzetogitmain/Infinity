@@ -13,6 +13,7 @@ import { mayRead } from './consents.service'
 import { dateOf, plusMinutes, today } from './days'
 import { checkTemper } from './discover.service'
 import { createPack } from './packs.service'
+import { tellCustomer } from './notices'
 import { nextBookingStates } from './pet-care.flow'
 import * as pets from './pets.service'
 import { priceFor } from './prices'
@@ -74,12 +75,16 @@ export const waitingAssessments = async (providerId: string) =>
 /* ---------- Writing the plan ---------- */
 
 /** What the trainer and the owner change waits here for each other. */
-async function change(id: string, whose: Whose, states: readonly PlanState[], save: (tx: Tx, row: PlanRow) => Promise<Prisma.PetTrainingPlanUncheckedUpdateInput>) {
-  await db.$transaction(async (tx) => {
+async function change(
+  id: string, whose: Whose, states: readonly PlanState[], save: (tx: Tx, row: PlanRow) => Promise<Prisma.PetTrainingPlanUncheckedUpdateInput>, news?: readonly [title: string, body: string]
+) {
+  const customerId = await db.$transaction(async (tx) => {
     const row = await lock(tx, id, whose)
     if (!states.includes(stateOf(row))) throw ApiError.conflict('This cannot be done with the plan now.', 'WRONG_STATE')
     await tx.petTrainingPlan.update({ where: { id }, data: await save(tx, row) })
+    return row.customerId
   })
+  if (news) tellCustomer(customerId, id, ...news)
   return read(id, whose)
 }
 async function lock(tx: Tx, id: string, whose: Whose) {
@@ -111,7 +116,7 @@ async function putSkills(tx: Tx, planId: string, skills: SkillsInput['skills']) 
 
 export async function writePlan(providerId: string, { assessmentId, ...input }: WritePlan) {
   const data = await offer(input)
-  const id = await db.$transaction(async (tx) => {
+  const { id, customerId } = await db.$transaction(async (tx) => {
     // One plan of a trainer at a time, so a pet never has two open ones there.
     await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${providerId}::uuid FOR UPDATE`
     const visit = await tx.petBooking.findFirst({ where: { orderId: assessmentId, providerId }, include: { order: true, service: true, pet: true } })
@@ -129,8 +134,9 @@ export async function writePlan(providerId: string, { assessmentId, ...input }: 
       },
     })
     await putSkills(tx, plan.id, input.skills)
-    return plan.id
+    return plan
   })
+  tellCustomer(customerId, id, 'Your training plan is ready', 'Please read it in the app and answer in time.')
   return getForPartner(providerId, id)
 }
 
@@ -141,9 +147,9 @@ export async function changePlan(providerId: string, id: string, input: ChangePl
     await checkLesson(tx, providerId, pet, input.lessonServiceId)
     await putSkills(tx, id, input.skills)
     return data
-  })
+  }, ['Your training plan was changed', 'Please read it again in the app and answer in time.'])
 }
-export const withdraw = (providerId: string, id: string, reason: string) => change(id, { providerId }, ['offered'], async () => ({ status: 'withdrawn', reason }))
+export const withdraw = (providerId: string, id: string, reason: string) => change(id, { providerId }, ['offered'], async () => ({ status: 'withdrawn', reason }), ['Your training plan was withdrawn', 'Open the app to see why.'])
 
 /* ---------- The owner answers ---------- */
 
@@ -189,7 +195,7 @@ export const addHomework = (providerId: string, id: string, input: HomeworkInput
     if (homework.length >= MAX_HOMEWORK) throw ApiError.conflict('This plan has too much homework. Remove some first.', 'TOO_MUCH_HOMEWORK')
     await tx.petTrainingHomework.create({ data: { ...input, planId: id } })
     return {}
-  })
+  }, ['There is new homework', 'Open the app to see what to practise.'])
 /** The new words are not done yet. */
 export const changeHomework = (providerId: string, id: string, homeworkId: string, input: HomeworkInput) =>
   change(id, { providerId }, running, async (tx) => {
@@ -224,7 +230,7 @@ export const finishPlan = (providerId: string, id: string, summary: string) =>
   change(id, { providerId }, running, async (_tx, row) => {
     if (stateOf(row) !== 'done') throw ApiError.conflict('Write the summary after the last lesson.', 'LESSONS_LEFT')
     return { status: 'finished', summary: pets.sealed(summary), finishedAt: new Date() }
-  })
+  }, ['Your training is finished', 'Your trainer wrote a summary. Read it in the app.'])
 
 /* ---------- Around a booking ---------- */
 

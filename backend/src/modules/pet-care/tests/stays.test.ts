@@ -14,11 +14,12 @@ import { petCareRoutes } from '../pet-care.routes'
 import { freeSpaces, lateCharge, nightsToPay, stayRefund } from '../stays.rules'
 import { onStayPaid, settlePaid } from '../stays.service'
 import { keepTimeLimits } from '../time-limits'
+import { lastBody, told } from './told'
 
 /** Whole stays through the real routes, from the search to the payout, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: async () => undefined, pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -548,5 +549,31 @@ describe('daycare', () => {
       expect(await pack(id)).toMatchObject({ status: 'expired', left: 0, refundPaise: 0 })
       expect((await money()).soldPaise).toBe(140_000)
     })
+  })
+})
+
+describe('messages to the phone of the owner', () => {
+  it('tell each step, and news once a day', async () => {
+    const id = await arrived()
+    for (let i = 0; i < 2; i++) expect((await partner(id, 'updates', update)).status).toBe(201)
+    clock(addDays(start, 1), '10:00')
+    await partner(id, 'updates', update)
+    await partner(id, 'emergency', { note: 'He does not eat.' })
+    await partner(id, 'emergency-over')
+    await partner(id, 'extras', { kind: 'vet', name: 'Vet', amountPaise: 100_000, receipt: photo })
+    await partner(id, 'extras', { kind: 'extra', name: 'Bath', amountPaise: 10_000 })
+    await leave(id)
+    await call('asha', 'post', `/stays/${id}/confirm-return`)
+    expect(told(id)).toEqual([
+      'Your stay is accepted', 'Your stay is confirmed', 'Your stay has started', 'There is news about your pet', 'There is news about your pet', 'Please open the app now', 'The emergency is over',
+      'There is a new bill for your stay', 'Please answer about an extra', 'Your pet can be picked up', 'Your pet was picked up',
+    ])
+  })
+  it('say until when to pay, and that it ended when nobody did', async () => {
+    const id = await accepted()
+    expect(lastBody()).toMatch(/^Please pay by .+ to keep it\.$/)
+    clock(addDays(today(), 5), '10:00')
+    await keepTimeLimits()
+    expect(told(id)).toEqual(['Your stay is accepted', 'Your stay was cancelled'])
   })
 })

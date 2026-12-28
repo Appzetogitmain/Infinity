@@ -14,11 +14,12 @@ import { addDays, dateOf, momentOf, plusMinutes, today } from '../days'
 import { features } from '../features'
 import { petCareRoutes } from '../pet-care.routes'
 import { keepTimeLimits } from '../time-limits'
+import { told } from './told'
 
 /** Pet insurance through the real routes, from the text of a partner to the deleted lead, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: vi.fn(async () => undefined), pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushNotice: vi.fn(async () => undefined), pushRequest: vi.fn(async () => undefined), pushClosed: async () => undefined }))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -367,5 +368,14 @@ describe('the first pages', () => {
     const answer = await call('admin', 'get', '/admin/insurance-referrals')
     expect(adminReferralSchema.array().parse(answer.data)).toMatchObject([{ petName: 'Bruno', partner: { name: 'Safe Paws' }, status: 'sent' }])
     for (const secret of ['Name of asha', '9000000010', 'Labrador', '2022-05-01']) expect(answer.text).not.toContain(secret)
+  })
+})
+
+describe('messages to the phone of the owner', () => {
+  it('say that the partner has the request, and that it is closed', async () => {
+    await publish()
+    const id = await sent()
+    for (const to of ['received', 'contacted', 'closed']) expect((await status(id, to)).status).toBe(200)
+    await vi.waitFor(() => expect(told(id)).toEqual(['Your insurance request has arrived', 'Your insurance request is closed']))
   })
 })

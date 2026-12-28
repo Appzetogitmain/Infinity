@@ -10,6 +10,7 @@ import { pushClosed, pushRequest } from '@/core/notifications/push'
 import type { Account, PetInsurancePage, PetInsuranceReferral, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dateOf, dayOf, plusMinutes } from './days'
+import { quietly, tellCustomer } from './notices'
 import * as pets from './pets.service'
 import { visible } from './providers.service'
 import { getSettings } from './settings.service'
@@ -176,6 +177,9 @@ export async function getLead(providerId: string, id: string) {
   return partnerLead(row)
 }
 
+const leadNews: Partial<Record<LeadState, readonly [title: string, body: string]>> = {
+  received: ['Your insurance request has arrived', 'The insurance partner will call you.'], closed: ['Your insurance request is closed', 'Open the app to see it.'],
+}
 export async function setLeadStatus(providerId: string, id: string, to: LeadState) {
   const { status } = await getLead(providerId, id)
   if (status === to) return getLead(providerId, id)
@@ -184,6 +188,8 @@ export async function setLeadStatus(providerId: string, id: string, to: LeadStat
   const { count } = await db.petInsuranceReferral.updateMany({ where: { id, providerId, status: { in: from } }, data: { status: to, ...(isOpenLead(to) ? {} : { openKey: null }) } })
   if (!count) throw ApiError.conflict(status === 'withdrawn' ? 'The owner has withdrawn the consent. Please delete this lead.' : 'This cannot be done now.', 'INVALID_TRANSITION')
   if (to === 'received') void closeLead(id, providerId)
+  const news = leadNews[to]
+  if (news) quietly(async () => tellCustomer((await db.petInsuranceReferral.findUniqueOrThrow({ where: { id } })).customerId, id, ...news))
   return getLead(providerId, id)
 }
 

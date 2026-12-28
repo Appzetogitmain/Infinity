@@ -126,7 +126,7 @@ Release 1 can start without changing `backend/src/core`. Only push messages to c
 | `backend/src/modules/index.ts`, `backend/src/jobs/index.ts` | Register the module and one job | Time limits |
 | `apps/customer-app/App.tsx`, `apps/vendor-app/src/partners.tsx`, `frontend/src/admin/modules.ts`, `Vendors.tsx` | Register the screens | Opens the module |
 | `apps/vendor-app/android` | A service that keeps sending the place while the screen is off, as in the Driver app | Walk tracking |
-| `apps/customer-app/android` and `core/notifications` | Push to customers. Today only the Vendor and Driver apps get pushes | Walk started, vaccination due. Can come later: until then the app shows it only while open |
+| `apps/customer-app/android` and `core/notifications` | Push to customers | Each important step. Done on 2026-12-28, see `notices.ts` in the module |
 
 ### Order of work
 
@@ -193,7 +193,7 @@ Under `/api/v1/pet-care`. The contracts come first in `shared/contracts/pet-care
 - **Paying.** The PRD confirms a stay only when it is paid, so stays are paid online and not in cash. The partner has 12 hours to answer and the owner then 12 hours to pay. A stay of more than seven nights is paid week by week. When a week is not paid, the pet stays in care, our team calls the owner, and the partner is still paid for every night.
 - **Cancelling.** Everything back until 3 days before. After that, less one night, one day or one visit. When the partner cancels, everything goes back and it counts on the partner's record. When nobody comes, or the partner cannot take the pet safely, one night is kept. This is not the 6-hour rule of visits.
 - **Vaccination.** For shared spaces it must be valid until the last night. Checked when booking and again at check-in.
-- **Daily update.** At least one with a photo each day. When it is missing, the partner sees it from 18:00 and our team from 21:00 (settings). There is no push for it yet.
+- **Daily update.** At least one with a photo each day. When it is missing, the partner sees it from 18:00 and our team from 21:00 (settings). The owner gets a push for the first news of each day.
 - **Emergency.** The owner names a vet, a backup contact and a spending limit before the stay. The partner sees them at once in an emergency, and it opens an incident. A vet bill inside the limit counts at once, above it the owner agrees first. We take no commission on it.
 - **Pickup.** The partner picks the person from the owner's list and enters the code of the owner's app. The owner confirms, or the stay ends by itself after a day. Late costs a fee from an hour after closing, and each further day a night.
 - **Daycare.** It is booked day by day. The first day at a partner is always the trial, at the normal price. The partner writes the result before the pet goes home; after "passed" the owner can book more days there, after "failed" none. The group is the size of the pet and its energy. A half day is a space of its own with its own hours and price, and its places are counted apart. No group day without a passed trial. A pet leaves only with a listed person. A pack day is used at check-in, never at booking.
@@ -216,7 +216,7 @@ From the PRD, one test for each:
 | Who | What | If it is not there |
 |---|---|---|
 | Ankit | Permission for the second migration, after the one of Release 1 | Nothing works with the real database |
-| Head, core | Push to the Customer app. Its owner has to be told of requests answered, payments due, daily updates and emergencies | Seen only while the app is open. Too weak for an emergency, so the partner must also call |
+| Head, core | Push to the Customer app. Its owner has to be told of requests answered, payments due, daily updates and emergencies | Done on 2026-12-28 with `pushNotice` of core. A push can come late or never, so the partner must also call in an emergency |
 | Head, core | SMS with own words. Core sends only login codes today | No SMS to the owner and the backup contact in an emergency |
 | Head | The two lines in `core.prisma`, and whether packs stay in this module for now | Packs wait |
 
@@ -266,6 +266,6 @@ Each feature has its own files, `<feature>.*.ts`, and describes itself in one `<
 ### Not there
 
 - Subscriptions and one product record with Grocery (X-04), warehouses (X-16) and pet tags in the dispatch of core (X-12): core has none of them yet
-- Push and SMS to customers: core sends none
+- SMS to customers: core sends none
 - Watermarks on previews, saving photos to the gallery, videos as homework
 - Splitting a fare between two drivers

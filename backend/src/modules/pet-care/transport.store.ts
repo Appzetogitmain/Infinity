@@ -5,6 +5,7 @@ import { changeOrderStatus } from '@/core/orders/orders.service'
 import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { stepNotice } from './notices'
 import { nextWalkStates, walkFlow as flow, type Actor } from './pet-care.flow'
 import { tripBill, tripDtos, tripParts, tripStatus, type TripRow, type Viewer } from './transport.view'
 
@@ -57,6 +58,7 @@ export type Data = Prisma.PetTripUncheckedUpdateInput
 /** `holder`: the partner who does it. The trip may have gone to someone else at this moment. */
 type Move = { id: string; to: WalkState; actor: Actor; actorId?: string; reason?: string; holder?: string; save?: (tx: Tx, row: TripRow, from: WalkState) => Promise<Data> }
 export async function move({ id, to, actor, actorId, reason, holder, save }: Move) {
+  const notice = stepNotice('trip', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -69,9 +71,12 @@ export async function move({ id, to, actor, actorId, reason, holder, save }: Mov
       const data = (await save?.(tx, row, from)) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
-      await tx.petTrip.update({ where: { orderId: id }, data: { ...data, paymentStatus: tripBill({ ...row, ...data } as TripRow, to).paymentStatus } })
+      const { duePaise, paymentStatus } = tripBill({ ...row, ...data } as TripRow, to)
+      await tx.petTrip.update({ where: { orderId: id }, data: { ...data, paymentStatus } })
+      notice.saved(before, { at: row.startsAt, isDue: duePaise > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
 }
 /** Changes the trip while its status stays as it is. */
 export const change = (id: string, save: (tx: Tx, row: TripRow, status: WalkState) => Promise<Data>) =>

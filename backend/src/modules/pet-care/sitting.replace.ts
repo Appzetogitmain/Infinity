@@ -4,6 +4,7 @@ import { boxAround, metersBetween } from '@/core/location/geo'
 import type { PetSittingVisit, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { plusMinutes } from './days'
+import { tellCustomer } from './notices'
 import { visible } from './providers.service'
 import { getSettings } from './settings.service'
 import { ensureFree, freeAmong } from './sitting.offers'
@@ -40,13 +41,14 @@ export async function choices(providerId: string, id: string, phone: string): Pr
 
 /** The owner and our team see it at once, also when no other sitter is known yet. */
 export async function stop(providerId: string, id: string, reason: string) {
-  await findOwn(id, providerId)
+  const { order, stoppedAt } = await findOwn(id, providerId)
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     stillMine(row, providerId)
     mustBe(row, ...active)
     await tx.petSitting.update({ where: { orderId: id }, data: { stoppedAt: row.stoppedAt ?? new Date(), stopReason: reason } })
   })
+  if (!stoppedAt) tellCustomer(order.customerId, id, 'Your sitter cannot go on', 'Open the app to see what happens now.')
   return getForPartner(providerId, id)
 }
 
@@ -67,6 +69,7 @@ export async function propose(providerId: string, id: string, { sitterId, reason
   })
   for (const one of before) void closeReplacement(one.id, one.providerId)
   void tellReplacement(made.id)
+  if (!found.stoppedAt) tellCustomer(found.order.customerId, id, 'Your sitter cannot go on', 'Another sitter was asked. We tell you when they answer.')
   return getForPartner(providerId, id)
 }
 
@@ -108,6 +111,8 @@ export async function answerOffer(providerId: string, id: string, accepts: boole
   })
   if (!count) throw gone()
   void closeReplacement(id, providerId)
+  if (accepts) tellCustomer(offer.sitting.order.customerId, offer.orderId, 'Is another sitter all right for you?', 'Please answer in the app. Nobody else comes without your yes.')
+  else tellCustomer(offer.sitting.order.customerId, offer.orderId, 'The other sitter cannot come', 'Open the app to see what happens now.')
   return offersFor(providerId)
 }
 

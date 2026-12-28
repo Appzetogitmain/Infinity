@@ -1,8 +1,9 @@
 import { db } from '@/config/database'
 import { pushClosed, pushRequest } from '@/core/notifications/push'
+import { quietly, tellCustomer } from './notices'
 import { animalOf, applicationParts, detailsOf } from './adoption.view'
 
-/** Pushes to the Vendor app, as push.ts sends them for the other services. */
+/** Pushes to the Vendor app, as push.ts sends them for the other services, and to the applicants. */
 
 const DAY = 24 * 60
 
@@ -26,3 +27,13 @@ export const closeApplication = (id: string) =>
     const row = await db.petAdoptionApplication.findUnique({ where: { id }, include: applicationParts })
     return row ? [row.listing.provider.ownerId] : []
   })
+
+/** It ended because the animal went home with someone else or is no longer offered: the shelter's card goes, and the applicants hear it. */
+export function tellEnded(ids: readonly string[]) {
+  for (const id of ids) void closeApplication(id)
+  if (!ids.length) return
+  quietly(async () => {
+    const rows = await db.petAdoptionApplication.findMany({ where: { id: { in: [...ids] } } })
+    for (const { id, customerId } of rows) tellCustomer(customerId, id, 'Your application has ended', 'The animal is no longer waiting for a home. Open the app to read more.')
+  })
+}

@@ -7,10 +7,11 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { mustBeFree } from './adoption.listings'
 import { endOpen, lockListing, moveApplication, noteListing, type By, type Tx } from './adoption.moves'
-import { closeApplication, tellApplication } from './adoption.push'
+import { closeApplication, tellApplication, tellEnded } from './adoption.push'
 import { addMonths, agreementText, yearsOld } from './adoption.rules'
 import { adminApplication, animalOf, applicationDto, applicationParts, stateOf, type ApplicationRow, type Details } from './adoption.view'
 import { dateOf, plusMinutes, today } from './days'
+import { tellCustomer, type Words } from './notices'
 import { sealed } from './pets.service'
 import { visible } from './providers.service'
 import { getSettings } from './settings.service'
@@ -48,13 +49,14 @@ export const listApplications = async (whose: Whose, listingId?: string): Promis
 export const listApplicationsForAdmin = async (status?: ApplicationState): Promise<AdminApplicationDto[]> =>
   (await db.petAdoptionApplication.findMany({ where: status ? { status } : {}, include: applicationParts, orderBy: { createdAt: 'desc' }, take: 500 })).map(adminApplication)
 
-/** Runs one step with the lock on the listing, on a row that was read after the lock. */
-export async function step(id: string, whose: Whose, run: (tx: Tx, row: ApplicationRow) => Promise<unknown>): Promise<ApplicationDto> {
-  const { listingId } = await findApplication(id, whose)
+/** Runs one step with the lock on the listing, on a row that was read after the lock. `news` goes to the phone of the applicant afterwards. */
+export async function step(id: string, whose: Whose, run: (tx: Tx, row: ApplicationRow) => Promise<unknown>, news: Words = null): Promise<ApplicationDto> {
+  const { listingId, customerId } = await findApplication(id, whose)
   await db.$transaction(async (tx) => {
     await lockListing(tx, listingId)
     await run(tx, await tx.petAdoptionApplication.findUniqueOrThrow({ where: { id }, include: applicationParts }))
   })
+  if (news) tellCustomer(customerId, id, ...news)
   return getApplication(id, whose)
 }
 const mustBe = (row: ApplicationRow, ...allowed: ApplicationState[]) => {
@@ -115,7 +117,7 @@ export async function withdraw(customerId: string, id: string, reason: string) {
 }
 export async function endForAdmin(staffId: string, id: string, reason: string): Promise<AdminApplicationDto> {
   const { customerId } = await findApplication(id, null)
-  await step(id, { customerId }, (tx, row) => stop(tx, row, { actor: 'admin', actorId: staffId }, reason))
+  await step(id, { customerId }, (tx, row) => stop(tx, row, { actor: 'admin', actorId: staffId }, reason), ['Your application was ended', 'Open the app to see why.'])
   void closeApplication(id)
   await recordAudit(staffId, 'pet-care.adoption.end-application', 'pet_adoption_application', id, { reason })
   return adminApplication(await findApplication(id, null))
@@ -156,19 +158,19 @@ export async function screen(providerId: string, actorId: string, id: string) {
     mustNotBeHidden(row)
     await mustBeOpenShelter(tx, row)
     await moveApplication(tx, row, 'screening', byOf(whose, actorId))
-  })
+  }, ['The shelter is looking at your application', 'You can call each other from now on.'])
   void closeApplication(id)
   return done
 }
 export const reject = (providerId: string, actorId: string, id: string, reason: string) =>
-  step(id, { providerId }, (tx, row) => moveApplication(tx, row, 'rejected', byOf({ providerId }, actorId), reason, { endReason: reason }))
+  step(id, { providerId }, (tx, row) => moveApplication(tx, row, 'rejected', byOf({ providerId }, actorId), reason, { endReason: reason }), ['The shelter has answered your application', 'Open the app to read it.'])
 
 export const askQuestion = (providerId: string, id: string, question: string) =>
   step(id, { providerId }, async (tx, row) => {
     mustBe(row, 'screening', 'meeting')
     if (row.questions.length >= MAX_QUESTIONS) throw ApiError.conflict(`At most ${MAX_QUESTIONS} questions. Please call the applicant.`, 'TOO_MANY_QUESTIONS')
     await tx.petAdoptionQuestion.create({ data: { applicationId: id, question: sealed(question) } })
-  })
+  }, ['The shelter has a question for you', 'Please answer it in the app.'])
 
 /** Plans the meeting, or moves it to another time. The applicant answers again each time. */
 export const planMeeting = (providerId: string, actorId: string, id: string, { kind, at, place, note }: PlanMeeting) =>
@@ -180,7 +182,7 @@ export const planMeeting = (providerId: string, actorId: string, id: string, { k
     const data = { meetingKind: kind, meetingAt: new Date(at), meetingPlace: place, meetingNote: sealed(note), meetingAnswer: 'waiting', meetingWish: '' }
     if (row.status === 'screening') await moveApplication(tx, row, 'meeting', byOf({ providerId }, actorId), '', data)
     else await update(tx, id, data)
-  })
+  }, ['The shelter wants to meet you', 'Open the app to see when, and answer there.'])
 
 /** Only one can be approved at a time. The others stay where they are, in case it does not come to a handover. */
 export async function approve(providerId: string, actorId: string, id: string, own: string) {
@@ -198,7 +200,7 @@ export async function approve(providerId: string, actorId: string, id: string, o
       agreement: agreementText({ animal, shelter: row.listing.provider.name, adopter: row.fullName, own, day }), signBy: plusMinutes(new Date(), adoption.signDays * DAY), code: newCode(), codeAttempts: 0,
     })
     await tx.petAdoptionListing.update({ where: { id: row.listingId }, data: { approvedId: id } })
-  })
+  }, ['Your application is approved', 'Please sign the agreement in the app in time.'])
 }
 
 /** A wrong try is saved in a transaction of its own, so that refusing the handover does not undo it. */
@@ -233,8 +235,8 @@ export async function handOver(providerId: string, actorId: string, id: string, 
     if (row.listing.nextId) await tx.petAdoptionVersion.update({ where: { id: row.listing.nextId }, data: { state: 'replaced' } })
     await tx.petAdoptionListing.update({ where: { id: row.listingId }, data: { status: 'adopted', isReserved: false, nextId: null } })
     await noteListing(tx, row.listingId, { ...by, from: 'open', to: 'adopted' })
-  })
-  for (const one of ended) void closeApplication(one)
+  }, ['Welcome home', 'Your new pet is in the app now, with its papers.'])
+  tellEnded(ended)
   return done
 }
 
@@ -266,9 +268,12 @@ async function createPet(tx: Tx, { customerId, providerId, listing }: Applicatio
 export async function keepAdoptionLimits() {
   const late = await db.petAdoptionApplication.findMany({ where: { status: 'approved', signedAt: null, signBy: { lte: new Date() }, listing: { hiddenAt: null } }, take: 100 })
   for (const { id, customerId } of late) {
+    let isStopped = false
     await step(id, { customerId }, async (tx, row) => {
       // At this very moment it was signed, withdrawn, hidden, or got more time after a report.
-      if (row.status === 'approved' && !row.signedAt && row.signBy! <= new Date() && !row.listing.hiddenAt) await stop(tx, row, { actor: 'system' }, 'The agreement was not signed in time.')
+      isStopped = row.status === 'approved' && !row.signedAt && row.signBy! <= new Date() && !row.listing.hiddenAt
+      if (isStopped) await stop(tx, row, { actor: 'system' }, 'The agreement was not signed in time.')
     })
+    if (isStopped) tellCustomer(customerId, id, 'Your application has ended', 'The agreement was not signed in time.')
   }
 }

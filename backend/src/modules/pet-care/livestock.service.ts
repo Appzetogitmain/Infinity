@@ -21,6 +21,7 @@ import { features } from './features'
 import { between, farmCancelRefund, farmPrice, madeTheWayRefund, MAX_TOTAL, suggestedStart, travelMinutes, waitingUntil } from './livestock.rules'
 import { adminDtos, customerDtos, dueOf, noteDto, partnerDtos, statusOf, totalOf, visitParts, wishOf, wordsOf, type VisitRow } from './livestock.view'
 import { heldOf } from './money'
+import { stepNotice } from './notices'
 import { bookingFlow as flow, holdsSlot, nextBookingStates, type Actor } from './pet-care.flow'
 import { sealed } from './pets.service'
 import { visible } from './providers.service'
@@ -213,6 +214,7 @@ async function lock(tx: Tx, id: string): Promise<VisitRow> {
 
 type Move = { id: string; to: BookingState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: VisitRow) => Promise<Prisma.PetFarmVisitUncheckedUpdateInput> }
 async function move({ id, to, actor, actorId, reason, save }: Move) {
+  const notice = stepNotice('farm', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
@@ -222,9 +224,11 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
       const data = (await save?.(tx, await lock(tx, id))) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
-      await tx.petFarmVisit.update({ where: { orderId: id }, data })
+      const after = await tx.petFarmVisit.update({ where: { orderId: id }, data, include: { order: true } })
+      notice.saved(before, { at: after.startsAt, isDue: dueOf(after) > 0, isRefunded: refundPaise > 0 })
     },
   })
+  notice.send()
   if (['confirmed', 'declined', 'cancelled'].includes(to)) void closeCard(id)
 }
 /** Someone else did it at this very moment. */

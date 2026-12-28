@@ -23,7 +23,7 @@ export const answerFollowUp = (providerId: string, id: string, followUpId: strin
   step(id, { providerId }, async (tx, row) => {
     if (!followUp(row, followUpId).sentAt) throw ApiError.conflict('Nothing was sent yet.', 'NOT_SENT')
     await tx.petAdoptionFollowUp.update({ where: { id: followUpId }, data: { answer: sealed(answer), answeredAt: new Date() } })
-  })
+  }, ['The shelter has answered you', 'Open the app to read it.'])
 
 /* ---------- It does not work out ---------- */
 
@@ -51,7 +51,7 @@ export const planReturn = (providerId: string, id: string, { day, note }: PlanRe
     mustComeBack(row)
     if (new Date(day) <= new Date()) throw ApiError.validation({ day: 'This time is over. Choose a later one.' })
     await tx.petAdoptionApplication.update(change(id, { returnDay: new Date(day), returnNote: note }))
-  })
+  }, ['The shelter has a day for the return', 'Open the app to see when.'])
 
 /** The animal is at the shelter again. Its listing becomes a draft with all its history, and the adopter's profile of it is put away. */
 export const recordReturn = (providerId: string, actorId: string, id: string, note: string): Promise<ApplicationDto> =>
@@ -64,4 +64,4 @@ export const recordReturn = (providerId: string, actorId: string, id: string, no
     await tx.petAdoptionApplication.update(change(id, { returnedAt: new Date() }))
     await tx.petProfile.updateMany({ where: { id: row.petId!, ownerId: row.customerId }, data: { isArchived: true } })
     await noteListing(tx, row.listingId, { actor: 'partner', actorId, from: 'adopted', to: 'returned', note })
-  })
+  }, ['The return is done', 'The shelter has the animal again.'])

@@ -1,5 +1,6 @@
 import { Building2, CalendarDays, LayoutDashboard, Settings, Users, Wallet } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
+import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
 import { ActivitiesPage } from './admin/Activities'
 import { DashboardPage } from './admin/Dashboard'
@@ -18,6 +19,8 @@ export const fitnessAdmin: ModuleAdmin = {
       icon: Building2,
       pages: [
         { slug: 'venues', label: 'All Venues', Content: VenuesPage },
+        { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('fitness') },
+        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('fitness') },
         { slug: 'services', label: 'Services', Content: ServicesPage },
         { slug: 'venues/joining-request', label: 'Venue Approvals', Content: VenueApprovalsPage },
         { slug: 'trainers', label: 'Trainers & Coaches', Content: TrainersPage },

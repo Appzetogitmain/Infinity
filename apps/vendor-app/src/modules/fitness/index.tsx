@@ -9,6 +9,7 @@ import { CalendarDays, ClipboardList, DoorOpen, Dumbbell, House, Menu, Users, Us
 import type { LucideIcon } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
+import type { Prefill } from '../../signup/model'
 import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text, Toasts, useSay } from '../../ui'
 import { messageOf, useLoad } from '../../useLoad'
 import { BookingPage, Bookings } from './Bookings'
@@ -41,8 +42,10 @@ type Sheet =
   | { name: MorePage }
 type MemberGroupHint = 'current' | 'ending'
 
+type Shell = { user: { phone: string; name: string }; onLogout: () => void; onServices: () => void; prefill: Prefill | undefined }
+
 /** Fitness & Sports (M07) for the owner of a gym or studio. */
-export function FitnessPartner(props: { user: { phone: string; name: string }; onLogout: () => void }) {
+export function FitnessPartner(props: Shell) {
   return (
     <Toasts>
       <Owner {...props} />
@@ -68,7 +71,7 @@ function Invites({ onAccepted }: { onAccepted: () => Promise<unknown> }) {
 }
 
 /** Finds the owner's gym and shows what fits where it stands: the form, the wait for approval, or the gym. */
-function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLogout: () => void }) {
+function Owner({ user, onLogout, onServices, prefill }: Shell) {
   const { data: venues, error, reload } = useLoad(fetchMine, 60_000)
   const [venueId, setVenueId] = useState<string>()
   const [sheet, setSheet] = useState<Sheet>()
@@ -87,6 +90,7 @@ function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLo
     <Box>
       <Strong>Your login</Strong>
       <Text tone="muted">+91 {user.phone}</Text>
+      <Button label="My services" onPress={onServices} tone="soft" />
       <Button label="Log out" onPress={onLogout} />
     </Box>
   )
@@ -108,7 +112,7 @@ function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLo
   const venue = venues.find(({ id }) => id === venueId) ?? venues[0]
   if (!venue) {
     return (
-      <VenueForm {...form}>
+      <VenueForm {...form} prefill={prefill}>
         <Invites onAccepted={reload} />
         {account}
       </VenueForm>

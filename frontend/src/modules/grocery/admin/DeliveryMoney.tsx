@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { deliveryLimitsSchema, type DeliveryLimits } from '@shared/contracts/grocery/delivery'
-import { box, button, Field, Panel, TableCard } from '../../../admin/look'
+import { box, button, Field, Panel } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { ActionError, api, inForm, Note, toPaise, useAction } from './parts'
@@ -85,33 +85,3 @@ function Limit({ title, note, value, onSave }: { title: string; note: string; va
     </Panel>
   )
 }
-
-/* ---------- Lists that stay empty until an order can have a delivery partner ---------- */
-
-/** Nothing is asked from the server, because nothing can be in these lists. */
-const noPartnerYet = (columns: string[], empty: string, emptyNote: string) => () => (
-  <TableCard columns={columns} isEmpty empty={empty} emptyNote={emptyNote}>
-    {null}
-  </TableCard>
-)
-
-export const CashSettlementsPage = noPartnerYet(
-  ['#', 'Date', 'Partner', 'ID', 'Amount', 'Status'],
-  'No cash settlements',
-  'Stores deliver their own Grocery orders and keep the cash, so no delivery partner holds any that could be handed in.'
-)
-export const PartnerReviewsPage = noPartnerYet(
-  ['SI', 'Order ID', 'Partner', 'Customer', 'Review', 'Rating', 'Date & Time'],
-  'No partner reviews',
-  'Stores deliver their own Grocery orders. Customers rate the store, and those ratings are under Seller Reviews.'
-)
-export const PartnerEarningsPage = noPartnerYet(
-  ['SI', 'Partner', 'Phone', 'Order ID', 'Seller', 'Earning', 'Order Total', 'Status', 'Date'],
-  'No partner earnings',
-  'Stores deliver their own Grocery orders, so no delivery partner has earned anything in Grocery.'
-)
-export const DeliveryWithdrawalsPage = noPartnerYet(
-  ['#', 'Amount', 'Delivery Partner', 'ID', 'Request Time', 'Status', 'Action'],
-  'No withdrawal requests',
-  'No delivery partner earns from Grocery orders yet, so there is nothing to withdraw.'
-)

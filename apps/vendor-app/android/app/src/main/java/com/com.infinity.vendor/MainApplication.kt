@@ -16,8 +16,10 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           add(DeskPackage())
           add(OrderSoundPackage())
+          add(PhotoPickerPackage())
           add(RequestCardPackage())
           add(SplashSoundPackage())
+          add(WalkTrackPackage())
         },
     )
   }

@@ -9,6 +9,7 @@ import { Dumbbell } from 'lucide-react-native'
 import { api, photoUrl } from '../../api'
 import { locate } from '../../location'
 import { Box, Button, Choices, Fill, Input, Link, Page, Row, Strong, Text, Thumb } from '../../ui'
+import type { Prefill } from '../../signup/model'
 import { messageOf } from '../../useLoad'
 import { canPickPhoto, uploadPhoto } from './desk'
 import { inForm, toPaise, toTime } from './model'
@@ -28,23 +29,25 @@ const typeOptions = venueTypes.map((type) => [type, venueTypeNames[type]] as con
 const facilityOptions = facilities.map((name) => [name, name] as const)
 
 /** The form for a new gym or studio, and for changing one. A new one is hidden until an admin approves it. */
-export function VenueForm({ phone, ownerName, venue, onDone, onBack, children }: {
+export function VenueForm({ phone, ownerName, prefill, venue, onDone, onBack, children }: {
   phone: string
   ownerName: string
+  /** From the sign-up, for the first business. */
+  prefill?: Prefill | undefined
   venue?: OwnedVenueDto | undefined
   onDone: (id: string) => Promise<void>
   onBack?: (() => void) | undefined
   children?: ReactNode
 }) {
   const [values, setValues] = useState<Record<Name, string>>({
-    addressLine: venue?.addressLine ?? '',
+    addressLine: venue?.addressLine ?? prefill?.addressLine ?? '',
     area: venue?.area ?? '',
-    city: venue?.city ?? '',
-    name: venue?.name ?? '',
-    ownerName: venue?.ownerName ?? ownerName,
+    city: venue?.city ?? prefill?.city ?? '',
+    name: venue?.name ?? prefill?.businessName ?? '',
+    ownerName: venue?.ownerName ?? prefill?.ownerName ?? ownerName,
     phone: venue?.phone ?? phone,
-    pincode: venue?.pincode ?? '',
-    state: venue?.state ?? '',
+    pincode: venue?.pincode ?? prefill?.pincode ?? '',
+    state: venue?.state ?? prefill?.state ?? '',
   })
   const [venueType, setType] = useState(venue?.venueType ?? 'gym')
   const [about, setAbout] = useState(venue?.about ?? '')

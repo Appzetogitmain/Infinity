@@ -9,7 +9,7 @@ import type { LucideIcon } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import type { PartnerModuleProps } from '../../partners'
-import { Box, Button, Choices, Failed, Loading, MenuRow, Page, Shown, Strong, Tabs, Text, Toasts, useNow, useSay } from '../../ui'
+import { Box, Button, Choices, Failed, Link, Loading, MenuRow, Page, Shown, Strong, Tabs, Text, Toasts, useNow, useSay } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { useBack } from './back'
 import { Home } from './Home'
@@ -76,7 +76,7 @@ export function Food(props: PartnerModuleProps) {
 }
 
 /** Finds the partner's restaurant and shows what fits where it stands: the form, the wait for approval, or the app. */
-function Restaurants({ user, onLogout }: PartnerModuleProps) {
+function Restaurants({ user, onLogout, onServices, prefill }: PartnerModuleProps) {
   const { data: shops, error, reload, change } = useLoad(fetchMine, SHOPS_MS, 'food.shops')
   const [shopId, setShopId] = useSaved<string | undefined>('foodShop', undefined)
   /** The registration form, to correct a restaurant. Another one is added on the Outlets page. */
@@ -92,6 +92,7 @@ function Restaurants({ user, onLogout }: PartnerModuleProps) {
     <Box>
       <Strong>Your login</Strong>
       <Text tone="muted">+91 {user.phone}</Text>
+      <Link label="My services" onPress={onServices} />
       <Button label="Log out" onPress={onLogout} tone="soft" />
     </Box>
   )
@@ -110,7 +111,7 @@ function Restaurants({ user, onLogout }: PartnerModuleProps) {
     closeForm()
   }
   const shop = shops.find(({ id }) => id === shopId) ?? shops[0]
-  if (!shop) return <Register onDone={saved} ownerName={user.name} phone={user.phone}>{account}</Register>
+  if (!shop) return <Register onDone={saved} ownerName={user.name} phone={user.phone} prefill={prefill}>{account}</Register>
   if (form) return <Register onBack={closeForm} onDone={saved} ownerName={user.name} phone={user.phone} shop={form.shop} />
 
   if (shop.status !== 'approved') {
@@ -169,6 +170,7 @@ function Restaurants({ user, onLogout }: PartnerModuleProps) {
       onLogout={onLogout}
       onReload={reload}
       onSave={save}
+      onServices={onServices}
       shop={shop}
       user={user}
     />
@@ -179,13 +181,14 @@ function Restaurants({ user, onLogout }: PartnerModuleProps) {
  * An approved restaurant: five tabs, the pages that open over them, and the alert for a new order over all of it.
  * The orders, the past 30 days and the menu are read here, so every tab shows them at once and a new order is never missed.
  */
-function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
+function Approved({ shop, user, onSave, onChoose, onReload, onLogout, onServices }: {
   shop: OwnedRestaurantDto
   user: PartnerModuleProps['user']
   onSave: SaveShop
   onChoose: (id: string) => void
   onReload: () => Promise<void>
   onLogout: () => void
+  onServices: () => void
 }) {
   const base = `/food/partner/restaurants/${shop.id}`
   const say = useSay()
@@ -246,6 +249,7 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
         onExtra={(key) => setOver({ key, name: 'extra' })}
         onGo={(to) => setOver({ name: to })}
         onLogout={onLogout}
+        onServices={onServices}
         onVibrate={setVibrate}
         shop={shop}
         user={user}

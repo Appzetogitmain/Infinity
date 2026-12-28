@@ -1,11 +1,9 @@
 import {
-  Activity, Car, ChartNoAxesCombined, FileText, Headset, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Users, Wallet,
+  Activity, ChartNoAxesCombined, FileText, Headset, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Users, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
-import {
-  ActiveDriversPage, DriverServicesPage, JoinRequestsPage, NegativeBalancePage, PassengersPage, RatingsPage, TaxiDriversPage, WithdrawalsPage,
-} from './admin/People'
+import { NegativeBalancePage, PassengersPage, RatingsPage, WithdrawalsPage } from './admin/People'
 import {
   AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
   PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
@@ -14,13 +12,22 @@ import {
 import { RentalQuotesPage, RentalRequestsPage, SosPage, TicketsPage } from './admin/Support'
 import { AllTripsPage, CancelledTripsPage, OngoingTripsPage, OutstationTripsPage, ParcelsPage, ScheduledTripsPage } from './admin/Trips'
 
+/** The ride pages about captains. They are in Global > Captain Management, not in the Taxi menu. */
+export const mobilityCaptainPages = {
+  fleetMap: FleetMapPage,
+  ratings: RatingsPage,
+  owing: NegativeBalancePage,
+  cashSettings: CashSettingsPage,
+  withdrawals: WithdrawalsPage,
+}
+
 /* The menu of the Aodo Taxi admin. A page without `Content` has no backend yet and says so. */
 export const mobilityAdmin: ModuleAdmin = {
   id: 'mobility',
   headings: [
     ['', ['Dashboard']],
     ['OPERATIONS', ['Live Operations', 'Trip Management', 'Self-drive Rental']],
-    ['PEOPLE', ['Driver Management', 'Passenger Management']],
+    ['PEOPLE', ['Passenger Management']],
     ['PRICING', ['Pricing & Service Areas']],
     ['MONEY', ['Finance & Payments', 'Marketing & Promotions']],
     ['HELP', ['Support & Safety']],
@@ -33,7 +40,6 @@ export const mobilityAdmin: ModuleAdmin = {
       label: 'Live Operations',
       icon: Activity,
       pages: [
-        { slug: 'live/fleet', label: 'Live Fleet Map', Content: FleetMapPage },
         { slug: 'live/heat-map', label: 'Demand Heat Map', Content: HeatMapPage },
       ],
     },
@@ -57,20 +63,6 @@ export const mobilityAdmin: ModuleAdmin = {
         { slug: 'rental/vehicles', label: 'Vehicles & Packages', Content: RentalVehiclesPage },
         { slug: 'rental/stores', label: 'Service Stores', Content: RentalStoresPage },
         { slug: 'rental/quotes', label: 'Rental Quotes', Content: RentalQuotesPage },
-      ],
-    },
-    {
-      label: 'Driver Management',
-      icon: Car,
-      pages: [
-        { slug: 'drivers', label: 'All Drivers', Content: TaxiDriversPage },
-        { slug: 'drivers/requests', label: 'New Join Requests', Content: JoinRequestsPage },
-        { slug: 'drivers/services', label: 'Allowed Services', Content: DriverServicesPage },
-        { slug: 'drivers/active', label: 'Active Drivers', Content: ActiveDriversPage },
-        { slug: 'drivers/ratings', label: 'Driver Ratings', Content: RatingsPage },
-        { slug: 'drivers/documents', label: 'Required Documents Setup', columns: 'Document;Required;Has an expiry date;Status;Action', action: 'Add Document' },
-        { slug: 'drivers/deletion-requests', label: 'Account Deletion Requests', columns: 'Driver;Phone;Requested;Reason;Action' },
-        { slug: 'drivers/bulk-upload', label: 'Bulk Driver Upload', columns: 'File;Uploaded;Rows;Status', action: 'Upload' },
       ],
     },
     {
@@ -104,9 +96,6 @@ export const mobilityAdmin: ModuleAdmin = {
       icon: Wallet,
       pages: [
         { slug: 'finance/earnings', label: 'Admin Earnings', Content: EarningsPage },
-        { slug: 'finance/withdrawals', label: 'Driver Withdrawals', Content: WithdrawalsPage },
-        { slug: 'finance/negative-balance', label: 'Negative Balance Drivers', Content: NegativeBalancePage },
-        { slug: 'finance/settings', label: 'Cash & Balance Settings', Content: CashSettingsPage },
       ],
     },
     {
@@ -133,9 +122,7 @@ export const mobilityAdmin: ModuleAdmin = {
       icon: ChartNoAxesCombined,
       pages: [
         { slug: 'finance/earnings', label: 'Finance Report', Content: EarningsPage },
-        { slug: 'drivers', label: 'Driver Report', Content: TaxiDriversPage },
         { slug: 'passengers', label: 'Passenger Report', Content: PassengersPage },
-        { slug: 'reports/duty', label: 'Driver Duty Report', columns: 'Driver;Day;Online for;Trips;Earned', action: 'Export' },
       ],
     },
     {

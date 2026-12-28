@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { RideDto, RideOfferDto } from '@shared/contracts/mobility'
 import { distance, rupees, showDate } from '../../format'
-import { Chip, Chips, Problem, SmallButton, Stop, Words, styles as shared } from '../../parts'
+import { Chip, Chips, Problem, SmallButton, Stop, Words, styles as shared, useNow } from '../../parts'
 import { Appear, Button, Card, Label, color } from '../../ui'
 import { useAction } from '../../useLoad'
 import { icons } from './icons'
@@ -19,12 +18,7 @@ export function Offers({
   onAccepted: (ride: RideDto) => void
   onChanged: () => Promise<void>
 }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-
+  const now = useNow()
   const open = offers.filter(({ expiresAt }) => secondsLeft(expiresAt, now) > 0)
   if (open.length === 0) return <Words>This ride is taken or its time is over.</Words>
   return open.map((offer) => (

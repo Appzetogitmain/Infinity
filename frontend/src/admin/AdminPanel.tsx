@@ -5,13 +5,15 @@ import modules from '@shared/contracts/modules.json'
 import { PanelApp } from '../shell/PanelApp'
 import { adminSession } from '../shell/session'
 import { AdminLayout } from './AdminLayout'
+import { captainPages } from './captainPages'
+import { AdminPage } from './ui'
 import { Categories } from './Categories'
 import { AdminComingSoon } from './ComingSoon'
 import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
-import { Vendors } from './Vendors'
+import { Customers } from './people/Customers'
 
 /** All modules until the server says which are switched off. */
 function useEnabledModules(signedIn: boolean) {
@@ -38,7 +40,19 @@ export function AdminPanel() {
     >
       <Route index element={<Dashboard />} />
       <Route path="categories" element={<Categories />} />
-      <Route path="vendors" element={<Vendors />} />
+      <Route path="customers" element={<Customers />} />
+      <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
+      {captainPages.map(([path, title, Content]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow="Captain Management" title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
       <Route path="modules/:id/*" element={<ModulePage />} />
       {pending.map(({ to, label }) => (
         <Route

@@ -41,7 +41,7 @@ export function useNow(every = 15_000) {
   return now
 }
 
-/** A page with its title at the top, on the same light background. The home page is all white. The content scrolls, and moves up for the keyboard. */
+/** A page with its title at the top, on the light background, or on white when `plain`. The content scrolls, and moves up for the keyboard. */
 export function Page({
   title,
   onBack,
@@ -53,6 +53,7 @@ export function Page({
   overlay,
   onRefresh,
   flush = false,
+  plain = false,
   children,
 }: {
   title: string
@@ -73,12 +74,14 @@ export function Page({
   onRefresh?: (() => Promise<unknown>) | undefined
   /** Something else, such as the tab bar, already keeps clear of the bottom edge of the phone. */
   flush?: boolean
+  /** A white page with its title on it and no colour behind the title. For the sign-up. */
+  plain?: boolean
   children: ReactNode
 }) {
   const { top, bottom } = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.page, header ? styles.pagePlain : null]}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.page, (plain || header) ? styles.pagePlain : null]}>
       <View style={[styles.header, { paddingTop: top + 8 }]}>
         {header ?? (
           <View style={styles.titleRow}>

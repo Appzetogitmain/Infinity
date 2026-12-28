@@ -37,7 +37,7 @@ The features above stay unchecked until the first version is reviewed, tested on
 
 Not built: pooling and shared auto, chauffeur rental, multi-city trips, bus, train, employee and school transport, fleets and accessible vehicles.
 
-Contracts are in `shared/contracts/mobility`. The apps ask the server every few seconds; there is no WebSocket or push yet.
+Contracts are in `shared/contracts/mobility`. The apps ask the server every few seconds; there is no WebSocket. New requests also go to drivers' phones by Firebase push, and a second push takes the card away when the ride is taken or cancelled. Customers get no push yet.
 
 ## Main flow
 

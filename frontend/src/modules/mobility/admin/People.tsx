@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import { driverSchema, type Decision, type DriverDto } from '@shared/contracts/accounts'
+import type { Decision } from '@shared/contracts/accounts'
 import { passengerSchema, reviewSchema, taxiDriverSchema, type TaxiDriverDto } from '@shared/contracts/mobility'
 import { adminWithdrawalSchema, walletSchema } from '@shared/contracts/payments'
 import { Section } from '../../../admin/ui'
@@ -16,57 +16,8 @@ const rated = (rating: number | null) => (rating === null ? 'None yet' : `${rati
 
 /* ---------- Drivers ---------- */
 
-const validity = ({ licenceUntil, insuranceUntil }: DriverDto) =>
-  [licenceUntil && `Until ${licenceUntil}`, insuranceUntil && `insurance until ${insuranceUntil}`].filter(Boolean).join(', ')
-
-/** Applications and services are shared by every module, so they are not under the taxi API. */
-const applicationsPage = (statuses: DriverDto['status'][]) =>
-  function ApplicationsPage() {
-    const [status, setStatus] = useState(statuses[0]!)
-    const fetchDrivers = useCallback(() => adminSession.request(`/drivers?status=${status}`, z.array(driverSchema)), [status])
-    const state = useLoad(fetchDrivers)
-    const { run, busy, error } = useAction()
-    const send = (path: string, method: 'POST' | 'PUT', body: object) =>
-      run(async () => {
-        await adminSession.request(`/drivers/${path}`, driverSchema, { method, body })
-        await state.reload()
-      })
-    return (
-      <LoadState {...state}>
-        {(drivers) => (
-          <>
-            <ActionError error={error} />
-            <DataTable
-              columns={['Name', 'Vehicle', 'Licence', 'Applied', 'Status', 'Ride services', 'Action']}
-              tools={statuses.length > 1 && statuses.map((value) => (
-                <button key={value} type="button" aria-pressed={value === status} className={`${smallButton} ${value === status ? 'bg-neutral-900 text-white hover:bg-neutral-900' : ''}`} onClick={() => setStatus(value)}>
-                  {words(value)}
-                </button>
-              ))}
-              rows={drivers.map((driver) => ({
-                key: driver.accountId,
-                search: `${driver.name} ${driver.phone} ${driver.vehicleNumber}`,
-                cells: [
-                  <Two top={driver.name} bottom={driver.phone} />,
-                  <Two top={`${words(driver.vehicleType)} ${driver.vehicleModel}`} bottom={driver.vehicleNumber} />,
-                  <Two top={driver.licenceNumber || 'Not given'} bottom={validity(driver)} />,
-                  dateTime(driver.createdAt),
-                  <Two top={<Badge value={driver.status} />} bottom={driver.rejectionReason} />,
-                  driver.services.map((service) => serviceNames[service]).join(', ') || 'Nothing switched on',
-                  <Decide busy={busy} isApproved={driver.status === 'approved'} onDecide={(answer: Decision) => void send(`${driver.accountId}/decision`, 'POST', answer)} />,
-                ],
-              }))}
-            />
-          </>
-        )}
-      </LoadState>
-    )
-  }
-export const JoinRequestsPage = applicationsPage(['pending', 'rejected'])
-export const DriverServicesPage = applicationsPage(['approved'])
-
 /** Balance and history of one person, and cash that was handed in. */
-function Wallet({ person, onClose, onChanged }: { person: { id: string; name: string }; onClose: () => void; onChanged: () => Promise<unknown> }) {
+export function Wallet({ person, onClose, onChanged }: { person: { id: string; name: string }; onClose: () => void; onChanged: () => Promise<unknown> }) {
   const { id } = person
   const fetchWallet = useCallback(() => adminSession.request(`/wallets/${id}`, walletSchema), [id])
   const state = useLoad(fetchWallet)
@@ -155,8 +106,6 @@ const driversPage = (keep: (driver: TaxiDriverDto) => boolean) =>
       </LoadState>
     )
   }
-export const TaxiDriversPage = driversPage(() => true)
-export const ActiveDriversPage = driversPage((driver) => driver.isOnline)
 export const NegativeBalancePage = driversPage((driver) => driver.balancePaise < 0)
 
 const fetchReviews = () => api('/reviews', z.array(reviewSchema))

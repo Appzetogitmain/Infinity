@@ -60,6 +60,7 @@ export const foodCaptainPages = {
   all: DriversPage,
   requests: DriverRequestsPage,
   documents: PartnerDocumentsPage,
+  documentTypes: SignUpDocumentsPage,
   liveMap: LiveMapPage,
   assignments: AssignmentsPage,
   orderHelp: supportPage({ module: 'food', kind: 'order_help', title: 'Order Help Requests' }),

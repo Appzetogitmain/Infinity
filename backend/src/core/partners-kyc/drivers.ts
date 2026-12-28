@@ -109,7 +109,7 @@ export const adminDriverRoutes = Router()
       where: parse(listSchema, req.query),
       include: { account: true },
       orderBy: { createdAt: 'desc' },
-      take: 200,
+      take: 500,
     })
     // Licence numbers are private, so every look is recorded.
     if (drivers.length) await recordAudit(staffOf(res).id, 'driver.list', 'driver')

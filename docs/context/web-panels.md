@@ -29,6 +29,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: the Taxi driver pages are in Captain Management too. All Captains is one row per approved captain with their jobs, rides, food deliveries and both balances; ride live map, reviews, owing drivers, cash rules and withdrawals are tabs of the captain pages. Removed from the Taxi menu without a replacement, as they had no backend: account deletion requests, bulk driver upload, driver duty report. Ride money (wallet) and delivery money (Food payouts) are still two separate balances.
 - 2026-12-28, shubhamjamliya: Global has one heading, **Captain Management**, with one page for each job (`src/admin/captainPages.tsx`). Food and Grocery captain pages are merged; the chosen services are a tab of All Captains. Removed the Grocery pages that could never show data and its second partner list. Delivery history, performance, cash and payouts still count Food orders only. Replaces the captain headings of the earlier entry.
 - 2026-12-28, shubhamjamliya: the captain pages of Food (Delivery Partners and their settlements) and of Grocery (Delivery Management) are in Global > Captains now (`src/admin/captainPages.ts`); old addresses redirect (`movedPages.ts`). The Taxi section keeps its driver pages. The pages still use the Food and Grocery APIs, so they need those modules switched on.
 - 2026-12-28, shubhamjamliya: the captain pages (Global and Taxi) only show the chosen services; the admin no longer ticks them. This replaces the earlier entry about ticking on approval.

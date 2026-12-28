@@ -11,7 +11,7 @@ ADD COLUMN     "trainer_changed_at" TIMESTAMPTZ(3);
 ALTER TABLE "fitness_bookings" ADD COLUMN     "reminded_at" TIMESTAMPTZ(3);
 
 -- CreateTable
-CREATE TABLE "fitness_closures" (
+CREATE TABLE "fitness_venue_closures" (
     "id" UUID NOT NULL,
     "venue_id" UUID NOT NULL,
     "from_day" DATE NOT NULL,
@@ -20,11 +20,11 @@ CREATE TABLE "fitness_closures" (
     "created_by" UUID NOT NULL,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "fitness_closures_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "fitness_venue_closures_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
-CREATE INDEX "fitness_closures_venue_id_to_day_idx" ON "fitness_closures"("venue_id", "to_day");
+CREATE INDEX "fitness_venue_closures_venue_id_to_day_idx" ON "fitness_venue_closures"("venue_id", "to_day");
 
 -- AddForeignKey
-ALTER TABLE "fitness_closures" ADD CONSTRAINT "fitness_closures_venue_id_fkey" FOREIGN KEY ("venue_id") REFERENCES "fitness_venues"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "fitness_venue_closures" ADD CONSTRAINT "fitness_venue_closures_venue_id_fkey" FOREIGN KEY ("venue_id") REFERENCES "fitness_venues"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

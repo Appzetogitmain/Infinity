@@ -1,14 +1,15 @@
 import { useCallback, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { DAYS_AHEAD, membershipSchema } from '@shared/contracts/fitness'
-import type { MembershipDto } from '@shared/contracts/fitness'
+import { DAYS_AHEAD, membershipSchema, venuePageSchema } from '@shared/contracts/fitness'
+import type { MembershipDto, PlanDto } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { EntryCode } from './EntryCode'
 import { addDays, daysFrom, describeMembership, fullDay, plural, renewalDay, showDay, today } from './model'
-import { Body, box, Btn, CancelSheet, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, Sheet, Skeletons, StatusPill, Stepper, text, v, Words } from './parts'
+import { Body, box, Btn, CancelSheet, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, StatusPill, Stepper, text, v, Words } from './parts'
+import { PackageCard } from './Packages'
 import { PayCard } from './Pay'
 import { useFitness } from './store'
 import { PlanSheet } from './Venue'
@@ -16,12 +17,13 @@ import { PlanSheet } from './Venue'
 const reasons = ['I am moving away', 'I am not well', 'I found another gym', 'Another reason'] as const
 
 export function Memberships() {
-  const { back, home, memberships, open, tabSpace } = useFitness()
+  const { back, home, memberships, open, packages, tabSpace } = useFitness()
   const { data, error, reload } = memberships
   return (
     <>
       <Header onBack={back} title="Your memberships" />
       <Body space={tabSpace}>
+        <Btn label="My progress" onPress={() => open({ name: 'progress' })} tone="plain" />
         {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Skeletons height={110} />)}
         {data?.length === 0 && (
           <Notice action={{ label: 'Find a gym', onPress: home }} body="Your member card shows here once you join a gym." icon={icons.card} title="No memberships yet" />
@@ -41,6 +43,8 @@ export function Memberships() {
             </Press>
           )
         })}
+        {packages.data && packages.data.length > 0 && <SectionHead title="Packages and courses" />}
+        {packages.data?.map((one) => <PackageCard key={one.id} one={one} />)}
       </Body>
     </>
   )
@@ -51,7 +55,7 @@ export function MembershipPage({ id }: { id: string }) {
   const { back, open, refresh } = useFitness()
   const load = useCallback(() => api(`/fitness/memberships/${id}`, membershipSchema), [id])
   const { data: membership, error, reload } = useLoad(load, 30_000)
-  const [sheet, setSheet] = useState<'freeze' | 'cancel' | 'renew'>()
+  const [sheet, setSheet] = useState<'freeze' | 'cancel' | 'renew' | 'upgrade'>()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const update = useCallback(async () => {
@@ -126,7 +130,10 @@ export function MembershipPage({ id }: { id: string }) {
         </View>
 
         {status === 'active' && !freeze && membership.freezeDaysLeft > 0 && <Btn label="Freeze" onPress={() => setSheet('freeze')} tone="plain" />}
+        {canEnter && !freeze && membership.paymentStatus === 'paid' && <Btn label="Upgrade" onPress={() => setSheet('upgrade')} tone="plain" />}
         {renewal && <Btn label="Renew" onPress={() => setSheet('renew')} tone="plain" />}
+        {membership.visitsLeft !== null && <Words>{plural(membership.visitsLeft, 'visit')} left.</Words>}
+        {['paid', 'offline'].includes(membership.paymentStatus) && membership.totalPaise > 0 && <Btn label="Receipt" onPress={() => open({ id, name: 'receipt' })} tone="plain" />}
         <Btn label="Open the gym" onPress={() => open({ id: venue.id, name: 'venue' })} tone="plain" />
         {membership.canCancel && <Btn label="Cancel membership" onPress={() => setSheet('cancel')} tone="danger" />}
         {membership.canCancel && membership.paymentStatus === 'paid' && (
@@ -134,7 +141,8 @@ export function MembershipPage({ id }: { id: string }) {
         )}
       </Body>
       {sheet === 'freeze' && <FreezeSheet membership={membership} onClose={close} onDone={update} />}
-      {sheet === 'renew' && renewal && <PlanSheet from={renewal} onClose={close} plan={plan} />}
+      {sheet === 'upgrade' && <UpgradeSheet membership={membership} onClose={close} />}
+      {sheet === 'renew' && renewal && <PlanSheet venueId={venue.id} from={renewal} onClose={close} plan={plan} />}
       {sheet === 'cancel' && (
         <CancelSheet
           label="Cancel membership"
@@ -147,6 +155,33 @@ export function MembershipPage({ id }: { id: string }) {
         />
       )}
     </>
+  )
+}
+
+/** The plans of this gym that cost more, then the price of the chosen one. */
+function UpgradeSheet({ membership, onClose }: { membership: MembershipDto; onClose: () => void }) {
+  const load = useCallback(() => api(`/fitness/venues/${membership.venue.id}`, venuePageSchema), [membership.venue.id])
+  const { data, error, reload } = useLoad(load)
+  const [chosen, setChosen] = useState<PlanDto>()
+  if (chosen) return <PlanSheet venueId={membership.venue.id} from={today()} onClose={onClose} plan={chosen} upgradeFrom={membership.id} />
+  const better = data?.plans.filter(({ pricePaise }) => pricePaise > membership.totalPaise - membership.joiningFeePaise)
+  return (
+    <Sheet onClose={onClose} title="Upgrade your membership">
+      <Words>The new plan starts today. What you have not used of this one is taken off its price.</Words>
+      {!better && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
+      {better?.length === 0 && <Words style={text.strong}>You already have the highest plan of this gym.</Words>}
+      {better?.map((plan) => (
+        <Press accessibilityLabel={`Choose ${plan.name}`} key={plan.id} onPress={() => setChosen(plan)} style={box.card}>
+          <View style={box.between}>
+            <View style={box.fill}>
+              <Label adjustsFontSizeToFit={false} style={text.strong}>{plan.name}</Label>
+              <Words style={text.small}>{plural(plan.months, 'month')}{plan.includesClasses ? ' · classes included' : ''}</Words>
+            </View>
+            <Label style={text.strong}>{rupees(plan.pricePaise)}</Label>
+          </View>
+        </Press>
+      ))}
+    </Sheet>
   )
 }
 

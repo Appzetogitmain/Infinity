@@ -1,6 +1,6 @@
 import { MAX_CLOSED_DAYS, type ClosureDto, type ClosureInput } from '@contracts/fitness/partner'
 import { db } from '@/config/database'
-import type { FitnessClosure, Prisma } from '@/generated/prisma/client'
+import type { FitnessVenueClosure, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { cancelAll, cancelSession } from './bookings.service'
 import { cancelAfterEnd, replanVenue } from './memberships.service'
@@ -14,18 +14,18 @@ import { closedOf } from './terms'
  */
 
 const today = () => dayIn(new Date())
-const dto = (row: FitnessClosure): ClosureDto => ({ id: row.id, ...closedOf([row])[0]!, reason: row.reason })
+const dto = (row: FitnessVenueClosure): ClosureDto => ({ id: row.id, ...closedOf([row])[0]!, reason: row.reason })
 
 /** Newest first, also those that are over. */
 export const list = async (venueId: string) =>
-  (await db.fitnessClosure.findMany({ where: { venueId }, orderBy: { fromDay: 'desc' }, take: 50 })).map(dto)
+  (await db.fitnessVenueClosure.findMany({ where: { venueId }, orderBy: { fromDay: 'desc' }, take: 50 })).map(dto)
 
 /** Changes the closures while nobody buys a membership here, and moves the last days with them. */
-function change<T>(venueId: string, save: (tx: Prisma.TransactionClient, before: FitnessClosure[]) => Promise<T>) {
+function change<T>(venueId: string, save: (tx: Prisma.TransactionClient, before: FitnessVenueClosure[]) => Promise<T>) {
   return db.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM fitness_venues WHERE id = ${venueId}::uuid FOR UPDATE`
-      const before = await tx.fitnessClosure.findMany({ where: { venueId } })
+      const before = await tx.fitnessVenueClosure.findMany({ where: { venueId } })
       const saved = await save(tx, before)
       return { saved, ...(await replanVenue(tx, venueId, closedOf(before))) }
     },
@@ -41,7 +41,7 @@ export async function add(venueId: string, partnerId: string, { from, to, reason
   const { saved, moved } = await change(venueId, async (tx, before) => {
     const other = closedOf(before).find((range) => range.from <= to && range.to >= from)
     if (other) throw ApiError.validation({ from: `You are already closed from ${dayName(other.from)} to ${dayName(other.to)}.` })
-    return tx.fitnessClosure.create({ data: { venueId, fromDay: toDate(from), toDay: toDate(to), reason, createdBy: partnerId } })
+    return tx.fitnessVenueClosure.create({ data: { venueId, fromDay: toDate(from), toDay: toDate(to), reason, createdBy: partnerId } })
   })
   const days = from === to ? `on ${dayName(from)}` : `from ${dayName(from)} to ${dayName(to)}`
   for (const member of moved) tell(member, `Closed ${days}`, `${reason} Your membership now lasts until ${dayName(member.endDay)}.`)
@@ -55,15 +55,15 @@ export async function end(venueId: string, partnerId: string, id: string) {
     const row = before.find((closure) => closure.id === id)
     if (!row) throw ApiError.notFound('Closure')
     if (fromDate(row.toDay) < today()) throw ApiError.conflict('These closed days are over.', 'NOT_ALLOWED')
-    if (fromDate(row.fromDay) >= today()) await tx.fitnessClosure.delete({ where: { id } })
-    else await tx.fitnessClosure.update({ where: { id }, data: { toDay: toDate(addDays(today(), -1)) } })
+    if (fromDate(row.fromDay) >= today()) await tx.fitnessVenueClosure.delete({ where: { id } })
+    else await tx.fitnessVenueClosure.update({ where: { id }, data: { toDay: toDate(addDays(today(), -1)) } })
   })
   for (const membershipId of shorter) await cancelAfterEnd(membershipId, partnerId)
   return list(venueId)
 }
 
 /** Cancels what is still booked on the closed days. The sweep repeats what fails here. */
-async function cancelClosed({ venueId, fromDay, toDay, reason, createdBy }: FitnessClosure) {
+async function cancelClosed({ venueId, fromDay, toDay, reason, createdBy }: FitnessVenueClosure) {
   const startsAt = { gte: startOfDay(fromDate(fromDay)), lt: new Date(startOfDay(fromDate(toDay)).getTime() + DAY) }
   const why = `Closed: ${reason}`
   const sessions = await db.fitnessSession.findMany({
@@ -74,6 +74,6 @@ async function cancelClosed({ venueId, fromDay, toDay, reason, createdBy }: Fitn
 }
 
 export async function overdue(): Promise<(() => Promise<unknown>)[]> {
-  const rows = await db.fitnessClosure.findMany({ where: { toDay: { gte: toDate(today()) } }, take: 500 })
+  const rows = await db.fitnessVenueClosure.findMany({ where: { toDay: { gte: toDate(today()) } }, take: 500 })
   return rows.map((row) => () => cancelClosed(row))
 }

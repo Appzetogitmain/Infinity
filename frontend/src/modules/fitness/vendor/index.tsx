@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Building2, CalendarDays, CalendarX2, CreditCard, DoorOpen, House, Star, Ticket, Users, Wallet } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { Building2, CalendarDays, CalendarX2, ChartColumn, ClipboardList, CreditCard, DoorOpen, Grid2x2, House, Star, Ticket, Users, Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import type { AccountDto } from '@shared/contracts/accounts'
 import { ownedVenueSchema, type OwnedVenueDto } from '@shared/contracts/fitness/partner'
+import { dashboardFor, setupSchema, type Dashboard } from '@shared/contracts/fitness/services'
 import { Panel, plainButton, smallControl } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
@@ -15,6 +16,7 @@ import { ClassesPage } from './Classes'
 import { DetailsPage } from './Details'
 import { HomePage } from './Home'
 import { DayPassesPage, MembersPage } from './People'
+import { BookingsPage, ReportsPage, ServicesPage } from './Services'
 
 const base = '/vendor/fitness'
 const page = (path: string, label: string, icon: VendorPage['icon']): VendorPage => ({ to: path ? `${base}/${path}` : base, label, icon })
@@ -22,11 +24,16 @@ const plans = page('plans', 'Plans', CreditCard)
 const details = page('details', 'Gym details', Building2)
 const pages = [
   page('', 'Home', House), page('classes', 'Classes', CalendarDays), page('check-in', 'Check in', DoorOpen), page('members', 'Members', Users), page('day-passes', 'Day passes', Ticket),
-  plans, page('closed-days', 'Closed days', CalendarX2), page('earnings', 'Earnings', Wallet), page('reviews', 'Ratings and reviews', Star), details,
+  page('bookings', 'Bookings', ClipboardList), plans, page('closed-days', 'Closed days', CalendarX2), page('earnings', 'Earnings', Wallet), page('reports', 'Reports', ChartColumn), page('reviews', 'Ratings and reviews', Star), details, page('services', 'Manage services', Grid2x2),
 ]
+/** The menu follows from the services and the role, as in the Vendor app. A page without an entry is always there. */
+const needs: Record<string, (menu: Dashboard) => boolean> = {
+  classes: ({ actions, cards }) => actions.includes('new_class') || cards.includes('classes'), members: ({ tabs }) => tabs.includes('members'), 'day-passes': ({ menu }) => menu.includes('day-passes'), plans: ({ menu }) => menu.includes('plans'),
+  'closed-days': ({ menu }) => menu.includes('closures'), earnings: ({ menu }) => menu.includes('earnings'), reports: ({ menu }) => menu.includes('reports'), details: ({ menu }) => menu.includes('details'), services: ({ menu }) => menu.includes('services'),
+}
 const fetchVenues = () => vendorApi('/fitness/partner/venues', z.array(ownedVenueSchema))
 
-/** Fitness & Sports (M07) for the owner of a gym or studio, on the web. It does the same as the Vendor app. */
+/** Fitness & Sports (M07) for the owner of a gym or studio, on the web. Selling packages, batches and at the desk, staff and clients are in the Vendor app only. */
 export function FitnessVendor({ account }: { account: AccountDto }) {
   const state = useLoad(fetchVenues)
   const [venueId, setVenueId] = useState<string>()
@@ -35,6 +42,13 @@ export function FitnessVendor({ account }: { account: AccountDto }) {
   const isNew = pathname === `${base}/new`
   const venue = state.data?.find(({ id }) => id === venueId) ?? state.data?.[0]
   const isApproved = venue?.approvalStatus === 'approved'
+  const shownId = venue?.id
+  const loadSetup = useCallback(async () => (shownId ? vendorApi(`/fitness/partner/venues/${shownId}/setup`, setupSchema) : null), [shownId])
+  const setupState = useLoad(loadSetup)
+  const setup = setupState.data
+  const dashboard = setup && dashboardFor(setup.services.filter(({ isOn }) => isOn).map(({ service }) => service), setup.role, setup.cards)
+  const shownPages = !dashboard ? [] : (isApproved ? pages : [pages[0]!, plans, details, pages.at(-1)!]).filter(({ to }) => needs[to.slice(base.length + 1)]?.(dashboard) ?? true)
+  const isUnset = setup?.role === 'owner' && !setup.services.length
   const title = isNew || !venue ? 'Your gym or studio' : (pages.find(({ to }) => to === pathname)?.label ?? 'Home')
 
   const saved = async (id: string) => {
@@ -52,15 +66,20 @@ export function FitnessVendor({ account }: { account: AccountDto }) {
     </div>
   )
   return (
-    <VendorLayout business="Fitness & Sports" pages={!venue ? [] : isApproved ? pages : [pages[0]!, plans, details]} title={title} top={top}>
+    <VendorLayout business="Fitness & Sports" pages={!venue || isUnset ? [] : shownPages} title={title} top={top}>
       <LoadState {...state}>
         {() =>
           !venue || isNew ? (
             <DetailsPage key="new" account={account} onSaved={saved} />
+          ) : !setup ? (
+            <LoadState {...setupState}>{() => null}</LoadState>
+          ) : isUnset ? (
+            <ServicesPage key={venue.id} venue={venue} setup={setup} onSaved={setupState.reload} />
           ) : (
             <div key={venue.id} className="space-y-6">
               {isApproved && !venue.isActive && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">An admin has switched this gym off. Customers cannot see it.</p>}
               <Routes>
+                <Route path="services" element={<ServicesPage venue={venue} setup={setup} onSaved={setupState.reload} />} />
                 <Route path="plans" element={<PlansPage venue={venue} />} />
                 <Route path="details" element={<DetailsPage account={account} venue={venue} onSaved={saved} />} />
                 {isApproved ? (
@@ -71,6 +90,8 @@ export function FitnessVendor({ account }: { account: AccountDto }) {
                     <Route path="members" element={<MembersPage venue={venue} />} />
                     <Route path="day-passes" element={<DayPassesPage venue={venue} />} />
                     <Route path="closed-days" element={<ClosuresPage venue={venue} />} />
+                    <Route path="bookings" element={<BookingsPage venue={venue} />} />
+                    <Route path="reports" element={<ReportsPage venue={venue} />} />
                     <Route path="earnings" element={<EarningsPage venue={venue} />} />
                     <Route path="reviews" element={<ReviewsPage venue={venue} />} />
                   </>

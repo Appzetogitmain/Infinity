@@ -36,6 +36,7 @@
 
 ## Log
 
+- 2026-12-28, ratneshranve: on Node 22 `npm test` fails here with "Unknown file extension .ts", for every module. `node --experimental-strip-types --test` works, as in the script of the Vendor app. Not changed.
 - 2026-12-28, ratneshranve: notifications (`src/notices.ts`, `NoticesPackage.kt`), for every module. They need `android/app/google-services.json` for `com.infinity.customer` (not in Git); without it the app works and gets none. New package `qrcode-generator` (no native code). Run `npm install` and rebuild. The Android code compiles; not tried on a phone. iPhone has no notifications yet.
 - 2026-12-26, ratneshranve: `FitnessModule` now takes `onLocation` and `onNotifications`, which open those pages of the app above it. Its colours are teal and lime. No new package.
 - 2026-12-26, ratneshranve: the Fitness card opens the new Fitness module, in the violet of its card, on `feature/M07-fitness`. No new package. Until the backend has its tables the pages show an error. On Node older than 22.18 `npm test` cannot read the `.ts` files: use `node --experimental-strip-types --test`.

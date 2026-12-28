@@ -27,6 +27,7 @@
 
 ## Log
 
+- 2026-12-28, ratneshranve: Fitness: admin pages for services, trainers, packages, coupons and reports, and `/vendor` pages for services, bookings and reports. The menu of `/vendor` follows from the services and the role. The admin pages were not tried with a real admin login.
 - 2026-12-28, ratneshranve: `/vendor` has a login by phone and code (`src/vendor`) and the whole panel for owners of a gym (`src/modules/fitness/vendor`). Another module is plugged in in `VendorPanel.tsx`. `ImageField` of `src/admin/look.tsx` takes `upload`, for pages outside the admin panel. Seen in a browser with made-up answers.
 - 2026-12-26, ratneshranve: Fitness has a page "Activities & Pictures" for the tiles of the Customer app. Not tried with a real admin login.
 - 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.

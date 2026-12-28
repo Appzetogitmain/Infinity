@@ -48,6 +48,7 @@
 
 ## Log
 
+- 2026-12-28, ratneshranve: Fitness has an onboarding for 16 services, and tabs that follow from them. A phone that was invited as staff finds the invitation there, also without a business of its own. `Form.tsx` in Fitness makes a form from a list of fields; other modules could use it if it moves to a shared place.
 - 2026-12-28, ratneshranve: new native module `Desk` (`DeskPackage.kt`): a QR scanner of Google and the phone's photo chooser, without new permissions. Only Fitness uses it (`src/modules/fitness/desk.ts`); other modules can. Rebuild the app. The Android code compiles; not tried on a phone.
 - 2026-12-26, ratneshranve: "Fitness & Sports" opens the new module (`src/modules/fitness`) and no longer the registration form, on `feature/M07-fitness`. Do not release it before the backend has the Fitness tables. Fitness registrations that were already sent through the form have to be entered again by the partner.
 - 2026-12-26, ajaypanchal761: the cards on the home of the restaurant and the grocery store are all white with dark numbers and orange icons; `heroTone` and `statTones` are gone from `src/theme.ts`. The Online/Offline button has no shadow.

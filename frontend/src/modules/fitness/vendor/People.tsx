@@ -43,7 +43,7 @@ export function MembersPage({ venue }: VenueProps) {
               m.plan.name,
               <Two key="valid" top={`${fullDay(m.startDay)} to ${fullDay(m.endDay)}`} bottom={[m.freeze && `Frozen ${showDay(m.freeze.from)} to ${showDay(m.freeze.to)}`, m.closedDays > 0 && `${plural(m.closedDays, 'day')} longer, you were closed`].filter(Boolean).join(' · ')} />,
               m.daysLeft ? plural(m.daysLeft, 'day') : '—',
-              <Two key="paid" top={rupees(m.paymentStatus === 'paid' ? m.totalPaise : 0)} bottom={m.refundPaise ? `${rupees(m.refundPaise)} given back` : ''} />,
+              <Two key="paid" top={rupees(['paid', 'offline'].includes(m.paymentStatus) ? m.totalPaise : 0)} bottom={m.refundPaise ? `${rupees(m.refundPaise)} given back` : ''} />,
               <StatusPill key="status" value={m.status} />,
               groups.current(m) && (
                 <div key="act" className="text-right">

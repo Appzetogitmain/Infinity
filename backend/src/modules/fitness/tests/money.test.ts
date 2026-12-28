@@ -11,6 +11,8 @@ vi.mock('@/config/database', () => ({
     fitnessSession: { count: vi.fn() },
     fitnessBooking: { count: vi.fn() },
     fitnessVisit: { count: vi.fn() },
+    fitnessPackage: { findMany: vi.fn(async () => []) },
+    fitnessCouponUse: { findMany: vi.fn(async () => []) },
   },
 }))
 

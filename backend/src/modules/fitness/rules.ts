@@ -1,4 +1,4 @@
-import { CHECK_IN_BEFORE_MINUTES, FREE_CANCEL_HOURS, LATE_ENTRY_MINUTES } from '@contracts/fitness'
+import { CHECK_IN_BEFORE_MINUTES, FREE_CANCEL_HOURS, isSlot, LATE_ENTRY_MINUTES, type PlanRules } from '@contracts/fitness'
 
 /** The sums and rules of Fitness. Nothing here reads the database, so it is tested without one. */
 
@@ -132,12 +132,45 @@ export function missedProblem({ kind, startsAt }: { kind: string; startsAt: Date
 }
 
 /** Why nobody can come in with this booking now. Empty when they can. */
-export function entryProblem({ kind, startsAt, endsAt }: { kind: string; startsAt: Date; endsAt: Date }, now: Date) {
+export function entryProblem({ kind, category = '', startsAt, endsAt }: { kind: string; category?: string | undefined; startsAt: Date; endsAt: Date }, now: Date) {
   const at = now.getTime()
   if (kind === 'day_pass') {
     if (at < startsAt.getTime()) return `This day pass is for ${dayIn(startsAt)}.`
     return at < endsAt.getTime() ? '' : 'This day pass was for another day.'
   }
   if (at < startsAt.getTime() - CHECK_IN_BEFORE_MINUTES * MINUTE) return `Entry opens ${CHECK_IN_BEFORE_MINUTES} minutes before the class.`
+  // An hour that is yours alone, or a gym time, can start late.
+  if (isSlot(category) || category === 'gym_slot') return at < endsAt.getTime() ? '' : 'This time is over.'
   return at <= startsAt.getTime() + LATE_ENTRY_MINUTES * MINUTE ? '' : 'Entry to this class is closed.'
+}
+
+const clockIn = (at: Date) => at.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })
+
+/** Why the plan does not let a member in now. Empty when it does. */
+export function visitProblem(rules: PlanRules, visits: { today: number; inAll: number; hasSlot: boolean }, now: Date) {
+  const clock = clockIn(now)
+  if (rules.accessFrom && (clock < rules.accessFrom || clock >= rules.accessTo)) return `This plan is for ${rules.accessFrom} to ${rules.accessTo}.`
+  if (rules.visitsPerDay && visits.today >= rules.visitsPerDay) return rules.visitsPerDay === 1 ? 'Already checked in today. Come again tomorrow.' : `All ${rules.visitsPerDay} visits of today are used. Come again tomorrow.`
+  if (rules.totalVisits && visits.inAll >= rules.totalVisits) return `All ${rules.totalVisits} visits of this plan are used.`
+  return rules.needsSlot && !visits.hasSlot ? 'This plan needs a booked gym time. Book one first.' : ''
+}
+
+/* ---------- Coupons and packages ---------- */
+
+/** Never more than the price. A percentage can have a limit. */
+export function discountOf({ percentBps, amountPaise }: { percentBps: number; amountPaise: number }, pricePaise: number) {
+  const wanted = percentBps ? Math.min(share(pricePaise, percentBps), amountPaise || Infinity) : amountPaise
+  return Math.min(wanted, pricePaise)
+}
+
+type Sessions = { totalPaise: number; refundPaise: number; sessions: number; done: number; status: string }
+/** The venue earns a package session by session. What was never used is earned when it ends. */
+export function packageEarned({ totalPaise, refundPaise, sessions, done, status }: Sessions) {
+  const kept = Math.max(0, totalPaise - refundPaise)
+  return status === 'active' ? Math.floor((kept * Math.min(done, sessions)) / sessions) : status === 'awaiting_payment' ? 0 : kept
+}
+/** A customer takes a package back only while nothing of it is booked. The venue gives the unused sessions back. */
+export function packageRefund({ totalPaise, refundPaise, sessions, used }: { totalPaise: number; refundPaise: number; sessions: number; used: number }, isVenue: boolean) {
+  if (!isVenue && used) return 0
+  return Math.max(0, Math.min(totalPaise - refundPaise, Math.floor((totalPaise * (sessions - used)) / sessions)))
 }

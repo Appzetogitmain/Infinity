@@ -1,12 +1,16 @@
 import type { z } from 'zod'
 import type { browseVenuesSchema, PlanDto, PlanInput, ReviewDto, VenueDto, VenueInput, VenuePage } from '@contracts/fitness'
 import type { OwnedVenueDto } from '@contracts/fitness/partner'
+import { groupOf, type Role, type ServiceId } from '@contracts/fitness/services'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
-import type { FitnessClosure, FitnessPlan, FitnessVenue } from '@/generated/prisma/client'
+import type { FitnessVenueClosure, FitnessPlan, FitnessVenue, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { rulesOf } from './offline'
 import { dayIn, toDate } from './rules'
+import { approveWaiting } from './services.service'
+import { worksAt } from './staff.service'
 import { closedOf } from './terms'
 
 /** Gyms and studios, and the plans they sell. */
@@ -25,15 +29,20 @@ export const pointOf = ({ latitude, longitude }: Partial<Point>): Point | null =
 export const kmBetween = (a: Point, b: Point) => Math.round(metersBetween(a, b) / 100) / 10
 
 const onSale = () => ({
-  plans: { where: { isActive: true }, orderBy: [{ months: 'asc' as const }, { pricePaise: 'asc' as const }] },
+  services: { where: { isOn: true, approvalStatus: 'approved' }, select: { service: true } },
+  plans: { where: { isActive: true }, include: { rules: true }, orderBy: [{ months: 'asc' as const }, { pricePaise: 'asc' as const }] },
   closures: { where: { toDay: { gte: toDate(dayIn(new Date())) } }, orderBy: { fromDay: 'asc' as const } },
 })
 
-const planDto = ({ id, name, months, pricePaise, joiningFeePaise, freezeDays, includesClasses, refundUnused, isActive }: FitnessPlan): PlanDto => ({
-  id, name, months, pricePaise, joiningFeePaise, freezeDays, includesClasses, refundUnused, isActive,
+/** Plans and day passes are sold only while a service they belong to is on sale. */
+const sellsPlans = ({ services }: { services: { service: string }[] }) => services.some(({ service }) => ['membership', 'classes'].includes(groupOf(service as ServiceId)))
+const sellsPasses = ({ services }: { services: { service: string }[] }) => services.some(({ service }) => service === 'gym_membership')
+
+const planDto = ({ id, name, months, pricePaise, joiningFeePaise, freezeDays, includesClasses, refundUnused, isActive, ...row }: FitnessPlan & { rules?: { rules: Prisma.JsonValue } | null }): PlanDto => ({
+  id, name, months, pricePaise, joiningFeePaise, freezeDays, includesClasses, refundUnused, isActive, rules: rulesOf(row),
 })
 
-function venueDto(row: FitnessVenue & { plans: FitnessPlan[]; closures: FitnessClosure[] }, from: Point | null): VenueDto {
+function venueDto(row: FitnessVenue & { plans: FitnessPlan[]; closures: FitnessVenueClosure[]; services: { service: string }[] }, from: Point | null): VenueDto {
   return {
     id: row.id,
     name: row.name,
@@ -48,8 +57,9 @@ function venueDto(row: FitnessVenue & { plans: FitnessPlan[]; closures: FitnessC
     facilities: row.facilities,
     openTime: row.openTime,
     closeTime: row.closeTime,
-    dayPassPaise: row.dayPassPaise,
-    fromPaise: row.plans.length ? Math.min(...row.plans.map((plan) => Math.round(plan.pricePaise / plan.months))) : null,
+    dayPassPaise: sellsPasses(row) ? row.dayPassPaise : 0,
+    services: row.services.map(({ service }) => service),
+    fromPaise: row.plans.length && sellsPlans(row) ? Math.min(...row.plans.map((plan) => Math.round(plan.pricePaise / plan.months))) : null,
     rating: ratingOf(row),
     ratingCount: row.ratingCount,
     distanceKm: from && kmBetween(row, from),
@@ -80,7 +90,7 @@ export async function browse({ search, venueType, ...place }: z.infer<typeof bro
 export async function page(id: string): Promise<VenuePage> {
   const row = await db.fitnessVenue.findFirst({ where: { id, isActive: true }, include: onSale() })
   if (!row) throw ApiError.notFound('Venue')
-  return { venue: venueDto(row, null), plans: row.plans.map(planDto) }
+  return { venue: venueDto(row, null), plans: sellsPlans(row) ? row.plans.map(planDto) : [] }
 }
 
 export const reviews = async (venueId: string): Promise<ReviewDto[]> =>
@@ -90,7 +100,7 @@ export const reviews = async (venueId: string): Promise<ReviewDto[]> =>
 
 /* ---------- The owner ---------- */
 
-export function ownedDto(row: FitnessVenue): OwnedVenueDto {
+export function ownedDto(row: FitnessVenue, role: Role = 'owner'): OwnedVenueDto {
   return {
     id: row.id,
     name: row.name,
@@ -113,6 +123,7 @@ export function ownedDto(row: FitnessVenue): OwnedVenueDto {
     rejectionReason: row.rejectionReason,
     isActive: row.isActive,
     commissionBps: row.commissionBps,
+    role,
     rating: ratingOf(row),
     ratingCount: row.ratingCount,
     requestedAt: row.requestedAt.toISOString(),
@@ -127,8 +138,11 @@ export async function ownVenue(ownerId: string, id: string) {
   return row
 }
 
-export const listOwn = async (ownerId: string) =>
-  (await db.fitnessVenue.findMany({ where: { ownerId }, orderBy: { createdAt: 'asc' } })).map(ownedDto)
+/** Their own venues, and those where they work. */
+export const listOwn = async ({ id: ownerId, phone }: { id: string; phone: string }) => [
+  ...(await db.fitnessVenue.findMany({ where: { ownerId }, orderBy: { createdAt: 'asc' } })).map((row) => ownedDto(row)),
+  ...(await worksAt(phone)).filter(({ venue }) => venue.ownerId !== ownerId).map(({ venue, role }) => ownedDto(venue, role)),
+]
 
 /** A new venue is hidden until an admin approves it. */
 export async function register(ownerId: string, { location, ...input }: VenueInput) {
@@ -146,25 +160,27 @@ export async function updateOwn(ownerId: string, id: string, { location, ...inpu
 }
 
 export const plans = async (venueId: string) =>
-  (await db.fitnessPlan.findMany({ where: { venueId }, orderBy: [{ isActive: 'desc' }, { months: 'asc' }] })).map(planDto)
+  (await db.fitnessPlan.findMany({ where: { venueId }, include: { rules: true }, orderBy: [{ isActive: 'desc' }, { months: 'asc' }] })).map(planDto)
 
 /** Members keep the plan as they bought it: a change is for new members only. */
-export async function savePlan(venueId: string, id: string | null, input: PlanInput) {
-  if (id) {
-    const { count } = await db.fitnessPlan.updateMany({ where: { id, venueId }, data: input })
-    if (!count) throw ApiError.notFound('Plan')
-    return planDto(await db.fitnessPlan.findUniqueOrThrow({ where: { id } }))
+export async function savePlan(venueId: string, ownerId: string, id: string | null, { rules, ...input }: PlanInput) {
+  if (rules?.branches.length && (await db.fitnessVenue.count({ where: { id: { in: rules.branches }, ownerId } })) !== new Set(rules.branches).size) {
+    throw ApiError.validation({ rules: 'Choose only your own venues.' })
   }
-  if ((await db.fitnessPlan.count({ where: { venueId } })) >= MAX_PLANS) {
-    throw ApiError.conflict(`A venue can have at most ${MAX_PLANS} plans.`, 'TOO_MANY_PLANS')
-  }
-  return planDto(await db.fitnessPlan.create({ data: { ...input, venueId } }))
+  if (id && !(await db.fitnessPlan.count({ where: { id, venueId } }))) throw ApiError.notFound('Plan')
+  if (!id && (await db.fitnessPlan.count({ where: { venueId } })) >= MAX_PLANS) throw ApiError.conflict(`A venue can have at most ${MAX_PLANS} plans.`, 'TOO_MANY_PLANS')
+  const include = { rules: true } as const
+  return planDto(
+    id
+      ? await db.fitnessPlan.update({ where: { id }, data: { ...input, ...(rules ? { rules: { upsert: { create: { rules }, update: { rules } } } } : {}) }, include })
+      : await db.fitnessPlan.create({ data: { ...input, venueId, ...(rules ? { rules: { create: { rules } } } : {}) }, include })
+  )
 }
 
 /* ---------- Admin ---------- */
 
 export const listAll = async () =>
-  (await db.fitnessVenue.findMany({ orderBy: { createdAt: 'desc' }, take: 2000 })).map(ownedDto)
+  (await db.fitnessVenue.findMany({ orderBy: { createdAt: 'desc' }, take: 2000 })).map((row) => ownedDto(row))
 
 type Answer = { from: string[]; data: object; action: string; problem: string; details?: { reason?: string; isActive?: boolean } }
 
@@ -177,11 +193,15 @@ async function answer(id: string, staffId: string, { from, data, action, problem
   return ownedDto(row)
 }
 
-export const approve = (id: string, staffId: string) =>
-  answer(id, staffId, {
+export async function approve(id: string, staffId: string) {
+  const venue = await answer(id, staffId, {
     from: ['pending', 'rejected'], action: 'fitness.venue.approve', problem: 'This venue is already approved.',
     data: { approvalStatus: 'approved', rejectionReason: '', isActive: true },
   })
+  // The admin saw what it wants to offer. Services it adds later are asked for one by one.
+  await approveWaiting(id)
+  return venue
+}
 
 /** Only for one that waits. An approved venue is switched off instead, so its owner still reaches members and bookings. */
 export const reject = (id: string, staffId: string, reason: string) =>

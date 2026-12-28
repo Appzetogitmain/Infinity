@@ -5,6 +5,8 @@ import { ActivitiesPage } from './admin/Activities'
 import { DashboardPage } from './admin/Dashboard'
 import { PayoutsPage } from './admin/Payouts'
 import { BookingsPage, MembershipsPage, WaitlistPage } from './admin/Sales'
+import { TrainersPage } from './admin/Trainers'
+import { CouponsPage, PackagesPage, ReportsPage, ServicesPage } from './admin/Services'
 import { VenueApprovalsPage, VenuesPage } from './admin/Venues'
 
 export const fitnessAdmin: ModuleAdmin = {
@@ -16,7 +18,9 @@ export const fitnessAdmin: ModuleAdmin = {
       icon: Building2,
       pages: [
         { slug: 'venues', label: 'All Venues', Content: VenuesPage },
+        { slug: 'services', label: 'Services', Content: ServicesPage },
         { slug: 'venues/joining-request', label: 'Venue Approvals', Content: VenueApprovalsPage },
+        { slug: 'trainers', label: 'Trainers & Coaches', Content: TrainersPage },
       ],
     },
     {
@@ -28,8 +32,8 @@ export const fitnessAdmin: ModuleAdmin = {
         { slug: 'activities', label: 'Activities & Pictures', Content: ActivitiesPage },
       ],
     },
-    { label: 'Memberships', icon: Users, pages: [{ slug: 'memberships', label: 'All Memberships', Content: MembershipsPage }] },
-    { label: 'Finance & Settlements', icon: Wallet, pages: [{ slug: 'payouts', label: 'Venue Payouts', Content: PayoutsPage }] },
+    { label: 'Memberships', icon: Users, pages: [{ slug: 'memberships', label: 'All Memberships', Content: MembershipsPage }, { slug: 'packages', label: 'Packages & Batches', Content: PackagesPage }] },
+    { label: 'Finance & Settlements', icon: Wallet, pages: [{ slug: 'payouts', label: 'Venue Payouts', Content: PayoutsPage }, { slug: 'coupons', label: 'Coupons', Content: CouponsPage }, { slug: 'reports', label: 'Reports', Content: ReportsPage }] },
     {
       label: 'Support',
       icon: Settings,

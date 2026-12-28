@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
-import { bookingSchema, categories, categoryNames, entries, LATE_ENTRY_MINUTES, levelNames, levels, sessionSchema, type BookingDto, type Entry, type SessionDto } from '@shared/contracts/fitness'
+import { bookingSchema, categories, categoryNames, entries, kindNames, LATE_ENTRY_MINUTES, levelNames, levels, sessionSchema, type BookingDto, type Entry, type SessionDto } from '@shared/contracts/fitness'
 import { changeSessionSchema, MAX_WEEKS, rosterSchema, sessionInputSchema, visitSchema } from '@shared/contracts/fitness/partner'
 import { ActionError, AddButton, box, Field, Pill, plainButton, smallButton, useAction, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -190,7 +190,7 @@ function ClassWindow({ venue, id, onClose, onChanged }: VenueProps & { id: strin
                   {showDay(dayOf(one.startsAt))}, {showTime(one.startsAt)} · {one.lengthMinutes} min
                 </p>
                 <p className="text-slate-500">
-                  {categoryNames[one.category]} · {levelNames[one.level]} · {one.trainerName} · {one.pricePaise ? rupees(one.pricePaise) : 'Free'}
+                  {kindNames[one.category]} · {levelNames[one.level]} · {one.trainerName} · {one.pricePaise ? rupees(one.pricePaise) : 'Free'}
                 </p>
                 <p className="text-slate-500">
                   {one.capacity - one.placesLeft} of {one.capacity} places taken{one.waiting ? `, ${one.waiting} waiting` : ''}

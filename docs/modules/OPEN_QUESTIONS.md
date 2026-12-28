@@ -49,7 +49,8 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 - [x] Are gym memberships sold by us (payments) or only listed?
   - Sold in the app, as the developer was told on 2026-12-26. The PM still has to confirm it.
-- [ ] Who owns progress/assessment data and is it shared with trainers?
+- [x] Who owns progress/assessment data and is it shared with trainers?
+  - 2026-12-28: the customer. Trainers read it and add to it only while the customer shares it, as the brief of that day says. The PM still has to confirm it.
 
 ## M08: Pet Care & Animal Services
 

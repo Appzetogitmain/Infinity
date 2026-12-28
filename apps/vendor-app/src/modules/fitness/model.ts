@@ -72,6 +72,7 @@ export const plural = (count: number, word: string) => `${count} ${word}${count 
 
 type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
 const bookingLabels: Record<BookingDto['status'], [string, Tone]> = {
+  requested: ['Answer now', 'warning'],
   awaiting_payment: ['Paying now', 'warning'],
   waitlisted: ['Waitlist', 'info'],
   confirmed: ['Booked', 'success'],
@@ -103,9 +104,10 @@ export function sortRoster<T extends Pick<BookingDto, 'status' | 'waitlistNumber
 }
 
 /** The tabs of the Members page. */
-export const memberGroups = [['current', 'Current'], ['ending', 'Ending soon'], ['frozen', 'Frozen'], ['past', 'Past']] as const
+export const memberGroups = [['current', 'Current'], ['ending', 'Ending soon'], ['frozen', 'Frozen'], ['offline', 'Paid at the desk'], ['past', 'Past']] as const
 export type MemberGroup = (typeof memberGroups)[number][0]
-export function inGroup({ status, daysLeft }: Pick<MembershipDto, 'status' | 'daysLeft'>, group: MemberGroup) {
+export function inGroup({ status, daysLeft, paymentStatus }: Pick<MembershipDto, 'status' | 'daysLeft'> & Partial<Pick<MembershipDto, 'paymentStatus'>>, group: MemberGroup) {
+  if (group === 'offline') return paymentStatus === 'offline' && (status === 'active' || status === 'frozen')
   if (group === 'past') return status === 'expired' || status === 'cancelled'
   if (group === 'frozen') return status === 'frozen'
   if (group === 'ending') return status === 'active' && daysLeft <= 7

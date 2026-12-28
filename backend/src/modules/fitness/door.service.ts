@@ -20,42 +20,51 @@ const visitDto = ({ id, customerName, what, people, createdAt }: FitnessVisit): 
 })
 
 /** Refused with the reason when the customer could not come in now, so they read it before they reach the desk. */
-async function venueFor(customerId: string, { kind, id }: z.infer<typeof askEntryCodeSchema>) {
+async function venuesFor(customerId: string, { kind, id }: z.infer<typeof askEntryCodeSchema>) {
   if (kind === 'booking') {
     const { status, venue, startsAt, session, kind: type } = await bookings.get({ customerId }, id)
     if (status !== 'confirmed') throw ApiError.conflict(status === 'checked_in' ? 'This booking was already used.' : 'This booking is not confirmed.', 'NOT_CONFIRMED')
     const start = new Date(startsAt)
-    const problem = entryProblem({ kind: type, startsAt: start, endsAt: new Date(start.getTime() + (session?.lengthMinutes ?? 24 * 60) * 60_000) }, new Date())
+    const problem = entryProblem({ kind: type, category: session?.category, startsAt: start, endsAt: new Date(start.getTime() + (session?.lengthMinutes ?? 24 * 60) * 60_000) }, new Date())
     if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
-    return venue.id
+    return [venue.id]
   }
-  const { status, venue, startDay, endDay, freeze, closure } = await memberships.get({ customerId }, id)
+  const { status, venue, rules, startDay, endDay, freeze, closure } = await memberships.get({ customerId }, id)
   if (status !== 'active' && status !== 'frozen') throw ApiError.conflict('This membership is not active.', 'NOT_ACTIVE')
   const problem = membershipProblem({ startDay, endDay, frozenDays: 0, freezeFrom: freeze?.from ?? null, freezeTo: freeze?.to ?? null, closed: closure ? [closure] : [] }, dayIn(new Date()))
   if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
-  return venue.id
+  return [venue.id, ...rules.branches]
+}
+
+/** Codes live in Redis only. Without it the partner can still let a member in by name. */
+const noCodes = () => {
+  throw new ApiError(503, 'Entry codes do not work at the moment. Ask the desk to check you in by your name.', 'NO_CODE')
 }
 
 export async function entryCode(customerId: string, ask: z.infer<typeof askEntryCodeSchema>): Promise<EntryCode> {
-  const venueId = await venueFor(customerId, ask)
+  const [venueId = '', ...branches] = await venuesFor(customerId, ask)
   for (let tries = 0; tries < 5; tries++) {
     const code = String(randomInt(1_000_000)).padStart(6, '0')
     // NX: a code that someone else holds at this door is never given twice.
-    if (await redis.set(keyOf(venueId, code), `${ask.kind}:${ask.id}`, 'EX', SECONDS, 'NX')) return { code, expiresInSeconds: SECONDS }
+    if (await redis.set(keyOf(venueId, code), `${ask.kind}:${ask.id}`, 'EX', SECONDS, 'NX').catch(noCodes)) {
+      // The other branches take the same code. One that is taken there belongs to someone else and stays theirs.
+      for (const branch of branches) await redis.set(keyOf(branch, code), `${ask.kind}:${ask.id}`, 'EX', SECONDS, 'NX')
+      return { code, expiresInSeconds: SECONDS }
+    }
   }
   throw new ApiError(503, 'Could not make a code. Please try again.', 'NO_CODE')
 }
 
 export async function checkIn(venueId: string, partnerId: string, code: string) {
-  const found = await redis.getdel(keyOf(venueId, code))
+  const found = await redis.getdel(keyOf(venueId, code)).catch(noCodes)
   if (!found) throw new ApiError(400, 'This code is wrong or too old. Ask for the code that shows now.', 'CODE_WRONG')
   const [kind, id = ''] = found.split(':')
-  return visitDto(kind === 'booking' ? await bookings.checkIn({ venueId }, id, partnerId) : await memberships.checkIn({ venueId }, id))
+  return visitDto(kind === 'booking' ? await bookings.checkIn({ venueId }, id, partnerId) : await memberships.checkIn(venueId, id))
 }
 
 /** The partner ticks someone off in the list of the class. */
-export const markPresent = async (venueId: string, partnerId: string, id: string) =>
-  visitDto(await bookings.checkIn({ venueId }, id, partnerId, true))
+export const markPresent = async (scope: bookings.Scope, partnerId: string, id: string) =>
+  visitDto(await bookings.checkIn(scope, id, partnerId, true))
 
 export const visitsToday = async (venueId: string) =>
   (

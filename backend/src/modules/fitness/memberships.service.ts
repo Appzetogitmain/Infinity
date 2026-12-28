@@ -1,6 +1,7 @@
 import {
-  DAYS_AHEAD, HOLD_MINUTES, type BuyMembership, type Freeze, type MembershipDto, type MembershipQuote, type MembershipState,
+  CHECK_IN_BEFORE_MINUTES, DAYS_AHEAD, HOLD_MINUTES, type BuyMembership, type Freeze, type MembershipDto, type MembershipQuote, type MembershipState,
 } from '@contracts/fitness'
+import { groupOf, type ServiceId } from '@contracts/fitness/services'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
@@ -8,12 +9,16 @@ import { postEntry } from '@/core/payments/wallet'
 import type { Account, FitnessPlan, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { alreadyMoved, cancelAll } from './bookings.service'
-import { membershipFlow as flow } from './fitness.flow'
+import * as coupons from './coupons.service'
+import { membershipFlow as flow, startingMembership } from './fitness.flow'
+import { rulesOf, saveOffline, type Offline } from './offline'
+import { giveIncluded } from './packages.service'
+import { mustSell, rateOf } from './services.service'
 import {
   DAY, MINUTE, addDays, dayIn, daysFrom, daysWithout, endWithClosures, fromDate, isFrozenOn, lastDay, membershipProblem, membershipRefund, replan,
-  startOfDay, toDate, type Days,
+  startOfDay, toDate, visitProblem, type Days,
 } from './rules'
-import { dayName, tell } from './tell'
+import { dayName, tell, tellVenue } from './tell'
 import { closedOf, termOf } from './terms'
 
 /** Memberships of a gym or studio. Every one is an order of the module "fitness". */
@@ -22,7 +27,7 @@ const module = 'fitness'
 type Tx = Prisma.TransactionClient
 type Customer = Pick<Account, 'id' | 'name' | 'phone'>
 
-const parts = { order: true, venue: { include: { closures: { orderBy: { fromDay: 'asc' } } } } } satisfies Prisma.FitnessMembershipInclude
+const parts = { order: true, venue: { include: { closures: { orderBy: { fromDay: 'asc' } } } }, rules: true } satisfies Prisma.FitnessMembershipInclude
 type Row = Prisma.FitnessMembershipGetPayload<{ include: typeof parts }>
 const running = ['awaiting_payment', 'active', 'frozen']
 const today = () => dayIn(new Date())
@@ -50,6 +55,8 @@ function toDto(row: Row): MembershipDto {
   const hasFreeze = isRunning && term.freezeFrom && term.freezeTo && term.freezeTo >= day
   return {
     id: row.orderId,
+    rules: rulesOf(row),
+    visitsLeft: null,
     status: order.status as MembershipState,
     venue: { id: venue.id, name: venue.name, area: venue.area, city: venue.city, image: venue.image },
     plan: {
@@ -85,7 +92,9 @@ async function find(scope: Scope, id: string) {
 export async function get(scope: Scope, id: string) {
   await find(scope, id)
   await settle(id)
-  return toDto(await find(scope, id))
+  const dto = toDto(await find(scope, id))
+  const { totalVisits } = dto.rules
+  return totalVisits ? { ...dto, visitsLeft: Math.max(0, totalVisits - (await db.fitnessVisit.count({ where: { orderId: id } }))) } : dto
 }
 export const list = async (scope: Scope, status?: MembershipState) =>
   (
@@ -97,51 +106,82 @@ export const list = async (scope: Scope, status?: MembershipState) =>
 /* ---------- Buying ---------- */
 
 async function planOnSale(id: string) {
-  const plan = await db.fitnessPlan.findFirst({ where: { id, isActive: true, venue: { isActive: true } }, include: { venue: true } })
+  const services = { where: { isOn: true, approvalStatus: 'approved' }, select: { service: true } }
+  const plan = await db.fitnessPlan.findFirst({ where: { id, isActive: true, venue: { isActive: true } }, include: { venue: { include: { services } }, rules: true } })
   if (!plan) throw ApiError.notFound('Plan')
   return plan
 }
 
 /** The last day of a new membership, with the days its venue will be closed. */
 async function termFor({ venueId, months }: FitnessPlan, startDay: string, client: Tx = db) {
-  return endWithClosures(startDay, lastDay(startDay, months), closedOf(await client.fitnessClosure.findMany({ where: { venueId } })))
+  return endWithClosures(startDay, lastDay(startDay, months), closedOf(await client.fitnessVenueClosure.findMany({ where: { venueId } })))
 }
 
-async function priceFor(customerId: string, plan: FitnessPlan, startDay: string): Promise<MembershipQuote> {
+/** The membership that is given up for a better one, and what is unused of it. */
+async function creditFor(customerId: string, plan: FitnessPlan, startDay: string, fromId: string) {
+  const old = await find({ customerId }, fromId)
+  if (old.venueId !== plan.venueId || old.order.status !== 'active' || old.paymentStatus !== 'paid') {
+    throw ApiError.conflict('Only an active membership of this gym can be upgraded.', 'NOT_ALLOWED')
+  }
+  if (startDay !== today() || fromDate(old.startDay) > startDay) throw ApiError.validation({ startDay: 'An upgrade starts today.' })
+  const creditPaise = membershipRefund(soldOf(old), startDay, true)
+  if (plan.pricePaise <= Number(old.order.totalPaise) - old.joiningFeePaise || plan.pricePaise <= creditPaise) {
+    throw ApiError.conflict('Choose a plan that costs more than your membership.', 'NOT_HIGHER')
+  }
+  return creditPaise
+}
+
+async function priceFor(customerId: string, plan: FitnessPlan, startDay: string, upgradeFrom?: string): Promise<MembershipQuote> {
   const now = today()
   if (startDay < now || startDay > addDays(now, DAYS_AHEAD)) {
     throw ApiError.validation({ startDay: `Choose a day from today to ${DAYS_AHEAD} days ahead.` })
   }
   const before = await db.fitnessMembership.count({
-    where: { venueId: plan.venueId, paymentStatus: 'paid', order: { customerId, status: { in: ['active', 'frozen', 'expired'] } } },
+    where: { venueId: plan.venueId, paymentStatus: { in: ['paid', 'offline'] }, order: { customerId, status: { in: ['active', 'frozen', 'expired'] } } },
   })
   const joiningFeePaise = before ? 0 : plan.joiningFeePaise
+  const creditPaise = upgradeFrom ? await creditFor(customerId, plan, startDay, upgradeFrom) : 0
   return {
-    pricePaise: plan.pricePaise, joiningFeePaise, totalPaise: plan.pricePaise + joiningFeePaise, startDay, endDay: (await termFor(plan, startDay)).endDay,
+    pricePaise: plan.pricePaise, joiningFeePaise, creditPaise, totalPaise: plan.pricePaise + joiningFeePaise - creditPaise, startDay, endDay: (await termFor(plan, startDay)).endDay,
   }
 }
-export const quote = async (customerId: string, planId: string, startDay: string) => priceFor(customerId, await planOnSale(planId), startDay)
+export const quote = async (customerId: string, planId: string, startDay: string, upgradeFrom?: string) =>
+  priceFor(customerId, await planOnSale(planId), startDay, upgradeFrom)
 
 /** Also a renewal: that is a new membership which starts the day after the old one ends. */
-export async function buy(customer: Customer, input: BuyMembership, idempotencyKey: string) {
+export async function buy(customer: Customer, input: BuyMembership, idempotencyKey: string, offline?: Offline) {
   const mine = { customerId: customer.id }
   const earlier = await db.order.findUnique({ where: { customerId_idempotencyKey: { ...mine, idempotencyKey } } })
   if (earlier) return get(mine, earlier.id)
 
   const plan = await planOnSale(input.planId)
-  const { totalPaise, joiningFeePaise, endDay } = await priceFor(customer.id, plan, input.startDay)
+  const { upgradeFrom } = input
+  const priced = await priceFor(customer.id, plan, input.startDay, upgradeFrom)
+  const { joiningFeePaise, creditPaise, endDay } = priced
+  const service = await mustSell(plan.venueId, serviceOfPlan(plan))
+  const rules = rulesOf(plan)
+  const { discountPaise, totalPaise } = await coupons.quote(customer.id, input.coupon, plan.venueId, priced.totalPaise)
   if (totalPaise !== input.expectedTotalPaise) throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
   const dates = { startDay: toDate(input.startDay), endDay: toDate(endDay) }
   const other = await db.fitnessMembership.findFirst({
-    where: { venueId: plan.venueId, startDay: { lte: dates.endDay }, endDay: { gte: dates.startDay }, order: { ...mine, status: { in: running } } },
+    where: { ...(upgradeFrom ? { orderId: { not: upgradeFrom } } : {}), venueId: plan.venueId, startDay: { lte: dates.endDay }, endDay: { gte: dates.startDay }, order: { ...mine, status: { in: running } } },
   })
   if (other) {
     throw ApiError.conflict(`You already have a membership here until ${fromDate(other.endDay)}. Start the new one after that.`, 'ALREADY_MEMBER')
   }
 
+  const isDue = totalPaise > 0 && !offline
+  const wasMember = await db.fitnessMembership.count({ where: { venueId: plan.venueId, paymentStatus: { in: ['paid', 'offline'] }, order: { ...mine, status: { in: ['active', 'frozen', 'expired'] } } } })
+  const setup = wasMember ? await db.fitnessSetup.findUnique({ where: { venueId: plan.venueId } }) : null
+
   const order = await createOrder({
-    module, flow, customerId: customer.id, totalPaise, idempotencyKey,
+    module, flow: startingMembership(isDue ? 'awaiting_payment' : 'active'), customerId: customer.id, totalPaise, idempotencyKey,
     alsoSave: async (tx, { id }) => {
+      if (rules.maxMembers) {
+        await tx.$queryRaw`SELECT id FROM fitness_plans WHERE id = ${plan.id}::uuid FOR UPDATE`
+        const sold = await tx.fitnessMembership.count({ where: { planId: plan.id, order: { status: { in: running } } } })
+        if (sold >= rules.maxMembers) throw ApiError.conflict('This plan is sold out.', 'SOLD_OUT')
+      }
       // A closure that is being saved waits for this, or this waits for it, so its days are never missed.
       await tx.$queryRaw`SELECT id FROM fitness_venues WHERE id = ${plan.venueId}::uuid FOR SHARE`
       const term = await termFor(plan, input.startDay, tx)
@@ -149,12 +189,32 @@ export async function buy(customer: Customer, input: BuyMembership, idempotencyK
         data: {
           startDay: dates.startDay, endDay: toDate(term.endDay), closedDays: term.closedDays, orderId: id, venueId: plan.venueId, planId: plan.id, customerName: customer.name || 'Member', customerPhone: customer.phone,
           planName: plan.name, months: plan.months, joiningFeePaise, freezeDays: plan.freezeDays, includesClasses: plan.includesClasses,
-          refundUnused: plan.refundUnused, commissionBps: plan.venue.commissionBps, payBy: new Date(Date.now() + HOLD_MINUTES * MINUTE),
+          refundUnused: plan.refundUnused, commissionBps: setup?.renewalBps ?? rateOf(service, plan.venue), payBy: new Date(Date.now() + HOLD_MINUTES * MINUTE),
+          paymentStatus: totalPaise === 0 ? 'not_needed' : offline ? 'offline' : 'due', rules: { create: { rules } },
+          ...(upgradeFrom ? { upgrade: { create: { fromId: upgradeFrom, creditPaise } } } : {}),
         },
       })
+      await coupons.use(tx, input.coupon, { orderId: id, venueId: plan.venueId, customerId: customer.id, pricePaise: priced.totalPaise, discountPaise })
+      if (offline) await saveOffline(tx, offline, { orderId: id, venueId: plan.venueId, what: plan.name, customerName: customer.name || 'Member', amountPaise: totalPaise })
     },
   })
+  await giveTraining(order.id)
   return get(mine, order.id)
+}
+
+/** A studio sells memberships for its classes, a gym for the gym. The rate and the approval are those of that service. */
+function serviceOfPlan(plan: { venue: { services: { service: string }[] }; rules?: { rules: Prisma.JsonValue } | null }): ServiceId {
+  const has = plan.venue.services.map(({ service }) => service as ServiceId)
+  if (has.includes('gym_membership') || !has.length) return 'gym_membership'
+  const { services } = rulesOf(plan)
+  return has.find((one) => (services.length ? services.includes(one) : groupOf(one) === 'classes')) ?? 'gym_membership'
+}
+
+/** The training sessions a plan includes, once the membership runs. */
+async function giveTraining(id: string) {
+  const row = await db.fitnessMembership.findUnique({ where: { orderId: id }, include: { order: true, rules: true } })
+  const { trainingSessions } = rulesOf(row ?? {})
+  if (row && trainingSessions && row.order.status === 'active') await giveIncluded(row, row.order.customerId, trainingSessions)
 }
 
 /* ---------- Payments ---------- */
@@ -171,6 +231,12 @@ export async function membershipDue(tx: Tx, id: string) {
 
 /** False when it was given up in the meantime: the money then goes to the customer's balance. */
 export async function onMembershipPaid(tx: Tx, id: string, amountPaise: number) {
+  const upgrade = await tx.fitnessUpgrade.findUnique({ where: { toId: id } })
+  if (upgrade) {
+    // Its unused value was taken off the price, so it must still be there.
+    const old = await lock(tx, upgrade.fromId)
+    if (old.order.status !== 'active') return false
+  }
   const { count } = await tx.fitnessMembership.updateMany({
     where: { orderId: id, paymentStatus: 'due', order: { status: 'awaiting_payment', totalPaise: amountPaise } }, data: { paymentStatus: 'paid' },
   })
@@ -202,6 +268,27 @@ export async function settle(id: string) {
     const to = nextStatus({ ...termOf(row), status: row.order.status, paymentStatus: row.paymentStatus }, today())
     if (!to) return
     await changeOrderStatus({ module, flow, id, to }).catch(alreadyMoved)
+    if (row.order.status === 'awaiting_payment') {
+      await finishUpgrade(id)
+      await giveTraining(id)
+      void tellVenue(row.venueId, id, 'New member', row.planName)
+    }
+  }
+}
+
+/** The old membership ends without money back, because its value is in the new one. Its bookings go to the new one. */
+async function finishUpgrade(id: string) {
+  const upgrade = await db.fitnessUpgrade.findUnique({ where: { toId: id }, include: { from: { include: { order: true } } } })
+  if (!upgrade || !['active', 'frozen'].includes(upgrade.from.order.status)) return
+  await db.fitnessBooking.updateMany({ where: { membershipId: upgrade.fromId, startsAt: { gt: new Date() } }, data: { membershipId: id } })
+  await cancel(upgrade.fromId, undefined, 'It was upgraded to another plan.', () => 0).catch(alreadyMoved)
+}
+
+/** While an upgrade waits for its payment, the old membership must not be given back or frozen: its value would count twice. */
+async function refuseDuringUpgrade(tx: Tx, id: string) {
+  const isOpen = { order: { status: 'awaiting_payment' }, OR: [{ paymentStatus: 'paid' }, { paymentStatus: 'due', payBy: { gt: new Date() } }] }
+  if (await tx.fitnessUpgrade.count({ where: { fromId: id, to: isOpen } })) {
+    throw ApiError.conflict('You started an upgrade. Pay it, or cancel it first.', 'UPGRADE_OPEN')
   }
 }
 
@@ -235,7 +322,7 @@ export async function replanVenue(tx: Tx, venueId: string, before: Days[]) {
   await tx.$queryRaw`
     SELECT m.order_id FROM fitness_memberships m JOIN orders o ON o.id = m.order_id
     WHERE m.venue_id = ${venueId}::uuid AND o.status = ANY(${running}) ORDER BY m.order_id FOR UPDATE OF m`
-  const closed = closedOf(await tx.fitnessClosure.findMany({ where: { venueId } }))
+  const closed = closedOf(await tx.fitnessVenueClosure.findMany({ where: { venueId } }))
   const rows = await tx.fitnessMembership.findMany({
     where: { venueId, order: { status: { in: running } } }, include: { order: { select: { customerId: true } } }, orderBy: { startDay: 'asc' },
   })
@@ -273,6 +360,7 @@ export async function freeze(customerId: string, id: string, { from, to }: Freez
     const days = daysWithout({ from, to }, term.closed)
     const left = row.freezeDays - row.frozenDays
     if (row.order.status !== 'active') throw ApiError.conflict('Only an active membership can be frozen.', 'NOT_ALLOWED')
+    await refuseDuringUpgrade(tx, id)
     if (term.freezeTo && term.freezeTo >= now) throw ApiError.conflict('A freeze is already planned. End it first.', 'ALREADY_FROZEN')
     if (from < now) throw ApiError.validation({ from: 'Choose today or a later day.' })
     if (from < term.startDay || from > term.endDay) throw ApiError.validation({ from: 'Choose a day of your membership.' })
@@ -313,11 +401,12 @@ export async function resume(customerId: string, id: string) {
   return get({ customerId }, id)
 }
 
-async function cancel(id: string, actorId: string | undefined, reason: string, refundOf: (row: Row) => number) {
+async function cancel(id: string, actorId: string | undefined, reason: string, refundOf: (row: Row) => number, isUpgradeSafe = true) {
   await changeOrderStatus({
     module, flow, id, to: 'cancelled', actorId, reason,
     alsoSave: async (tx, before) => {
       const row = { ...(await lock(tx, id)), order: before }
+      if (!isUpgradeSafe) await refuseDuringUpgrade(tx, id)
       const refundPaise = refundOf(row)
       await tx.fitnessMembership.update({
         where: { orderId: id }, data: { refundPaise, ...(row.paymentStatus === 'due' ? { paymentStatus: 'not_needed' } : {}) },
@@ -334,7 +423,7 @@ export async function cancelOwn(customerId: string, id: string, reason: string) 
     const { canCancel, cancelRefundPaise } = cancelOf(row, today())
     if (!canCancel) throw ApiError.conflict('This membership cannot be cancelled. You can use it until it ends.', 'NOT_ALLOWED')
     return cancelRefundPaise
-  })
+  }, false)
   return get({ customerId }, id)
 }
 
@@ -355,19 +444,34 @@ export async function endFor(id: string, staffId: string, reason: string) {
 
 /* ---------- The door ---------- */
 
-export async function checkIn(scope: Scope, id: string) {
+/** At this venue, or at another one the plan names. The visit is counted while the membership is locked, so twice at once is once. */
+export async function checkIn(venueId: string, id: string) {
   await settle(id)
-  const row = await find(scope, id)
+  const row = await find('all', id)
+  const rules = rulesOf(row)
+  if (row.venueId !== venueId && !rules.branches.includes(venueId)) throw ApiError.notFound('Membership')
   if (!['active', 'frozen'].includes(row.order.status)) throw ApiError.conflict('This membership is not active.', 'NOT_ACTIVE')
-  const problem = membershipProblem(termOf(row, row.venue.closures), today())
+  const day = today()
+  const problem = membershipProblem(termOf(row, row.venue.closures), day)
   if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
-  return db.fitnessVisit.create({ data: { venueId: row.venueId, orderId: id, customerName: row.customerName, what: row.planName } })
+  const start = startOfDay(day)
+  const now = new Date()
+  return db.$transaction(async (tx) => {
+    await lock(tx, id)
+    const [visitsToday, inAll, slot] = await Promise.all([
+      tx.fitnessVisit.count({ where: { orderId: id, createdAt: { gte: start } } }), rules.totalVisits ? tx.fitnessVisit.count({ where: { orderId: id } }) : 0,
+      rules.needsSlot ? tx.fitnessBooking.count({ where: { venueId, membershipId: id, session: { category: 'gym_slot' }, startsAt: { lte: new Date(now.getTime() + CHECK_IN_BEFORE_MINUTES * MINUTE) }, endsAt: { gt: now }, order: { status: { in: ['confirmed', 'checked_in'] } } } }) : 1,
+    ])
+    const why = visitProblem(rules, { today: visitsToday, inAll, hasSlot: slot > 0 }, now)
+    if (why) throw ApiError.conflict(why, 'NO_VISIT')
+    return tx.fitnessVisit.create({ data: { venueId, orderId: id, customerName: row.customerName, what: row.planName } })
+  })
 }
 
 /* ---------- What the clock does ---------- */
 
 /** Told this many days before the last day, but not at night. */
-const REMIND_DAYS = [7, 1]
+const REMIND_DAYS = [7, 3, 1]
 const REMIND_FROM_HOUR = 9
 const hourIn = (at: Date) => Number(at.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }))
 
@@ -393,14 +497,14 @@ async function remind(row: Row, now: Date) {
 
 export async function overdue(now = new Date()): Promise<(() => Promise<unknown>)[]> {
   const day = toDate(dayIn(now))
-  const isPaid = { paymentStatus: 'paid' }
-  const [unpaid, changed, orphans, ending] = await Promise.all([
+  const isPaid = { paymentStatus: { in: ['paid', 'offline', 'not_needed'] } }
+  const [unpaid, changed, orphans, ending, upgraded] = await Promise.all([
     db.fitnessMembership.findMany({ where: { paymentStatus: 'due', payBy: { lt: now }, order: { status: 'awaiting_payment' } }, take: 500 }),
     db.fitnessMembership.findMany({
       where: {
         ...isPaid,
         OR: [
-          { order: { status: 'awaiting_payment' } },
+          { paymentStatus: 'paid', order: { status: 'awaiting_payment' } },
           { order: { status: 'active' }, endDay: { lt: day } },
           { order: { status: 'active' }, freezeFrom: { lte: day }, freezeTo: { gte: day } },
           { order: { status: 'frozen' }, freezeTo: { lt: day } },
@@ -415,6 +519,7 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
       select: { membershipId: true }, distinct: ['membershipId'], take: 500,
     }),
     endingSoon(now),
+    db.fitnessUpgrade.findMany({ where: { to: { order: { status: 'active' } }, from: { order: { status: { in: ['active', 'frozen'] } } } }, take: 500 }),
   ])
   return [
     ...unpaid.map(({ orderId }) => () =>
@@ -424,6 +529,7 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
       })
     ),
     ...changed.map(({ orderId }) => () => settle(orderId)),
+    ...upgraded.map(({ toId }) => () => finishUpgrade(toId)),
     ...orphans.map(({ membershipId }) => () => cancelAll({ membershipId }, 'The membership has ended.')),
     ...ending.map((row) => () => remind(row, now)),
   ]

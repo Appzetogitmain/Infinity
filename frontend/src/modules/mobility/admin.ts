@@ -65,7 +65,7 @@ export const mobilityAdmin: ModuleAdmin = {
       pages: [
         { slug: 'drivers', label: 'All Drivers', Content: TaxiDriversPage },
         { slug: 'drivers/requests', label: 'New Join Requests', Content: JoinRequestsPage },
-        { slug: 'drivers/services', label: 'Allowed Services', Content: DriverServicesPage },
+        { slug: 'drivers/services', label: 'Chosen Services', Content: DriverServicesPage },
         { slug: 'drivers/active', label: 'Active Drivers', Content: ActiveDriversPage },
         { slug: 'drivers/ratings', label: 'Driver Ratings', Content: RatingsPage },
         { slug: 'drivers/documents', label: 'Required Documents Setup', columns: 'Document;Required;Has an expiry date;Status;Action', action: 'Add Document' },

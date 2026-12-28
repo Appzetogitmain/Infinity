@@ -1,7 +1,7 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { groups, links, moduleNames, type AdminGroup, type AdminLink } from './menu'
+import { links, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
 import { moduleAdmins, pathOf } from './modules'
 
@@ -54,7 +54,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
 
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
-    ? [{ heading: '', entries: links }, { heading: 'Management', entries: groups }]
+    ? [{ heading: '', entries: links }, ...sections.map((section) => ({ heading: section.heading, entries: section.links }))]
     : admin
       ? moduleSections(admin, activeModule.name)
       : [{ heading: '', entries: [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }] }]

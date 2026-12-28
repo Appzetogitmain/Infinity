@@ -23,6 +23,10 @@ export function saveSession(session: Session) {
   return storage.setItem('session', JSON.stringify(session))
 }
 
+/** Whether the captain was already asked on this phone which jobs they take. */
+export const wasAskedForJobs = async (accountId: string) => (await storage.getItem(`jobs-${accountId}`)) === 'yes'
+export const saveAskedForJobs = (accountId: string) => storage.setItem(`jobs-${accountId}`, 'yes')
+
 /** Logs out here even when the server cannot be reached. */
 export async function clearSession() {
   void api('/accounts/logout', z.null(), { method: 'POST' }).catch(() => undefined)

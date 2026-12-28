@@ -10,7 +10,7 @@
 - Food and Grocery admin pages connected to the API, except "Application Support Deposit" in Food. Fitness is on its branch. The other modules show "Coming soon".
 - Shared parts for admin pages: `src/admin/look.tsx` (toolbar, table, tabs, switches, windows, photo field), `src/admin/metrics.tsx` (coloured boxes of a dashboard) and `src/admin/exports.ts` (print and CSV)
 - Taxi section in the admin panel, connected to the API, except the pages marked "Screen only" (bulk uploads, deletion requests, required documents, driver duty report, push notifications and legal pages)
-- Admin page "Partner Applications" (`src/admin/partners`): what partners sent from the Vendor app, each document to view, approve or reject, approve or send back the partner, and the list of documents asked for each service. Checked with stand-in API answers only.
+- Admin panel layout: **Global** has only what every module shares: Customers (all orders of every module, block or unblock), Captains, Partner Documents, Categories, Roles. The Global sidebar has headings with their pages listed open (`sections` in `src/admin/menu.ts`), no dropdown groups. Each module has its own partners and orders: "Vendor App Sign-ups" in Food (restaurants), Grocery (sellers), Fitness, Pet Care and Beauty; "Partner Sign-ups" and "Contact Messages" for the six modules without an admin of their own (`src/admin/basicModules.ts`). The Dashboard shows where sign-ups are waiting. There is no global Partner Applications, Vendors or Orders page any more.
 - Developer panel: login, system health, module switches and keys
 - Developer panel page "Order Sounds": hear, choose, add and delete the sound that rings for a new order. Checked in a browser with stand-in API answers, not yet against the real server.
 - Beauty admin pages: dashboard, visits, salons with approval and commission, settings. Tried in a browser with stand-in API answers only.
@@ -29,6 +29,10 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: the captain pages of Food (Delivery Partners and their settlements) and of Grocery (Delivery Management) are in Global > Captains now (`src/admin/captainPages.ts`); old addresses redirect (`movedPages.ts`). The Taxi section keeps its driver pages. The pages still use the Food and Grocery APIs, so they need those modules switched on.
+- 2026-12-28, shubhamjamliya: the captain pages (Global and Taxi) only show the chosen services; the admin no longer ticks them. This replaces the earlier entry about ticking on approval.
+- 2026-12-28, shubhamjamliya: Global > Captains shows delivery beside the ride ticks, and approving a captain there now ticks all ride services. Approving in the Food, Grocery or Taxi pages does not. No server change.
+- 2026-12-28, shubhamjamliya: rearranged the admin panel by module and added Global > Customers and Captains. The module admin menus of Food, Grocery, Fitness, Pet Care and Beauty got one or two entries each. Typecheck and lint pass; not clicked through in a browser.
 - 2026-12-28, pet care developer: Pet Care pages for boarding, daycare and missing updates, and the boarding rules under Prices & Rules. Checked in a browser with a stand-in for the database.
 - 2026-12-28, pet care developer: Pet Care pages for bookings, walks, incidents, reviews, partner payments, and prices and rules. Checked in a browser with a stand-in for the database.
 - 2026-12-28, rituRajsinghchouhan: Beauty admin: a page for packages, products and courses, the check of a clinic licence for laser, and three new settings.

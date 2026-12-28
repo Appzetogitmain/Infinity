@@ -37,6 +37,8 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: captains choose their jobs (`PUT /driver/jobs`); the admin route `PUT /admin/drivers/:id/services` is removed. `readyDriver` and `onlineDriversNear` check the job, also for Food and Grocery. `driverSchema` has a new field `deliveries`. Data migration `20261231100000_captain_jobs` gives existing captains Food and Grocery delivery: **not applied**, and without it they get no delivery requests on the new backend. Needs the head's review.
+- 2026-12-28, shubhamjamliya: added the admin API for platform customers, `core/customers` (`/admin/customers`: list, detail with orders of all modules, block and unblock), contract `shared/contracts/customers.ts`. No database change. Its database test has run only on GitHub, if at all. Needs the head's review.
 - 2026-12-28, pet care developer: one more table in `pet-care.prisma` for daycare trials. The migration `20261231090000_pet_daycare` only adds, and has not run on any database.
 - 2026-12-28, pet care developer: one relation line for boarding stays on `Order` in `core.prisma`, and 5 new tables in `pet-care.prisma`. The migration `20261230090000_pet_stays` only adds, and has not run on any database. No core code changed.
 - 2026-12-28, pet care developer: a new job `pet-care.time-limits` in `backend/src/jobs/index.ts` runs each minute. It needs the tables of `20261229090000_pet_care`, which has not run on any database. No core code changed.

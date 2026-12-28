@@ -19,12 +19,14 @@ export function ProfileScreen({
   online,
   onDeliveryHelp,
   onLogout,
+  onServices,
 }: {
   driver: Driver
   mode: Mode
   online: boolean
   onDeliveryHelp: () => void
   onLogout: () => void
+  onServices: () => void
 }) {
   const { open } = useTaxi()
   const insets = useSafeAreaInsets()
@@ -32,7 +34,7 @@ export function ProfileScreen({
   const vehicle = vehicleOf(driver.vehicleType)
   const isRides = mode === 'rides'
   const mine = services.filter((service) => modeOfService(service) === mode).map((service) => serviceNames[service])
-  const work = isRides ? mine : ['Food', 'Grocery', ...mine]
+  const work = isRides ? mine : [...driver.deliveries.map((job) => ({ food: 'Food', grocery: 'Grocery', beauty: 'Beauty' })[job]), ...mine]
   const askLogout = () =>
     Alert.alert(
       'Log out?',
@@ -87,10 +89,11 @@ export function ProfileScreen({
               <Row
                 icon={icons.route}
                 label="You can take"
-                value={work.join(', ') || 'No rides yet. Ask our team.'}
+                value={work.join(', ') || 'Nothing switched on'}
               />
             </Card>
           </Appear>
+          <Entry icon={icons.route} onPress={onServices} text="Choose the rides and deliveries you take" title="My services" />
           <Entry icon={icons.shield} onPress={() => open({ name: 'safety' })} text="Emergency help and people you trust" title="Safety" />
           <Entry icon={icons.headset} onPress={() => open({ name: 'help' })} text="Write to our team" title="Help" />
           {isRides ? (

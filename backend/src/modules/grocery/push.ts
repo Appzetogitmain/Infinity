@@ -40,7 +40,7 @@ export const closeStore = (orderId: string) => pushClosed(orderId, () => owner(o
 
 /** Online delivery partners near the store who have no Grocery order in hand. */
 async function partnersFor(row: Awaited<ReturnType<typeof load>>, radiusKm: number, maxAgeMs: number) {
-  const near = await onlineDriversNear(row.store, radiusKm, maxAgeMs)
+  const near = await onlineDriversNear(row.store, radiusKm, 'grocery', maxAgeMs)
   const busy = await db.groceryOrder.findMany({
     where: { driverId: { in: near }, order: { status: { notIn: finalStates } } },
     select: { driverId: true },

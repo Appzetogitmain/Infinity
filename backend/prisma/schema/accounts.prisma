@@ -79,7 +79,7 @@ model Driver {
   /// "pending", "approved" or "rejected".
   status          String    @default("pending")
   rejectionReason String    @default("") @map("rejection_reason")
-  /// What an admin allows this driver to do: "ride", "parcel" or "outstation". Food does not check it yet.
+  /// The jobs the captain switched on: "ride", "parcel", "outstation", "food" and "grocery".
   services        String[]  @default([])
   isOnline        Boolean   @default(false) @map("is_online")
   latitude        Float?

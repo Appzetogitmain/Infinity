@@ -4,9 +4,13 @@ import {
   decisionSchema,
   driverApplicationSchema,
   driverPresenceSchema,
-  driverServicesSchema,
+  deliveryServices,
+  driverJobs,
+  driverJobsSchema,
+  driverServices,
   driverStatuses,
   type DriverDto,
+  type DriverJob,
 } from '@contracts/accounts'
 import { db } from '../../config/database'
 import type { Account, Driver } from '../../generated/prisma/client'
@@ -29,7 +33,8 @@ const toDriverDto = (driver: Driver & { account: Account }): DriverDto => ({
   insuranceUntil: dayOf(driver.insuranceUntil),
   status: driver.status as DriverDto['status'],
   rejectionReason: driver.rejectionReason,
-  services: driver.services as DriverDto['services'],
+  services: driverServices.filter((job) => driver.services.includes(job)),
+  deliveries: deliveryServices.filter((job) => driver.services.includes(job)),
   isOnline: driver.isOnline,
   createdAt: driver.createdAt.toISOString(),
 })
@@ -37,14 +42,14 @@ const toDriverDto = (driver: Driver & { account: Account }): DriverDto => ({
 const find = (accountId: string) =>
   db.driver.findUnique({ where: { accountId }, include: { account: true } })
 
-/** The driver, only when an admin has approved them (for this service) and they are online. For taking a job. */
-export async function readyDriver(accountId: string, service?: DriverDto['services'][number]) {
+/** The driver, only when an admin has approved them them, the job is switched on by the driver and they are online. For taking a job. */
+export async function readyDriver(accountId: string, job?: DriverJob) {
   const driver = await db.driver.findUnique({ where: { accountId } })
   if (driver?.status !== 'approved') {
     throw new ApiError(403, 'Your driver account is not approved yet.', 'DRIVER_NOT_APPROVED')
   }
-  if (service && !driver.services.includes(service)) {
-    throw new ApiError(403, 'You are not approved for this service.', 'SERVICE_NOT_APPROVED')
+  if (job && !driver.services.includes(job)) {
+    throw new ApiError(403, 'You switched this service off. Turn it on under "My services" in your profile.', 'SERVICE_NOT_APPROVED')
   }
   if (!driver.isOnline) throw ApiError.conflict('Go online first.', 'DRIVER_OFFLINE')
   return driver
@@ -71,8 +76,16 @@ export const driverRoutes = Router()
     const again = { ...vehicle, status: 'pending', rejectionReason: '' }
     await db.$transaction([
       db.account.update({ where: { id: accountId }, data: { name } }),
-      db.driver.upsert({ where: { accountId }, create: { accountId, ...vehicle }, update: again }),
+      db.driver.upsert({ where: { accountId }, create: { accountId, ...vehicle, services: [...driverJobs] }, update: again }),
     ])
+    res.json({ success: true, data: toDriverDto((await find(accountId))!) })
+  })
+  /** The captain's own choice of jobs. A running ride or delivery goes on when its job is switched off. */
+  .put('/jobs', async (req, res) => {
+    const accountId = accountOf(res).id
+    const services = [...new Set(parse(driverJobsSchema, req.body).jobs)]
+    const { count } = await db.driver.updateMany({ where: { accountId }, data: { services } })
+    if (!count) throw ApiError.notFound('Driver')
     res.json({ success: true, data: toDriverDto((await find(accountId))!) })
   })
   .put('/presence', async (req, res) => {
@@ -101,14 +114,6 @@ export const adminDriverRoutes = Router()
     // Licence numbers are private, so every look is recorded.
     if (drivers.length) await recordAudit(staffOf(res).id, 'driver.list', 'driver')
     res.json({ success: true, data: drivers.map(toDriverDto) })
-  })
-  .put('/:id/services', async (req, res) => {
-    const { id } = parse(idSchema, req.params)
-    const services = [...new Set(parse(driverServicesSchema, req.body).services)]
-    const { count } = await db.driver.updateMany({ where: { accountId: id }, data: { services } })
-    if (!count) throw ApiError.notFound('Driver')
-    await recordAudit(staffOf(res).id, 'driver.services', 'driver', id, { services })
-    res.json({ success: true, data: toDriverDto((await find(id))!) })
   })
   .post('/:id/decision', async (req, res) => {
     const { id } = parse(idSchema, req.params)

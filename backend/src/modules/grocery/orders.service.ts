@@ -398,7 +398,7 @@ const notHeld = (order: GroceryOrderDto): GroceryOrderDto => ({
 
 /** Accepted orders near the partner that nobody has taken, nearest first. None while the partner holds one. */
 export async function offers(accountId: string) {
-  const { latitude, longitude, locatedAt } = await readyDriver(accountId)
+  const { latitude, longitude, locatedAt } = await readyDriver(accountId, 'grocery')
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
@@ -420,7 +420,7 @@ export async function offers(accountId: string) {
 
 /** Only one delivery partner gets the order, even when several tap at the same moment. */
 export async function accept(accountId: string, id: string) {
-  await readyDriver(accountId)
+  await readyDriver(accountId, 'grocery')
   const taken = () => ApiError.conflict('This order is no longer available.', 'ORDER_TAKEN')
   await db.$transaction(async (tx) => {
     // Two accepts by one partner wait for each other, so they cannot end up holding two orders.

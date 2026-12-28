@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import { driverSchema, driverServices, type Decision, type DriverDto } from '@shared/contracts/accounts'
+import { driverSchema, type Decision, type DriverDto } from '@shared/contracts/accounts'
 import { passengerSchema, reviewSchema, taxiDriverSchema, type TaxiDriverDto } from '@shared/contracts/mobility'
 import { adminWithdrawalSchema, walletSchema } from '@shared/contracts/payments'
 import { Section } from '../../../admin/ui'
@@ -15,25 +15,6 @@ import { api, mapLink, serviceNames } from './api'
 const rated = (rating: number | null) => (rating === null ? 'None yet' : `${rating.toFixed(1)} of 5`)
 
 /* ---------- Drivers ---------- */
-
-/** What a driver may do. Without a tick they get no rides. */
-function Services({ driver, busy, onSave }: { driver: DriverDto; busy: boolean; onSave: (services: string[]) => void }) {
-  return (
-    <span className="flex gap-3">
-      {driverServices.map((service) => (
-        <label key={service} className="flex items-center gap-1 text-xs">
-          <input
-            type="checkbox"
-            disabled={busy}
-            checked={driver.services.includes(service)}
-            onChange={(e) => onSave(e.target.checked ? [...driver.services, service] : driver.services.filter((one) => one !== service))}
-          />
-          {serviceNames[service]}
-        </label>
-      ))}
-    </span>
-  )
-}
 
 const validity = ({ licenceUntil, insuranceUntil }: DriverDto) =>
   [licenceUntil && `Until ${licenceUntil}`, insuranceUntil && `insurance until ${insuranceUntil}`].filter(Boolean).join(', ')
@@ -56,7 +37,7 @@ const applicationsPage = (statuses: DriverDto['status'][]) =>
           <>
             <ActionError error={error} />
             <DataTable
-              columns={['Name', 'Vehicle', 'Licence', 'Applied', 'Status', 'May do', 'Action']}
+              columns={['Name', 'Vehicle', 'Licence', 'Applied', 'Status', 'Ride services', 'Action']}
               tools={statuses.length > 1 && statuses.map((value) => (
                 <button key={value} type="button" aria-pressed={value === status} className={`${smallButton} ${value === status ? 'bg-neutral-900 text-white hover:bg-neutral-900' : ''}`} onClick={() => setStatus(value)}>
                   {words(value)}
@@ -71,7 +52,7 @@ const applicationsPage = (statuses: DriverDto['status'][]) =>
                   <Two top={driver.licenceNumber || 'Not given'} bottom={validity(driver)} />,
                   dateTime(driver.createdAt),
                   <Two top={<Badge value={driver.status} />} bottom={driver.rejectionReason} />,
-                  <Services driver={driver} busy={busy} onSave={(services) => void send(`${driver.accountId}/services`, 'PUT', { services })} />,
+                  driver.services.map((service) => serviceNames[service]).join(', ') || 'Nothing switched on',
                   <Decide busy={busy} isApproved={driver.status === 'approved'} onDecide={(answer: Decision) => void send(`${driver.accountId}/decision`, 'POST', answer)} />,
                 ],
               }))}

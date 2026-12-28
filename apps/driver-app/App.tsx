@@ -8,13 +8,14 @@ import { LoginScreen } from './src/LoginScreen'
 import { ProfileScreen } from './src/ProfileScreen'
 import { RequestBar } from './src/RequestBar'
 import { ReviewScreen } from './src/ReviewScreen'
+import { FirstJobsScreen, ServicesScreen } from './src/ServicesScreen'
 import { SignUpScreen } from './src/SignUpScreen'
 import { Splash } from './src/Splash'
 import { TabBar } from './src/TabBar'
 import type { Tab } from './src/TabBar'
 import { TopBar } from './src/TopBar'
 import { api, onSessionExpired } from './src/api'
-import { clearSession, loadDriver, loadSession, saveSession } from './src/auth'
+import { clearSession, loadDriver, loadSession, saveAskedForJobs, saveSession, wasAskedForJobs } from './src/auth'
 import type { Driver, Session } from './src/auth'
 import { DeliveryPage } from './src/delivery/DeliveryPage'
 import { DeliveryHelp, DeliveryTicket } from './src/delivery/Help'
@@ -101,6 +102,11 @@ function Member({ initial, session, onLogout }: { initial: Driver | null | undef
   const [error, setError] = useState('')
   const [isChanging, setIsChanging] = useState(false)
   const isWaiting = driver?.status === 'pending'
+  const [asked, setAsked] = useState<boolean>() // undefined while the phone is read
+  const approvedId = driver?.status === 'approved' ? driver.accountId : undefined
+  useEffect(() => {
+    if (approvedId) wasAskedForJobs(approvedId).then(setAsked, () => setAsked(false))
+  }, [approvedId])
 
   const load = useCallback(
     () =>
@@ -141,6 +147,21 @@ function Member({ initial, session, onLogout }: { initial: Driver | null | undef
   }
   if (driver.status !== 'approved') {
     return <ReviewScreen driver={driver} onChange={() => setIsChanging(true)} onLogout={onLogout} />
+  }
+  if (asked === undefined) return null
+  if (!asked) {
+    return (
+      <FirstJobsScreen
+        driver={driver}
+        onDone={(next) => {
+          setDriver(next)
+          setAsked(true)
+          // Failing to save only means the question comes once more.
+          saveAskedForJobs(next.accountId).catch(() => undefined)
+        }}
+        onSkip={() => setAsked(true)}
+      />
+    )
   }
   return <Approved driver={driver} onDriver={setDriver} onLogout={onLogout} onRefused={load} session={session} />
 }
@@ -201,9 +222,9 @@ function Approved({
   const [tab, setTab] = useState<Tab>('home')
   const insets = useSafeAreaInsets()
   const goHome = useCallback(() => setTab('home'), [])
-  const [routes, setRoutes] = useState<(Route | DeliveryRoute)[]>([])
+  const [routes, setRoutes] = useState<(Route | DeliveryRoute | { name: 'services' })[]>([])
   const back = useCallback(() => setRoutes((now) => now.slice(0, -1)), [])
-  const open = useCallback((route: Route | DeliveryRoute) => setRoutes((now) => [...now, route]), [])
+  const open = useCallback((route: Route | DeliveryRoute | { name: 'services' }) => setRoutes((now) => [...now, route]), [])
   const route = routes.at(-1)
   useBack(route || tab === 'home' ? undefined : goHome)
 
@@ -334,6 +355,8 @@ function Approved({
         return <Safety />
       case 'invite':
         return <Invite />
+      case 'services':
+        return <ServicesScreen driver={driver} onBack={back} onSaved={onDriver} />
       case 'delivery':
         return <DeliveryDetail business={route.business} id={route.id} onBack={back} onOpen={open} />
       case 'deliveryHelp':
@@ -377,6 +400,7 @@ function Approved({
             mode={mode}
             onDeliveryHelp={() => open({ name: 'deliveryHelp' })}
             onLogout={() => void logout()}
+            onServices={() => open({ name: 'services' })}
             online={duty.isOnline}
           />
         )

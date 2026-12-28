@@ -6,6 +6,7 @@ import { PanelApp } from '../shell/PanelApp'
 import { adminSession } from '../shell/session'
 import { AdminLayout } from './AdminLayout'
 import { captainPages } from './captainPages'
+import { customerPages } from './customerPages'
 import { AdminPage } from './ui'
 import { Categories } from './Categories'
 import { AdminComingSoon } from './ComingSoon'
@@ -42,6 +43,17 @@ export function AdminPanel() {
       <Route path="categories" element={<Categories />} />
       <Route path="customers" element={<Customers />} />
       <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
+      {customerPages.map(([path, title, Content]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow="Customers" title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
       {captainPages.map(([path, title, Content]) => (
         <Route
           key={path}

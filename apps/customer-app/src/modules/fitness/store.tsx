@@ -5,6 +5,8 @@ import type { GestureResponderEvent } from 'react-native'
 import { z } from 'zod'
 import { activitySchema, bookingSchema, membershipSchema } from '@shared/contracts/fitness'
 import type { ActivityId, Category } from '@shared/contracts/fitness'
+import { packageSchema } from '@shared/contracts/fitness/services'
+import type { ServiceId } from '@shared/contracts/fitness/services'
 import { api } from '../../api'
 import type { User } from '../../auth'
 import { TAB_SPACE } from '../../kit/look'
@@ -13,9 +15,12 @@ import { useLoad } from '../../kit/useLoad'
 import { readSaved, storage } from '../../storage'
 
 export type Route =
-  | { name: 'bookings' | 'memberships' | 'gyms' | 'map' | 'activities' | 'trainers' | 'courts' }
+  | { name: 'bookings' | 'memberships' | 'gyms' | 'map' | 'activities' | 'trainers' | 'courts' | 'batches' | 'progress' }
+  | { name: 'offers'; service?: ServiceId }
+  | { name: 'choose'; venueId: string; service: ServiceId; offer?: { id: string; isHome: boolean; name: string }; packageId?: string }
+  | { name: 'slots'; id: string; offer?: { id: string; isHome: boolean; name: string } | undefined; packageId?: string | undefined; moving?: string }
   | { name: 'classes'; id?: Category }
-  | { name: 'venue' | 'booking' | 'membership' | 'slots'; id: string }
+  | { name: 'venue' | 'booking' | 'membership' | 'package' | 'receipt'; id: string }
 const HEARTS = 'fitness:saved'
 const tabPages: Route['name'][] = ['classes', 'bookings', 'memberships']
 
@@ -30,6 +35,8 @@ export type Props = {
 const activitiesSchema = z.array(activitySchema)
 const bookingsSchema = z.array(bookingSchema)
 const membershipsSchema = z.array(membershipSchema)
+const packagesSchema = z.array(packageSchema)
+const fetchPackages = () => api('/fitness/packages', packagesSchema)
 const fetchActivities = () => api('/fitness/activities', activitiesSchema)
 const fetchBookings = () => api('/fitness/bookings', bookingsSchema)
 const fetchMemberships = () => api('/fitness/memberships', membershipsSchema)
@@ -40,6 +47,7 @@ function useFitnessState({ user, onClose, onLocation, onNotifications }: Props) 
   // Asked again every half minute: a place from the waitlist is offered for a short time, and no push tells of it yet.
   const bookings = useLoad(fetchBookings, 30_000, 'fitness:bookings')
   const memberships = useLoad(fetchMemberships, 60_000, 'fitness:memberships')
+  const packages = useLoad(fetchPackages, 60_000, 'fitness:packages')
   const activities = useLoad(fetchActivities, 0, 'fitness:activities')
   // The hearts are kept on this phone only.
   const [saved, setSaved] = useState<readonly string[]>([])
@@ -62,13 +70,14 @@ function useFitnessState({ user, onClose, onLocation, onNotifications }: Props) 
     onNotifications,
     bookings,
     memberships,
+    packages,
     tab,
     /** The room the bar takes at the bottom of the screen. 0 when it is hidden. */
     tabSpace: tab ? TAB_SPACE : 0,
     user,
     place: user.place,
     /** After something was booked, paid or changed. */
-    refresh: () => void Promise.all([bookings.reload(), memberships.reload()]),
+    refresh: () => void Promise.all([bookings.reload(), memberships.reload(), packages.reload()]),
     onClose: () => {
       Keyboard.dismiss()
       onClose()

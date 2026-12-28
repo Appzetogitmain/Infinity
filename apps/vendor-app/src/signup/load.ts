@@ -19,6 +19,8 @@ const businesses: readonly (readonly [PartnerService, string])[] = [
   ['restaurant', '/food/partner/restaurants'],
   ['seller', '/grocery/partner/stores'],
   ['fitness', '/fitness/partner/venues'],
+  // Someone invited to work at a gym accepts inside Fitness and needs no papers of their own.
+  ['fitness', '/fitness/partner/invites'],
   ['pet-care', '/pet-care/partner/providers'],
   ['beauty', '/beauty/partner/salons'],
 ]

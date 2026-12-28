@@ -27,6 +27,7 @@ import { FoodModule } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
 import { MobilityModule } from './src/modules/mobility'
 import { PetCareModule } from './src/modules/pet-care'
+import { useNotices } from './src/notices'
 import { AT_HOME, lineOf, metresBetween, titleOf, upToBuilding } from './src/places'
 import { applyTheme } from './src/ui'
 
@@ -74,6 +75,7 @@ export default function App() {
 
   // Once the home page has settled.
   const isHome = !!user && !login
+  useNotices(isHome)
   useEffect(() => {
     if (!isHome) return
     const timer = setTimeout(warmGrocery, 1500)

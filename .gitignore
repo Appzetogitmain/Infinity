@@ -8,11 +8,8 @@ backend/storage/
 *.log
 .DS_Store
 .idea/
-.vscode/
 
 # Secrets
-.env
-.env.*
 !.env.example
 google-services.json
 GoogleService-Info.plist
@@ -29,3 +26,4 @@ keystore.properties
 deploy/backups/
 *.dump
 *firebase-adminsdk*.json
+config.bat

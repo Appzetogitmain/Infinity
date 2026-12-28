@@ -30,7 +30,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 - Run the five migrations with the next deploy, after a backup, then follow [the test guide](../../modules/M08-pet-care-testing.md) with the real database, on phones, with an online payment, a walk and a trip outdoors
 - An admin sets the prices of walks and of transport. They are 0, so neither is offered until then
-- Push messages to customers. Until then they see news only while the app is open
+- Push messages to customers, with `pushNotice` of core, which exists since 2026-12-28. Pet Care does not use it yet, so they see news only while the app is open
 - Photos and tracking for the Vendor app on iOS
 - The Pet Care words in the language lists of the Vendor app. Farm vets see English until then
 - The open questions: helpline number, travel fee, lawyer for the insurance texts, how long adoption answers are kept
@@ -39,7 +39,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 - **The migrations `20261229090000_pet_care`, `20261230090000_pet_stays`, `20261231090000_pet_daycare`, `20270101090000_pet_packs` and `20270102090000_pet_care_rest` have not run on any live or development database.** The pet care developer reports that Ankit agreed to all of Pet Care on 2026-12-28. They only add tables and columns. `deploy.sh` makes a backup and then runs waiting migrations. Without the tables every Pet Care page shows an error
 - The head should still look at the shared files: three relation lines in `core.prisma`, `backend/src/jobs/index.ts`, the files that register the module, and the Android part of the Vendor app
-- Push messages to customers and SMS with own words are missing in core. A vet has to confirm the needed vaccinations
+- SMS with own words is missing in core. A vet has to confirm the needed vaccinations
 - An insurance contact shows as ₹0 in the push to the partner, and notes of a farm vet that were not sent are lost when the login ends (`storage.clear()`). Both are in shared code
 
 ## Log

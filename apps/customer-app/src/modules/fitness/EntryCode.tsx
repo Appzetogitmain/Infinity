@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { entryCodeSchema } from '@shared/contracts/fitness'
 import { api } from '../../api'
@@ -6,6 +6,7 @@ import { useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { Btn, Failed, Loading, Sheet, text, v, Words } from './parts'
 import { useTimeLeft } from './Pay'
+import { qrRows } from './qr'
 
 /** "Show entry code" and the sheet with it. `onClose` reads the booking again: it may have been used. */
 export function EntryCode({ kind, id, onClose }: { kind: 'booking' | 'membership'; id: string; onClose: () => void }) {
@@ -44,14 +45,35 @@ function Code({ kind, id }: { kind: 'booking' | 'membership'; id: string }) {
   if (!data) return <Loading />
   return (
     <View style={styles.page}>
+      <Qr text={data.code} />
       <Label accessibilityLabel={data.code.split('').join(' ')} style={styles.code}>{`${data.code.slice(0, 3)} ${data.code.slice(3)}`}</Label>
       <Words style={text.small}>{left ? `Changes in ${left}` : 'Getting a new code...'}</Words>
-      <Words style={styles.words}>Tell this code to the person at the entrance. It works once, so a picture of it is no use to anyone.</Words>
+      <Words style={styles.words}>Show this to the person at the entrance, or read out the 6 digits. It works once, so a picture of it is no use to anyone.</Words>
     </View>
   )
 }
 
+/** Always black on white with a white edge, so every scanner reads it. */
+function Qr({ text: value }: { text: string }) {
+  const rows = useMemo(() => qrRows(value), [value])
+  return (
+    <View accessibilityLabel="QR code for the entrance" accessibilityRole="image" accessible style={styles.qr}>
+      {rows.map((row, y) => (
+        <View key={y} style={styles.row}>
+          {row.map(({ dark, length }, x) => (
+            <View key={x} style={{ backgroundColor: dark ? '#000000' : '#FFFFFF', height: DOT, width: DOT * length }} />
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+}
+/** Whole points, so no thin lines show between the squares. */
+const DOT = 9
+
 const styles = StyleSheet.create({
+  qr: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: DOT * 4 - 8 },
+  row: { flexDirection: 'row' },
   page: { alignItems: 'center', gap: 10, paddingVertical: 12 },
   code: { backgroundColor: v.tint, borderRadius: 20, color: v.dark, fontSize: 44, fontVariant: ['tabular-nums'], fontWeight: '800', letterSpacing: 4, overflow: 'hidden', paddingHorizontal: 24, paddingVertical: 16 },
   words: { textAlign: 'center' },

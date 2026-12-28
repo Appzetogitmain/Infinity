@@ -3,11 +3,14 @@ import type { Tab } from '../../kit/look'
 import { Stack } from '../../kit/pages'
 import { Page } from '../../kit/parts'
 import { BookingPage, Bookings } from './Bookings'
-import { AllActivities, Browse, Gyms } from './Browse'
+import { Browse, Gyms } from './Browse'
 import { Classes } from './Classes'
 import { MembershipPage, Memberships } from './Memberships'
 import { box, icons, TabBar } from './parts'
 import { Resources, Slots } from './Slots'
+import { Batches, Choose, Offers, PackagePage, Services } from './Packages'
+import { Progress } from './Progress'
+import { Receipt } from './Receipt'
 import { FitnessProvider, useFitness } from './store'
 import type { Props, Route } from './store'
 import { Venue } from './Venue'
@@ -44,13 +47,25 @@ function Pages() {
       case 'gyms':
         return <Gyms />
       case 'activities':
-        return <AllActivities />
+        return <Services />
+      case 'offers':
+        return <Offers key={page.service ?? 'trials'} service={page.service} />
+      case 'choose':
+        return <Choose offer={page.offer} packageId={page.packageId} service={page.service} venueId={page.venueId} />
+      case 'batches':
+        return <Batches />
+      case 'package':
+        return <PackagePage id={page.id} />
+      case 'receipt':
+        return <Receipt id={page.id} />
+      case 'progress':
+        return <Progress />
       case 'trainers':
         return <Resources kind="trainer" />
       case 'courts':
         return <Resources kind="space" />
       case 'slots':
-        return <Slots id={page.id} />
+        return <Slots id={page.id} moving={page.moving} use={{ offer: page.offer, packageId: page.packageId }} />
       case 'map':
         return <VenueMap />
       case 'bookings':

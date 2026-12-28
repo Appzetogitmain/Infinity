@@ -4,8 +4,8 @@ import { logger } from '../../config/logger'
 import { getAppSettings } from '../settings/app-settings'
 
 /**
- * Push messages to the Vendor and Captain apps, through Firebase. The phone shows the request over other apps and
- * rings, also when the app is closed. Nothing is sent until the Firebase service account is saved in the developer
+ * Push messages through Firebase. In the Vendor and Captain apps the phone shows a request over other apps and rings,
+ * also when the app is closed. The Customer app gets ordinary notifications (`pushNotice`). Nothing is sent until the Firebase service account is saved in the developer
  * panel. A push is extra: it never fails or delays the order that caused it.
  */
 
@@ -58,7 +58,7 @@ async function accessToken({ client_email, private_key }: ServiceAccount) {
 }
 
 /** Sends the data to every phone these accounts are signed in on. */
-async function deliver(account: ServiceAccount, accountIds: string[], data: Record<string, string>, seconds: number) {
+async function deliver(account: ServiceAccount, accountIds: string[], message: { data: Record<string, string>; [part: string]: unknown }, seconds: number) {
   if (!accountIds.length) return
   const devices = await db.pushDevice.findMany({
     where: { session: { accountId: { in: accountIds }, expiresAt: { gt: new Date() }, account: { isActive: true } } },
@@ -71,8 +71,7 @@ async function deliver(account: ServiceAccount, accountIds: string[], data: Reco
       const response = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
         method: 'POST',
         headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-        // Data only: the app's own code then draws the card, also while it is closed.
-        body: JSON.stringify({ message: { token, data, android: { priority: 'HIGH', ttl: `${seconds}s` } } }),
+        body: JSON.stringify({ message: { token, android: { priority: 'HIGH', ttl: `${seconds}s` }, ...message } }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
       // The app was removed from that phone.
@@ -105,7 +104,8 @@ export async function pushRequest(build: () => Promise<{ to: string[]; request: 
       acceptBody: JSON.stringify(accept.body ?? {}),
       seconds: String(seconds),
     }
-    await deliver(account, built.to, data, seconds)
+    // Data only: the app's own code then draws the card, also while it is closed.
+    await deliver(account, built.to, { data }, seconds)
   } catch (error) {
     failed(error)
   }
@@ -115,7 +115,27 @@ export async function pushRequest(build: () => Promise<{ to: string[]; request: 
 export async function pushClosed(key: string, to: () => Promise<string[]>) {
   try {
     const account = await serviceAccount()
-    if (account) await deliver(account, await to(), { type: 'closed', key }, CARD_SECONDS)
+    if (account) await deliver(account, await to(), { data: { type: 'closed', key } }, CARD_SECONDS)
+  } catch (error) {
+    failed(error)
+  }
+}
+
+/** An ordinary notification, such as "A place opened". */
+export type Notice = {
+  /** A newer notice with the same key takes the place of the older one on the phone. */
+  key: string
+  title: string
+  body: string
+}
+const NOTICE_SECONDS = 3600
+
+/** Shows a notification on the phones of these accounts. Never throws: call it without waiting. */
+export async function pushNotice(to: string[], { key, title, body }: Notice) {
+  try {
+    const account = await serviceAccount()
+    // With "notification" Android draws it by itself while the app is closed.
+    if (account) await deliver(account, to, { data: { type: 'notice', key }, notification: { title, body } }, NOTICE_SECONDS)
   } catch (error) {
     failed(error)
   }

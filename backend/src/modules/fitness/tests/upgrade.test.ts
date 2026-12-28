@@ -13,6 +13,7 @@ vi.mock('@/config/database', () => ({
     fitnessMembership: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), count: vi.fn(async () => 1), update: vi.fn(), updateMany: vi.fn(async () => ({ count: 1 })) },
     fitnessUpgrade: { findUnique: vi.fn(), count: vi.fn(async () => 0) },
     fitnessPlan: { findFirst: vi.fn() },
+    fitnessVenueClosure: { findMany: vi.fn(async () => []) },
     fitnessBooking: { findMany: vi.fn(async () => []) },
     $queryRaw: vi.fn(),
   },
@@ -23,7 +24,7 @@ const today = dayIn(new Date())
 function member(status = 'active', more = {}) {
   const startDay = addDays(today, -10)
   const row = {
-    orderId: 'old', venueId: 'gym', venue: {}, planId: 'p', planName: 'Monthly', months: 1, startDay: toDate(startDay), endDay: toDate(addDays(startDay, 29)),
+    orderId: 'old', venueId: 'gym', venue: { closures: [] }, planId: 'p', planName: 'Monthly', months: 1, startDay: toDate(startDay), endDay: toDate(addDays(startDay, 29)),
     frozenDays: 0, freezeDays: 0, freezeFrom: null, freezeTo: null, joiningFeePaise: 0, refundUnused: true, paymentStatus: 'paid', refundPaise: 0, createdAt: new Date(),
     order: { status, customerId: 'asha', totalPaise: 300_000n }, ...more,
   }

@@ -396,6 +396,7 @@ export function ImageField({
   onChange,
   note = 'JPG, PNG or WebP, up to 5 MB.',
   wide = false,
+  upload = (file) => adminSession.upload(file, folder),
 }: {
   label: string
   /** What the picture is for, such as "food/banners". */
@@ -404,6 +405,8 @@ export function ImageField({
   onChange: (path: string) => void
   note?: string
   wide?: boolean
+  /** Sends the picture and gives its path. Only a page outside the admin panel needs its own. */
+  upload?: (file: File) => Promise<string>
 }) {
   const { run, busy, error } = useAction()
   return (
@@ -420,7 +423,7 @@ export function ImageField({
             className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0]
-              if (file) void run(async () => onChange(await adminSession.upload(file, folder)))
+              if (file) void run(async () => onChange(await upload(file)))
             }}
           />
         </label>

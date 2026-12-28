@@ -25,16 +25,18 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 - An admin sets the walk prices. They are 0, so no walk is offered until then
 - Push messages to customers. Until then they see news only while the app is open
 - Photos and walk tracking for the Vendor app on iOS
-- Release 2 to 4: boarding, daycare, training, food, accessories, adoption, sitting, transport, insurance, photography and livestock. They have no contracts or tables yet
+- [Release 2](../../modules/M08-pet-care.md#release-2-plan): boarding, daycare, sitting and training. Planned in 8 steps, all questions answered
+- Release 3 and 4: food, accessories, transport, photography, adoption, insurance and livestock. Not planned yet
 
 ## Blocked
 
 - **The migration `20261229090000_pet_care` has not run on any database.** Ankit must allow it, because the live site uses the same one. `deploy.sh` runs waiting migrations, so do not merge this to `main` before he agrees. Without the tables every Pet Care page shows an error. If Fitness is merged first, its migration `20261228090000_fitness` runs before this one
 - The head must review the shared files: two relation lines in `core.prisma`, `backend/src/jobs/index.ts`, the files that register the module, and the Android part of the Vendor app
-- 2 [open questions](../../modules/OPEN_QUESTIONS.md) with temporary answers: a no-show, and who sets the price of a walk
+- Release 2 needs push messages to customers and SMS with own words from core. A vet has to confirm the needed vaccinations
 
 ## Log
 
+- 2026-12-28, pet care developer: wrote the plan of Release 2 and its open questions. No code. It asks core for customer pushes and SMS, and keeps prepaid packs in the module while `core/subscriptions` is empty.
 - 2026-12-28, pet care developer: steps 3 to 6 of Release 1: services, bookings, visits, walks, incidents, reviews, earnings, payments and settings, with all their screens. The tables did not change.
 - 2026-12-26, pet care developer: step 2: the API, the pet pages, the partner registration and the admin approval. The module is now registered in the backend, both apps and the admin panel.
 - 2026-12-26, pet care developer: wrote the contracts, tables, flows and money rules of Release 1. After pulling, run `npx prisma generate` in `backend`.

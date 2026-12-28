@@ -28,6 +28,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-28, Aman: added Pet Care demo data for Indore to `infinity_dev`, which the live site uses, with `backend/src/scripts/seed-pet-care.ts`. Rows were only added, to Pet Care tables that had no partners, products or settings. `backup.sh` was not run. Nothing was deployed.
 - 2026-12-28, Ankit: Rituraj, Ratnesh and Aman may now deploy, change the server, change data and run migrations without asking each time, like Ajay and Shubham. Together they are the server team. Resets, passwords, containers and restores still need Ankit. See [Database rules](../DATABASE.md).
 - 2026-12-28, Ankit: deployed `744dd8b` to the live server, after a backup, and moved its copy of the code to `84d5609`, which changes no server code. Applied `20261230090000_pet_stays` and `20261231090000_pet_daycare`; `20261228090000_partner_signup` was already there. `20261229090000_fitness_closures` is in the database but not on `main`: whoever made it should push it.
 - 2026-12-28, Ankit: the live site moved to `infinitysuperapp.com`, with its own HTTPS certificate. The earlier domain, with the spelling mistake, is off: it has no DNS records and the server no longer answers for it. The three apps now name the new domain. **Apps built before this cannot reach the server: install new APKs.** Any key limited to the earlier domain, such as a Google Maps browser key, and Firebase's allowed domains need the new one.

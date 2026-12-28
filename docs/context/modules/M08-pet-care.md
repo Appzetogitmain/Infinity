@@ -48,6 +48,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 ## Log
 
+- 2026-12-28, pet care developer: added demo data for Indore to `infinity_dev`, so to the live site too: 32 partners across all works, 13 shop products, and prices for walks and trips in Prices & Rules. The script is `backend/src/scripts/seed-pet-care.ts`; it only adds, and can be run again. All names end in "(Demo)" and belong to the test phone of the Vendor app. No clinic has an emergency phone, on purpose, so the emergency page stays empty. The shelter has no animals yet, because their photos must be uploaded to the server.
 - 2026-12-28, pet care developer: new look of the Customer app, no pet needed to look around, and a shorter start for partners. `petId` is now optional in the searches of stays, shop products and photographers. No table changed. Most pictures are cut out of the design, and the pet care developer confirmed they may be used (`images/CREDITS.md`).
 - 2026-12-28, pet care developer: customers get a push at each important step. No table, contract, app or core file changed. A new status needs its words in `notices.ts`; a test fails when the end of an order has none.
 - 2026-12-28, pet care developer: built packs, sitting, training, shop, transport, photography, adoption, insurance and farm animals, with the migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest`, which only add. Each feature plugs in with one `<feature>.feature.ts`. After pulling, run `npx prisma generate` in `backend`.

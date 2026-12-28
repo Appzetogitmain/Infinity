@@ -12,7 +12,7 @@ const words: Record<PackState, Pick<Going, 'label' | 'tone'>> = {
 }
 
 function goingOf({ id, kind, name, status, pet, provider, left, units, endsOn, duePaise, createdAt }: PackDto): Going {
-  const unit = kind === 'training' ? 'lessons' : 'days'
+  const unit = `${kind === 'training' ? 'lesson' : 'day'}${units === 1 ? '' : 's'}`
   const isActive = status === 'active' && endsOn
   return {
     feature: 'packs', id, title: `${name} for ${pet.name}`, ...words[status], at: createdAt,

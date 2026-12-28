@@ -81,6 +81,34 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
   - 2026-12-28: awaiting_payment → active → finished, with cancelled and expired. Told by the pet care developer.
 - [x] Release 2, step 13: may trainers upload homework videos? They take much room on our server.
   - 2026-12-28: first written homework, photos and a link to a video. Told by the pet care developer.
+- [x] Release 2, step 11: whose fault costs the time of a pack?
+  - 2026-12-28: when the partner cancels, does not answer or does not come, the owner keeps the day or lesson and gets at least 14 more days. Told by the pet care developer.
+- [x] Release 2, step 12: a sitter cannot go on. What happens?
+  - 2026-12-28: that sitter names another one, who agrees first, and then the owner. Without a new one the owner ends it and gets back every visit that was not done. Told by the pet care developer.
+- [x] Release 2, step 12: until when can the owner report damage?
+  - 2026-12-28: 7 days after the end. Our team settles it out of the pay of the sitter. Told by the pet care developer.
+- [x] Release 2, step 13: what does a missed lesson cost?
+  - 2026-12-28: the first in a plan nothing, then each uses one lesson. The number is a setting. Told by the pet care developer.
+- [x] Food: what if the seller packs and never sends, or never answers a return?
+  - 2026-12-28: cancelled with a full refund after 7 days; a return is approved after 3 days without an answer, and paid back after 14 more. Told by the pet care developer.
+- [x] Food: who pays for sending a return?
+  - 2026-12-28: the buyer, unless it was damaged or wrong. Told by the pet care developer.
+- [x] Transport: Driver app or Vendor app?
+  - 2026-12-28: the Vendor app, as a Pet Care partner, until the dispatch of core knows pet tags (X-12). Told by the pet care developer.
+- [x] Transport: how is the fare made?
+  - 2026-12-28: base price and price per km, set by our admins, for the straight line times 1.3, shown before ordering. Bringing the pet back costs the way once more. Told by the pet care developer.
+- [x] Photography: how much is paid before?
+  - 2026-12-28: 30% within 24 hours after the yes. When the pet does not take part: a free second try, or half of the price back. Told by the pet care developer.
+- [x] Photography: how long are the photos kept?
+  - 2026-12-28: 365 days after the delivery, with a warning 14 days before. Told by the pet care developer.
+- [x] Adoption: how many applications, and is there an identity check?
+  - 2026-12-28: at most 10 open ones for each customer. No identity paper: the applicant confirms being an adult. Told by the pet care developer.
+- [x] Insurance: how long is a contact kept?
+  - 2026-12-28: 180 days, then the details are deleted. Withdrawing deletes them at once. Told by the pet care developer.
+- [ ] Farm animals: is the helpline number 1962 right in every state where we work?
+- [ ] Farm animals: a visit is refused because it is not safe. Is keeping the travel fee as well as the visit fee right? The PRD says only the visit fee. Built with both.
+- [ ] Insurance: a lawyer has to read the consent and the general words.
+- [ ] Adoption: how long may answers of people who were not chosen be kept? The shelter does not see them any more, but they are not deleted yet.
 
 ## M09: Warehousing & Fulfilment
 

@@ -5,7 +5,7 @@ import type { FarmOffer, FarmVisitDto } from '@shared/contracts/pet-care/livesto
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { Stack, usePages } from '../../kit/pages'
+import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
 import { AskForm, LastLook, Vets } from './LivestockAsk'
 import type { Wanted } from './LivestockAsk'
@@ -13,7 +13,7 @@ import { stateWords, visitName, whenWords } from './LivestockParts'
 import type { Again } from './LivestockParts'
 import { FarmVisit } from './LivestockVisit'
 import type { FeatureProps } from './features'
-import { Body, Btn, Failed, Header, Loading, Notice, Press, SectionHead, StatusPill, Words, box, icons, text } from './parts'
+import { Body, Btn, Failed, Header, Loading, Notice, Press, SectionHead, Stack, StatusPill, Words, box, icons, text } from './parts'
 
 const visitsSchema = z.array(farmVisitSchema)
 const fetchVisits = () => api('/pet-care/farm-visits', visitsSchema)

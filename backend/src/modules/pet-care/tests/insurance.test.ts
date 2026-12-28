@@ -1,6 +1,7 @@
 import express from 'express'
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { alertSchema, goingSchema, partnerItemSchema } from '@contracts/pet-care/features'
 import {
   adminCoverSchema, adminReferralSchema, consentTextFor, coverPageSchema, coverSchema, insurerSchema, leadNumber, partnerLeadSchema, referralPreviewSchema, referralSchema,
@@ -67,7 +68,8 @@ const own = (who = 'safe', id = insurer) => ({
   post: (at: string, body?: object) => call(who, 'post', `/partner/providers/${id}${at}`, body),
   put: (at: string, body?: object) => call(who, 'put', `/partner/providers/${id}${at}`, body),
 })
-const decide = (sentAt: string, answer: object = { decision: 'approve' }, id = insurer) => call('admin', 'post', `/admin/insurance-pages/${id}/decision`, { ...answer, sentAt })
+const nameOf = (id: string) => table('petProvider').find((row) => row.id === id)!.name as string
+const decide = (sentAt: string, answer: object = { decision: 'approve' }, id = insurer) => call('admin', 'post', `/admin/insurance-pages/${id}/decision`, { name: nameOf(id), ...answer, sentAt })
 const publish = async (who = 'safe', id = insurer, text: object = cover) => {
   const { sentAt } = coverPageSchema.parse((await own(who, id).put('/insurance-page', text)).data)
   expect((await decide(sentAt, undefined, id)).status).toBe(200)
@@ -116,6 +118,36 @@ describe('the text of a partner', () => {
     await own().put('/insurance-page', { ...cover, covered: 'Something else entirely.' })
     expect((await decide(sentAt)).code).toBe('CHANGED')
     expect(await partners()).toEqual([])
+  })
+
+  it('shows only what our team has read: not the words and the picture of the business', async () => {
+    await db.petProvider.update({ where: { id: insurer }, data: { about: 'The best and cheapest cover', image: '/files/public/pet-care/pets/ad.jpg' } })
+    await publish()
+    for (const at of ['/insurance-partners', `/insurance-partners/${insurer}`]) {
+      const { text } = await call('asha', 'get', at)
+      expect(text).not.toContain('cheapest')
+      expect(text).not.toContain('ad.jpg')
+    }
+  })
+
+  it('needs a new review for a new name, and customers read the old one until then', async () => {
+    await publish()
+    const id = await sent()
+    await db.petProvider.update({ where: { id: insurer }, data: { name: 'Government Pet Insurance' } })
+    expect((await partners())[0]!.name).toBe('Safe Paws')
+    expect((await preview()).consentText).toBe(consentTextFor('Safe Paws'))
+    expect((await mine(id)).partner.name).toBe('Safe Paws')
+    expect((await call('asha', 'get', '/going')).text).not.toContain('Government')
+    const [page] = adminCoverSchema.array().parse((await call('admin', 'get', '/admin/insurance-pages')).data)
+    expect(page).toMatchObject({ status: 'waiting', approvedName: 'Safe Paws', provider: { name: 'Government Pet Insurance' }, isShown: true })
+    const alerts = z.object({ alerts: z.array(alertSchema) }).parse((await call('admin', 'get', '/admin/summary')).data).alerts
+    expect(alerts.find(({ title }) => title === 'Insurance texts')!.value).toBe(1)
+    // The admin read another name than the one it has now.
+    expect((await decide(page!.sentAt, { decision: 'approve', name: 'Paws and Co' })).code).toBe('CHANGED')
+    expect((await decide(page!.sentAt, { decision: 'reject', reason: 'This is not your name.' })).status).toBe(200)
+    expect((await partners())[0]!.name).toBe('Safe Paws')
+    await publish()
+    expect((await partners())[0]!.name).toBe('Government Pet Insurance')
   })
 
   it('checks the form, and is only for an insurance company', async () => {

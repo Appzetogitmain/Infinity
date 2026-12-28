@@ -61,7 +61,7 @@ export function ShopOrders({ orders, error, filter, onFilter, onOpen, onRetry }:
   )
 }
 
-type Open = 'pack' | 'reject' | 'ship' | 'cancel' | 'note' | 'refuse' | 'received'
+type Open = 'cameBack' | 'pack' | 'reject' | 'ship' | 'cancel' | 'note' | 'refuse' | 'received'
 
 /** One order, with only the steps that can be taken now. */
 export function ShopOrderPage({ path, id, onBack, onChanged }: { path: string; id: string; onBack: () => void; onChanged: () => Promise<unknown> }) {
@@ -92,6 +92,7 @@ export function ShopOrderPage({ path, id, onBack, onChanged }: { path: string; i
         open === 'pack' ? <PackSheet at={at} onClose={close} onSend={(body) => act('pack', body)} order={order} />
         : open === 'reject' ? <WordsSheet about="The customer reads this and gets all the money back." button="Reject the order" danger label="Why can you not send it?" onClose={close} onSend={(reason) => act('reject', { reason })} title="Reject this order?" />
         : open === 'cancel' ? <WordsSheet about="The customer reads this and gets all the money back." button="Cancel the order" danger label="Why?" onClose={close} onSend={(reason) => act('cancel', { reason })} title="Cancel this order?" />
+        : open === 'cameBack' ? <WordsSheet about="Only when the parcel is with you again. The customer reads this and gets all the money back. The products go back into your stock, except food." button="It is back with me" danger label="Why was it not delivered?" onClose={close} onSend={(reason) => act('came-back', { reason })} title="It came back undelivered?" />
         : open === 'ship' ? <ShipSheet onClose={close} onSend={(body) => act('ship', body)} />
         : open === 'note' ? <Sheet onClose={close} title="Vet's note"><VetNote at={at} /></Sheet>
         : open === 'refuse' ? <WordsSheet about="The customer reads this and gets no money back." button="Refuse" danger label="Why do you not take it back?" onClose={close} onSend={(words) => answer({ action: 'reject', answer: words })} title="Refuse the return?" />
@@ -117,23 +118,24 @@ export function ShopOrderPage({ path, id, onBack, onChanged }: { path: string; i
         {order.shippedAt && <Line name="Sent" value={showTime(order.shippedAt)} />}
         {order.deliveredAt && <Line name="Delivered" value={showTime(order.deliveredAt)} />}
         {status === 'shipped' && <Button busy={busy} icon={PackageCheck} label="It was delivered" onPress={() => tap('delivered')} />}
+        {status === 'shipped' && <Button label="It came back undelivered" onPress={() => setOpen('cameBack')} tone="soft" />}
       </Box>
 
       {back && (
         <Box alert={back.status === 'requested'}>
           <Row>
             <Fill><Strong>{back.kind === 'exchange' ? 'Wants an exchange' : 'Wants to send it back'}</Strong></Fill>
-            <Tag label={{ approved: 'You agreed', received: 'It is back', rejected: 'Refused', requested: 'Answer it' }[back.status]} tone={back.status === 'requested' ? 'warning' : back.status === 'rejected' ? 'danger' : 'success'} />
+            <Tag label={{ approved: 'You agreed', received: 'It is back', rejected: 'Refused', requested: 'Answer it', timed_out: 'You did not answer in time' }[back.status]} tone={back.status === 'requested' ? 'warning' : back.status === 'rejected' || back.status === 'timed_out' ? 'danger' : 'success'} />
           </Row>
           <Text>{back.quantity} × {nameOf(order, back.lineId)}</Text>
           {back.wanted ? <Text>Wants instead: {back.wanted}</Text> : null}
           <Text>{returnReasonNames[back.reason]}</Text>
           {back.note ? <Text tone="muted">{back.note}</Text> : null}
           <Photos photos={back.photos} />
-          {back.answer ? <Text tone="muted">You wrote: {back.answer}</Text> : null}
+          {back.answer ? <Text tone="muted">{back.status === 'timed_out' ? 'You did not say in time whether it came back, so the customer got the money.' : `You wrote: ${back.answer}`}</Text> : null}
           {back.carrier ? <Line name="Sent with" value={back.carrier} /> : null}
           {back.trackingNumber ? <Line name="Tracking number" value={back.trackingNumber} /> : null}
-          {back.refundPaise > 0 && <Line name={back.status === 'received' ? 'Given back' : 'The customer gets back'} strong value={rupees(back.refundPaise)} />}
+          {back.refundPaise > 0 && <Line name={back.status === 'received' || back.status === 'timed_out' ? 'Given back' : 'The customer gets back'} strong value={rupees(back.refundPaise)} />}
           {status === 'return_requested' && back.status === 'requested' && (
             <>
               <Button busy={busy} label={back.kind === 'exchange' ? 'Agree to the exchange' : 'Agree to the return'} onPress={() => void run(() => answer({ action: 'approve' }).catch((e: unknown) => say(whyOf(e))))} />

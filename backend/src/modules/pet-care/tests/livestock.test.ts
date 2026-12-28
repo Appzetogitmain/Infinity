@@ -186,6 +186,22 @@ describe('asking', () => {
     expect((await partner(id, 'decline', { reason: 'Too far today' })).data).toMatchObject({ status: 'declined', address: null, customer: { phone: '' } })
     expect(await visit(id)).toMatchObject({ cancelReason: 'Too far today', isUnanswered: false, duePaise: 0, paymentStatus: 'not_needed' })
   })
+  it('shows the vet only what is still needed after the end', async () => {
+    const seenBy = async (id: string) => seen(id).then(({ address: where, customer, herd: { farmName }, problem: words }) => ({ where, phone: customer.phone, farmName, words }))
+    const nothing = { where: null, phone: '', farmName: '' }
+    const declined = await asked()
+    await partner(declined, 'decline', { reason: 'Too far today' })
+    expect(await seenBy(declined)).toEqual({ ...nothing, words: '' })
+    const early = await asked({ photos: ['/files/public/pet-care/pets/a.jpg'] })
+    await call('asha', 'post', `/farm-visits/${early}/cancel`, { reason: 'Not needed' })
+    expect(await seenBy(early)).toEqual({ ...nothing, words: '' })
+    expect((await seen(early)).photos).toEqual([])
+    const late = await confirmed()
+    expect(await seenBy(late)).toMatchObject({ phone: 'asha', farmName: herd.farmName, words: problem })
+    await call('asha', 'post', `/farm-visits/${late}/cancel`, { reason: 'Not needed' })
+    expect(await seenBy(late)).toEqual({ ...nothing, words: problem })
+    expect((await visit(early)).problem).toBe(problem)
+  })
   it('is not found by someone else', async () => {
     const id = await asked()
     expect((await call('ravi', 'get', `/farm-visits/${id}`)).status).toBe(404)
@@ -290,7 +306,20 @@ describe('treatment by a qualified vet only', () => {
     await db.petProvider.update({ where: { id: vet }, data: { registrationUntil: dateOf(today()) } })
     expect((await partner(id, 'notes', note())).status).toBe(201)
   })
-  it.each([{ approvalStatus: 'pending' }, { works: ['walking'] }, { registrationUntil: null }])('is not saved with %o', async (change) => {
+  it('is saved without network after the registration ended, when it was made before that', async () => {
+    const id = await arrived()
+    await db.petProvider.update({ where: { id: vet }, data: { registrationUntil: dateOf(day) } })
+    clock(addDays(day, 2), '10:00')
+    expect((await partner(id, 'notes', note({ madeAt: at('09:20') }))).data.madeAt).toBe(at('09:20'))
+    expect((await partner(id, 'notes', note({ madeAt: at('09:20', addDays(day, 1)) }))).code).toBe('NOT_REGISTERED')
+    expect((await partner(id, 'finish', { at: at('09:40'), advice: 'Give more water' })).data).toMatchObject({ status: 'completed', completedAt: at('09:40') })
+  })
+  it('goes on while our team looks at a new paper', async () => {
+    const id = await arrived()
+    await db.petProvider.update({ where: { id: vet }, data: { approvalStatus: 'pending', isActive: false } })
+    expect((await partner(id, 'notes', note())).status).toBe(201)
+  })
+  it.each([{ approvalStatus: 'rejected', isActive: false }, { approvalStatus: 'pending', pausedAt: new Date() }, { works: ['walking'] }, { registrationUntil: null }])('is not saved with %o', async (change) => {
     const id = await arrived()
     await db.petProvider.update({ where: { id: vet }, data: change })
     expect((await partner(id, 'notes', note())).code).toBe('NOT_REGISTERED')
@@ -426,6 +455,27 @@ describe('admin and first pages', () => {
     const id = await paid()
     expect((await call('admin', 'post', `/admin/farm-visits/${id}/cancel`, { reason: 'The owner called', keepFee: true })).data).toMatchObject({ status: 'cancelled', refundPaise: total - 10_000 })
     expect(table('auditLog').some(({ action }) => action === 'pet-care.farm-visit.cancel')).toBe(true)
+  })
+  it('ends a visit that the vet never ended, only when its time is over', async () => {
+    const summary = async () => z.object({ alerts: z.array(alertSchema) }).parse((await call('admin', 'get', '/admin/summary')).data).alerts.find(({ title }) => title === 'Farm visits that never ended')!.value
+    const end = (id: string, note = 'The vet says that all is done') => call('admin', 'post', `/admin/farm-visits/${id}/end`, { note })
+    const id = await arrived()
+    expect((await end(id)).code).toBe('TOO_EARLY')
+    clock(addDays(day, 1), '09:59')
+    expect(await summary()).toBe(0)
+    clock(addDays(day, 1), '10:01')
+    expect(await summary()).toBe(1)
+    // Nothing was done yet: it is cancelled, not ended.
+    expect((await end(id)).code).toBe('INVALID_TRANSITION')
+    await partner(id, 'notes', note({ madeAt: at('09:20') }))
+    expect((await end(id, '')).fields).toEqual(['note'])
+    expect((await end(id)).data).toMatchObject({ status: 'completed', refundPaise: 0 })
+    expect((await end(id)).code).toBe('INVALID_TRANSITION')
+    expect([await summary(), refunds()]).toEqual([0, []])
+    expect(table('auditLog').filter(({ action }) => action === 'pet-care.farm-visit.end')).toHaveLength(1)
+    // What the phone of the vet still has comes in.
+    expect((await partner(id, 'notes', note({ madeAt: at('09:30') }))).status).toBe(201)
+    expect(earningsSchema.parse((await call('vet', 'get', `/partner/providers/${vet}/earnings`)).data).soldPaise).toBe(total)
   })
   it('rings for a request and shows the visits of today', async () => {
     const work = async () => z.array(partnerItemSchema).parse((await call('vet', 'get', `/partner/providers/${vet}/work`)).data)

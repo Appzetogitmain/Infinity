@@ -1,4 +1,4 @@
-import type { BatchInput, OfferInput, OwnedOffer, ShopTerms } from '@contracts/pet-care/shop'
+import type { BatchInput, ChangeBatch, OfferInput, OwnedOffer, ShopTerms } from '@contracts/pet-care/shop'
 import { shopTermsSchema } from '@contracts/pet-care/shop'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -102,13 +102,18 @@ export async function addBatch(providerId: string, offerId: string, input: Batch
 }
 
 /** The stock can always be changed. The code and the date stay once something was sold: a safety report looks for them. */
-export async function changeBatch(providerId: string, id: string, input: BatchInput) {
+export async function changeBatch(providerId: string, id: string, { seenStock, ...input }: ChangeBatch) {
   const found = await db.petShopBatch.findFirst({ where: { id, offer: { providerId } } })
   if (!found) throw ApiError.notFound('Batch')
   await db.$transaction(async (tx) => {
     const offer = await lockOwn(tx, providerId, found.offerId)
     const before = offer.batches.find((one) => one.id === id)!
     const data = batchRow(input, offer.variant.product.category)
+    // Sold or put back since the seller looked. Without a new number the stock stays as it is.
+    if (seenStock !== before.stock) {
+      if (data.stock !== seenStock) throw ApiError.conflict(`The stock has changed from ${seenStock} to ${before.stock}. Count again and save the new number.`, 'STOCK_CHANGED')
+      data.stock = before.stock
+    }
     if (data.code !== before.code || data.expiresOn?.getTime() !== before.expiresOn?.getTime()) {
       if (before.isStopped) throw ApiError.conflict('Our team stopped this batch, so only its stock can be changed.', 'BATCH_STOPPED')
       if (await tx.petShopLineBatch.count({ where: { batchId: id } })) {

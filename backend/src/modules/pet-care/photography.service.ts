@@ -10,12 +10,12 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, plusMinutes, today } from './days'
 import { bookingFlow as flow, type Actor } from './pet-care.flow'
-import { agreed, freeStarts, openPackage } from './photography.catalog'
+import { agreed, freeStarts, openPackage, type NewTime } from './photography.catalog'
 import { closeShoot, tellShoot } from './photography.push'
 import { isWaiting, lessAdvance, mayMove, noPhotosBack, ruleAfterMove, shootBill, shootRefund } from './photography.rules'
 import { cardParts, goingOf, shootCard, shootDto, shootParts, stageFor, statusOf, termsOf, workOf, type Reader, type ShootRow } from './photography.view'
@@ -66,9 +66,9 @@ export const workFor = async (providerId: string) =>
 /* ---------- Asking ---------- */
 
 /** One new time of a photographer at a time, so an hour is sold once. */
-async function mustBeFree(tx: Tx, providerId: string, place: string, startsAt: Date, minutes: number) {
+async function mustBeFree(tx: Tx, providerId: string, place: string, startsAt: Date, minutes: number, more?: NewTime) {
   await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${providerId}::uuid FOR UPDATE`
-  const free = await freeStarts(tx, providerId, place, today(startsAt), minutes)
+  const free = await freeStarts(tx, providerId, place, today(startsAt), minutes, more)
   if (!free.some((at) => at.getTime() === startsAt.getTime())) throw ApiError.conflict('This time is no longer free. Please choose another one.', 'NOT_FREE')
 }
 
@@ -117,9 +117,13 @@ export async function lock(tx: Tx, id: string): Promise<ShootRow> {
 }
 type Data = Prisma.PetShootUncheckedUpdateInput
 
-/** Changes a session whose status stays as it is. */
-export const change = (id: string, work: (tx: Tx, row: ShootRow) => Promise<Data>) =>
-  db.$transaction(async (tx) => void (await tx.petShoot.update({ where: { orderId: id }, data: await work(tx, await lock(tx, id)) })))
+/** Changes a session whose status stays as it is. Work that also changes the order has to lock it `first`, as `move` does. */
+export const change = (id: string, work: (tx: Tx, row: ShootRow) => Promise<Data>, first?: (tx: Tx) => Promise<unknown>) =>
+  db.$transaction(async (tx) => {
+    await first?.(tx)
+    await tx.petShoot.update({ where: { orderId: id }, data: await work(tx, await lock(tx, id)) })
+  })
+export const lockOrder = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`
 
 type Move = { id: string; to: BookingState; actor: Actor; actorId?: string | undefined; reason?: string; save?: (tx: Tx, row: ShootRow) => Promise<Data> }
 /** Changes the status when this person may do so, together with what belongs to it. */
@@ -129,6 +133,8 @@ export async function move({ id, to, actor, actorId, reason, save }: Move) {
     alsoSave: async (tx, before) => {
       const from = before.status as BookingState
       if (!mayMove(actor, from, to)) throw notNow()
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const row = await lock(tx, id)
       // The order has its new status already. The rules are about the one before.
       const data = (await save?.(tx, { ...row, order: before })) ?? {}
@@ -216,7 +222,7 @@ export async function slotsFor(id: string, whose: Whose, day: string) {
   const row = await find(id, whose)
   const { place, minutes } = termsOf(row)
   const isShort = row.isRepeat || row.arrivedAt !== null
-  return (await freeStarts(db, row.providerId, place, day, isShort ? repeatMinutesOf(minutes) : minutes)).map((at) => at.toISOString())
+  return (await freeStarts(db, row.providerId, place, day, isShort ? repeatMinutesOf(minutes) : minutes, { except: id })).map((at) => at.toISOString())
 }
 
 /** Bad weather outdoors. Free for both, and the other one sees it at once in the app. */
@@ -235,7 +241,7 @@ export async function changeDate(id: string, whose: { customerId: string } | { p
     if (!isWaiting(statusOf(row), row) || row.startsAt <= now) throw ApiError.conflict('The date can be changed until the session starts.', 'TOO_LATE')
     if (row.changes.length >= MAX_DATE_CHANGES) throw ApiError.conflict(`The date was changed ${MAX_DATE_CHANGES} times already.`, 'TOO_MANY_CHANGES')
     const length = row.isRepeat ? repeatMinutesOf(minutes) : minutes
-    await mustBeFree(tx, providerId, place, startsAt, length)
+    await mustBeFree(tx, providerId, place, startsAt, length, { except: id })
     await tx.petShootChange.create({ data: { orderId: id, by, weather, fromAt: row.startsAt, toAt: startsAt } })
     await tx.petShoot.update({
       where: { orderId: id },
@@ -247,11 +253,17 @@ export async function changeDate(id: string, whose: { customerId: string } | { p
 
 /* ---------- The session ---------- */
 
-async function checkCode(row: ShootRow, given: string) {
-  if (row.startCode === given) return
-  const isNew = row.startCodeAttempts + 1 >= CODE_TRIES
-  await db.petShoot.update({ where: { orderId: row.orderId }, data: isNew ? { startCode: newCode(), startCodeAttempts: 0 } : { startCodeAttempts: { increment: 1 } } })
-  throw ApiError.validation({ code: isNew ? 'Too many wrong codes. The owner now sees a new one.' : 'This code is wrong. Ask the owner to read it again.' })
+/** Counted under the lock, so many tries at once are not one. Saved in a transaction of its own, so that refusing the start does not undo it. */
+async function checkCode(id: string, given: string) {
+  let isWrong = false
+  let isNew = false
+  await change(id, async (_tx, row) => {
+    if (!isWaiting(statusOf(row), row)) throw notNow()
+    isWrong = row.startCode !== given
+    isNew = isWrong && row.startCodeAttempts + 1 >= CODE_TRIES
+    return !isWrong ? {} : isNew ? { startCode: newCode(), startCodeAttempts: 0 } : { startCodeAttempts: { increment: 1 } }
+  })
+  if (isWrong) throw ApiError.validation({ code: isNew ? 'Too many wrong codes. The owner now sees a new one.' : 'This code is wrong. Ask the owner to read it again.' })
 }
 
 /** The pet is there. From now on the photographer owes photos by a certain day. */
@@ -260,7 +272,7 @@ export async function start(actorId: string, providerId: string, id: string, { c
   if (!isWaiting(statusOf(found), found)) throw notNow()
   if (dueNow(found)) throw ApiError.conflict('The owner has not paid the advance yet.', 'NOT_PAID')
   if (today(found.startsAt) > today()) throw ApiError.conflict('This session is on another day.', 'TOO_EARLY')
-  await checkCode(found, code)
+  await checkCode(id, code)
   const arrive = async (row: ShootRow): Promise<Data> => {
     // The owner may have moved the date or cancelled while the code was typed.
     if (!isWaiting(statusOf(row), row) || dueNow(row) || today(row.startsAt) > today()) throw notNow()
@@ -325,9 +337,10 @@ export async function offer(providerId: string, id: string, input: OfferShoot) {
     mustShoot(row)
     if (startsAt) {
       if (row.isRepeat) throw ApiError.conflict('There is only one second try.', 'ALREADY_REPEATED')
-      await mustBeFree(tx, providerId, termsOf(row).place, startsAt, repeatMinutesOf(termsOf(row).minutes))
+      await mustBeFree(tx, providerId, termsOf(row).place, startsAt, repeatMinutesOf(termsOf(row).minutes), { except: id })
     }
-    await tx.petShoot.update({ where: { orderId: id }, data: { offer: input.way, offerStartsAt: startsAt, offerUntil: plusMinutes(new Date(), SHOOT_OFFER_HOURS * HOUR) } })
+    const until = plusMinutes(new Date(), SHOOT_OFFER_HOURS * HOUR)
+    await tx.petShoot.update({ where: { orderId: id }, data: { offer: input.way, offerStartsAt: startsAt, offerUntil: startsAt ? earlier(until, startsAt) : until } })
   })
   return read(id, { providerId })
 }
@@ -361,7 +374,8 @@ export async function answerOffer(customerId: string, id: string, { agree, way }
       mustBeOpen(row)
       const { place, minutes } = termsOf(row)
       const startsAt = row.offerStartsAt!
-      await mustBeFree(tx, providerId, place, startsAt, repeatMinutesOf(minutes))
+      // It was offered in time, so the owner needs no notice of their own.
+      await mustBeFree(tx, providerId, place, startsAt, repeatMinutesOf(minutes), { except: id, earliest: new Date() })
       await endBreaks(tx, id)
       await tx.petShoot.update({
         where: { orderId: id },

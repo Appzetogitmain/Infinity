@@ -5,13 +5,17 @@ import { db } from '@/config/database'
 import { boxAround, metersBetween } from '@/core/location/geo'
 import type { PetPortfolioPhoto, PetProvider, PetShootPackage, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { plusMinutes } from './days'
-import { ratingOf, slotsOn } from './discover.service'
+import { addDays, momentOf, plusMinutes, today } from './days'
+import { LEAD_MINUTES, ratingOf } from './discover.service'
+import { features } from './features'
 import { unpublishPhoto } from './files'
+import { holdsSlot } from './pet-care.flow'
 import * as pets from './pets.service'
 import { visible } from './providers.service'
 import { latestReviews } from './reviews.service'
+import { hoursOf } from './services.service'
 import { getSettings } from './settings.service'
+import { freeSlots } from './slots'
 
 /** What photographers offer, their past work, and how customers find them. */
 
@@ -31,17 +35,28 @@ export const agreed = ({ name, about, style, place, meetingPoint, minutes, maxAn
 /** Home and outdoors have the hours of visits at home. */
 const hoursFor = (place: string) => (place === 'studio' ? 'center' : 'home')
 
-/** Sessions that take time of the photographer: from the request until the pictures are taken. */
-export const busyShoots = (client: Prisma.TransactionClient, providerId: string, from: Date, to: Date) =>
+/** Sessions that take time of the photographer: from the request until the pictures are taken. `except` is the one that gets a new time. */
+export const busyShoots = (client: Prisma.TransactionClient, providerId: string, from: Date, to: Date, except?: string) =>
   client.petShoot.findMany({
-    where: { providerId, startsAt: { lt: to }, endsAt: { gt: from }, shotAt: null, order: { status: { in: ['requested', 'confirmed', 'checked_in'] } } },
+    where: { providerId, ...(except ? { orderId: { not: except } } : {}), startsAt: { lt: to }, endsAt: { gt: from }, shotAt: null, order: { status: { in: ['requested', 'confirmed', 'checked_in'] } } },
     select: { startsAt: true, endsAt: true },
   })
-/** Free starts on one day. A salon may serve several pets at once, but there is never more than one session. */
-export async function freeStarts(client: Prisma.TransactionClient, providerId: string, place: string, day: string, minutes: number) {
-  const starts = await slotsOn(client, providerId, { day, place: hoursFor(place), minutes })
-  if (!starts.length) return []
-  const taken = await busyShoots(client, providerId, starts[0]!, plusMinutes(starts.at(-1)!, minutes))
+/** `except`: the session itself never stands in the way of its own new time. `earliest`: without it a new time needs the usual notice. */
+export type NewTime = { except?: string; earliest?: Date }
+/** Free starts on one day, as discover.service.ts finds them for the other work. A salon may serve several pets at once, but there is never more than one session. */
+export async function freeStarts(client: Prisma.TransactionClient, providerId: string, place: string, day: string, minutes: number, { except, earliest }: NewTime = {}) {
+  const { bookAheadDays } = await getSettings()
+  if (day < today() || day > addDays(today(), bookAheadDays)) return []
+  const provider = await client.petProvider.findUniqueOrThrow({ where: { id: providerId }, include: { hours: true } })
+  const [from, to] = [momentOf(day, '00:00'), momentOf(day, '24:00')]
+  const [bookings, taken, ...others] = await Promise.all([
+    client.petBooking.findMany({ where: { providerId, startsAt: { lt: to }, endsAt: { gt: from }, order: { status: { in: [...holdsSlot] } } }, select: { startsAt: true, endsAt: true } }),
+    busyShoots(client, providerId, from, to, except),
+    ...features.map((feature) => (feature.id === 'photography' ? [] : (feature.busy?.(client, providerId, from, to) ?? []))),
+  ])
+  const starts = freeSlots({
+    hours: hoursOf(provider), day, place: hoursFor(place), minutes, capacity: provider.capacity, busy: [...bookings, ...taken, ...others.flat()], earliest: earliest ?? plusMinutes(new Date(), LEAD_MINUTES),
+  })
   return starts.filter((at) => !taken.some(({ startsAt, endsAt }) => startsAt < plusMinutes(at, minutes) && endsAt > at))
 }
 

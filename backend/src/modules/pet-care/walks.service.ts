@@ -8,7 +8,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, plusMinutes, today } from './days'
@@ -130,6 +130,8 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextWalkStates(actor, before.status as WalkState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const row = await lock(tx, id)
       const data = (await save?.(tx, row)) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
@@ -226,12 +228,14 @@ const codes = { start: ['startCode', 'startCodeAttempts'], return: ['returnCode'
 /** Checks what the owner read to the walker. A wrong one is counted, also when the rest is refused. */
 async function checkCode(row: WalkRow, which: keyof typeof codes, given: string) {
   const [code, attempts] = codes[which]
-  if (row[code] === given) return
-  const isNew = row[attempts] + 1 >= CODE_TRIES
-  await db.petWalk.update({
-    where: { orderId: row.orderId }, data: isNew ? { [code]: newCode(), [attempts]: 0 } : { [attempts]: { increment: 1 } },
+  const wrong = await db.$transaction(async (tx) => {
+    const now = await lock(tx, row.orderId)
+    if (now[code] === given) return ''
+    const isNew = now[attempts] + 1 >= CODE_TRIES
+    await tx.petWalk.update({ where: { orderId: row.orderId }, data: isNew ? { [code]: newCode(), [attempts]: 0 } : { [attempts]: { increment: 1 } } })
+    return isNew ? 'Too many wrong codes. The owner now sees a new one.' : 'This code is wrong. Ask the owner to read it again.'
   })
-  throw ApiError.validation({ code: isNew ? 'Too many wrong codes. The owner now sees a new one.' : 'This code is wrong. Ask the owner to read it again.' })
+  if (wrong) throw ApiError.validation({ code: wrong })
 }
 
 const mustBe = (row: WalkRow, ...allowed: WalkState[]) => {

@@ -9,7 +9,7 @@ import { getSettings } from './settings.service'
 import { ensureFree, freeAmong } from './sitting.offers'
 import { closeReplacement, tellReplacement } from './sitting.push'
 import { comingVisits, netTotal } from './sitting.rules'
-import { find, findOwn, getForPartner, getSitting, lock, mustBe, newCode } from './sitting.service'
+import { find, findOwn, getForPartner, getSitting, lock, mustBe, newCode, stillMine } from './sitting.service'
 import { areaOf, isGoingOn, roundKm, sitterCard, sittingStatus, type SittingRow } from './sitting.view'
 
 /** The sitter cannot go on. Another one comes only when that sitter and then the owner said yes. */
@@ -43,6 +43,7 @@ export async function stop(providerId: string, id: string, reason: string) {
   await findOwn(id, providerId)
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
+    stillMine(row, providerId)
     mustBe(row, ...active)
     await tx.petSitting.update({ where: { orderId: id }, data: { stoppedAt: row.stoppedAt ?? new Date(), stopReason: reason } })
   })
@@ -57,7 +58,7 @@ export async function propose(providerId: string, id: string, { sitterId, reason
   const { made, before } = await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     mustBe(row, ...active)
-    if (row.providerId !== providerId) throw ApiError.conflict('Another sitter has taken over this sitting.', 'REPLACED')
+    stillMine(row, providerId)
     // One at a time: a new proposal takes the place of the one before.
     await tx.petSittingReplacement.updateMany({ where: { orderId: id, status: { in: ['asked', 'agreed'] } }, data: { status: 'closed' } })
     await tx.petSitting.update({ where: { orderId: id }, data: { stoppedAt: row.stoppedAt ?? new Date(), stopReason: reason } })
@@ -132,6 +133,9 @@ export async function answerFor(customerId: string, id: string, replacementId: s
     const sitter = await tx.petProvider.findFirst({ where: { AND: [{ id: asked.providerId, works: { has: 'sitting' } }, visible()] } })
     if (!sitter) throw ApiError.conflict('This sitter can no longer take over.', 'NOT_FREE')
     await ensureFree(tx, sitter.id, visits)
+    // The sitter may have said no at this very moment.
+    const { count } = await tx.petSittingReplacement.updateMany({ where: { id: replacementId, status: 'agreed' }, data: { status: 'approved' } })
+    if (!count) throw ApiError.conflict('This sitter can no longer take over.', 'NOT_FREE')
     await tx.petSittingVisit.updateMany({
       where: { id: { in: visits.map((visit) => visit.id) }, state: 'planned' },
       // What was said about the sitter before does not count for this one.
@@ -142,7 +146,6 @@ export async function answerFor(customerId: string, id: string, replacementId: s
       // The one before may have heard the code.
       data: { providerId: sitter.id, sitterIds: [...new Set([...row.sitterIds, sitter.id])], stoppedAt: null, stopReason: '', startCode: newCode(), startCodeAttempts: 0 },
     })
-    await tx.petSittingReplacement.updateMany({ where: { id: replacementId, status: 'agreed' }, data: { status: 'approved' } })
   })
   return getSitting(customerId, id)
 }

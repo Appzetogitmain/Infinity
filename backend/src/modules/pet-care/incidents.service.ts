@@ -10,7 +10,7 @@ import { markIncident } from './walks.service'
 /** A call for help from a customer or partner, about their own order. Our team sees it at once. */
 
 const PAUSE_REASON = 'Our team is looking at a report.'
-/** Nobody can hide a trainer they only asked, or never met. */
+/** A confirmed booking counts as met: the partner may write the arrival down later. */
 const neverMet = ({ order, checkedInAt }: { order: { status: string }; checkedInAt: Date | null }) =>
   !checkedInAt && ['requested', 'declined', 'cancelled'].includes(order.status)
 
@@ -27,18 +27,23 @@ export async function report({ accountId, providerId }: Reporter, { orderId, kin
   const about = booking ?? walk ?? stay ?? (isOwn ? other : undefined)
   if (!about) throw ApiError.notFound('Booking')
   // First the report: it must be there also when the walk ends at this moment.
-  const isPaused = kind === 'cruelty' && !providerId && about.providerId !== null && !(booking && neverMet(booking))
+  // The owner reports who was with the pet, which can be a sitter who was replaced.
+  const metId = other?.metProviderId ?? null
+  const reportedId = providerId ?? metId ?? about.providerId
+  // Nobody can hide a partner they only asked, or never met.
+  const hasMet = booking ? !neverMet(booking) : walk ? walk.receivedAt !== null : stay ? stay.checkedInAt !== null : metId !== null
+  const isPaused = kind === 'cruelty' && !providerId && reportedId !== null && hasMet
   const { id, hasPaused } = await db.$transaction(async (tx) => {
     const incident = await tx.petIncident.create({
-      data: { orderId, providerId: about.providerId, accountId, kind, note, ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}) },
+      data: { orderId, providerId: reportedId, accountId, kind, note, ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}) },
     })
     // Hidden at once, until an admin has looked at it. A pause that is there already keeps its reason.
     const { count } = isPaused
-      ? await tx.petProvider.updateMany({ where: { id: about.providerId!, pausedAt: null, works: { has: 'training' } }, data: { pausedAt: new Date(), pauseReason: PAUSE_REASON } })
+      ? await tx.petProvider.updateMany({ where: { id: reportedId!, pausedAt: null, works: { has: 'training' } }, data: { pausedAt: new Date(), pauseReason: PAUSE_REASON } })
       : { count: 0 }
     return { id: incident.id, hasPaused: count > 0 }
   })
-  if (hasPaused) await recordAudit(accountId, 'pet-care.provider.pause', 'pet_provider', about.providerId!, { reason: PAUSE_REASON, incidentId: id })
+  if (hasPaused) await recordAudit(accountId, 'pet-care.provider.pause', 'pet_provider', reportedId!, { reason: PAUSE_REASON, incidentId: id })
   if (walk && providerId) {
     await markIncident(accountId, orderId).catch((error: unknown) => {
       if (!(error instanceof ApiError)) throw error

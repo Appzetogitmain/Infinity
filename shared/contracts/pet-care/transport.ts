@@ -331,6 +331,8 @@ export type TripProblem = z.infer<typeof tripProblemSchema>
 /** Another tagged vehicle that could take the pet. The phone number is only for our team. */
 export const otherVehicleSchema = z.object({
   vehicleId: z.uuid(), vehicle: z.string(), plate: z.string(), provider: z.object({ id: z.uuid(), name: z.string(), phone: z.string() }), distanceKm: z.number(),
+  /** Of the partner who has the trip: it goes on in this vehicle at once, without a code. */
+  isOwn: z.boolean(),
 })
 export type OtherVehicle = z.infer<typeof otherVehicleSchema>
 export const giveToSchema = z.object({ vehicleId: z.uuid('Choose a vehicle.') })

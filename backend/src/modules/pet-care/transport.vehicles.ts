@@ -25,6 +25,11 @@ async function ownVehicle(providerId: string, id: string) {
   return row
 }
 
+const samePlate = () => ApiError.validation({ plate: 'You have a vehicle with this number plate already.' })
+/** Saved twice at the same moment: the database lets only one through. */
+const plateTaken = (error: unknown): never => {
+  throw (error as { code?: string }).code === 'P2002' ? samePlate() : error
+}
 /** Every change of what our team looked at has to be looked at again. */
 export async function saveVehicle(providerId: string, id: string | null, { crates, ...input }: VehicleInput) {
   const before = id ? await ownVehicle(providerId, id) : null
@@ -33,12 +38,12 @@ export async function saveVehicle(providerId: string, id: string | null, { crate
   }
   const own = await db.petVehicle.findMany({ where: { providerId } })
   if (!before && own.length >= MAX_VEHICLES) throw ApiError.conflict(`You can have at most ${MAX_VEHICLES} vehicles.`, 'TOO_MANY_VEHICLES')
-  if (own.some((one) => one.plate === input.plate && one.id !== id)) throw ApiError.validation({ plate: 'You have a vehicle with this number plate already.' })
+  if (own.some((one) => one.plate === input.plate && one.id !== id)) throw samePlate()
   const data = { ...input, cratesSmall: crates.small, cratesMedium: crates.medium, cratesLarge: crates.large, cratesGiant: crates.giant }
-  if (!before) return vehicleDto(await db.petVehicle.create({ data: { ...data, providerId } }))
+  if (!before) return vehicleDto(await db.petVehicle.create({ data: { ...data, providerId } }).catch(plateTaken))
   const isSame = Object.entries(data).every(([name, value]) => before[name as keyof PetVehicle] === value)
   if (isSame) return vehicleDto(before)
-  return vehicleDto(await db.petVehicle.update({ where: { id: before.id }, data: { ...data, approvalStatus: 'pending', refusalReason: '', requestedAt: new Date() } }))
+  return vehicleDto(await db.petVehicle.update({ where: { id: before.id }, data: { ...data, approvalStatus: 'pending', refusalReason: '', requestedAt: new Date() } }).catch(plateTaken))
 }
 
 export async function setVehicleActive(providerId: string, id: string, isActive: boolean) {

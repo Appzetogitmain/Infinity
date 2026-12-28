@@ -1,6 +1,7 @@
 import type { ModuleDefinition } from '@/core/module'
 import { defineOrderFlow } from '@/core/orders/order-flow'
 import { registerPayable } from '@/core/payments/payments'
+import { lockWallet } from '@/core/payments/wallet'
 import type { Prisma } from '@/generated/prisma/client'
 import { bookingDue, isBooking, onBookingPaid } from './bookings.service'
 import { featureOf } from './features'
@@ -23,7 +24,12 @@ async function kindOf(tx: Prisma.TransactionClient, id: string) {
 }
 registerPayable('pet-care', {
   amountDue: async (tx, id) => (await kindOf(tx, id)).due(tx, id),
-  onPaid: async (tx, id, paise) => (await kindOf(tx, id)).paid(tx, id, paise),
+  onPaid: async (tx, id, paise) => {
+    // First the wallet, then the row, as a cancellation does. Otherwise the two could wait for each other.
+    const { customerId } = await tx.order.findUniqueOrThrow({ where: { id }, select: { customerId: true } })
+    await lockWallet(tx, customerId)
+    return (await kindOf(tx, id)).paid(tx, id, paise)
+  },
 })
 
 export const petCareModule: ModuleDefinition = {

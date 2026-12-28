@@ -10,7 +10,7 @@ import { rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import { Expiry, NoteCard, Warnings, dayWords, variantWords } from './ShopParts'
 import type { Basket } from './ShopParts'
-import { showWeight } from './model'
+import { showDay, showWeight } from './model'
 import { Body, Btn, Failed, Footer, Header, Line, Loading, Photo, Photos, Pick, Press, SectionHead, Sheet, Stars, TextLink, Words, box, icons, k, text } from './parts'
 
 type Props = { id: string; pet: PetDto; user: User; basket: Basket | undefined; onAdd: (basket: Basket) => void; onBasket: () => void; onPet: () => void; onBack: () => void }
@@ -52,6 +52,7 @@ function Product({ data, pet, user, basket, onAdd, onBasket, onPet, onBack, onRe
   const now = picked && !('id' in picked) ? picked : { colour: variant?.colour ?? '', size: variant?.size ?? '' }
   const offers = variant ? offersOf(variant.id) : []
   const offer = offers.find(({ id, available }) => id === offerId && available > 0) ?? offers.find(({ available }) => available > 0)
+  const ends = offer?.expiresOn && offer.expiresOn < data.soonBefore ? offer.expiresOn : ''
   const allergy = warnings.filter(({ kind }) => kind === 'allergy')
   const isBlocked = data.needsVetNote && !data.vetNote
   const isInBasket = basket?.petId === pet.id && basket.lines.some((line) => line.offerId === offer?.id)
@@ -73,7 +74,7 @@ function Product({ data, pet, user, basket, onAdd, onBasket, onPet, onBack, onRe
           <Words style={styles.name}>{product.name}</Words>
           <Words>{[categoryNames[product.category], product.sizes.map((one) => sizeNames[one]).join(', '), product.stages.map((one) => lifeStageNames[one]).join(', ')].filter(Boolean).join(' · ')}</Words>
         </View>
-        <Warnings warnings={warnings} />
+        <Warnings warnings={ends ? [...warnings, { kind: 'expires_soon', text: `The date on this pack is ${showDay(ends)}.` }] : warnings} />
         {product.safetyNote !== '' && <View style={box.card}><Words style={text.strong}>Safety</Words><Words>{product.safetyNote}</Words></View>}
         {data.needsVetNote && <NoteCard note={data.vetNote} onSaved={onReload} pet={pet} user={user} />}
 

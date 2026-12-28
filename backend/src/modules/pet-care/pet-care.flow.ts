@@ -94,8 +94,9 @@ export const productFlow = {
 const bookingMoves: Record<Actor, readonly BookingState[]> = {
   customer: ['cancelled'],
   partner: ['confirmed', 'declined', 'checked_in', 'in_service', 'completed', 'refused', 'no_show', 'cancelled'],
-  admin: ['cancelled'],
-  system: ['declined'],
+  // Someone who began and never finished it holds the money of the owner for ever, so our team or the time limit ends it.
+  admin: ['cancelled', 'completed'],
+  system: ['declined', 'cancelled', 'completed'],
 }
 const walkMoves: Record<Actor, readonly WalkState[]> = {
   customer: ['cancelled'],

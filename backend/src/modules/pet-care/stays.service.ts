@@ -5,9 +5,10 @@ import type { CheckInStay, contactsSchema, NotTaken, readyStaySchema, RequestSta
 import { MAX_NIGHTS } from '@contracts/pet-care/stays'
 import { vaccineNames } from '@contracts/pet-care'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { allow, mayRead } from './consents.service'
@@ -175,10 +176,13 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextStayStates(actor, before.status as StayState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const data = (await save?.(tx, await lock(tx, id))) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
-      await tx.petStay.update({ where: { orderId: id }, data })
+      const { packId } = await tx.petStay.update({ where: { orderId: id }, data })
+      if (packId && (to === 'declined' || (to === 'cancelled' && actor === 'partner'))) await packs.giveTime(tx, packId)
       await savePaymentStatus(tx, id)
     },
   })
@@ -241,7 +245,7 @@ export async function onStayPaid(tx: Tx, id: string, amountPaise: number) {
   await tx.petStay.update({ where: { orderId: id }, data: { paidOnlinePaise: { increment: amountPaise } } })
   await savePaymentStatus(tx, id)
   // The payment is saved a moment later. If the server stops before that, the job for time limits does this.
-  if (stayStatus(row) === 'accepted') setTimeout(() => void settlePaid(id), 500)
+  if (stayStatus(row) === 'accepted') setTimeout(() => void settlePaid(id).catch((error: unknown) => logger.error({ error }, 'A paid stay waits for the worker')), 500)
   return true
 }
 
@@ -294,10 +298,14 @@ const codes = { start: ['startCode', 'startCodeAttempts'], return: ['returnCode'
 
 async function checkCode(row: StayRow, which: keyof typeof codes, given: string) {
   const [code, attempts] = codes[which]
-  if (row[code] === given) return
-  const isNew = row[attempts] + 1 >= CODE_TRIES
-  await db.petStay.update({ where: { orderId: row.orderId }, data: isNew ? { [code]: newCode(), [attempts]: 0 } : { [attempts]: { increment: 1 } } })
-  throw ApiError.validation({ code: isNew ? 'Too many wrong codes. The owner now sees a new one.' : 'This code is wrong. Ask the owner to read it again.' })
+  const wrong = await db.$transaction(async (tx) => {
+    const now = await lock(tx, row.orderId)
+    if (now[code] === given) return ''
+    const isNew = now[attempts] + 1 >= CODE_TRIES
+    await tx.petStay.update({ where: { orderId: row.orderId }, data: isNew ? { [code]: newCode(), [attempts]: 0 } : { [attempts]: { increment: 1 } } })
+    return isNew ? 'Too many wrong codes. The owner now sees a new one.' : 'This code is wrong. Ask the owner to read it again.'
+  })
+  if (wrong) throw ApiError.validation({ code: wrong })
 }
 const mustBe = (row: StayRow, ...allowed: StayState[]) => {
   if (!allowed.includes(stayStatus(row))) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')

@@ -8,7 +8,7 @@ import { publishPhoto, removePaper, savePrivatePhoto } from './files'
 import { checkPortfolioRoom, dropPublic } from './photography.catalog'
 import { closeShoot } from './photography.push'
 import { isOver, lateDaysOf, lateOffOf, shootBill } from './photography.rules'
-import { change, find, ignoreConflict, move, read, type Tx, type Whose } from './photography.service'
+import { change, find, ignoreConflict, lockOrder, move, read, type Tx, type Whose } from './photography.service'
 import { canDownload, stageFor, statusOf, termsOf, type ShootRow } from './photography.view'
 import { getSettings } from './settings.service'
 
@@ -103,7 +103,7 @@ export async function choose(customerId: string, id: string, { photoIds, note, e
     await tx.petShootPhoto.updateMany({ where: { orderId: id, id: { in: photoIds } }, data: { isChosen: true } })
     await tx.order.update({ where: { id }, data: { totalPaise: row.pricePaise + extraPaise } })
     return { chosenAt: new Date(), choiceNote: note, extraPhotos, extraPaise, deliverBy: dateOf(addDays(today(), deliveryDays)) }
-  })
+  }, (tx) => lockOrder(tx, id))
   return read(id, { customerId })
 }
 

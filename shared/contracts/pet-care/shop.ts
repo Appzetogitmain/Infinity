@@ -194,6 +194,8 @@ export const productPageSchema = z.object({
   missing: z.enum(['neck', 'length', 'weight']).nullable(),
   /** All sellers of each variant, the cheapest total first. */
   offers: z.array(z.object({ variantId: z.uuid(), offers: z.array(offerSchema) })),
+  /** A pack that ends before this day shows its date clearly. It depends on the size and the seller, so it is not among the warnings here. */
+  soonBefore: daySchema,
   needsVetNote: z.boolean(),
   /** A note of this pet that is still valid. */
   vetNote: vetNoteSchema.nullable(),
@@ -255,7 +257,8 @@ export const askReturnSchema = z.object({
   offerId: z.uuid().nullable().default(null),
 }).refine((v) => (v.kind === 'exchange') === (v.offerId !== null), { path: ['offerId'], message: 'Choose the size you want instead.' })
 export type AskReturn = z.infer<typeof askReturnSchema>
-export const returnStatuses = ['requested', 'approved', 'received', 'rejected'] as const
+/** "timed_out": the seller agreed and never said that it came back, so the owner got the money. */
+export const returnStatuses = ['requested', 'approved', 'received', 'rejected', 'timed_out'] as const
 export const shopReturnSchema = z.object({
   kind: z.enum(['return', 'exchange']), lineId: z.uuid(), quantity: z.number().int(), reason: z.enum(returnReasons), note: z.string(), photos: z.array(z.string()),
   status: z.enum(returnStatuses),
@@ -312,6 +315,9 @@ export const shopOrderSchema = z.object({
   createdAt: at,
 })
 export type ShopOrderDto = z.infer<typeof shopOrderSchema>
+/** Our team ends an order. `isBack` is needed for one that was sent: only a parcel that is back at the seller can be sold again. */
+export const endShopOrderSchema = z.object({ note: text(500).min(3, 'Write the reason.'), isBack: z.boolean().optional() })
+export type EndShopOrder = z.infer<typeof endShopOrderSchema>
 export const listShopOrdersSchema = z.object({ status: z.enum(shopOrderStates).optional() })
 
 /* ---------- The seller ---------- */
@@ -330,6 +336,9 @@ export type OfferInput = z.infer<typeof offerInputSchema>
 /** Food needs the date on the pack. For accessories it is null. */
 export const batchInputSchema = z.object({ code: text(60).min(1, 'Enter the batch.'), expiresOn: daySchema.nullable().default(null), stock: z.number().int().min(0).max(100_000) })
 export type BatchInput = z.infer<typeof batchInputSchema>
+/** `seenStock` is what the seller saw. When pieces were sold since, the new number is refused with STOCK_CHANGED. */
+export const changeBatchSchema = z.object({ ...batchInputSchema.shape, seenStock: z.number().int().min(0) })
+export type ChangeBatch = z.infer<typeof changeBatchSchema>
 export const ownedOfferSchema = z.object({
   id: z.uuid(), pricePaise: paise, isActive: z.boolean(),
   product: productSchema.pick({ id: true, name: true, brand: true, category: true, kind: true, status: true, rejectionReason: true }),

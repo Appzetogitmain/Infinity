@@ -6,7 +6,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { billOf, bookingDtos, bookingParts, isLessonRunning, partnerBookingDtos, statusOf, type BookingRow } from './bookings.view'
@@ -17,13 +17,15 @@ import { cancelRefund, heldOf, refundWithoutService, settle } from './money'
 import { bookingFlow as flow, nextBookingStates, payableBooking, type Actor } from './pet-care.flow'
 import { healthOf, sealed } from './pets.service'
 import { visible } from './providers.service'
-import { finishUsed, missLesson, reserveLesson, useLesson } from './packs.service'
+import { finishUsed, giveTime, missLesson, reserveLesson, useLesson } from './packs.service'
 import { closeRequest, tellBooking } from './push'
 import { getSettings } from './settings.service'
 
 const module = 'pet-care'
 /** A clinic that was allowed to read the records keeps that for follow-up questions. */
 const SHARE_DAYS = 30
+/** The trainer has this long to write a lesson down. */
+const LESSON_CLOSE_HOURS = 24
 type Tx = Prisma.TransactionClient
 
 /* ---------- Finding one ---------- */
@@ -125,11 +127,15 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextBookingStates(actor, before.status as BookingState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const row = await lock(tx, id)
       const data = (await save?.(tx, row)) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       await tx.petBooking.update({ where: { orderId: id }, data })
+      const isMissed = !row.checkedInAt && row.startsAt <= new Date()
+      if (row.packId && (to === 'declined' || (to === 'cancelled' && (actor === 'partner' || actor === 'system' || isMissed)))) await giveTime(tx, row.packId)
       const after = await tx.petBooking.findUniqueOrThrow({ where: { orderId: id }, include: bookingParts })
       await tx.petBooking.update({ where: { orderId: id }, data: { paymentStatus: billOf(after).paymentStatus } })
     },
@@ -368,5 +374,29 @@ export async function declineUnanswered() {
       // Answered at this very moment.
       if (!(error instanceof ApiError)) throw error
     })
+  }
+}
+
+/** Runs in the worker. A lesson of a plan holds the plan until it is written down, so a day later it ends by itself: one that was started was held. */
+export async function closeLessons() {
+  const late = await db.petBooking.findMany({
+    where: { packId: { not: null }, endsAt: { lte: plusMinutes(new Date(), -LESSON_CLOSE_HOURS * 60) }, order: { status: { in: ['confirmed', 'checked_in', 'in_service'] } } },
+    include: { order: true }, take: 100,
+  })
+  const notHeld = 'The trainer did not write down that this lesson took place.'
+  for (const { orderId: id, packId, startsAt, order } of late) {
+    const isHeld = order.status === 'in_service'
+    await move({
+      id, to: isHeld ? 'completed' : 'cancelled', actor: 'system', reason: isHeld ? 'The trainer did not finish it.' : notHeld,
+      save: async (tx, row) => {
+        if (!isHeld) return { cancelReason: notHeld, refundPaise: heldOf(row) }
+        await useLesson(tx, packId!, { bookingId: id, day: today(startsAt) })
+        await tx.petBillLine.updateMany({ where: { orderId: id, status: 'proposed' }, data: { status: 'rejected' } })
+        return { completedAt: new Date() }
+      },
+    }).catch((error: unknown) => {
+      if (!(error instanceof ApiError)) throw error
+    })
+    if (isHeld) await finishUsed(packId!)
   }
 }

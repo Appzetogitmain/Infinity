@@ -210,7 +210,8 @@ export const applicationSchema = z.object({
     /** For the shelter only from "meeting" on. */
     address: addressSchema.nullable(),
   }),
-  home: adoptionHomeSchema,
+  /** For the shelter these two, the photos and the answers are gone after a rejection or a withdrawal. */
+  home: adoptionHomeSchema.nullable(),
   why: z.string(),
   photos: z.array(z.string()),
   answerBy: at,

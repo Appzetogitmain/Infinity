@@ -31,9 +31,10 @@ describe('who may do what', () => {
     expect(nextWalkStates('customer', 'assigned')).toEqual(['cancelled'])
     expect(nextWalkStates('customer', 'in_progress')).toEqual([])
   })
-  it('lets the system end only what nobody answered', () => {
-    expect(nextBookingStates('system', 'requested')).toEqual(['declined'])
-    expect(nextBookingStates('system', 'confirmed')).toEqual([])
+  it('lets the system end what nobody answered or wrote down', () => {
+    expect(nextBookingStates('system', 'requested')).toEqual(['declined', 'cancelled'])
+    expect(nextBookingStates('system', 'confirmed')).toEqual(['cancelled'])
+    expect(nextBookingStates('system', 'in_service')).toEqual(['completed'])
     expect(nextWalkStates('system', 'requested')).toEqual(['unfilled'])
     expect(nextWalkStates('system', 'assigned')).toEqual([])
   })

@@ -77,11 +77,20 @@ async function plainDtos(rows: VisitRow[]): Promise<Plain[]> {
 
 export const customerDtos = async (rows: VisitRow[]): Promise<FarmVisitDto[]> => (await plainDtos(rows)).map((visit, i) => ({ ...visit, ...wordsOf(rows[i]!) }))
 
-/** The way to the farm and the phone number come with the acceptance. The city and the distance are there before: the answer depends on them. */
+/**
+ * The way to the farm and the phone number come with the acceptance, and go again with a cancellation. The city and the distance are always
+ * there: the answer depends on them. What the owner wrote is for the answer and for the visit, so without either it is gone.
+ */
 export const partnerDtos = async (rows: VisitRow[]): Promise<FarmVisitDto[]> =>
-  (await customerDtos(rows)).map((visit, i) =>
-    rows[i]!.confirmedAt ? visit : { ...visit, address: null, customer: { ...visit.customer, phone: '' }, herd: { ...visit.herd, farmName: '' } }
-  )
+  (await customerDtos(rows)).map((visit, i) => {
+    const isTaken = !['requested', 'declined', 'cancelled'].includes(visit.status)
+    const mayRead = visit.status === 'requested' || rows[i]!.confirmedAt !== null
+    return {
+      ...visit,
+      ...(isTaken ? {} : { address: null, customer: { ...visit.customer, phone: '' }, herd: { ...visit.herd, farmName: '' } }),
+      ...(mayRead ? {} : { problem: '', photos: [] }),
+    }
+  })
 
 export const adminDtos = async (rows: VisitRow[]): Promise<AdminFarmVisitDto[]> =>
   (await plainDtos(rows)).map((visit, i) => {

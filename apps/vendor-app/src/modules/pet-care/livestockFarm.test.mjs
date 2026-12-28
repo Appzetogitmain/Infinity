@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createQueue, mapLink, newId, routeOf } from './livestockFarm.ts'
+import { createQueue, keepFor, mapLink, newId, routeOf } from './livestockFarm.ts'
 
 /** A phone and a server that can lose the network. The server keeps each id once, as the real one does. */
 function world() {
@@ -93,4 +93,55 @@ test('the route goes on to the nearest farm that is left', () => {
   assert.deepEqual(routeOf(at(22), stops).map(({ id }) => id), ['near', 'middle', 'far'])
   assert.deepEqual(routeOf(at(22), []), [])
   assert.equal(mapLink(at(22), [at(22.1), at(23)]), 'https://www.google.com/maps/dir/?api=1&origin=22,75&destination=23,75&waypoints=22.1%2C75')
+})
+
+/** A phone that is emptied at the end of a login. */
+function phoneOf(phone) {
+  const now = { saved: null, user: phone }
+  const kept = keepFor({ get: async () => now.saved, person: async () => now.user, set: async (saved) => void (now.saved = saved) })
+  return { kept, logout: () => Object.assign(now, { saved: null, user: undefined }), now }
+}
+
+test('what waits is there again when the same person logs in after an ended login', async () => {
+  const { kept, logout, now } = phoneOf('9000000001')
+  let isLoggedIn = true
+  const sent = []
+  const queue = createQueue({
+    ...kept,
+    post: async ({ id }) => {
+      if (!isLoggedIn) throw new Error('login ended')
+      sent.push(id)
+    },
+    refusalOf: () => '',
+  })
+  isLoggedIn = false
+  await queue.add(item('a'))
+  await queue.send()
+  logout()
+  await queue.load()
+  assert.deepEqual(queue.items(), [])
+  await assert.rejects(queue.add(item('b')))
+  now.user = '9000000001'
+  await queue.load()
+  assert.deepEqual(queue.items().map(({ id }) => id), ['a'])
+  assert.match(now.saved, /"id":"a"/) // on the phone again, not only in the memory
+  isLoggedIn = true
+  await queue.send()
+  assert.deepEqual([sent, queue.items()], [['a'], []])
+  logout()
+  now.user = '9000000001'
+  await queue.load()
+  assert.deepEqual(queue.items(), [])
+})
+
+test('another person never gets what waits', async () => {
+  const { kept, logout, now } = phoneOf('9000000001')
+  await kept.write([{ ...item('a'), error: '' }])
+  const left = now.saved
+  logout()
+  Object.assign(now, { saved: left, user: '9000000002' }) // even when it was still on the phone
+  assert.deepEqual(await kept.read(), [])
+  now.user = '9000000001'
+  now.saved = null
+  assert.deepEqual(await kept.read(), [])
 })

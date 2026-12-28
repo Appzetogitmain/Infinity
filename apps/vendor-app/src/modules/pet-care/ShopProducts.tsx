@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useState } from 'react'
-import { batchInputSchema, categoryNames, offerInputSchema, ownedOfferSchema, productCategories, productSchema } from '@shared/contracts/pet-care/shop'
+import { ApiRequestError } from '@shared/contracts/http'
+import { batchInputSchema, categoryNames, changeBatchSchema, offerInputSchema, ownedOfferSchema, productCategories, productSchema } from '@shared/contracts/pet-care/shop'
 import type { OwnedOffer, ProductCategory, ProductDto, VariantInput } from '@shared/contracts/pet-care/shop'
 import { speciesNames } from '@shared/contracts/pet-care'
 import { PackagePlus, Plus, ShoppingBag } from 'lucide-react-native'
@@ -82,6 +83,8 @@ export function OfferPage({ path, id, offers, error, onBack, onChanged }: { path
     await api(`${path}/shop/offers`, ownedOfferSchema, { body: { isActive: offer.isActive, pricePaise: offer.pricePaise, variantId: variant.id, ...body }, method: 'PUT' })
     await onChanged()
   }
+  // The newest one, so that the form knows the stock after a reload.
+  const opened = typeof open === 'object' ? (offer.batches.find((one) => one.id === open.id) ?? open) : undefined
   const batches = [...offer.batches].sort((a, b) => (a.expiresOn ?? '').localeCompare(b.expiresOn ?? ''))
   return (
     <Page
@@ -90,8 +93,13 @@ export function OfferPage({ path, id, offers, error, onBack, onChanged }: { path
       overlay={
         open === 'price' ? <PriceSheet onClose={close} onSend={save} pricePaise={offer.pricePaise} />
         : open ? (
-          <BatchSheet batch={open === 'new' ? undefined : open} isFood={isFood} onClose={close} onSend={async (body) => {
-            await api(open === 'new' ? `${path}/shop/offers/${id}/batches` : `${path}/shop/batches/${open.id}`, ownedOfferSchema, { body, method: open === 'new' ? 'POST' : 'PUT' })
+          <BatchSheet batch={opened} isFood={isFood} onClose={close} onSend={async (body) => {
+            try {
+              await api(opened ? `${path}/shop/batches/${opened.id}` : `${path}/shop/offers/${id}/batches`, ownedOfferSchema, { body, method: opened ? 'PUT' : 'POST' })
+            } catch (e) {
+              if (e instanceof ApiRequestError && e.code === 'STOCK_CHANGED') await onChanged()
+              throw e
+            }
             await onChanged()
           }} />
         ) : undefined
@@ -159,7 +167,7 @@ function BatchSheet({ batch, isFood, onClose, onSend }: SheetProps & { batch: Ba
   const [code, setCode] = useState(batch?.code ?? '')
   const [ends, setEnds] = useState(dayInForm(batch?.expiresOn ?? null))
   const [stock, setStock] = useState(batch ? String(batch.stock) : '')
-  const { busy, problem, send } = useSend((body) => onSend(batchInputSchema.parse(body)), onClose)
+  const { busy, problem, send } = useSend((body) => onSend(batch ? changeBatchSchema.parse({ ...body, seenStock: batch.stock }) : batchInputSchema.parse(body)), onClose)
   const expiresOn = toDay(ends)
   return (
     <Sheet onClose={onClose} title={batch ? `Batch ${batch.code}` : 'New batch'}>

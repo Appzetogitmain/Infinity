@@ -1,18 +1,15 @@
 import type { AnswerClaim, ClaimInput, SettleClaim } from '@contracts/pet-care/sitting'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import { ApiError } from '@/utils/ApiError'
-import { plusMinutes } from './days'
 import { partOf, vetBills } from './sitting.rules'
 import { find, findOwn, lock, read, type Whose } from './sitting.service'
-import { sittingStatus } from './sitting.view'
+import { isJustOver, sittingStatus } from './sitting.view'
 
 /** Something broke, or the sitter paid a vet. */
 
 const MAX_CLAIMS = 20
-/** Damage can be found after the sitter has gone. */
-const CLAIM_DAYS = 7
 
 type By = { accountId: string } & ({ customerId: string } | { providerId: string })
 const whoseOf = (by: By): NonNullable<Whose> => ('customerId' in by ? { customerId: by.customerId } : { providerId: by.providerId })
@@ -27,8 +24,7 @@ export async function add(by: By, id: string, { kind, note, photos, amountPaise,
     const row = await lock(tx, id)
     const status = sittingStatus(row)
     const isHere = ['checked_in', 'in_care', 'emergency', 'ready_for_pickup'].includes(status)
-    const isJustOver = isOwner && status === 'completed' && row.endedAt !== null && plusMinutes(row.endedAt, CLAIM_DAYS * 24 * 60) > new Date()
-    if (!isHere && !isJustOver) throw ApiError.conflict('This can only be reported during the sitting, or within a week after it.', 'TOO_LATE')
+    if (!isHere && !(isOwner && isJustOver(row))) throw ApiError.conflict('This can only be reported during the sitting, or within a week after it.', 'TOO_LATE')
     const providerId = isOwner ? (sitterId ?? row.providerId) : by.providerId
     if (!row.sitterIds.includes(providerId) || (!isOwner && row.providerId !== providerId)) throw ApiError.validation({ sitterId: 'Choose a sitter who was there.' })
     if (row.claims.length >= MAX_CLAIMS) throw ApiError.conflict('There are too many claims here. Please report a problem to our team.', 'TOO_MANY_CLAIMS')
@@ -53,8 +49,9 @@ export async function answer(by: By, id: string, claimId: string, { agree, answe
 
 /** Our team decides. Money comes out of the part of the sitter, so it is never more than their visits were worth. */
 export async function settle(staffId: string, id: string, claimId: string, { amountPaise, note }: SettleClaim) {
-  await find(id, null)
+  const { order } = await find(id, null)
   await db.$transaction(async (tx) => {
+    await lockWallet(tx, order.customerId)
     const row = await lock(tx, id)
     const claim = row.claims.find((one) => one.id === claimId)
     if (!claim) throw ApiError.notFound('Claim')

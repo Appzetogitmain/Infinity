@@ -3,14 +3,14 @@ import { View } from 'react-native'
 import { tripSchema } from '@shared/contracts/pet-care/transport'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Stack, usePages } from '../../kit/pages'
+import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
 import { AskTrip } from './TransportForm'
 import { Trip } from './TransportTrip'
 import { tripWords } from './TransportWords'
 import type { FeatureProps } from './features'
 import { showTime } from './model'
-import { Body, Btn, Failed, Header, Loading, Notice, Press, SectionHead, StatusPill, Words, box, text } from './parts'
+import { Body, Btn, Failed, Header, Loading, Notice, Press, SectionHead, Stack, StatusPill, Words, box, text } from './parts'
 
 type Route = { name: 'ask' } | { name: 'trip'; id: string }
 const tripsSchema = z.array(tripSchema)

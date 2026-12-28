@@ -24,6 +24,9 @@ export const showsNote = (status: ShopOrderState) => status === 'placed' || atWo
 export const dueNow = (row: OrderRow) => (statusOf(row) === 'awaiting_payment' && !row.paidOnlinePaise ? Number(row.order.totalPaise) : 0)
 export const canReturn = (row: OrderRow) => statusOf(row) === 'delivered' && !row.shopReturn && row.returnUntil !== null && dayOf(row.returnUntil)! >= today()
 
+/** A return that was agreed keeps that status when its order ends without the seller. */
+const returnStatus = (status: ShopOrderState, back: string) => (back === 'approved' && status !== 'return_requested' ? 'timed_out' : back) as NonNullable<ShopOrderDto['return']>['status']
+
 /** Before packing the seller sees only the town. */
 function addressFor(row: OrderRow, isHidden: boolean): Address {
   const address = row.address as Address
@@ -68,7 +71,7 @@ export async function orderDtos(rows: OrderRow[], reader: Reader): Promise<ShopO
       returnableLineIds: canReturn(row) ? row.lines.map(({ id }) => id) : [],
       return: back && {
         kind: back.kind as 'return' | 'exchange', lineId: back.lineId, quantity: back.quantity, reason: back.reason as NonNullable<ShopOrderDto['return']>['reason'],
-        note: back.note, photos: back.photos, status: back.status as NonNullable<ShopOrderDto['return']>['status'], answer: back.answer, wanted: back.wanted,
+        note: back.note, photos: back.photos, status: returnStatus(status, back.status), answer: back.answer, wanted: back.wanted,
         carrier: back.carrier, trackingNumber: back.trackingNumber, refundPaise: back.refundPaise, createdAt: back.createdAt.toISOString(),
       },
       // Our team also ends one that is on the way or comes back.

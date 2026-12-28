@@ -16,7 +16,8 @@ import { getSettings } from './settings.service'
 import { agreedWait, cancelRefundOf, drivenMeters, dropWait, isFreeToCancel, pickupWait, searchEnd } from './transport.rules'
 import { activeTrip, onBoard, passengerCard, tripStatus, type TripRow } from './transport.view'
 import { isLost } from './walks.rules'
-import { change, conflict, find, getForAdmin, getForPartner, getTrip, ignoreConflict, move, newCode, quietly, type Data, type Tx } from './transport.store'
+import { closeNext, tellNext } from './transport.push'
+import { change, conflict, find, getForAdmin, getForPartner, getTrip, ignoreConflict, lock, move, newCode, quietly, type Data, type Tx } from './transport.store'
 import { askDrivers, closeForAll, isVehicleFree, offersFor, pickupOf, takenBy, vehiclesNear, windowOf } from './transport.offers'
 
 /**
@@ -26,8 +27,8 @@ import { askDrivers, closeForAll, isVehicleFree, offersFor, pickupOf, takenBy, v
 
 const CODE_TRIES = 5
 const MAX_ROUTE = 600
-/** The driver is at the door when the phone is this near to the address. */
-const NEAR_METERS = 2_000
+/** The driver is at the door when the phone is this near to the address. Without a good place the pet can still be taken and handed over with the code. */
+const NEAR_METERS = 300
 
 /* ---------- Cancelling ---------- */
 
@@ -102,13 +103,17 @@ export async function giveBack(actorId: string, providerId: string, id: string) 
 
 const codes = { start: ['startCode', 'startCodeAttempts'], return: ['returnCode', 'returnCodeAttempts'], swap: ['swapCode', 'swapCodeAttempts'] } as const
 /** A wrong code is counted, also when the rest is refused. After too many there is a new one, so nobody can try them all. */
-async function checkCode(row: TripRow, which: keyof typeof codes, given: string) {
+async function checkCode(id: string, which: keyof typeof codes, given: string) {
   const [code, attempts] = codes[which]
-  if (row[code] !== '' && row[code] === given) return
-  const isNew = row[attempts] + 1 >= CODE_TRIES
-  await db.petTrip.update({ where: { orderId: row.orderId }, data: isNew ? { [code]: newCode(), [attempts]: 0 } : { [attempts]: { increment: 1 } } })
-  const who = which === 'swap' ? 'The other driver' : 'The owner'
-  throw ApiError.validation({ code: isNew ? `Too many wrong codes. ${who} now sees a new one.` : 'This code is wrong. Ask for it again.' })
+  // Counted under the lock, so tries at the same moment count too.
+  const wrong = await db.$transaction(async (tx) => {
+    const row = await lock(tx, id)
+    if (row[code] !== '' && row[code] === given) return ''
+    const isNew = row[attempts] + 1 >= CODE_TRIES
+    await tx.petTrip.update({ where: { orderId: id }, data: isNew ? { [code]: newCode(), [attempts]: 0 } : { [attempts]: { increment: 1 } } })
+    return isNew ? `Too many wrong codes. ${which === 'swap' ? 'The other driver' : 'The owner'} now sees a new one.` : 'This code is wrong. Ask for it again.'
+  })
+  if (wrong) throw ApiError.validation({ code: wrong })
 }
 const mustBe = (row: TripRow, ...allowed: readonly WalkState[]) => {
   if (!allowed.includes(tripStatus(row))) throw conflict()
@@ -136,7 +141,7 @@ export async function arrive(providerId: string, id: string, location: Point) {
 export async function receive(actorId: string, providerId: string, id: string, { code, photo }: LoadPet) {
   const row = await find(id, { providerId })
   mustBe(row, 'assigned')
-  await checkCode(row, 'start', code)
+  await checkCode(id, 'start', code)
   await move({
     id, to: 'pet_received', actor: 'partner', actorId, holder: providerId,
     save: async (_tx, trip) => {
@@ -202,7 +207,7 @@ export async function bringBack(actorId: string, providerId: string, id: string)
 export async function giveOver(actorId: string, providerId: string, id: string, { code, photo, note }: z.infer<typeof giveOverSchema>) {
   const row = await find(id, { providerId })
   mustBe(row, 'in_progress', 'incident')
-  await checkCode(row, 'return', code)
+  await checkCode(id, 'return', code)
   await move({
     id, to: 'returned', actor: 'partner', actorId, holder: providerId,
     save: async (tx, trip) => {
@@ -250,14 +255,15 @@ export async function clinicsNear(providerId: string, id: string, from?: Point) 
   return emergency({ latitude, longitude, species: passengerCard(row.pet).species })
 }
 
-/** Other tagged vehicles that fit and are free. A driver sees those who work now and come this far, and no phone numbers. */
+/** Other tagged vehicles that fit and are free. A driver sees their own, and those who work now and come this far, without phone numbers. */
 async function others(row: TripRow, isTeam: boolean): Promise<OtherVehicle[]> {
   const from = (onBoard.includes(tripStatus(row)) && (await lastPlace(row.orderId))) || pickupOf(row)
-  const near = (await vehiclesNear(row, from)).filter(({ id, km, provider }) => id !== row.vehicleId && (isTeam || (provider.isAccepting && km <= provider.homeRadiusKm)))
+  const near = (await vehiclesNear(row, from)).filter(({ id, km, provider }) => id !== row.vehicleId && id !== row.nextVehicleId && (isTeam || provider.id === row.providerId || (provider.isAccepting && km <= provider.homeRadiusKm)))
   const now = new Date()
   const taken = await takenBy(db, near.map(({ id }) => id))
   return near.filter(({ id }) => isVehicleFree(id, row.orderId, windowOf(row, now), taken, now)).slice(0, 30).map(({ id, name, plate, provider, km }) => ({
     vehicleId: id, vehicle: name, plate, provider: { id: provider.id, name: provider.name, phone: isTeam ? provider.phone : '' }, distanceKm: Math.round(km * 10) / 10,
+    isOwn: provider.id === row.providerId,
   }))
 }
 /** The driver looks for help only after telling us that the vehicle failed. */
@@ -273,13 +279,25 @@ export async function othersForAdmin(id: string) {
   return others(row, true)
 }
 
-/** Asks another partner to take the pet over. The trip is theirs only when they have checked the crate and read the code. */
-const askNext = (id: string, vehicle: OtherVehicle, holder?: string) =>
-  change(id, async (tx, row, status) => {
+/**
+ * Asks another partner to take the pet over, instead of whoever was asked before. The trip is theirs only when they have checked
+ * the crate and read the code. Another vehicle of the same partner needs neither a question nor a code: the trip goes on with it.
+ */
+async function askNext(id: string, vehicle: OtherVehicle, holder?: string) {
+  let before: string | null = null
+  await change(id, async (tx, row, status) => {
     if (!onBoard.includes(status) || (holder && row.providerId !== holder)) throw conflict()
     await mustBeFree(tx, row, { id: vehicle.vehicleId, providerId: vehicle.provider.id })
+    before = row.nextProviderId
+    if (row.providerId === vehicle.provider.id) return { vehicleId: vehicle.vehicleId, nextProviderId: null, nextVehicleId: null, swapCode: '', swapCodeAttempts: 0, needsVehicleAt: null }
     return { nextProviderId: vehicle.provider.id, nextVehicleId: vehicle.vehicleId, swapCode: newCode(), swapCodeAttempts: 0, needsVehicleAt: row.needsVehicleAt ?? new Date() }
   })
+  const tell = async () => {
+    if (before) await closeNext(id, before)
+    await tellNext(id)
+  }
+  quietly(tell())
+}
 const pickOne = (list: OtherVehicle[], vehicleId: string) => {
   const vehicle = list.find((one) => one.vehicleId === vehicleId)
   if (!vehicle) throw conflict('This vehicle does not fit or is no longer free.', 'NOT_FREE')
@@ -311,7 +329,7 @@ export async function assignForAdmin(staffId: string, id: string, vehicleId: str
 export async function takeOver(actorId: string, providerId: string, id: string, { code, photo }: LoadPet) {
   const asked = await find(id, { nextProviderId: providerId })
   mustBe(asked, ...onBoard)
-  await checkCode(asked, 'swap', code)
+  await checkCode(id, 'swap', code)
   await change(id, async (tx, row, status) => {
     if (!onBoard.includes(status) || row.nextProviderId !== providerId || !row.nextVehicleId || row.swapCode !== code) throw conflict()
     const next = await tx.petProvider.findUniqueOrThrow({ where: { id: providerId } })

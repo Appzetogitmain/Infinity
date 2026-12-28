@@ -185,7 +185,7 @@ export function Sitting({ id, user, onBack, onChanged, onAgain }: { id: string; 
         {(sitting.canCancel || sitting.canEnd) && <CancelNote paidPaise={sitting.paidOnlinePaise} refundPaise={sitting.cancelRefundPaise} />}
         {sitting.canCancel && <Btn label="Cancel this sitting" onPress={() => setSheet('cancel')} tone="danger" />}
         {sitting.canEnd && <Btn label="End it now" onPress={() => setSheet('end')} tone="danger" />}
-        {hasReports && status !== 'ready_for_pickup' && <View style={styles.center}><TextLink label="Something broke or is missing" onPress={() => setSheet('claim')} /></View>}
+        {sitting.canClaim && status !== 'ready_for_pickup' && <View style={styles.center}><TextLink label="Something broke or is missing" onPress={() => setSheet('claim')} /></View>}
         {status !== 'requested' && status !== 'declined' && <View style={styles.center}><TextLink label="Report a problem" onPress={() => setSheet('problem')} tint={k.danger} /></View>}
       </Body>
       {sheet === 'pay' && <PaySheet duePaise={sitting.duePaise} isOnlineOnly onClose={close} onDone={refresh} orderId={id} user={user} />}

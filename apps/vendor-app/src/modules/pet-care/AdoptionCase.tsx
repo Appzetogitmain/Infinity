@@ -124,19 +124,23 @@ export function ApplicationPage({ path, id, onBack, onChanged }: { path: string;
         <Line name="Age" value={`${applicant.age} years`} />
         <Line name="City" value={applicant.city} />
         {!applicant.address && (status === 'submitted' || status === 'screening') && <Text size="caption" tone="muted">You see the address when a meeting is planned.</Text>}
-        <Text>{homeLine(home)}</Text>
-        {home.landlordAllows === false && <Text tone="danger">The landlord does not allow animals.</Text>}
-        <Line name="Ages of the children" value={home.childrenAges.join(', ') || 'No children'} />
-        {animal.noSmallChildren && home.childrenAges.some((age) => age < 8) && <Text tone="danger">You wrote: no small children.</Text>}
-        <Line name="Alone each day" value={`${home.hoursAlone} hours`} />
-        {home.otherPets ? <Text>Other pets: {home.otherPets}</Text> : null}
-        <Strong>Why</Strong>
-        <Text>{data.why}</Text>
-        {home.experience ? <><Strong>Experience</Strong><Text>{home.experience}</Text></> : null}
+        {home ? (
+          <>
+            <Text>{homeLine(home)}</Text>
+            {home.landlordAllows === false && <Text tone="danger">The landlord does not allow animals.</Text>}
+            <Line name="Ages of the children" value={home.childrenAges.join(', ') || 'No children'} />
+            {animal.noSmallChildren && home.childrenAges.some((age) => age < 8) && <Text tone="danger">You wrote: no small children.</Text>}
+            <Line name="Alone each day" value={`${home.hoursAlone} hours`} />
+            {home.otherPets ? <Text>Other pets: {home.otherPets}</Text> : null}
+            <Strong>Why</Strong>
+            <Text>{data.why}</Text>
+            {home.experience ? <><Strong>Experience</Strong><Text>{home.experience}</Text></> : null}
+          </>
+        ) : <Text size="caption" tone="muted">This application has ended, so the answers of the applicant are not shown any more.</Text>}
         <Photos photos={data.photos} />
       </Box>
-      {questions.length > 0 && <Heading>Questions</Heading>}
-      {questions.map((one) => <Box key={one.id}><Strong>{one.question}</Strong><Text tone={one.answeredAt ? 'body' : 'muted'}>{one.answeredAt ? one.answer : 'No answer yet'}</Text></Box>)}
+      {home && questions.length > 0 && <Heading>Questions</Heading>}
+      {home && questions.map((one) => <Box key={one.id}><Strong>{one.question}</Strong><Text tone={one.answeredAt ? 'body' : 'muted'}>{one.answeredAt ? one.answer : 'No answer yet'}</Text></Box>)}
     </Page>
   )
 }

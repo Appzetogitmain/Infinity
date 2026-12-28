@@ -8,7 +8,7 @@ import { plusMinutes } from './days'
 import { readSealed } from './pets.service'
 import { getSettings } from './settings.service'
 import { EARLY_MINUTES, NEAR_METERS } from './sitting.rules'
-import { find, findOwn, getForPartner, getSitting, lock, move, mustBe, newCode, startCare, type Tx } from './sitting.service'
+import { find, findOwn, getForPartner, getSitting, lock, move, mustBe, newCode, startCare, stillMine, type Tx } from './sitting.service'
 import { needsCode, sittingStatus, ticksOf, type SittingRow } from './sitting.view'
 
 /** One visit after the other: getting in, the tasks, the report, and the key. */
@@ -57,12 +57,16 @@ export async function checkIn(actorId: string, providerId: string, id: string, v
       throw ApiError.conflict('Your phone finds no location. Turn it on, or ask the owner to confirm in their app that you are there. Then try again.', 'NO_LOCATION')
     }
     checkInMeters = Math.round(metersBetween(row, location))
-    if (checkInMeters > NEAR_METERS) throw ApiError.conflict(`You are ${checkInMeters} m from the address. Check in at the door.`, 'TOO_FAR')
+    if (checkInMeters > NEAR_METERS) {
+      // The pin of the address or the phone can be wrong. The owner then says who is at the door.
+      await db.petSittingVisit.update({ where: { id: visitId }, data: { arrivalAskedAt: new Date() } })
+      throw ApiError.conflict(`You are ${checkInMeters} m from the address. Check in at the door. If you are there, ask the owner to confirm it in their app, then try again.`, 'TOO_FAR')
+    }
   }
   if (needsCode(row)) await checkCode(id, code)
 
   const begin = async (tx: Tx, now: SittingRow): Promise<Prisma.PetSittingUncheckedUpdateInput> => {
-    if (now.providerId !== providerId) throw ApiError.conflict('Another sitter has taken over this sitting.', 'REPLACED')
+    stillMine(now, providerId)
     if (now.visits.some(({ state }) => state === 'going_on')) throw ApiError.conflict('Finish the other visit first.', 'VISIT_GOING_ON')
     const { count } = await tx.petSittingVisit.updateMany({
       where: { id: visitId, state: 'planned', providerId }, data: { state: 'going_on', checkedInAt: new Date(), checkInMeters, ...(location ?? {}) },

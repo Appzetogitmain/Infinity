@@ -112,6 +112,8 @@ export async function earned(client: Prisma.TransactionClient, providerId?: stri
 }
 
 export async function about(orderId: string) {
-  const row = await db.petSitting.findUnique({ where: { orderId }, include: { order: true } })
-  return row && { providerId: row.providerId, customerId: row.order.customerId, customerName: row.customerName, status: row.order.status }
+  const row = await db.petSitting.findUnique({ where: { orderId }, include: { order: true, visits: { orderBy: { startsAt: 'asc' } } } })
+  // A report of the owner is about the one who was there last, also after another sitter took over.
+  const last = row?.visits.filter(({ checkedInAt }) => checkedInAt).at(-1)
+  return row && { metProviderId: last?.providerId ?? null, providerId: row.providerId, customerId: row.order.customerId, customerName: row.customerName, status: row.order.status }
 }

@@ -55,6 +55,7 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: Pet Care partners have pages for the same nine features. `WalkTrackService.kt` now also follows a pet trip. Logging out warns when farm notes were not sent. Seen in the browser preview, not on a phone.
 - 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
 - 2026-12-28, pet care developer: Pet Care has a tab for boarding and daycare, with spaces and a calendar. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: new Android parts: `PhotoPickerModule.kt` (camera and gallery, usable by every module as `NativeModules.PhotoPicker`) and `WalkTrackService.kt` (sends the place during a dog walk, also with the screen off). Google Play asks for a declaration about the location service before the next release. A debug build works; not tried on a phone. iOS has neither.
@@ -74,4 +75,3 @@
 - 2026-12-25, shubhamjamliya: the app is a business blue in place of teal and green: navy bars, white pages, one blue (`src/theme.ts`; `colors.accent` for icons, links and switches), black splash and a blue new-order card. State and warning colours stay. Seen in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: new orders also show as a card over other apps, with Accept, sent by Firebase push while the app is closed (`src/requestCard.tsx`, `Request*.kt`). Needs `android/app/google-services.json` (not in Git) and the backend and migration deployed. The Android code compiles (checked when merged into `main`), but no APK was built and nothing was tried on a phone.
 - 2026-12-25, shubhamjamliya: added an animated splash with sound, removed the loader that followed it, and put a wallet in place of the rating on the restaurant's Home. New native module and library (`animated-webp`): rebuild the app. Seen in the browser preview, not on a phone.
-- 2026-12-25, Ankit: new app icon: the logo with the words "infinity VENDOR". `design/logo/icons.py` makes the icons of all three apps; this one is from `design/logo/infinity-vendor-logo.png`, for Android, iOS and Play Store

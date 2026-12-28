@@ -52,7 +52,8 @@ export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pe
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
-  const [key, setKey] = useState(newId)
+  // The same trip sent again after a bad network keeps its key, so it is made once. A changed form is another trip.
+  const [sent, setSent] = useState({ key: '', of: '' })
   const [opened] = useState(() => Date.now())
 
   const from = address?.location
@@ -108,6 +109,9 @@ export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pe
       setErrors(problemsOf(checked.error.issues.map(({ message, path }) => ({ message, path: [path.map(String).join('.')] }))))
       return setProblem('Please check the fields marked in red.')
     }
+    const of = JSON.stringify(checked.data)
+    const key = sent.of === of ? sent.key : newId()
+    setSent({ key, of })
     setErrors({})
     setBusy(true)
     try {
@@ -116,7 +120,7 @@ export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pe
     } catch (e) {
       setProblem(whyOf(e))
       if (e instanceof ApiRequestError) {
-        setKey(newId())
+        setSent({ key: '', of: '' })
         if (e.code === 'PRICE_CHANGED') void fare.reload()
       }
       setBusy(false)

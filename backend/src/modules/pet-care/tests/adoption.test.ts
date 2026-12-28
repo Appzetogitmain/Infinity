@@ -9,6 +9,7 @@ import { alertSchema, goingSchema, partnerItemSchema } from '@contracts/pet-care
 import { healthRecordSchema, petSchema } from '@contracts/pet-care'
 import { db } from '@/config/database'
 import { hashToken } from '@/core/auth/tokens'
+import { pushClosed } from '@/core/notifications/push'
 import { errorHandler } from '@/middleware/errorHandler'
 import { canMove } from '../adoption.flow'
 import { addMonths, ageGroupOf, marksOf, wildIn, yearsOld } from '../adoption.rules'
@@ -19,7 +20,7 @@ import { keepTimeLimits } from '../time-limits'
 /** Whole adoptions through the real routes, from the review of a listing to the follow-ups, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: vi.fn(async () => undefined) }))
 // The photos of these tests are real files, because the check for the same photo reads them.
 vi.hoisted(() => {
   process.env.STORAGE_ROOT = `${process.env.TMPDIR ?? '/tmp'}/pet-adoption-test-${process.pid}`
@@ -321,7 +322,7 @@ describe('an application', () => {
     const id = await listed()
     const { home } = answers('asha')
     expect((await ask(id, 'asha', { home: { ...home, landlordAllows: null } })).status).toBe(422)
-    expect(applicationSchema.parse((await ask(id, 'asha', { home: { ...home, landlordAllows: false } })).data).home.landlordAllows).toBe(false)
+    expect(applicationSchema.parse((await ask(id, 'asha', { home: { ...home, landlordAllows: false } })).data).home!.landlordAllows).toBe(false)
   })
   it('exists once for each customer and animal, also when it is sent twice', async () => {
     const id = await listed()
@@ -572,5 +573,58 @@ describe('after the handover', () => {
     await customerDoes('asha', id, 'stay')
     expect((await mine('asha', id)).comeback).toBeNull()
     expect((await shelterDoes(id, 'returned')).code).toBe('NO_RETURN')
+  })
+})
+
+describe('a shelter that is stopped', () => {
+  const stop = (change: object) => db.petProvider.update({ where: { id: shelter }, data: change })
+  it.each([{ pausedAt: new Date() }, { isActive: false, approvalStatus: 'pending' }, { works: ['walking'] }])('gives no animal away with %o', async (change) => {
+    const listing = await listed()
+    const [fresh, checked, planned] = [await applied(listing), await applied(listing, 'ravi'), await met(listing, 'meena')]
+    await shelterDoes(checked, 'screen')
+    await stop(change)
+    expect((await shelterDoes(fresh, 'screen')).code).toBe('NOT_APPROVED')
+    expect((await shelterDoes(checked, 'meeting', visit())).code).toBe('NOT_APPROVED')
+    expect((await shelterDoes(planned, 'approve', agreement)).code).toBe('NOT_APPROVED')
+    expect((await shelterDoes(planned, 'reject', { reason: 'We cannot go on now' })).status).toBe(200)
+  })
+  it('hands nothing over, and a try is not counted', async () => {
+    const id = await signed(await listed())
+    await stop({ pausedAt: new Date() })
+    expect((await shelterDoes(id, 'hand-over', { code: '0000' })).code).toBe('NOT_APPROVED')
+    expect(table('petAdoptionApplication')[0]!.codeAttempts).toBe(0)
+    await stop({ pausedAt: null })
+    expect((await shelterDoes(id, 'hand-over', { code: (await mine('asha', id)).code })).status).toBe(200)
+  })
+  it('still takes an animal back', async () => {
+    const id = await adopted(await listed())
+    await stop({ pausedAt: new Date() })
+    expect((await customerDoes('asha', id, 'return', { reason: 'We move to another country' })).status).toBe(200)
+    expect((await shelterDoes(id, 'return-day', { day: plusMinutes(new Date(), 60).toISOString(), note: '' })).status).toBe(200)
+    expect((await shelterDoes(id, 'returned', { note: 'Healthy' })).status).toBe(200)
+  })
+})
+
+describe('an application that ended', () => {
+  const secret = (id: string) => theirs(id).then(({ home, why, photos, questions }) => ({ home, why, photos, answers: questions.map(({ answer }) => answer) }))
+  it.each(['withdraw', 'reject'])('hides from the shelter what the applicant wrote: %s', async (how) => {
+    const id = await met(await listed())
+    await shelterDoes(id, 'questions', { question: 'Who walks the dog?' })
+    const { questions } = await mine('asha', id)
+    await customerDoes('asha', id, `questions/${questions[0]!.id}`, { answer: 'My son in the morning' })
+    expect(await secret(id)).toMatchObject({ home: { type: 'flat' }, why: 'We always had dogs and miss one.', answers: ['My son in the morning'] })
+    await (how === 'withdraw' ? customerDoes('asha', id, 'withdraw', { reason: 'We found another dog' }) : shelterDoes(id, 'reject', { reason: 'Too far away' }))
+    expect(await secret(id)).toEqual({ home: null, why: '', photos: [], answers: [''] })
+    expect(await mine('asha', id)).toMatchObject({ home: { type: 'flat' }, why: 'We always had dogs and miss one.', questions: [{ answer: 'My son in the morning' }] })
+  })
+  it('takes the cards of all others off the phones, once it is saved', async () => {
+    const listing = await listed()
+    const [first, second] = [await applied(listing), await applied(listing, 'ravi')]
+    const statuses: unknown[] = []
+    vi.mocked(pushClosed).mockClear()
+    vi.mocked(pushClosed).mockImplementation(async (id) => void statuses.push([id, table('petAdoptionApplication').find((row) => row.id === id)!.status]))
+    expect((await call('kind', 'post', `${at()}/listings/${listing}/switch`, { to: 'closed' })).status).toBe(200)
+    expect(statuses.sort()).toEqual([[first, 'rejected'], [second, 'rejected']].sort())
+    vi.mocked(pushClosed).mockImplementation(async () => undefined)
   })
 })

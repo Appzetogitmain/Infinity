@@ -1,9 +1,10 @@
 import type { BookingState } from '@contracts/pet-care'
 import type { BuyPack, PackChoice, PackDto, PackEntryKind, PackOffer, PackOfferInput, PackState } from '@contracts/pet-care/packs'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, dayOf, plusMinutes, today } from './days'
@@ -19,6 +20,8 @@ const PAY_MINUTES = 60
 const MAX_OFFERS = 30
 /** A lesson on the last day is written down within this. */
 const LESSON_GRACE_DAYS = 7
+/** The partner did not take a day or lesson, or did not come. The owner has at least this long for another one, or to get the money back. */
+const MAKE_UP_DAYS = 14
 type Tx = Prisma.TransactionClient
 
 /** A lesson that is asked for or goes on. */
@@ -163,6 +166,8 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextPackStates(actor, before.status as PackState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const data = (await save?.(tx, await lock(tx, id))) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
@@ -228,7 +233,7 @@ export async function onPackPaid(tx: Tx, id: string, amountPaise: number) {
   await tx.petPack.update({ where: { orderId: id }, data: { paidOnlinePaise: amountPaise, endsOn: dateOf(addDays(today(), row.validDays)) } })
   await tx.petPackEntry.create({ data: { packId: id, kind: 'bought', units: row.units, reference: `bought:${id}` } })
   // As for a stay: the job for time limits does this when the server stops before.
-  setTimeout(() => void settlePack(id), 500)
+  setTimeout(() => void settlePack(id).catch((error: unknown) => logger.error({ error }, 'A paid pack waits for the worker')), 500)
   return true
 }
 export async function settlePack(id: string) {
@@ -275,6 +280,13 @@ export async function missLesson(tx: Tx, id: string, { bookingId, day, freeMisse
   const row = await lock(tx, id)
   const missed = await tx.petBooking.count({ where: { packId: id, order: { status: 'no_show' } } })
   if (statusOf(row) === 'active' && missed > freeMisses) await useUnit(tx, id, { kind: 'missed', note: day, reference: `lesson:${bookingId}` })
+}
+
+/** A day or lesson that failed because of the partner does not cost the owner the time of the pack. */
+export async function giveTime(tx: Tx, id: string) {
+  const row = await lock(tx, id)
+  const until = addDays(today(), MAKE_UP_DAYS)
+  if (statusOf(row) === 'active' && dayOf(row.endsOn)! < until) await tx.petPack.update({ where: { orderId: id }, data: { endsOn: dateOf(until) } })
 }
 
 export async function finishUsed(id: string) {

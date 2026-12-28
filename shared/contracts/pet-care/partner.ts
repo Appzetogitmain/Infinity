@@ -170,6 +170,8 @@ export const partnerBookingSchema = z.object({
     id: true, name: true, species: true, breed: true, size: true, photo: true,
     sex: true, birthDate: true, weightGrams: true, coat: true, temperament: true, behaviourNote: true,
   }),
+  /** City and pincode of a visit at home. The whole address comes with the confirmation. */
+  area: z.string(),
   /** The owner allows reading the health records now. */
   canReadHealth: z.boolean(),
 })

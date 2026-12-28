@@ -10,7 +10,14 @@ import type { Sold } from './money'
 
 type Tx = Prisma.TransactionClient
 /** Whose order it is, for a review or a report. */
-export type About = { providerId: string | null; customerId: string; customerName: string; status: string }
+export type About = {
+  /** Who was with the pet, when that is not always the partner of the order. */
+  metProviderId?: string | null
+  providerId: string | null
+  customerId: string
+  customerName: string
+  status: string
+}
 
 export type PetFeature = {
   id: FeatureId

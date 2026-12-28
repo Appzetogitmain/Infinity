@@ -289,6 +289,15 @@ describe('PRD: every visit has check-in, tasks and photo', () => {
     expect((await owner(id, `visits/${await visitId(id, 0)}/arrived`)).status).toBe(200)
     expect((await checkIn(id, 0, 'mira', { location: null })).data.visits[0]).toMatchObject({ state: 'going_on', checkInMeters: null, isArrivalConfirmed: true })
   })
+  it('lets the owner confirm the arrival when the pin of the address is wrong', async () => {
+    const id = await confirmed()
+    clock(first, '09:00')
+    const far = { location: { latitude: place.latitude + 0.01, longitude: place.longitude } }
+    expect((await checkIn(id, 0, 'mira', far)).code).toBe('TOO_FAR')
+    expect((await read(id)).visits[0]).toMatchObject({ isArrivalAsked: true })
+    await owner(id, `visits/${await visitId(id, 0)}/arrived`)
+    expect((await checkIn(id, 0, 'mira', far)).status).toBe(200)
+  })
   it('ends a visit only with every task answered, a note and a photo', async () => {
     const id = await confirmed()
     clock(first, '09:00')
@@ -520,6 +529,25 @@ describe('PRD: a replacement sitter cannot see access before approval', () => {
     expect((await read(id)).replacement).toMatchObject({ status: 'declined' })
     expect((await owner(id, 'end', { reason: 'Nobody is free' })).data).toMatchObject({ refundPaise: 60_000 })
     expect(balance()).toBe(60_000)
+  })
+  it('a report of the owner is about the sitter who was there', async () => {
+    const id = await confirmed()
+    const reports = () => table('petIncident').map(({ providerId }) => providerId)
+    await db.petProvider.update({ where: { id: sitters.mira! }, data: { works: ['sitting', 'training'] } })
+    await call('asha', 'post', '/incidents', { orderId: id, kind: 'cruelty' })
+    // Nobody was there yet, so nobody is hidden.
+    expect((await db.petProvider.findUniqueOrThrow({ where: { id: sitters.mira! } })).pausedAt ?? null).toBeNull()
+    await doVisit(id, 0)
+    await propose(id)
+    const [offer] = await offers('noor')
+    await answer('noor', offer!.id, 'accept')
+    await owner(id, `replacements/${(await read(id)).replacement!.id}`, { approve: true })
+    await call('asha', 'post', '/incidents', { orderId: id, kind: 'cruelty' })
+    expect(reports()).toEqual([sitters.mira, sitters.mira])
+    expect((await db.petProvider.findUniqueOrThrow({ where: { id: sitters.mira! } })).pausedAt).not.toBeNull()
+    // The one who was replaced changes nothing any more.
+    expect((await partner('mira', id, 'cancel', { reason: 'I cannot come' })).code).toBe('REPLACED')
+    expect((await read(id)).status).toBe('in_care')
   })
   it('does not take over two visits at the same time', async () => {
     const id = await confirmed()

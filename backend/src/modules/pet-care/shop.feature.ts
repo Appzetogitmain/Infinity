@@ -1,7 +1,6 @@
 import type { RequestHandler } from 'express'
 import { cancelSchema } from '@contracts/pet-care'
 import { decisionSchema } from '@contracts/accounts'
-import { endWalkSchema } from '@contracts/pet-care/admin'
 import { declineSchema, PAPER_MAX_MB } from '@contracts/pet-care/partner'
 import type { Going } from '@contracts/pet-care/features'
 import * as c from '@contracts/pet-care/shop'
@@ -52,7 +51,7 @@ const partner = featureRouter()
   .get('/shop/offers', send((req) => offers.listOffers(provider(req))))
   .put('/shop/offers', send((req) => offers.saveOffer(provider(req), parse(c.offerInputSchema, req.body))))
   .post('/shop/offers/:id/batches', send((req) => offers.addBatch(provider(req), param(req, 'id'), parse(c.batchInputSchema, req.body)), 201))
-  .put('/shop/batches/:id', send((req) => offers.changeBatch(provider(req), param(req, 'id'), parse(c.batchInputSchema, req.body))))
+  .put('/shop/batches/:id', send((req) => offers.changeBatch(provider(req), param(req, 'id'), parse(c.changeBatchSchema, req.body))))
   .get('/shop/orders', send((req) => orders.listOrders({ providerId: provider(req) }, parse(c.listShopOrdersSchema, req.query).status)))
   .get('/shop/orders/:id', send((req) => orders.getOrder(param(req, 'id'), { providerId: provider(req) })))
   /** The button of the push card. The order is packed in the app. */
@@ -61,6 +60,8 @@ const partner = featureRouter()
   .post('/shop/orders/:id/pack', send((req, res) => orders.pack(step(req, res), parse(c.packOrderSchema, req.body))))
   .post('/shop/orders/:id/ship', send((req, res) => orders.ship(step(req, res), parse(c.shipOrderSchema, req.body))))
   .post('/shop/orders/:id/delivered', send((req, res) => orders.delivered(step(req, res))))
+  /** The carrier brought it back without delivering it. */
+  .post('/shop/orders/:id/came-back', send((req, res) => orders.cameBack(step(req, res), parse(declineSchema, req.body).reason)))
   .post('/shop/orders/:id/reject', send((req, res) => orders.giveUp(step(req, res), 'rejected', parse(declineSchema, req.body).reason)))
   .post('/shop/orders/:id/cancel', send((req, res) => orders.giveUp(step(req, res), 'cancelled', parse(declineSchema, req.body).reason)))
   .post('/shop/orders/:id/answer-return', send((req, res) => returns.answer(me(res), provider(req), param(req, 'id'), parse(c.answerReturnSchema, req.body))))
@@ -73,7 +74,7 @@ const admin = featureRouter()
   .put('/shop/products/:id', send((req, res) => products.changeForAdmin(staff(res), param(req, 'id'), parse(c.productInputSchema, req.body))))
   .post('/shop/products/:id/decision', send((req, res) => products.decide(staff(res), param(req, 'id'), parse(decisionSchema, req.body))))
   .get('/shop/orders', send((req) => orders.listOrders(null, parse(c.listShopOrdersSchema, req.query).status)))
-  .post('/shop/orders/:id/cancel', send((req, res) => orders.cancelForAdmin(staff(res), param(req, 'id'), parse(endWalkSchema, req.body).note)))
+  .post('/shop/orders/:id/cancel', send((req, res) => orders.cancelForAdmin(staff(res), param(req, 'id'), parse(c.endShopOrderSchema, req.body))))
   .get('/shop/orders/:id/vet-note', adminNote)
   .get('/shop/safety', send(() => safety.listReports()))
   .post('/shop/safety/:id/close', send((req, res) => safety.closeReport(staff(res), param(req, 'id'), parse(c.closeReportSchema, req.body).resolution)))

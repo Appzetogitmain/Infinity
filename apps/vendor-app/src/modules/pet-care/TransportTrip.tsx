@@ -97,7 +97,7 @@ export function TripPage({ path, id, onBack, onChanged }: { path: string; id: st
     : open === 'problem' ? <TripProblemSheet isWithPet={isWithPet} onClose={close} onSend={sending('problem')} />
     : open === 'cash' ? <CashSheet onClose={close} onSend={sending('cash')} paise={trip.duePaise} />
     : open === 'clinics' ? <ClinicsSheet at={at} onClose={close} onOpen={link} />
-    : open === 'others' ? <OthersSheet at={at} onClose={close} onSend={sending('give-to')} />
+    : open === 'others' ? <OthersSheet asked={trip.next?.name} at={at} onClose={close} onSend={sending('give-to')} />
     : open === 'giveBack' ? (
       <Sheet onClose={close} title="Give this trip back?">
         <Text tone="muted">We look for another driver. Do this as early as you can. You do not get this trip again.</Text>
@@ -196,7 +196,7 @@ function Trouble({ trip, isBusy, onOpen, onPhone }: { trip: TripDto; isBusy: boo
       <Strong>1. Call the owner</Strong>
       <Button icon={Phone} label={`Call ${trip.customer.name || 'the owner'}`} onPress={() => onPhone(callTo(trip.customer.phone))} />
       <Strong>{trip.needsVehicle ? '2. Ask for another vehicle' : '2. Is the pet unwell?'}</Strong>
-      {trip.needsVehicle && !trip.next && <Button label="Find another vehicle" onPress={() => onOpen('others')} />}
+      {trip.needsVehicle && <Button label={trip.next ? 'Ask someone else' : 'Find another vehicle'} onPress={() => onOpen('others')} tone={trip.next ? 'soft' : 'primary'} />}
       <Button label="Open clinics near you" onPress={() => onOpen('clinics')} tone="soft" />
       {trip.status === 'incident' && (
         <>
@@ -244,7 +244,7 @@ function ClinicsSheet({ at, onClose, onOpen }: { at: string; onClose: () => void
 }
 
 const othersSchema = z.array(otherVehicleSchema)
-function OthersSheet({ at, onClose, onSend }: { at: string; onClose: () => void; onSend: (body: object) => Promise<unknown> }) {
+function OthersSheet({ asked, at, onClose, onSend }: { asked: string | undefined; at: string; onClose: () => void; onSend: (body: object) => Promise<unknown> }) {
   const load = useCallback(() => api(`${at}/others`, othersSchema), [at])
   const { data, error, reload } = useLoad(load)
   const [busy, run] = useBusy()
@@ -261,13 +261,15 @@ function OthersSheet({ at, onClose, onSend }: { at: string; onClose: () => void;
   return (
     <Sheet onClose={onClose} title="Another vehicle for pets">
       <Text tone="muted">Our team knows about it and looks too. You keep the pet until the other driver has it in the crate.</Text>
+      {asked && <Text>{asked} was asked. When you ask someone else, {asked} no longer has to come.</Text>}
       {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
       {data?.length === 0 && <Text>No other vehicle is free near you now. Our team calls you.</Text>}
       {data?.map((one) => (
         <Box key={one.vehicleId}>
-          <Strong>{one.provider.name}</Strong>
-          <Text>{one.vehicle} · {one.distanceKm} km from you</Text>
-          <Button busy={busy} label="Ask this driver" onPress={() => ask(one.vehicleId)} />
+          <Strong>{one.isOwn ? 'Your own vehicle' : one.provider.name}</Strong>
+          <Text>{one.vehicle}, {one.plate}{one.isOwn ? '' : ` · ${one.distanceKm} km from you`}</Text>
+          {one.isOwn && <Text size="caption" tone="muted">Check its crate, the fresh air and the water first. No code is needed.</Text>}
+          <Button busy={busy} label={one.isOwn ? 'The pet is in this vehicle now' : 'Ask this driver'} onPress={() => ask(one.vehicleId)} />
         </Box>
       ))}
       {problem !== '' && <Text tone="danger">{problem}</Text>}

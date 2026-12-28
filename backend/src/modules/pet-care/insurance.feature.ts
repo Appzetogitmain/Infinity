@@ -48,9 +48,9 @@ export const insurance: PetFeature = {
   partner,
   admin,
   going: async (customerId) => {
-    const rows = await db.petInsuranceReferral.findMany({ where: { customerId }, include: { pet: true, provider: true }, orderBy: { createdAt: 'desc' }, take: 100 })
-    return rows.map(({ id, status, pet, provider: { name }, createdAt }) => ({
-      feature: 'insurance', id, title: `Insurance contact for ${pet.name}`, line: name, ...words[status as LeadState], at: createdAt.toISOString(),
+    const rows = await db.petInsuranceReferral.findMany({ where: { customerId }, include: { pet: true, provider: { include: { insurancePage: true } } }, orderBy: { createdAt: 'desc' }, take: 100 })
+    return rows.map(({ id, status, pet, provider, createdAt }) => ({
+      feature: 'insurance', id, title: `Insurance contact for ${pet.name}`, line: service.shownName(provider), ...words[status as LeadState], at: createdAt.toISOString(),
       isCurrent: ['sent', 'received', 'contacted'].includes(status), ask: '',
     }))
   },
@@ -70,11 +70,11 @@ export const insurance: PetFeature = {
   },
   alerts: async () => {
     const [waiting, notDeleted] = await Promise.all([
-      db.petInsurancePage.count({ where: { status: 'waiting' } }),
+      service.countWaiting(),
       db.petInsuranceReferral.count({ where: { status: 'withdrawn', partnerDeletedAt: null, withdrawnAt: { lt: plusMinutes(new Date(), -DELETE_DAYS * 24 * 60) } } }),
     ])
     return [
-      { feature: 'insurance', title: 'Insurance texts', helper: 'Waiting to be read', value: waiting, page: 'insurance', isUrgent: false },
+      { feature: 'insurance', title: 'Insurance texts', helper: 'A text or a new name waits to be read', value: waiting, page: 'insurance', isUrgent: false },
       { feature: 'insurance', title: 'Leads to delete', helper: `Withdrawn over ${DELETE_DAYS} days ago`, value: notDeleted, page: 'insurance', isUrgent: true },
     ]
   },

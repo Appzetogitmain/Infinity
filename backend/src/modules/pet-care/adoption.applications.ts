@@ -3,15 +3,16 @@ import type { AdminApplicationDto, AnswerMeeting, ApplicationDto, ApplicationSta
 import { MAX_QUESTIONS, openApplicationStates } from '@contracts/pet-care/adoption'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
-import { pushClosed, pushRequest } from '@/core/notifications/push'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { mustBeFree } from './adoption.listings'
 import { endOpen, lockListing, moveApplication, noteListing, type By, type Tx } from './adoption.moves'
+import { closeApplication, tellApplication } from './adoption.push'
 import { addMonths, agreementText, yearsOld } from './adoption.rules'
-import { adminApplication, animalOf, applicationDto, applicationParts, detailsOf, stateOf, type ApplicationRow, type Details } from './adoption.view'
+import { adminApplication, animalOf, applicationDto, applicationParts, stateOf, type ApplicationRow, type Details } from './adoption.view'
 import { dateOf, plusMinutes, today } from './days'
 import { sealed } from './pets.service'
+import { visible } from './providers.service'
 import { getSettings } from './settings.service'
 
 /** From the application to the handover. The shelter decides alone: nothing here ranks the applicants. */
@@ -63,6 +64,12 @@ const mustBe = (row: ApplicationRow, ...allowed: ApplicationState[]) => {
 const mustNotBeHidden = ({ listing }: ApplicationRow) => {
   if (listing.hiddenAt) throw ApiError.conflict('Our team is looking at a report about this animal. Please wait until they have finished.', 'HIDDEN')
 }
+/** A shelter that was stopped, or that our team has not approved again, gives no animal away. Taking one back is always possible. */
+async function mustBeOpenShelter(tx: Tx, { providerId }: ApplicationRow) {
+  if (!(await tx.petProvider.count({ where: { AND: [{ id: providerId, works: { has: 'adoption' } }, visible()] } }))) {
+    throw ApiError.conflict('You can go on with adoptions once our team has approved you.', 'NOT_APPROVED')
+  }
+}
 const update = (tx: Tx, id: string, data: Prisma.PetAdoptionApplicationUncheckedUpdateInput) => tx.petAdoptionApplication.update({ where: { id }, data })
 
 /* ---------- The applicant ---------- */
@@ -95,26 +102,6 @@ export async function apply(customer: Account, listingId: string, input: ApplyTo
   return getApplication(id, { customerId })
 }
 
-/** A new application, on the phone of the shelter. */
-const tellApplication = (id: string) =>
-  pushRequest(async () => {
-    const row = await db.petAdoptionApplication.findUniqueOrThrow({ where: { id }, include: applicationParts })
-    if (row.status !== 'submitted') return null
-    const animal = animalOf(row.listing.live!)
-    return {
-      to: [row.listing.provider.ownerId],
-      request: {
-        key: id, title: `Adoption: someone applied for ${animal.name}`, amountPaise: 0, line1: `Answer within ${Math.ceil((row.answerBy.getTime() - Date.now()) / (DAY * 60_000))} days`, line2: detailsOf(row).address.city,
-        accept: { path: `/pet-care/partner/providers/${row.providerId}/adoption/applications/${id}/screen` },
-      },
-    }
-  })
-const closePush = (id: string) =>
-  void pushClosed(id, async () => {
-    const row = await db.petAdoptionApplication.findUnique({ where: { id }, include: applicationParts })
-    return row ? [row.listing.provider.ownerId] : []
-  })
-
 /** The place is free again when the approved one stops. */
 async function stop(tx: Tx, row: ApplicationRow, by: By, reason: string) {
   await moveApplication(tx, row, 'withdrawn', by, reason, { endReason: reason })
@@ -123,13 +110,13 @@ async function stop(tx: Tx, row: ApplicationRow, by: By, reason: string) {
 export async function withdraw(customerId: string, id: string, reason: string) {
   const whose = { customerId }
   const done = await step(id, whose, (tx, row) => stop(tx, row, byOf(whose, customerId), reason))
-  closePush(id)
+  void closeApplication(id)
   return done
 }
 export async function endForAdmin(staffId: string, id: string, reason: string): Promise<AdminApplicationDto> {
   const { customerId } = await findApplication(id, null)
   await step(id, { customerId }, (tx, row) => stop(tx, row, { actor: 'admin', actorId: staffId }, reason))
-  closePush(id)
+  void closeApplication(id)
   await recordAudit(staffId, 'pet-care.adoption.end-application', 'pet_adoption_application', id, { reason })
   return adminApplication(await findApplication(id, null))
 }
@@ -167,9 +154,10 @@ export async function screen(providerId: string, actorId: string, id: string) {
   const done = await step(id, whose, async (tx, row) => {
     // It would give the phone number of the applicant to someone who was just reported.
     mustNotBeHidden(row)
+    await mustBeOpenShelter(tx, row)
     await moveApplication(tx, row, 'screening', byOf(whose, actorId))
   })
-  closePush(id)
+  void closeApplication(id)
   return done
 }
 export const reject = (providerId: string, actorId: string, id: string, reason: string) =>
@@ -187,6 +175,7 @@ export const planMeeting = (providerId: string, actorId: string, id: string, { k
   step(id, { providerId }, async (tx, row) => {
     mustBe(row, 'screening', 'meeting')
     mustNotBeHidden(row)
+    await mustBeOpenShelter(tx, row)
     if (new Date(at) <= new Date()) throw ApiError.validation({ at: 'This time is over. Choose a later one.' })
     const data = { meetingKind: kind, meetingAt: new Date(at), meetingPlace: place, meetingNote: sealed(note), meetingAnswer: 'waiting', meetingWish: '' }
     if (row.status === 'screening') await moveApplication(tx, row, 'meeting', byOf({ providerId }, actorId), '', data)
@@ -199,6 +188,7 @@ export async function approve(providerId: string, actorId: string, id: string, o
   return step(id, { providerId }, async (tx, row) => {
     mustBe(row, 'meeting')
     mustNotBeHidden(row)
+    await mustBeOpenShelter(tx, row)
     const listing = await tx.petAdoptionListing.findUniqueOrThrow({ where: { id: row.listingId } })
     if (listing.approvedId) throw ApiError.conflict('Someone else is approved for this animal already.', 'ALREADY_APPROVED')
     if (listing.status !== 'open') throw ApiError.conflict('This animal is not offered any more.', 'NOT_OPEN')
@@ -217,6 +207,7 @@ async function checkCode(providerId: string, id: string, given: string) {
   let isNew = false
   await step(id, { providerId }, async (tx, row) => {
     mustBe(row, 'approved')
+    await mustBeOpenShelter(tx, row)
     if (!row.signedAt) throw ApiError.conflict('The agreement is not signed yet.', 'NOT_SIGNED')
     isWrong = row.code !== given
     isNew = isWrong && row.codeAttempts + 1 >= CODE_TRIES
@@ -228,19 +219,23 @@ async function checkCode(providerId: string, id: string, given: string) {
 /** The animal goes home: the new pet, the dates of the follow-ups and the kind message to the others, all or nothing. */
 export async function handOver(providerId: string, actorId: string, id: string, code: string) {
   await checkCode(providerId, id, code)
-  return step(id, { providerId }, async (tx, row) => {
+  let ended: string[] = []
+  const done = await step(id, { providerId }, async (tx, row) => {
     mustBe(row, 'approved')
     mustNotBeHidden(row)
+    await mustBeOpenShelter(tx, row)
     if (row.listing.approvedId !== id || !row.signedAt) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
     const by = byOf({ providerId }, actorId)
     const petId = await createPet(tx, row)
     await moveApplication(tx, row, 'adopted', by, '', { adoptedAt: new Date(), petId })
     await tx.petAdoptionFollowUp.createMany({ data: FOLLOW_UP_MONTHS.map((months) => ({ applicationId: id, months, dueOn: dateOf(addMonths(today(), months))! })) })
-    await endOpen(tx, row.listingId, found(animalOf(row.listing.live!).name), id)
+    ended = await endOpen(tx, row.listingId, found(animalOf(row.listing.live!).name), id)
     if (row.listing.nextId) await tx.petAdoptionVersion.update({ where: { id: row.listing.nextId }, data: { state: 'replaced' } })
     await tx.petAdoptionListing.update({ where: { id: row.listingId }, data: { status: 'adopted', isReserved: false, nextId: null } })
     await noteListing(tx, row.listingId, { ...by, from: 'open', to: 'adopted' })
   })
+  for (const one of ended) void closeApplication(one)
+  return done
 }
 
 /** The profile the adopter goes on with, as pets.service.ts would save it, with what the shelter knows about its health. */

@@ -179,6 +179,7 @@ function ReturnCard({ order: { return: back, lines, seller } }: { order: ShopOrd
     approved: `${seller.name} agreed. Send it back to them now. ${isExchange ? 'The other size is sent when it is there.' : 'Your money comes back when it is there.'}`,
     received: isExchange ? 'It is back at the seller, and the other size is on its way.' : 'It is back at the seller.',
     rejected: `${seller.name} did not agree.`,
+    timed_out: `This return has ended. ${isExchange ? 'The other size is not sent. ' : ''}You got the money back.`,
     requested: `${seller.name} answers here within 3 days. Keep it until then.`,
   }[back.status]
   return (
@@ -186,10 +187,10 @@ function ReturnCard({ order: { return: back, lines, seller } }: { order: ShopOrd
       <Words style={text.strong}>{isExchange ? 'Your exchange' : 'Your return'}</Words>
       {line && <Words>{back.quantity} × {variantWords(line.name, line.variant)}{back.wanted ? `, for ${back.wanted}` : ''}</Words>}
       <Words>{words}</Words>
-      {back.answer !== '' && <Words style={{ color: k.text }}>The seller says: {back.answer}</Words>}
+      {back.answer !== '' && <Words style={{ color: k.text }}>{back.status === 'timed_out' ? '' : 'The seller says: '}{back.answer}</Words>}
       {back.carrier !== '' && <Line name="The new one comes with" value={back.carrier} />}
       {back.trackingNumber !== '' && <Line name="Tracking number" value={back.trackingNumber} />}
-      {back.refundPaise > 0 && <Line name={back.status === 'received' ? 'Given back' : 'You get back'} strong value={rupees(back.refundPaise)} />}
+      {back.refundPaise > 0 && <Line name={back.status === 'received' || back.status === 'timed_out' ? 'Given back' : 'You get back'} strong value={rupees(back.refundPaise)} />}
       <Photos photos={back.photos} />
     </View>
   )

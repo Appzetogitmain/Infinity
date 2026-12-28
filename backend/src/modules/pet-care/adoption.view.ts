@@ -77,6 +77,8 @@ export function applicationDto(row: ApplicationRow, reader: 'customer' | 'partne
   const { birthDate, home, why, photos, address } = detailsOf(row)
   const status = stateOf(row)
   const isOwner = reader === 'customer'
+  // It was sent for one decision. After that only the applicant reads it.
+  const mayRead = isOwner || !['rejected', 'withdrawn'].includes(status)
   // After a rejection, a withdrawal or a return the shelter has no more use for them.
   const mayCall = ['screening', 'meeting', 'approved'].includes(status) || (status === 'adopted' && !row.returnedAt)
   const mayVisit = mayCall && status !== 'screening'
@@ -89,10 +91,10 @@ export function applicationDto(row: ApplicationRow, reader: 'customer' | 'partne
       fullName: row.fullName, age: yearsOld(birthDate, today()), city: address.city,
       phone: isOwner || mayCall ? row.phone : '', address: isOwner || mayVisit ? address : null,
     },
-    home, why, photos: isOwner || isOpenState(status) ? photos : [], answerBy: row.answerBy.toISOString(), isAnswerLate: isAnswerLate(row),
-    questions: row.questions.map((one) => ({ id: one.id, question: readSealed(one.question), answer: readSealed(one.answer), askedAt: one.createdAt.toISOString(), answeredAt: iso(one.answeredAt) })),
+    home: mayRead ? home : null, why: mayRead ? why : '', photos: isOwner || isOpenState(status) ? photos : [], answerBy: row.answerBy.toISOString(), isAnswerLate: isAnswerLate(row),
+    questions: row.questions.map((one) => ({ id: one.id, question: readSealed(one.question), answer: mayRead ? readSealed(one.answer) : '', askedAt: one.createdAt.toISOString(), answeredAt: iso(one.answeredAt) })),
     meeting: row.meetingAt && {
-      kind: row.meetingKind as 'visit', at: row.meetingAt.toISOString(), place: row.meetingPlace, note: readSealed(row.meetingNote), answer: row.meetingAnswer as 'waiting', wish: readSealed(row.meetingWish),
+      kind: row.meetingKind as 'visit', at: row.meetingAt.toISOString(), place: row.meetingPlace, note: readSealed(row.meetingNote), answer: row.meetingAnswer as 'waiting', wish: mayRead ? readSealed(row.meetingWish) : '',
     },
     agreement: row.signBy && { text: row.agreement, signBy: row.signBy.toISOString(), signedName: row.signedName, signedAt: iso(row.signedAt) },
     code: isOwner && status === 'approved' && row.signedAt ? row.code : null,

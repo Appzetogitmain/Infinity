@@ -120,6 +120,8 @@ export const planSchema = z.object({
   canBook: z.boolean(),
   /** The owner can ask for a new plan without a new assessment. */
   canContinue: z.boolean(),
+  /** The trainer can write another plan after this one, also when the owner said no. The assessment still counts. */
+  canWriteNext: z.boolean(),
   hasAskedToContinue: z.boolean(),
   /** For the trainer: the owner shares the health records, and with them the trial days in a daycare. */
   canReadTrials: z.boolean(),

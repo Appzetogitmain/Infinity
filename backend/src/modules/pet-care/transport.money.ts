@@ -1,5 +1,6 @@
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
+import { lockWallet } from '@/core/payments/wallet'
 import { ApiError } from '@/utils/ApiError'
 import { plusMinutes } from './days'
 import { heldOf } from './money'
@@ -27,6 +28,8 @@ async function savePaid(tx: Tx, row: TripRow, amountPaise: number, column: 'paid
 }
 /** False when the bill changed meanwhile, such as by waiting: the money then goes to the balance of the customer. */
 export async function onTripPaid(tx: Tx, id: string, amountPaise: number) {
+  // Money that is not used is booked on the account afterwards, so the account is locked first here too.
+  await lockWallet(tx, (await tx.order.findUniqueOrThrow({ where: { id } })).customerId)
   const row = await lock(tx, id)
   if (dueNow(row) !== amountPaise) return false
   await savePaid(tx, row, amountPaise, 'paidOnlinePaise')

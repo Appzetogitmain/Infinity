@@ -122,7 +122,7 @@ function Insurers({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string)
         : <Words>All have a valid licence. The list goes by name and is not a recommendation.</Words>}
         {data?.map((one) => (
           <Press accessibilityLabel={one.name} key={one.id} onPress={() => onOpen(one.id)} style={[box.card, box.row]}>
-            <Photo icon={icons.shield} style={logo} uri={one.image} />
+            <Photo icon={icons.shield} style={logo} uri="" />
             <View style={box.fill}>
               <Words style={text.strong}>{one.name}</Words>
               <Words>{speciesWords(one.cover)}</Words>
@@ -140,13 +140,12 @@ function Insurer({ id, onBack, onAsk }: { id: string; onBack: () => void; onAsk:
   const load = useCallback(() => api(`/pet-care/insurance-partners/${id}`, insurerSchema), [id])
   const { data, error, reload } = useLoad(load)
   if (!data) return <><Header onBack={onBack} title="Insurance company" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
-  const { name, about, licence, cover, isAvailable } = data
+  const { name, licence, cover, isAvailable } = data
   const parts = [['What is covered', cover.covered], ['What is not covered', cover.notCovered], ['Waiting periods', cover.waitingPeriods], ['Animals', speciesWords(cover)]] as const
   return (
     <>
       <Header onBack={onBack} title={name} />
       <Body hasFooter={isAvailable}>
-        {about !== '' && <Words>{about}</Words>}
         {parts.map(([title, body]) => (
           <View key={title} style={box.card}>
             <Words style={text.strong}>{title}</Words>

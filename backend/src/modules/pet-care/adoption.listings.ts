@@ -8,6 +8,7 @@ import { boxAround, metersBetween } from '@/core/location/geo'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { endOpen, lockListing, noteListing, type By, type Tx } from './adoption.moves'
+import { closeApplication } from './adoption.push'
 import { fits, hashOfPhoto, marksOf, wildIn } from './adoption.rules'
 import { adminListing, animalOf, listingParts, ownedListing, publicListing } from './adoption.view'
 import { plusMinutes, today } from './days'
@@ -147,6 +148,7 @@ export async function save(providerId: string, actorId: string, id: string | nul
 export async function switchTo(providerId: string, actorId: string, id: string, to: 'open' | 'reserved' | 'closed') {
   await read(id, providerId)
   const by: By = { actor: 'partner', actorId }
+  let ended: string[] = []
   await db.$transaction(async (tx) => {
     await lockListing(tx, id)
     const row = await tx.petAdoptionListing.findUniqueOrThrow({ where: { id } })
@@ -155,10 +157,11 @@ export async function switchTo(providerId: string, actorId: string, id: string, 
     if (row.approvedId) throw ApiError.conflict('Someone is approved for this animal. Finish that adoption first.', 'APPROVED')
     if (!['open', 'closed'].includes(row.status) || !row.liveId) throw ApiError.conflict('Our team has to look at this listing first.', 'NOT_REVIEWED')
     if (to === 'reserved' && row.status !== 'open') throw ApiError.conflict('Open the listing first.', 'NOT_OPEN')
-    if (to === 'closed') await endOpen(tx, id, GONE)
+    if (to === 'closed') ended = await endOpen(tx, id, GONE)
     await tx.petAdoptionListing.update({ where: { id }, data: { status: to === 'closed' ? 'closed' : 'open', isReserved: to === 'reserved' } })
     await noteListing(tx, id, { ...by, from, to })
   })
+  for (const one of ended) void closeApplication(one)
   return getOwned(providerId, id)
 }
 
@@ -208,13 +211,14 @@ export async function reports(): Promise<ListingReportDto[]> {
 export async function decideReports(staffId: string, id: string, { decision, reason }: DecideReports): Promise<AdminListingDto> {
   await read(id)
   const { adoption } = await getSettings()
+  let ended: string[] = []
   await db.$transaction(async (tx) => {
     await lockListing(tx, id)
     const row = await tx.petAdoptionListing.findUniqueOrThrow({ where: { id } })
     const isRemoved = decision === 'remove'
     if (isRemoved && ['adopted', 'removed'].includes(row.status)) throw ApiError.conflict('This listing has ended already.', 'LISTING_ENDED')
     if (isRemoved) {
-      await endOpen(tx, id, GONE)
+      ended = await endOpen(tx, id, GONE)
       if (row.nextId) await tx.petAdoptionVersion.update({ where: { id: row.nextId }, data: { state: 'replaced' } })
     } else if (row.hiddenAt && row.approvedId) {
       // Nobody could sign while it was hidden, so the time to sign starts again.
@@ -225,6 +229,7 @@ export async function decideReports(staffId: string, id: string, { decision, rea
     // The shelter reads the history, so it does not say there what was reported.
     await noteListing(tx, id, { actor: 'admin', actorId: staffId, from: row.hiddenAt ? 'hidden' : row.status, to: isRemoved ? 'removed' : 'checked', note: isRemoved ? reason : '' })
   })
+  for (const one of ended) void closeApplication(one)
   await recordAudit(staffId, `pet-care.adoption.report-${decision}`, 'pet_adoption_listing', id, { reason })
   return adminListing(await read(id))
 }

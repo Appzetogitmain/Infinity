@@ -128,7 +128,7 @@ function AssignBox({ trip, onDone }: { trip: TripDto; onDone: () => Promise<void
   const [isOpen, setOpen] = useState(false)
   return (
     <div className="space-y-3 border-t border-slate-200 pt-4">
-      <p className="text-slate-500">{isOnBoard(trip) ? 'The other driver comes to the pet and takes it over with a photo and a code. Call them first.' : 'The driver gets the trip at once. Call them first.'}</p>
+      <p className="text-slate-500">{isOnBoard(trip) ? 'The other driver comes to the pet and takes it over with a photo and a code. Another vehicle of the same partner is used at once. Call them first.' : 'The driver gets the trip at once. Call them first.'}</p>
       {isOpen ? <Others trip={trip} onDone={onDone} /> : <button type="button" className={plainButton} onClick={() => setOpen(true)}>Give to another partner</button>}
     </div>
   )
@@ -149,7 +149,7 @@ function Others({ trip: { id }, onDone }: { trip: TripDto; onDone: () => Promise
           {others.length === 0 && <p>No other checked vehicle that fits is free within 100 km.</p>}
           {others.map((one) => (
             <div key={one.vehicleId} className="flex items-center justify-between gap-3">
-              <Two top={`${one.provider.name}, ${one.provider.phone}`} bottom={`${one.vehicle}, ${one.plate}, ${one.distanceKm} km away`} />
+              <Two top={`${one.provider.name}, ${one.provider.phone}`} bottom={`${one.vehicle}, ${one.plate}, ${one.isOwn ? 'of the same partner' : `${one.distanceKm} km away`}`} />
               <button type="button" disabled={busy} className={smallButton} onClick={() => void give(one.vehicleId)}>Give the trip</button>
             </div>
           ))}

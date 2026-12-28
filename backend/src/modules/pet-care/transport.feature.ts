@@ -42,6 +42,8 @@ const partner = featureRouter()
   .get('/trip-offers', send((req) => offers.offersFor(provider(req))))
   .get('/trips', send((req) => store.listForPartner(provider(req))))
   .get('/trips/:id', send((req) => store.getForPartner(provider(req), id(req))))
+  /** The button of the push card for a pet to take over. It only opens the trip. */
+  .post('/trips/:id/seen', send((req) => store.getForPartner(provider(req), id(req))))
   .post('/trips/:id/accept', send((req, res) => trips.accept(me(res), provider(req), id(req), parse(t.acceptTripSchema, req.body ?? {}).vehicleId)))
   .post('/trips/:id/give-back', send((req, res) => trips.giveBack(me(res), provider(req), id(req))))
   .post('/trips/:id/arrive', send((req) => trips.arrive(provider(req), id(req), parse(t.arriveSchema, req.body).location)))
@@ -124,7 +126,7 @@ async function work(providerId: string): Promise<PartnerItem[]> {
     })),
     ...own.map((row): PartnerItem => {
       const status = tripStatus(row)
-      const isNext = row.nextProviderId === providerId && onBoard.includes(status)
+      const isNext = row.nextProviderId === providerId && row.providerId !== providerId && onBoard.includes(status)
       const [label, tone] = isNext ? (['Take the pet over', 'danger'] as const)
         : isTripLate(row, status, now) ? (['Late', 'danger'] as const)
         : status === 'assigned' && row.startsAt <= plusMinutes(now, 60) ? (['Go now', 'warning'] as const)

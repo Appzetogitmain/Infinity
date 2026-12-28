@@ -4,9 +4,9 @@ import { ApiRequestError } from '@shared/contracts/http'
 import { farmVisitSchema, treatmentSchema } from '@shared/contracts/pet-care/livestock'
 import type { FarmVisitDto } from '@shared/contracts/pet-care/livestock'
 import { api } from '../../api'
-import { storage } from '../../storage'
-import { createQueue, newId } from './livestockFarm'
-import type { FarmStep, Waiting } from './livestockFarm'
+import { readSaved, storage } from '../../storage'
+import { createQueue, keepFor, newId } from './livestockFarm'
+import type { FarmStep } from './livestockFarm'
 import { whyOf } from './why'
 
 const KEY = 'petFarmQueue'
@@ -17,17 +17,18 @@ const PATIENCE = 30_000
 /** Refusals that stay as they are. After anything else, such as a server that restarts, it is tried again. */
 const isFinal = (error: unknown): error is ApiRequestError => error instanceof ApiRequestError && [400, 403, 404, 409, 422].includes(error.status)
 
+const kept = keepFor({
+  get: () => storage.getItem(KEY),
+  person: async () => (await readSaved<{ phone: string }>('user'))?.phone,
+  set: (saved) => storage.setItem(KEY, saved),
+})
 const queue = createQueue({
+  ...kept,
   post: ({ at, step, body }) => {
     const sent = step === 'notes' ? api(`${at}/notes`, treatmentSchema, { body, method: 'POST' }) : api(`${at}/${step}`, farmVisitSchema, { body, method: 'POST' })
     return Promise.race([sent, new Promise((_, reject) => setTimeout(() => reject(new Error('No answer yet.')), PATIENCE))])
   },
-  read: async () => {
-    const saved = await storage.getItem(KEY)
-    return saved ? (JSON.parse(saved) as Waiting[]) : []
-  },
   refusalOf: (error) => (isFinal(error) ? whyOf(error) : ''),
-  write: (items) => storage.setItem(KEY, JSON.stringify(items)),
 })
 
 let timer: ReturnType<typeof setInterval> | undefined

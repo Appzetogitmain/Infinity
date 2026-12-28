@@ -1,9 +1,10 @@
 import type { z } from 'zod'
-import type { BuyProducts, packOrderSchema, ShopOrderDto, ShopOrderState, ShopReview, shipOrderSchema } from '@contracts/pet-care/shop'
+import type { BuyProducts, EndShopOrder, packOrderSchema, ShopOrderDto, ShopOrderState, ShopReview, shipOrderSchema } from '@contracts/pet-care/shop'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, plusMinutes, today } from './days'
@@ -92,13 +93,18 @@ export async function lock(tx: Tx, id: string) {
   return tx.petShopOrder.findUniqueOrThrow({ where: { orderId: id }, include: orderParts })
 }
 
-type Move = { id: string; to: ShopOrderState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: OrderRow) => Promise<Prisma.PetShopOrderUncheckedUpdateInput> }
+type Move = { id: string; to: ShopOrderState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: OrderRow, from: ShopOrderState) => Promise<Prisma.PetShopOrderUncheckedUpdateInput> }
+/** Money can go back here. */
+const mayRefund: readonly ShopOrderState[] = ['cancelled', 'rejected', 'returned', 'completed']
 export async function move({ id, to, actor, actorId, reason, save }: Move) {
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
-      if (!nextProductStates(actor, before.status as ShopOrderState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
-      const data = (await save?.(tx, await lock(tx, id))) ?? {}
+      const from = before.status as ShopOrderState
+      if (!nextProductStates(actor, from).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // Paying from the wallet locks the account first, so it is done in the same order here.
+      if (mayRefund.includes(to)) await lockWallet(tx, before.customerId)
+      const data = (await save?.(tx, await lock(tx, id), from)) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       await tx.petShopOrder.update({ where: { orderId: id }, data })
@@ -117,9 +123,11 @@ async function undo(tx: Tx, row: OrderRow, reason: string) {
   await putBack(tx, row.lines.map(({ offerId }) => offerId), piecesOf(row))
   return { cancelReason: reason, refundPaise: row.paidOnlinePaise }
 }
-/** It was sent and came back without being delivered. Food is not sold again. */
-async function undeliverable(tx: Tx, row: OrderRow, reason: string) {
-  const lines = row.lines.filter(({ category }) => !isFood(category))
+/** It was sent and not delivered. Only a parcel that is back at the seller can be sold again, and food never. */
+async function undeliverable(tx: Tx, row: OrderRow, from: ShopOrderState, reason: string, isBack: boolean) {
+  // Delivered and asked back at this very moment: that is settled as a return.
+  if (from !== 'shipped') throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+  const lines = isBack ? row.lines.filter(({ category }) => !isFood(category)) : []
   await putBack(tx, lines.map(({ offerId }) => offerId), piecesOf({ ...row, lines }))
   return { cancelReason: reason, refundPaise: row.paidOnlinePaise }
 }
@@ -131,7 +139,7 @@ export async function cancelOwn(customerId: string, id: string, reason: string) 
 }
 
 /** A shipped order was not delivered, and one that comes back is settled as the return says. Everything else goes back in full. */
-export async function cancelForAdmin(staffId: string, id: string, reason: string) {
+export async function cancelForAdmin(staffId: string, id: string, { note: reason, isBack }: EndShopOrder) {
   const status = statusOf(await find(id, null))
   const by = { id, actor: 'admin' as const, actorId: staffId, reason }
   if (status === 'return_requested') {
@@ -143,9 +151,11 @@ export async function cancelForAdmin(staffId: string, id: string, reason: string
         return { cancelReason: reason, refundPaise }
       },
     })
-  } else if (status === 'shipped') await move({ ...by, to: 'returned', save: (tx, row) => undeliverable(tx, row, reason) })
-  else await move({ ...by, to: 'cancelled', save: (tx, row) => undo(tx, row, reason) })
-  await recordAudit(staffId, 'pet-care.shop-order.cancel', 'order', id, { reason })
+  } else if (status === 'shipped') {
+    if (isBack === undefined) throw ApiError.validation({ isBack: 'Say whether the parcel is back at the seller.' })
+    await move({ ...by, to: 'returned', save: (tx, row, from) => undeliverable(tx, row, from, reason, isBack) })
+  } else await move({ ...by, to: 'cancelled', save: (tx, row) => undo(tx, row, reason) })
+  await recordAudit(staffId, 'pet-care.shop-order.cancel', 'order', id, { reason, ...(isBack === undefined ? {} : { isBack }) })
   return getOrder(id, null)
 }
 
@@ -192,6 +202,8 @@ export async function delivered(who: Step) {
   const { shop } = await getSettings()
   return step(who, 'delivered', async () => ({ deliveredAt: new Date(), returnUntil: shop.returnDays ? dateOf(addDays(today(), shop.returnDays)) : null }))
 }
+/** The parcel is with the seller again, so the owner gets everything back. */
+export const cameBack = (who: Step, reason: string) => step(who, 'returned', (tx, row, from) => undeliverable(tx, row, from, reason, true), reason)
 /** "reject" is for an order that waits. "cancel" is also for one that is packed. */
 export const giveUp = (who: Step, to: 'rejected' | 'cancelled', reason: string) => step(who, to, (tx, row) => undo(tx, row, reason), reason)
 
@@ -214,11 +226,13 @@ export async function shopDue(tx: Tx, id: string) {
 }
 /** False when it was cancelled meanwhile: the money then goes to the balance of the customer. */
 export async function onShopPaid(tx: Tx, id: string, amountPaise: number) {
+  // Money that is not used is booked on the account afterwards, so the account is locked first here too.
+  await lockWallet(tx, (await tx.order.findUniqueOrThrow({ where: { id } })).customerId)
   const row = await lock(tx, id)
   if (dueNow(row) !== amountPaise) return false
   await tx.petShopOrder.update({ where: { orderId: id }, data: { paidOnlinePaise: amountPaise } })
   // As for a stay: the job for time limits does this when the server stops before.
-  setTimeout(() => void settleShop(id), 500)
+  setTimeout(() => void settleShop(id).catch((error: unknown) => logger.error({ error: error instanceof Error ? error.message : error, orderId: id }, 'A paid shop order was not placed yet')), 500)
   return true
 }
 export async function settleShop(id: string) {

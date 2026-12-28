@@ -258,6 +258,8 @@ export const sittingSchema = z.object({
   canCancel: z.boolean(),
   /** After the first visit the owner can end the rest. */
   canEnd: z.boolean(),
+  /** Damage or a vet bill can be reported now. The owner has a week after the end. */
+  canClaim: z.boolean(),
   /** What cancelling or ending now gives back, to the customer's balance. */
   cancelRefundPaise: paise,
   refundPaise: paise,

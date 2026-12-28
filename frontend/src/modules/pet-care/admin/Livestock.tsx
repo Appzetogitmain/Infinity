@@ -7,7 +7,7 @@ import {
 import { ActionError, box, Cell, Field, Pill, plainButton, SearchBox, smallButton, TableCard, Thumb, Toolbar, useAction, usePager, Window, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { CancelBox, Facts, has, moneyCell, right, StateFilter } from './Orders'
+import { CancelBox, EndBox, Facts, has, moneyCell, right, StateFilter } from './Orders'
 import { api, dateTime, day, rupees, Two } from './parts'
 
 const words: Record<BookingState, [string, Tone]> = {
@@ -82,6 +82,12 @@ function VisitWindow({ visit: v, onClose, onChanged }: { visit: AdminFarmVisitDt
       />
       {v.isOutbreak && !v.outbreakHandledAt && <Outbreak id={v.id} onDone={onChanged} />}
       <Medical id={v.id} />
+      {v.status === 'in_service' && (
+        <EndBox
+          path={`/farm-visits/${v.id}/end`} schema={adminFarmVisitSchema} title="End this visit for the vet" button="End this visit" onDone={onChanged}
+          note="Only when its time is over. Call the vet and the owner first. The visit counts as done and the vet earns it. No money goes back by itself."
+        />
+      )}
       {v.canCancel && <CancelBox path={`/farm-visits/${v.id}/cancel`} schema={adminFarmVisitSchema} money={{ paidOnlinePaise: v.paidOnlinePaise, visitFeePaise: v.travelPaise }} feeName="the travel fee" onDone={onChanged} />}
     </Window>
   )

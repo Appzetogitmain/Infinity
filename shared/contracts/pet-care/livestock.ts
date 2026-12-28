@@ -196,16 +196,16 @@ export const farmVisitSchema = z.object({
   status: z.enum(bookingStates),
   kind: z.enum(farmServiceKinds),
   minutes: z.number().int(),
-  /** The name of the farm is empty for a partner who has not accepted yet. */
   herd: z.object({ animal: z.enum(farmAnimals), count: z.number().int(), farmName: z.string(), tags: z.array(z.string()) }),
   provider: z.object({
     id: z.uuid(), name: z.string(), phone: z.string(), image: z.string(), area: z.string(), city: z.string(), location: locationSchema, vetName: z.string(), registrationNumber: z.string(),
   }),
   customer: z.object({ name: z.string(), phone: z.string() }),
-  /** For the partner it is null until the visit is accepted. */
+  /** For the partner it is null until the visit is accepted, and again after a cancellation. The phone number and the name of the farm are empty then. */
   address: addressSchema.nullable(),
   city: z.string(),
   ...travel,
+  /** Empty for a partner who declined, or when it was cancelled before the answer. */
   problem: z.string(),
   photos: z.array(z.string()),
   isUrgent: z.boolean(),

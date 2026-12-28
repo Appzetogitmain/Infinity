@@ -26,8 +26,10 @@ export async function moveApplication(
   await tx.petAdoptionEvent.create({ data: { listingId: row.listingId, applicationId: row.id, actor: by.actor, actorId: by.actorId ?? null, from, to, note } })
 }
 
-/** Closes what is still open, with a kind message, except the one that goes on. */
+/** Closes what is still open, with a kind message, except the one that goes on. Their cards on the phones are closed with these ids, once it is saved. */
 export async function endOpen(tx: Tx, listingId: string, message: string, exceptId?: string) {
   const rows = await tx.petAdoptionApplication.findMany({ where: { listingId, status: { in: [...openApplicationStates] } } })
-  for (const row of rows) if (row.id !== exceptId) await moveApplication(tx, row, 'rejected', { actor: 'system' }, message, { endReason: message })
+  const ended = rows.filter(({ id }) => id !== exceptId)
+  for (const row of ended) await moveApplication(tx, row, 'rejected', { actor: 'system' }, message, { endReason: message })
+  return ended.map(({ id }) => id)
 }

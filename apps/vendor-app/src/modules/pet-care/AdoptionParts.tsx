@@ -33,7 +33,7 @@ export const animalLine = ({ species, breed, sex, birthMonth, size }: Pick<Adopt
   [speciesNames[species], breed, sex === 'unknown' ? '' : sex === 'male' ? 'Male' : 'Female', ageOf(birthMonth), sizeNames[size]].filter(Boolean).join(' · ')
 
 /** "Flat, rented (animals allowed), no garden, 3 people" */
-export const homeLine = ({ type, owned, landlordAllows, hasGarden, people }: ApplicationDto['home']) =>
+export const homeLine = ({ type, owned, landlordAllows, hasGarden, people }: NonNullable<ApplicationDto['home']>) =>
   [type === 'flat' ? 'Flat' : 'House', owned === 'own' ? 'their own' : `rented (animals ${landlordAllows ? 'allowed' : 'not allowed'})`, hasGarden ? 'with a garden' : 'no garden', people === 1 ? '1 person' : `${people} people`].join(', ')
 
 /** The first problem of each field, by the same check as on the server. */

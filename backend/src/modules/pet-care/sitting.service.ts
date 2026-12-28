@@ -3,10 +3,11 @@ import type { cancelForSchema } from '@contracts/pet-care/admin'
 import type { AccessInput, EndSitting, RequestSitting, SittingDto, SittingState } from '@contracts/pet-care/sitting'
 import type { z } from 'zod'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, plusMinutes, today } from './days'
@@ -47,10 +48,14 @@ export async function find(id: string, whose: Whose) {
   if (!row) throw ApiError.notFound('Sitting')
   return row
 }
+/** Asked again under the lock: the owner may have said yes to another sitter at this moment. */
+export const stillMine = (row: SittingRow, providerId: string) => {
+  if (row.providerId !== providerId) throw ApiError.conflict('Another sitter has taken over this sitting.', 'REPLACED')
+}
 /** Only the sitter who comes now. One who was replaced can change nothing any more. */
 export async function findOwn(id: string, providerId: string) {
   const row = await find(id, { providerId })
-  if (row.providerId !== providerId) throw ApiError.conflict('Another sitter has taken over this sitting.', 'REPLACED')
+  stillMine(row, providerId)
   return row
 }
 export const read = async (id: string, whose: Whose) => (await sittingDtos([await find(id, whose)], readerOf(whose)))[0]!
@@ -143,6 +148,8 @@ export async function move({ id, to, actor, actorId, reason, save }: Move) {
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextSittingStates(actor, before.status as SittingState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const data = (await save?.(tx, await lock(tx, id))) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
@@ -184,15 +191,16 @@ async function wrapUp(tx: Tx, row: SittingRow, { lost = 0, countsOpen = false }:
   return { endedAt: now, refundPaise: Math.max(0, paidPaise - earned * row.visitPaise) }
 }
 
-type Cancel = { by: 'customer' | 'partner' | 'admin'; actorId: string; reason: string; keepFee?: boolean }
+type Cancel = { by: 'customer' | 'partner' | 'admin'; actorId: string; providerId?: string; reason: string; keepFee?: boolean }
 const lostBy = async (row: SittingRow) => {
   const { freeCancelDays: freeDays, lateMinutes } = (await getSettings()).sitting
   return lostVisits({ visits: row.visits, isStopped: row.stoppedAt !== null, freeDays, lateMinutes })
 }
-async function cancel(id: string, { by, actorId, reason, keepFee = false }: Cancel) {
+async function cancel(id: string, { by, actorId, providerId, reason, keepFee = false }: Cancel) {
   await move({
     id, to: 'cancelled', actor: by, actorId, reason,
     save: async (tx, row) => {
+      if (providerId) stillMine(row, providerId)
       // Counts on the record of a sitter who had said yes. `payBy` was set by accepting.
       if (by === 'partner' && row.payBy) await tx.petProvider.update({ where: { id: row.providerId }, data: { stayCancels: { increment: 1 } } })
       return { ...(await wrapUp(tx, row, { lost: by === 'customer' ? await lostBy(row) : by === 'admin' && keepFee ? 1 : 0 })), cancelReason: reason }
@@ -207,7 +215,7 @@ export async function cancelOwn(customerId: string, id: string, reason: string) 
 }
 export async function cancelForPartner(actorId: string, providerId: string, id: string, reason: string) {
   await findOwn(id, providerId)
-  await cancel(id, { by: 'partner', actorId, reason })
+  await cancel(id, { by: 'partner', actorId, providerId, reason })
   return getForPartner(providerId, id)
 }
 export async function cancelForAdmin(staffId: string, id: string, { reason, keepFee }: z.infer<typeof cancelForSchema>) {
@@ -253,7 +261,7 @@ export async function onPaid(tx: Tx, id: string, amountPaise: number) {
   await tx.petSitting.update({ where: { orderId: id }, data: { paidOnlinePaise: { increment: amountPaise } } })
   if (status !== 'accepted') await tx.petSittingClaim.updateMany({ where: { orderId: id, kind: 'vet', status: 'agreed' }, data: { status: 'paid' } })
   // As for a stay: the job for time limits does this when the server stops before.
-  else setTimeout(() => void settlePaid(id), 500)
+  else setTimeout(() => void settlePaid(id).catch((error: unknown) => logger.error({ error }, 'A paid sitting waits for the worker')), 500)
   return true
 }
 /** The first payment confirms the sitting. */
@@ -272,6 +280,7 @@ export async function ready(actorId: string, providerId: string, id: string, rep
   await move({
     id, to: 'ready_for_pickup', actor: 'partner', actorId,
     save: async (tx, now) => {
+      stillMine(now, providerId)
       if (comingVisits(now.visits).length) throw ApiError.conflict('There are still visits to come. If you cannot do them, find another sitter.', 'VISITS_LEFT')
       return { ...(await wrapUp(tx, now)), report }
     },
@@ -332,7 +341,8 @@ export async function emergency(actorId: string, providerId: string, id: string,
   await startCare(actorId, row)
   await move({
     id, to: 'emergency', actor: 'partner', actorId, reason: note,
-    save: async (tx) => {
+    save: async (tx, now) => {
+      stillMine(now, providerId)
       await tx.petIncident.create({ data: { orderId: id, providerId, accountId: actorId, kind: 'injury', note } })
       return {}
     },

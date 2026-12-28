@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import type { WalkState } from '@contracts/pet-care'
 import { db } from '@/config/database'
 import { changeOrderStatus } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { nextWalkStates, walkFlow as flow, type Actor } from './pet-care.flow'
@@ -62,6 +62,8 @@ export async function move({ id, to, actor, actorId, reason, holder, save }: Mov
     alsoSave: async (tx, before) => {
       const from = before.status as WalkState
       if (!nextWalkStates(actor, from).includes(to)) throw conflict()
+      // Money can go back. Paying from the wallet locks the account first, so it is done in the same order here.
+      if (to === 'cancelled' || to === 'unfilled') await lockWallet(tx, before.customerId)
       const row = await lock(tx, id)
       if (holder && row.providerId !== holder) throw conflict('This trip went to another driver.', 'CHANGED')
       const data = (await save?.(tx, row, from)) ?? {}

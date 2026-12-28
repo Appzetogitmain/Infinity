@@ -3,6 +3,7 @@ import {
   type CoverPage, type CoverState, type DecideCover, type InsurerDto, type LeadState, type PartnerLead, type ReferralDto, type ReferralPreview, type SendReferral,
   type SharedDetails,
 } from '@contracts/pet-care/insurance'
+import { z } from 'zod'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { pushClosed, pushRequest } from '@/core/notifications/push'
@@ -21,21 +22,29 @@ const time = (at: Date | null) => at?.toISOString() ?? null
 
 /* ---------- The text of a partner ---------- */
 
-const pageDto = (row: PetInsurancePage): CoverPage => ({
-  status: row.status as CoverState, latest: coverSchema.parse(row.latest), sentAt: row.sentAt.toISOString(), refusalReason: row.refusalReason,
+/** The name of the company as our team read it. It is kept inside the approved text. */
+const approvedNameOf = ({ approved }: PetInsurancePage) => z.object({ name: z.string() }).safeParse(approved).data?.name ?? null
+/** What customers read as the name. */
+export const shownName = ({ name, insurancePage }: { name: string; insurancePage: PetInsurancePage | null }) => (insurancePage && approvedNameOf(insurancePage)) ?? name
+
+/** A new name of the company has to be read like a new text. */
+const stateOf = (row: PetInsurancePage, name: string) => (row.status === 'approved' && approvedNameOf(row) !== name ? 'waiting' : row.status) as CoverState
+const pageDto = (row: PetInsurancePage, name: string): CoverPage => ({
+  status: stateOf(row, name), latest: coverSchema.parse(row.latest), sentAt: row.sentAt.toISOString(), refusalReason: row.refusalReason,
   approved: row.approved ? coverSchema.parse(row.approved) : null, approvedAt: time(row.approvedAt),
 })
 
 export async function getPage(providerId: string) {
-  const row = await db.petInsurancePage.findUnique({ where: { providerId } })
-  return row && pageDto(row)
+  const row = await db.petInsurancePage.findUnique({ where: { providerId }, include: { provider: true } })
+  return row && pageDto(row, row.provider.name)
 }
 
 /** The approved text stays public until our team has read the new one. */
 export async function sendPage(providerId: string, input: Cover) {
   if (!(await db.petProvider.count({ where: { id: providerId, works: { has: 'insurance' } } }))) throw ApiError.conflict('Only an insurance company writes this page.', 'NOT_AN_INSURER')
   const data = { latest: input, sentAt: new Date(), status: 'waiting', refusalReason: '' }
-  return pageDto(await db.petInsurancePage.upsert({ where: { providerId }, create: { providerId, ...data }, update: data }))
+  await db.petInsurancePage.upsert({ where: { providerId }, create: { providerId, ...data }, update: data })
+  return getPage(providerId)
 }
 
 /* ---------- What customers see ---------- */
@@ -44,8 +53,9 @@ const authorised = () => ({ ...visible(), works: { has: 'insurance' }, insurance
 const withPage = { insurancePage: true } as const
 type Insurer = Prisma.PetProviderGetPayload<{ include: typeof withPage }>
 
-const insurerDto = ({ id, name, about, image, registrationNumber, registrationUntil, isAccepting, pausedAt, insurancePage }: Insurer): InsurerDto => ({
-  id, name, about, image, licence: { number: registrationNumber, validUntil: dayOf(registrationUntil)! }, cover: coverSchema.parse(insurancePage!.approved),
+/** Only what our team has read. The words and the picture of the business itself are not, so they are not here. */
+const insurerDto = ({ id, name, registrationNumber, registrationUntil, isAccepting, pausedAt, insurancePage }: Insurer): InsurerDto => ({
+  id, name: shownName({ name, insurancePage }), licence: { number: registrationNumber, validUntil: dayOf(registrationUntil)! }, cover: coverSchema.parse(insurancePage!.approved),
   isAvailable: isAccepting && !pausedAt,
 })
 
@@ -98,7 +108,7 @@ function referralDto(row: ReferralRow): ReferralDto {
   const { supportPhone, claimsPhone, claimsEmail, website } = coverSchema.parse(provider.insurancePage!.approved)
   return {
     ...leadOf(row), consentText, consentVersion, pet: { id: pet.id, name: pet.name, photo: pet.photo },
-    partner: { id: provider.id, name: provider.name, supportPhone, claimsPhone, claimsEmail, website },
+    partner: { id: provider.id, name: shownName(provider), supportPhone, claimsPhone, claimsEmail, website },
   }
 }
 
@@ -207,7 +217,7 @@ const closeLead = (id: string, providerId: string) =>
 
 const adminPage = (row: PetInsurancePage & { provider: Insurer }, shown: readonly string[]): AdminCover => {
   const { id, name, phone, registrationNumber, registrationUntil } = row.provider
-  return { ...pageDto(row), provider: { id, name, phone, registrationNumber, registrationUntil: dayOf(registrationUntil) }, isShown: shown.includes(id) }
+  return { ...pageDto(row, name), approvedName: approvedNameOf(row), provider: { id, name, phone, registrationNumber, registrationUntil: dayOf(registrationUntil) }, isShown: shown.includes(id) }
 }
 export async function listPages() {
   const [rows, shown] = await Promise.all([
@@ -216,21 +226,25 @@ export async function listPages() {
   return rows.map((row) => adminPage(row, shown.map(({ id }) => id)))
 }
 
-/** Approves the text that the admin read, or refuses it with a reason. The text customers see now is not touched by a refusal. */
+export const countWaiting = async () =>
+  (await db.petInsurancePage.findMany({ where: { status: { in: ['waiting', 'approved'] } }, include: { provider: true }, take: 1000 })).filter((row) => stateOf(row, row.provider.name) === 'waiting').length
+
+/** Approves the text and the name that the admin read, or refuses it with a reason. The text customers see now is not touched by a refusal. */
 export async function decidePage(staffId: string, providerId: string, answer: DecideCover) {
-  const page = await getPage(providerId)
+  const { name } = answer
+  const page = await db.petInsurancePage.findUnique({ where: { providerId } })
   if (!page) throw ApiError.notFound('Text')
-  const changed = ApiError.conflict('This text was changed or answered since you opened it. Look at it again.', 'CHANGED')
-  if (page.sentAt !== answer.sentAt) throw changed
+  const changed = ApiError.conflict('This text or the name was changed or answered since you opened it. Look at it again.', 'CHANGED')
+  if (page.sentAt.toISOString() !== answer.sentAt || stateOf(page, name) !== 'waiting') throw changed
   const isApproved = answer.decision === 'approve'
   const reason = answer.decision === 'reject' ? answer.reason : ''
   const { count } = await db.petInsurancePage.updateMany({
-    where: { providerId, status: 'waiting', sentAt: new Date(answer.sentAt) },
-    data: isApproved ? { status: 'approved', refusalReason: '', approved: page.latest, approvedAt: new Date() } : { status: 'refused', refusalReason: reason },
+    where: { providerId, status: page.status, sentAt: page.sentAt, provider: { name } },
+    data: isApproved ? { status: 'approved', refusalReason: '', approved: { ...coverSchema.parse(page.latest), name }, approvedAt: new Date() } : { status: 'refused', refusalReason: reason },
   })
-  // A text that came in between has another time, so it cannot be approved unread.
+  // A text that came in between has another time, and a new name is another name, so neither can be approved unread.
   if (!count) throw changed
-  await recordAudit(staffId, `pet-care.insurance.${answer.decision}`, 'pet_provider', providerId, { reason })
+  await recordAudit(staffId, `pet-care.insurance.${answer.decision}`, 'pet_provider', providerId, { reason, name })
   return (await listPages()).find(({ provider }) => provider.id === providerId)
 }
 

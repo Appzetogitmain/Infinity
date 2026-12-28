@@ -18,7 +18,12 @@ import { onTripPaid } from '../transport.money'
 /** Whole trips through the real routes, from the vehicle to the payout, with the acceptance tests of the PRD. */
 
 vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
-vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+type Card = { to: string[]; request: { title: string; accept: { path: string } } }
+const cards = vi.hoisted(() => ({ sent: [] as unknown[], closed: [] as string[][] }))
+vi.mock('@/core/notifications/push', () => ({
+  pushRequest: async (build: () => Promise<unknown>) => void cards.sent.push(await build()),
+  pushClosed: async (_key: string, to: () => Promise<string[]>) => void cards.closed.push(await to()),
+}))
 
 const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
 const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
@@ -156,6 +161,12 @@ describe('the vehicles', () => {
     expect((await drive('driver', 'put', `/vehicles/${vehicle}`, { ...van, hasAc: false })).data.approvalStatus).toBe('pending')
     // The admin looked at the version before.
     expect((await decide(vehicle, mine!.requestedAt)).code).toBe('CHANGED')
+  })
+  it('says it beside the plate when the same one is saved twice at once', async () => {
+    const read = vi.spyOn(db.petVehicle, 'findMany').mockResolvedValueOnce([])
+    const again = await drive('driver', 'post', '/vehicles', van)
+    read.mockRestore()
+    expect([again.status, again.fields]).toEqual([422, ['plate']])
   })
   it('refuses one without fresh air, a second one with the same plate and one of someone else', async () => {
     const id = await addVehicle('rival', { hasAirFlow: false }, false)
@@ -344,6 +355,9 @@ describe('a whole trip', () => {
     for (let i = 0; i < 5; i++) expect((await step(id, 'receive', { ...checks, code: wrong, photo })).fields).toEqual(['code'])
     expect(table('petTrip')[0]).toMatchObject({ startCodeAttempts: 0 })
     expect((await trip(id)).status).toBe('assigned')
+    // At the same moment they count too.
+    await Promise.all(Array.from({ length: 5 }, () => step(id, 'receive', { ...checks, code: wrong === (rows.petTrip![0]!.startCode as string) ? '3333' : wrong, photo })))
+    expect(table('petTrip')[0]).toMatchObject({ startCodeAttempts: 0 })
   })
   it('lets only our team end it without a code, and writes that down', async () => {
     const id = await loaded()
@@ -370,6 +384,14 @@ describe('cancelling', () => {
     expect(refunds()).toEqual([FARE, FARE - 5_000])
     expect((await earnings()).duePaise).toBe(4_500)
   })
+  it('locks the balance before the trip, as a payment does', async () => {
+    const id = await taken()
+    const locks = vi.spyOn(db, '$queryRaw')
+    await cancel(id)
+    const tables = locks.mock.calls.map(([sql]) => /FROM (\w+)/.exec((sql as TemplateStringsArray).join(''))![1])
+    locks.mockRestore()
+    expect(tables).toEqual(['accounts', 'pet_trips'])
+  })
   it('is free long before a planned trip, and when the driver does not come', async () => {
     const id = await taken({ startsAt: plusMinutes(noon, 600).toISOString() })
     await pay(id, FARE)
@@ -395,6 +417,8 @@ describe('problems on the way', () => {
     const id = await started()
     const before = (await trip(id)).returnCode
     expect((await step(id, 'back')).code).toBe('STILL_WAITING')
+    // A kilometre away is still on the road.
+    expect((await step(id, 'arrive', { location: { ...clinic.location, latitude: clinic.location.latitude - 0.009 } })).code).toBe('NOT_THERE')
     await ok(id, 'arrive', { location: clinic.location })
     later(29)
     expect((await step(id, 'back')).code).toBe('STILL_WAITING')
@@ -453,6 +477,39 @@ describe('problems on the way', () => {
     await ok(id, 'return', { code: (await trip(id)).returnCode, photo }, 'rival')
     // The first driver has the cash and owes it. The second one earned it.
     expect([(await earnings()).duePaise, (await earnings('rival')).duePaise]).toEqual([-FARE, FARE - 3_815])
+  })
+  it('goes on at once in another vehicle of the same partner', async () => {
+    const [second, other] = [await addVehicle('driver', { plate: 'MP09ZZ1' }), await addVehicle('rival')]
+    const id = await started()
+    await ok(id, 'cash', { amountPaise: FARE })
+    await ok(id, 'problem', { kind: 'vehicle' })
+    await ok(id, 'give-to', { vehicleId: other })
+    const found = otherVehicleSchema.array().parse((await drive('driver', 'get', `/trips/${id}/others`)).data)
+    // Whoever was asked already is not in the list.
+    expect(found.map(({ vehicleId, isOwn }) => [vehicleId, isOwn])).toEqual([[second, true]])
+    expect(await ok(id, 'give-to', { vehicleId: second })).toMatchObject({ isNext: false, next: null, swapCode: null, needsVehicle: false, vehicle: { plate: 'MP09ZZ1' }, handovers: [], customer: { name: 'asha' } })
+    expect((await drive('rival', 'get', `/trips/${id}`)).status).toBe(404)
+    await ok(id, 'start', { isNeverAlone: true })
+    await ok(id, 'return', { code: (await trip(id)).returnCode, photo })
+    expect((await earnings()).duePaise).toBe(-3_815)
+  })
+  it('tells the asked partner at once, and lets the driver ask someone else', async () => {
+    const first = await addVehicle('rival')
+    provider.ravi = await newProvider('ravi')
+    const id = await started()
+    await ok(id, 'problem', { kind: 'vehicle' })
+    cards.sent = []
+    cards.closed = []
+    const { swapCode } = await ok(id, 'give-to', { vehicleId: first })
+    await vi.waitFor(() => expect(cards.sent).toHaveLength(1))
+    const [card] = cards.sent as Card[]
+    expect(card).toMatchObject({ to: [ids.rival], request: { accept: { path: `/pet-care/partner/providers/${provider.rival}/trips/${id}/seen` } } })
+    for (const secret of [home.line, clinic.line, 'Neha', swapCode]) expect(JSON.stringify(card)).not.toContain(secret)
+    expect((await step(id, 'seen', {}, 'rival')).data).toMatchObject({ isNext: true })
+    const van3 = await db.petVehicle.create({ data: { ...(await db.petVehicle.findUniqueOrThrow({ where: { id: first } })), id: crypto.randomUUID(), providerId: provider.ravi } })
+    expect(await ok(id, 'give-to', { vehicleId: van3.id })).toMatchObject({ next: { name: 'ravi cabs' } })
+    expect((await step(id, 'seen', {}, 'rival')).status).toBe(404)
+    await vi.waitFor(() => expect([cards.sent.length, cards.closed]).toEqual([2, [[ids.rival]]]))
   })
   it('lets the asked partner say no, and our team give it to someone', async () => {
     const other = await addVehicle('rival')

@@ -1,4 +1,4 @@
-import { ASSESSMENT_MONTHS, type AdminPlanDto, type PlanDto, type PlanState } from '@contracts/pet-care/training'
+import { ASSESSMENT_MONTHS, openPlanStates, type AdminPlanDto, type PlanDto, type PlanState } from '@contracts/pet-care/training'
 import { db } from '@/config/database'
 import type { Prisma } from '@/generated/prisma/client'
 import { dateOf, dayOf, today } from './days'
@@ -53,7 +53,7 @@ export async function planDtos(rows: PlanRow[], reader: 'customer' | 'partner'):
     const shownPack = pack && (pack.paidOnlinePaise || state === 'accepted') ? packDto(pack, reader) : null
     const missed = mine.filter(({ order }) => order.status === 'no_show').length
     const isAvailable = shown.some(({ id }) => id === provider.id)
-    const hasOpen = siblings.some((one) => one.id !== row.id && one.providerId === row.providerId && one.petId === row.petId && ['offered', 'accepted', 'active', 'done'].includes(stateOf(one)))
+    const hasOpen = siblings.some((one) => one.id !== row.id && one.providerId === row.providerId && one.petId === row.petId && openPlanStates.includes(stateOf(one)))
     const isClosed = state === 'finished' || state === 'cancelled'
     return {
       id: row.id, state, name: row.name, goals: readSealed(row.goals), units: row.units, pricePaise: row.pricePaise, validDays: row.validDays, method: row.method, ownerLessons: row.ownerLessons,
@@ -74,6 +74,7 @@ export async function planDtos(rows: PlanRow[], reader: 'customer' | 'partner'):
       pack: shownPack,
       canBook: state === 'active' && isAvailable && shownPack!.left > shownPack!.booked && shownPack!.endsOn! >= today(),
       canContinue: isClosed && !hasOpen && isAvailable && dayOf(row.assessedOn)! >= oldestAssessment(),
+      canWriteNext: !openPlanStates.includes(state) && !hasOpen && isAvailable && dayOf(row.assessedOn)! >= oldestAssessment(),
       hasAskedToContinue: row.continueAskedAt !== null,
       canReadTrials: reader === 'partner' && (state === 'active' || state === 'offered') && consents.some(({ petId, providerId }) => petId === row.petId && providerId === row.providerId),
       summary: readSealed(row.summary),

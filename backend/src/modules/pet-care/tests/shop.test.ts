@@ -8,6 +8,7 @@ import {
   vetNoteSchema, type OwnedOffer, type ShopOrderDto,
 } from '@contracts/pet-care/shop'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
 import { hashToken } from '@/core/auth/tokens'
 import { errorHandler } from '@/middleware/errorHandler'
 import { addDays, plusMinutes, today } from '../days'
@@ -239,8 +240,8 @@ describe('finding a product', () => {
     expect(page.offers[0]!.offers.map(({ id, totalPaise, deliveryPaise, perKgPaise, available }) => [id, totalPaise, deliveryPaise, perKgPaise, available])).toEqual([
       [b.id, 92_000, 0, 30_667, 10], [a.id, 95_000, 5_000, 30_000, 5],
     ])
-    // The one that ends in 60 days shows its date.
-    expect(page.warnings.map(({ kind }) => kind)).toEqual(['expires_soon'])
+    // Only the one that ends in 60 days shows its date.
+    expect(page.offers[0]!.offers.map(({ expiresOn }) => expiresOn! < page.soonBefore)).toEqual([true, false])
     await ok('kiran', 'put', `/partner/providers/${shopB}/accepting`, { isAccepting: false })
     expect(productPageSchema.parse(await ok('asha', 'get', `/shop/products/${product.id}?petId=${dog}`)).offers[0]!.offers).toHaveLength(1)
   })
@@ -424,9 +425,50 @@ describe('from the seller to the owner', () => {
     const id = await shipped(offer, 25_000)
     pass(15 * DAY)
     expect(alertSchema.array().parse((await call('admin', 'get', '/admin/summary')).data.alerts).filter(({ value }) => value)).toMatchObject([{ title: 'Late deliveries', value: 1 }])
-    expect((await admin('post', `/orders/${id}/cancel`, { note: 'Lost on the way' })).data).toMatchObject({ status: 'returned', refundPaise: 25_000 })
-    expect([refunds(), stockOf(offer), (await money()).soldPaise]).toEqual([[25_000], [1], 0])
+    expect((await admin('post', `/orders/${id}/cancel`, { note: 'Lost on the way' })).fields).toEqual(['isBack'])
+    expect((await admin('post', `/orders/${id}/cancel`, { note: 'Lost on the way', isBack: false })).data).toMatchObject({ status: 'returned', refundPaise: 25_000 })
+    // It is lost, so nobody can buy it again.
+    expect([refunds(), stockOf(offer), (await money()).soldPaise]).toEqual([[25_000], [0], 0])
     expect((await admin('post', `/orders/${id}/cancel`, { note: 'Once more' })).status).toBe(409)
+  })
+  it('is for sale again when the parcel is back at the seller, as our team or the seller says', async () => {
+    const { variants } = await add(toy)
+    const offer = await sell(seller, variants[0]!.id, 20_000, 2)
+    const [desk, own] = [await shipped(offer, 25_000), await shipped(offer, 25_000)]
+    expect((await admin('post', `/orders/${desk}/cancel`, { note: 'Nobody at home', isBack: true })).data.status).toBe('returned')
+    expect(stockOf(offer)).toEqual([1])
+    expect((await rival('post', `/orders/${own}/came-back`, { reason: 'Nobody at home' })).status).toBe(404)
+    expect((await seller('post', `/orders/${own}/came-back`, { reason: '' })).status).toBe(422)
+    expect((await seller('post', `/orders/${own}/came-back`, { reason: 'Nobody at home' })).data).toMatchObject({ status: 'returned', refundPaise: 25_000, cancelReason: 'Nobody at home' })
+    expect((await seller('post', `/orders/${own}/came-back`, { reason: 'Nobody at home' })).status).toBe(409)
+    expect([refunds(), stockOf(offer), (await money()).soldPaise]).toEqual([[25_000, 25_000], [2], 0])
+    // One that was delivered, or that the owner sends back, is not ended this way.
+    const there = await arrived(offer, 25_000)
+    expect((await seller('post', `/orders/${there}/came-back`, { reason: 'Nobody at home' })).status).toBe(409)
+    await call('asha', 'post', `/shop/orders/${there}/return`, { kind: 'return', lineId: (await see(there)).lines[0]!.id, quantity: 1, reason: 'not_needed', isUnused: true })
+    expect((await seller('post', `/orders/${there}/came-back`, { reason: 'Nobody at home' })).code).toBe('INVALID_TRANSITION')
+  })
+  it('locks the balance before the order when money can go back, as a payment does', async () => {
+    const { variants } = await add(toy)
+    const id = await placed(await sell(seller, variants[0]!.id, 20_000, 2), 25_000)
+    const locks = vi.spyOn(db, '$queryRaw')
+    await call('asha', 'post', `/shop/orders/${id}/cancel`, { reason: 'Changed my mind' })
+    const tables = locks.mock.calls.map(([sql]) => /FROM (\w+)/.exec((sql as TemplateStringsArray).join(''))![1])
+    locks.mockRestore()
+    expect(tables.slice(0, 2)).toEqual(['accounts', 'pet_shop_orders'])
+  })
+  it('only writes it down when a paid order cannot be placed at once', async () => {
+    const { variants } = await add(toy)
+    const { data } = await order(await sell(seller, variants[0]!.id, 20_000, 2), 25_000)
+    const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    await db.$transaction(async (tx) => onShopPaid(tx, data.id, 25_000))
+    const read = vi.spyOn(db.petShopOrder, 'findUnique').mockRejectedValueOnce(new Error('No connection'))
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(1), 2_000)
+    read.mockRestore()
+    log.mockRestore()
+    // The job for time limits does it later.
+    await keepTimeLimits()
+    expect((await see(data.id)).status).toBe('placed')
   })
 })
 
@@ -492,7 +534,7 @@ describe('returns', () => {
     expect(await see(id)).toMatchObject({ status: 'return_requested', return: { status: 'approved' } })
     pass(14 * DAY)
     await keepTimeLimits()
-    expect(await see(id)).toMatchObject({ status: 'completed', refundPaise: 20_000 })
+    expect(await see(id)).toMatchObject({ status: 'completed', refundPaise: 20_000, return: { status: 'timed_out' } })
     await keepTimeLimits()
     expect([refunds(), (await money()).soldPaise]).toEqual([[20_000], 5_000])
   })
@@ -560,8 +602,8 @@ describe('safety', () => {
     expect((await see(waiting)).lines[0]!.isStopped).toBe(true)
     expect((await seller('post', `/orders/${waiting}/pack`, { isChecked: true })).code).toBe('BATCH_STOPPED')
     // The same code cannot come back under a new row or another date.
-    expect((await seller('put', `/batches/${mine.batches[0]!.id}`, { code: 'NEW', stock: 5, expiresOn: later(300) })).code).toBe('BATCH_STOPPED')
-    expect((await seller('put', `/batches/${other.batches[0]!.id}`, { code: 'B7', stock: 5, expiresOn: later(300) })).status).toBe(404)
+    expect((await seller('put', `/batches/${mine.batches[0]!.id}`, { code: 'NEW', stock: 5, seenStock: 7, expiresOn: later(300) })).code).toBe('BATCH_STOPPED')
+    expect((await seller('put', `/batches/${other.batches[0]!.id}`, { code: 'B7', stock: 5, seenStock: 9, expiresOn: later(300) })).status).toBe(404)
     expect((await admin('post', `/safety/${report!.id}/close`, { resolution: 'The batch was stopped.' })).data.status).toBe('closed')
     expect((await admin('post', `/safety/${report!.id}/close`, { resolution: 'Again' })).code).toBe('CLOSED')
     expect((await call('asha', 'get', '/admin/shop/safety')).status).toBe(401)
@@ -570,11 +612,24 @@ describe('safety', () => {
   it('keeps the number and date of a batch that was sold', async () => {
     const product = await add(food)
     const offer = await sell(seller, product.variants[0]!.id, 90_000, 9, later(300))
-    const change = (body: object) => seller('put', `/batches/${offer.batches[0]!.id}`, { code: 'L1', stock: 4, expiresOn: later(300), ...body })
+    const change = (body: object) => seller('put', `/batches/${offer.batches[0]!.id}`, { code: 'L1', stock: 4, seenStock: 9, expiresOn: later(300), ...body })
     expect((await change({ code: 'L9' })).data.batches[0]).toMatchObject({ code: 'L9', stock: 4 })
     await order(offer, 95_000)
-    expect((await change({ code: 'L10' })).code).toBe('BATCH_SOLD')
-    expect((await change({ code: 'L9', stock: 7 })).data.available).toBe(7)
+    expect((await change({ code: 'L10', seenStock: 3 })).code).toBe('BATCH_SOLD')
+    expect((await change({ code: 'L9', stock: 7, seenStock: 3 })).data.available).toBe(7)
+  })
+  it('never puts pieces back on sale that were sold while the seller was typing', async () => {
+    const { variants } = await add(toy)
+    const offer = await sell(seller, variants[0]!.id, 20_000, 10)
+    const change = (body: object) => seller('put', `/batches/${offer.batches[0]!.id}`, { code: 'L1', stock: 15, seenStock: 10, ...body })
+    await placed(offer, 85_000, 4)
+    const late = await change({})
+    expect([late.status, late.code, stockOf(offer)]).toEqual([409, 'STOCK_CHANGED', [6]])
+    expect(late.message).toContain('from 10 to 6')
+    expect((await seller('put', `/batches/${offer.batches[0]!.id}`, { code: 'L1', stock: 15 })).status).toBe(422)
+    // Without a new number the stock stays as it is.
+    expect((await change({ stock: 10 })).data.batches[0].stock).toBe(6)
+    expect((await change({ stock: 11, seenStock: 6 })).data.batches[0].stock).toBe(11)
   })
 })
 

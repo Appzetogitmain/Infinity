@@ -129,13 +129,15 @@ export function FarmVisitPage({ path, provider, id, known, onBack, onChanged }: 
         {status === 'checked_in' && !isEnding && <Button label="It cannot be done" onPress={() => setOpen('refuse')} tone="danger" />}
       </Box>
 
-      <Box>
-        <Strong>What the owner says</Strong>
-        <Text>{visit.problem || 'Only photos.'}</Text>
-        {herd.tags.length > 0 && <Text tone="muted">Tags: {herd.tags.join(', ')}</Text>}
-        <Photos photos={visit.photos} />
-      </Box>
-      <Customer address={isOpen(status) ? visit.address : null} customer={visit.customer} />
+      {(visit.problem !== '' || visit.photos.length > 0) && (
+        <Box>
+          <Strong>What the owner says</Strong>
+          <Text>{visit.problem || 'Only photos.'}</Text>
+          {herd.tags.length > 0 && <Text tone="muted">Tags: {herd.tags.join(', ')}</Text>}
+          <Photos photos={visit.photos} />
+        </Box>
+      )}
+      {status !== 'declined' && status !== 'cancelled' && <Customer address={isOpen(status) ? visit.address : null} customer={visit.customer} />}
 
       {visit.notes.length > 0 && <Heading>Treatments</Heading>}
       {visit.notes.map((note) => <Treatment key={note.id} note={note} />)}
@@ -159,7 +161,7 @@ export function FarmVisitPage({ path, provider, id, known, onBack, onChanged }: 
       {visit.review && <Box><Stars value={visit.review.rating} />{visit.review.comment !== '' && <Text>{visit.review.comment}</Text>}</Box>}
       {status === 'confirmed' && !isHere && visit.startsAt && Date.parse(visit.startsAt) <= now && <Link label="Nobody was there" onPress={() => setOpen('noShow')} />}
       {status === 'confirmed' && !isHere && <Link danger label="Cancel this visit" onPress={() => setOpen('cancel')} />}
-      {visit.address && <Button icon={TriangleAlert} label="Report a problem" onPress={() => setOpen('problem')} tone="danger" />}
+      {visit.startsAt && <Button icon={TriangleAlert} label="Report a problem" onPress={() => setOpen('problem')} tone="danger" />}
     </Page>
   )
 }

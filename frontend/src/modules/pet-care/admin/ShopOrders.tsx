@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
-import { endWalkSchema } from '@shared/contracts/pet-care/admin'
-import { returnReasonNames, shopOrderSchema, shopOrderStates, type ShopOrderDto, type ShopOrderState } from '@shared/contracts/pet-care/shop'
+import { endShopOrderSchema, returnReasonNames, shopOrderSchema, shopOrderStates, type ShopOrderDto, type ShopOrderState } from '@shared/contracts/pet-care/shop'
 import { ActionError, box, Cell, Field, Pill, PillTabs, plainButton, SearchBox, smallButton, TableCard, Thumb, Toolbar, useAction, usePager, Window, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
@@ -14,7 +13,7 @@ const words: Record<ShopOrderState, [string, Tone]> = {
   awaiting_payment: ['Waiting for the payment', 'amber'], placed: ['Waiting for the seller', 'amber'], packed: ['Packed', 'blue'], shipped: ['On the way', 'blue'], delivered: ['Delivered', 'green'],
   return_requested: ['Return asked for', 'amber'], returned: ['Returned', 'grey'], completed: ['Finished', 'green'], rejected: ['Rejected', 'red'], cancelled: ['Cancelled', 'grey'],
 }
-const returnWords = { requested: 'waiting for the seller', approved: 'approved, waiting for the item', received: 'item is back', rejected: 'refused' }
+const returnWords = { requested: 'waiting for the seller', approved: 'approved, waiting for the item', received: 'item is back', rejected: 'refused', timed_out: 'ended, the seller did not say in time that it is back' }
 
 type Tab = 'orders' | 'safety'
 export function ShopOrdersPage() {
@@ -131,13 +130,15 @@ function OrderWindow({ order: o, onClose, onChanged }: { order: ShopOrderDto; on
 function CancelOrder({ order: o, onDone }: { order: ShopOrderDto; onDone: () => Promise<void> }) {
   const { run, busy, error } = useAction()
   const [note, setNote] = useState('')
+  const [isBack, setBack] = useState<boolean>()
   const isReturn = o.status === 'return_requested'
+  const isSent = o.status === 'shipped'
   const about = isReturn ? 'The owner gets the money for the returned pieces, also for an exchange. The customer and the seller read the reason.'
-    : o.status === 'shipped' ? 'Only when it was lost or could not be delivered. Everything that was paid goes back.'
+    : isSent ? 'Only when it was lost or could not be delivered. Everything that was paid goes back.'
       : 'Everything that was paid goes back. The customer and the seller read the reason.'
   const cancel = () =>
     run(async () => {
-      await api(`/shop/orders/${o.id}/cancel`, shopOrderSchema, { method: 'POST', body: endWalkSchema.parse({ note }) })
+      await api(`/shop/orders/${o.id}/cancel`, shopOrderSchema, { method: 'POST', body: endShopOrderSchema.parse({ note, ...(isSent ? { isBack } : {}) }) })
       await onDone()
     })
   return (
@@ -145,8 +146,16 @@ function CancelOrder({ order: o, onDone }: { order: ShopOrderDto; onDone: () => 
       <Field label={isReturn ? 'End this return for the seller' : 'Cancel this'} note={about}>
         <input value={note} maxLength={300} placeholder="Reason" onChange={(e) => setNote(e.target.value)} className={box} />
       </Field>
+      {isSent && (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-slate-700">Is the parcel back at the seller?</legend>
+          {([[true, 'Yes. The products can be sold again, except food.'], [false, 'No, it is lost or still away. The stock stays as it is.']] as const).map(([value, label]) => (
+            <label key={label} className="flex items-center gap-2"><input type="radio" name="isBack" className="size-4" checked={isBack === value} onChange={() => setBack(value)} />{label}</label>
+          ))}
+        </fieldset>
+      )}
       <ActionError error={error} />
-      <button type="button" disabled={busy || note.trim().length < 3} className={plainButton} onClick={() => void cancel()}>{busy ? 'Saving…' : o.paidPaise ? 'End and give back' : 'Cancel the order'}</button>
+      <button type="button" disabled={busy || note.trim().length < 3 || (isSent && isBack === undefined)} className={plainButton} onClick={() => void cancel()}>{busy ? 'Saving…' : o.paidPaise ? 'End and give back' : 'Cancel the order'}</button>
     </div>
   )
 }

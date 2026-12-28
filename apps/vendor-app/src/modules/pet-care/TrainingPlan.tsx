@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { finalSummarySchema, homeworkInputSchema, kindPromise, openPlanStates, planSchema, skillStateNames, skillStates, skillsSchema } from '@shared/contracts/pet-care/training'
+import { finalSummarySchema, homeworkInputSchema, kindPromise, planSchema, skillStateNames, skillStates, skillsSchema } from '@shared/contracts/pet-care/training'
 import type { PlanDto, SkillState } from '@shared/contracts/pet-care/training'
 import { Pencil, Phone, Plus } from 'lucide-react-native'
 import { Linking } from 'react-native'
@@ -31,7 +31,6 @@ export function PlanPage({ path, plan, onBack, onEdit, onNext, onChanged }: { pa
   }
   const { state, pack, pet, customer, skills } = plan
   const isRunning = state === 'active' || state === 'done'
-  const mayWriteNext = plan.canContinue || (!openPlanStates.includes(state) && plan.hasAskedToContinue)
   return (
     <Page
       onBack={onBack}
@@ -67,9 +66,9 @@ export function PlanPage({ path, plan, onBack, onEdit, onNext, onChanged }: { pa
         {state === 'offered' && <Button label="Take the plan back" onPress={() => setOpen({ name: 'withdraw' })} tone="danger" />}
         {customer.phone ? <Button icon={Phone} label={`Call ${customer.phone}`} onPress={() => void Linking.openURL(`tel:+91${customer.phone}`).catch(() => say('This phone cannot make calls.'))} tone="soft" /> : null}
       </Box>
-      {mayWriteNext && (
+      {plan.canWriteNext && (
         <Box alert={plan.hasAskedToContinue}>
-          <Strong>{plan.hasAskedToContinue ? 'The owner asks for a new plan' : 'Go on with a new plan'}</Strong>
+          <Strong>{plan.hasAskedToContinue ? 'The owner asks for a new plan' : pack ? 'Go on with a new plan' : 'Write another plan'}</Strong>
           <Text tone="muted">The assessment of {showDay(plan.assessment.day)} counts for 12 months.</Text>
           <Button label="Write a new plan" onPress={onNext} />
         </Box>

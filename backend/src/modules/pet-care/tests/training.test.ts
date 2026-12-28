@@ -144,6 +144,16 @@ describe('the assessment', () => {
     expect((await addService('trainer', trainer, 'bathing')).fields).toEqual(['type'])
   })
 
+  it('at home shows the trainer the address only from the yes to a cancellation', async () => {
+    const address = { line: '7 Palm Street', landmark: '', city: 'Indore', pincode: '452001', location: { latitude: 22.72, longitude: 75.86 } }
+    const { id } = (await book(start, { place: 'home', address, expectedTotalPaise: 60_000 })).data
+    const seen = async () => partnerBookingSchema.parse((await call('trainer', 'get', `/partner/providers/${trainer}/bookings/${id}`)).data)
+    expect(await seen()).toMatchObject({ address: null, area: 'Indore 452001', customer: { phone: '' } })
+    await act(id, 'confirm')
+    expect(await seen()).toMatchObject({ address: { line: '7 Palm Street' }, customer: { phone: 'asha' } })
+    await call('asha', 'post', `/bookings/${id}/cancel`, {})
+    expect(await seen()).toMatchObject({ address: null, customer: { phone: '' } })
+  })
   it('of an aggressive pet is only for a trainer with experience', async () => {
     await call('asha', 'put', `/pets/${dog}`, { name: 'Bruno', species: 'dog', size: 'large', temperament: 'aggressive' })
     expect((await book(start)).code).toBe('NEEDS_SPECIALIST')
@@ -202,6 +212,16 @@ describe('the plan', () => {
     expect((await accept(id)).code).toBe('WRONG_STATE')
     // A better offer can follow without a new assessment.
     expect((await write((await plan(id)).assessment.id, { pricePaise: 80_000 })).status).toBe(201)
+  })
+
+  it('can be written again after a no, with the same assessment', async () => {
+    const first = await offered()
+    const seen = async (id: string) => planSchema.parse((await call('trainer', 'get', `/partner/providers/${trainer}/training/plans/${id}`)).data)
+    expect((await seen(first.id)).canWriteNext).toBe(false)
+    await call('asha', 'post', `/training/plans/${first.id}/decline`, { reason: 'Too many lessons' })
+    expect((await seen(first.id)).canWriteNext).toBe(true)
+    expect((await write(first.assessment.id, { units: 2 })).status).toBe(201)
+    expect((await seen(first.id)).canWriteNext).toBe(false)
   })
 
   it('is accepted as it was read, once, and starts with the payment', async () => {
@@ -344,6 +364,33 @@ describe('the lessons', () => {
     // The trainer wrote nothing down for a day, so the owner is not stuck.
     clock(addDays(start, 3), '11:30')
     expect((await call('asha', 'post', `/bookings/${missed}/cancel`, {})).data.status).toBe('cancelled')
+  })
+
+  it('that the trainer never wrote down end by themselves, and do not cost the time of the plan', async () => {
+    const { id, packId } = await paid()
+    clock(addDays(start, 25), '10:00')
+    const begun = await planned(packId, addDays(start, 29))
+    const never = await planned(packId, addDays(start, 30))
+    clock(addDays(start, 29), '10:00')
+    await hold(begun)
+    clock(addDays(start, 30), '10:30')
+    await keepTimeLimits()
+    expect((await booking(begun)).status).toBe('in_service')
+    clock(addDays(start, 31), '11:30')
+    await keepTimeLimits()
+    // One that was started was held. The trainer did not come to the other, so its unit is still there, with time to use it or get it back.
+    expect((await booking(begun)).status).toBe('completed')
+    expect((await booking(never)).status).toBe('cancelled')
+    expect(await plan(id)).toMatchObject({ state: 'active', used: 1, pack: { left: 2, booked: 0, endsOn: addDays(start, 45), canCancel: true, cancelRefundPaise: 66_666 } })
+  })
+
+  it('that the trainer cancels on the last day can still be made up', async () => {
+    const { packId } = await paid()
+    clock(addDays(start, 25), '10:00')
+    const last = await planned(packId, addDays(start, 30))
+    clock(addDays(start, 30), '08:00')
+    await act(last, 'cancel', { reason: 'I am ill' })
+    expect(await pack(packId)).toMatchObject({ left: 3, endsOn: addDays(start, 44) })
   })
 
   it('that are missed cost nothing once, and are used up after that', async () => {

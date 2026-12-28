@@ -1,5 +1,5 @@
 import { cancelSchema, reviewInputSchema } from '@contracts/pet-care'
-import { cancelForSchema } from '@contracts/pet-care/admin'
+import { cancelForSchema, endWalkSchema } from '@contracts/pet-care/admin'
 import * as l from '@contracts/pet-care/livestock'
 import { cashSchema, declineSchema } from '@contracts/pet-care/partner'
 import { accountOf } from '@/core/auth/accounts'
@@ -37,6 +37,7 @@ const partner = featureRouter()
 const admin = featureRouter()
   .get('/farm-visits', send((req) => farm.listForAdmin(parse(l.listFarmVisitsSchema, req.query).status)))
   .post('/farm-visits/:id/cancel', send((req, res) => farm.cancelForAdmin(staff(res), param(req, 'id'), parse(cancelForSchema, req.body))))
+  .post('/farm-visits/:id/end', send((req, res) => farm.endForAdmin(staff(res), param(req, 'id'), parse(endWalkSchema, req.body).note)))
   .post('/farm-visits/:id/words', send((req, res) => farm.wordsForAdmin(staff(res), param(req, 'id'), parse(l.readFarmWordsSchema, req.body).reason)))
   .post('/farm-visits/:id/outbreak', send((req, res) => farm.handleOutbreak(staff(res), param(req, 'id'), parse(l.outbreakHandledSchema, req.body).note)))
 

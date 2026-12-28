@@ -34,7 +34,7 @@ function Pages() {
     <LoadState {...state}>
       {() => (
         <div className="space-y-6">
-          <Toolbar note="Customers see a text only after you have approved it. An older approved text stays until then. A company without a valid licence is hidden by itself." />
+          <Toolbar note="Customers see a text and a new name only after you have approved them. What was approved before stays until then. A company without a valid licence is hidden by itself." />
           <TableCard columns={['Company', 'Licence', 'Sent', 'Last text', 'Customers', right]} isEmpty={!rows.length} empty="No Data Found" emptyNote="No insurance company has sent a text yet" footer={pager}>
             {shown.map((one) => (
               <tr key={one.provider.id} className="hover:bg-slate-50/80">
@@ -48,7 +48,7 @@ function Pages() {
             ))}
           </TableCard>
           {/* A newer text opens as a new window, so an answer always belongs to the text that is shown. */}
-          {opened && <TextWindow key={opened.sentAt} page={opened} onClose={() => setOpen(undefined)} onChanged={state.reload} />}
+          {opened && <TextWindow key={`${opened.sentAt} ${opened.provider.name}`} page={opened} onClose={() => setOpen(undefined)} onChanged={state.reload} />}
         </div>
       )}
     </LoadState>
@@ -67,7 +67,7 @@ function TextWindow({ page: p, onClose, onChanged }: { page: AdminCover; onClose
   const answer = async (decision: Decision) => {
     const isDone = await run(async () => {
       try {
-        await api(`/insurance-pages/${p.provider.id}/decision`, adminCoverSchema, { method: 'POST', body: { ...decision, sentAt: p.sentAt } })
+        await api(`/insurance-pages/${p.provider.id}/decision`, adminCoverSchema, { method: 'POST', body: { ...decision, sentAt: p.sentAt, name: p.provider.name } })
       } finally {
         await onChanged()
       }
@@ -80,6 +80,9 @@ function TextWindow({ page: p, onClose, onChanged }: { page: AdminCover; onClose
         <Pill tone={pageWords[p.status][1]}>{pageWords[p.status][0]}</Pill>
         {p.refusalReason && <span className="text-xs text-rose-600">{p.refusalReason}</span>}
       </div>
+      {p.approvedName !== null && p.approvedName !== p.provider.name && (
+        <p className="text-slate-900"><Pill tone="amber">New name</Pill> Customers see now: {p.approvedName}. The new name is shown once you approve it. Look at the licence first.</p>
+      )}
       {fields.map(([name, of]) => {
         const [now, old] = [of(p.latest), before && of(before)]
         return (

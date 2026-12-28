@@ -291,11 +291,16 @@ describe('rain', () => {
     const id = await booked({ packageId: park })
     const next = addDays(day, 1)
     expect((await rain(id, at('11:00', next))).data).toMatchObject({ changesLeft: 2, startsAt: at('11:00', next) })
-    expect((await rain(id, at('11:30', next), 'lens')).code).toBe('NOT_FREE')
+    expect((await rain(id, at('19:00', next), 'lens')).code).toBe('NOT_FREE')
     expect((await rain(id, at('14:00', next), 'lens')).data).toMatchObject({ changesLeft: 1, changes: [{ by: 'customer' }, { by: 'partner', weather: 'rain' }] })
     expect((await rain(id, at('10:00', next))).status).toBe(200)
     expect((await rain(id, at('15:00', next))).code).toBe('TOO_MANY_CHANGES')
     expect(refunds()).toEqual([])
+  })
+  it('moves by half an hour, into its own old time', async () => {
+    const id = await booked({ packageId: park })
+    expect((await call('asha', 'get', `/shoots/${id}/slots?day=${day}`)).data).toContain(at('11:30'))
+    expect((await call('asha', 'post', `/shoots/${id}/date`, { startsAt: at('11:30'), weather: 'rain' })).data).toMatchObject({ startsAt: at('11:30'), endsAt: at('12:30') })
   })
   it('tells the other side', async () => {
     const label = async (who: string) => (await call(who, 'get', who === 'lens' ? `/partner/providers/${lens}/work` : '/going')).data.find((one: { feature: string }) => one.feature === 'photography').label
@@ -327,6 +332,16 @@ describe('the session', () => {
     clock(day, '10:55')
     // The advance was due yesterday, but the job has not run yet.
     expect((await partner(unpaid, 'start', { code: '0000', isRightPet: true })).code).toBe('NOT_PAID')
+  })
+  it('counts wrong codes that come at the same moment', async () => {
+    const id = await booked()
+    clock(day, '11:00')
+    const { startCode } = await shoot(id)
+    const wrong = startCode === '1111' ? '2222' : '1111'
+    await Promise.all(Array.from({ length: 5 }, () => partner(id, 'start', { code: wrong, isRightPet: true })))
+    expect(table('petShoot')[0]).toMatchObject({ startCodeAttempts: 0, arrivedAt: null })
+    expect((await partner(id, 'start', { code: wrong, isRightPet: true })).fields).toEqual(['code'])
+    expect(table('petShoot')[0]!.startCodeAttempts).toBe(1)
   })
   it('gives a new code after five wrong ones', async () => {
     const id = await booked()
@@ -377,6 +392,28 @@ describe('the session', () => {
     await call('asha', 'post', `/shoots/${id}/cancel`, { reason: 'Not again' })
     expect(await shoot(id)).toMatchObject({ status: 'cancelled', refundPaise: 0 })
   })
+  it('may use its own time again for the second try, the same day', async () => {
+    const id = await arrived()
+    expect((await partner(id, `slots?day=${day}`, {}, 'get')).data).toContain(at('11:30'))
+    expect((await partner(id, 'offer', { way: 'repeat', startsAt: at('11:30') })).status).toBe(200)
+    expect((await shoot(id)).offer!.answerBy).toBe(at('11:30'))
+    // Less than the usual notice, but it was offered in time.
+    clock(day, '11:20')
+    expect((await call('asha', 'post', `/shoots/${id}/offer`, { agree: true, way: 'repeat' })).data).toMatchObject({ isRepeat: true, startsAt: at('11:30'), endsAt: at('12:00') })
+  })
+  it('ends an offer when its time has come', async () => {
+    const id = await arrived()
+    await partner(id, 'offer', { way: 'repeat', startsAt: at('12:00') })
+    clock(day, '12:01')
+    expect((await shoot(id)).offer).toBeNull()
+    expect((await call('asha', 'post', `/shoots/${id}/offer`, { agree: true, way: 'repeat' })).code).toBe('OFFER_GONE')
+  })
+  it('does not take a time that was sold meanwhile', async () => {
+    const id = await arrived()
+    await partner(id, 'offer', { way: 'repeat', startsAt: at('14:00') })
+    await asked({ startsAt: at('14:00') })
+    expect((await call('asha', 'post', `/shoots/${id}/offer`, { agree: true, way: 'repeat' })).code).toBe('NOT_FREE')
+  })
   it('closes an offer after a day', async () => {
     const id = await arrived()
     await partner(id, 'offer', { way: 'refund' })
@@ -387,6 +424,29 @@ describe('the session', () => {
   it('cannot be cancelled by the owner once it runs', async () => {
     const id = await arrived()
     expect((await call('asha', 'post', `/shoots/${id}/cancel`, { reason: 'Too long' })).code).toBe('TOO_LATE')
+  })
+})
+
+/** The tests have no real locks, so this checks the order in which they are asked for. */
+describe('locks', () => {
+  const client = db as unknown as { $queryRaw: (words: TemplateStringsArray) => Promise<unknown[]> }
+  const lockedBy = async (work: () => Promise<unknown>) => {
+    const [before, tables] = [client.$queryRaw, [] as string[]]
+    client.$queryRaw = async (words) => {
+      tables.push(/FROM (\w+)/.exec(words.join(''))![1]!)
+      return []
+    }
+    await work().finally(() => void (client.$queryRaw = before))
+    return tables
+  }
+  it('take the wallet before the session, as a payment out of the wallet does', async () => {
+    const id = await booked()
+    expect(await lockedBy(() => call('asha', 'post', `/shoots/${id}/cancel`, { reason: 'Not now' }))).toEqual(['accounts', 'pet_shoots'])
+  })
+  it('take the order before the session when the choice changes the price', async () => {
+    const id = await previewed()
+    expect(await lockedBy(() => choose(id, 3))).toEqual(['orders', 'pet_shoots'])
+    expect(table('order')[0]!.totalPaise).toBe(PRICE + 15_000)
   })
 })
 

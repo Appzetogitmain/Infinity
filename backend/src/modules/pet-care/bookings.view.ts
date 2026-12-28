@@ -97,13 +97,15 @@ export async function bookingDtos(rows: BookingRow[]): Promise<BookingDto[]> {
   })
 }
 
-/** The phone number of the customer comes with the confirmation. What the pet is like is there at once: the answer depends on it. */
+/** The phone number and the address of the customer come with the confirmation, and go with a cancellation. What the pet is like is there at once: the answer depends on it. */
 export async function partnerBookingDtos(rows: BookingRow[]): Promise<PartnerBookingDto[]> {
   return (await bookingDtos(rows)).map((booking, index) => {
     const { pet } = rows[index]!
+    const isHidden = ['requested', 'declined', 'cancelled'].includes(booking.status)
     return {
       ...booking,
-      customer: { ...booking.customer, phone: ['requested', 'declined'].includes(booking.status) ? '' : booking.customer.phone },
+      address: isHidden ? null : booking.address, area: booking.address ? `${booking.address.city} ${booking.address.pincode}` : '',
+      customer: { ...booking.customer, phone: isHidden ? '' : booking.customer.phone },
       pet: {
         ...booking.pet, sex: pet.sex as PartnerBookingDto['pet']['sex'], birthDate: dayOf(pet.birthDate), weightGrams: pet.weightGrams,
         coat: pet.coat as PartnerBookingDto['pet']['coat'], temperament: pet.temperament as PartnerBookingDto['pet']['temperament'], behaviourNote: pet.behaviourNote,

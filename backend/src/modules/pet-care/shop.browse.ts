@@ -90,12 +90,12 @@ export async function productPage(customerId: string, id: string, petId: string)
   ])
   if (!row) throw ApiError.notFound('Product')
   const offers = offersOf(row, shop.minDaysLeft)
-  const days = offers.flatMap((one) => one.offers.flatMap(({ expiresOn }) => expiresOn ?? [])).sort()
+  const soonBefore = addDays(today(), shop.soonDays)
   const sizes = row.variants.map((one) => ({ ...variantDto(one), isThere: offers.some(({ variantId, offers }) => variantId === one.id && offers.length > 0) }))
   const needsVetNote = row.category === 'prescription'
   return {
-    product: productDto(row), offers, needsVetNote, vetNote: needsVetNote && note ? noteDto(note) : null,
-    warnings: warningsFor(row, sizes, pet, days[0] ?? null, addDays(today(), shop.soonDays)),
+    product: productDto(row), offers, soonBefore, needsVetNote, vetNote: needsVetNote && note ? noteDto(note) : null,
+    warnings: warningsFor(row, sizes, pet, null, soonBefore),
     ...suggestSize(row.category as ProductCategory, sizes, pet),
   }
 }

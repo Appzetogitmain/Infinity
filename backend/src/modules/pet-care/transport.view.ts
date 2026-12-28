@@ -63,7 +63,7 @@ export async function tripDtos(rows: TripRow[], viewer: Viewer): Promise<TripDto
     const status = tripStatus(row)
     const { provider, vehicle, pet } = row
     const isOnBoard = onBoard.includes(status)
-    const isNext = reader !== null && isOnBoard && row.nextProviderId === reader
+    const isNext = reader !== null && isOnBoard && row.nextProviderId === reader && row.providerId !== reader
     // Whoever only comes to take the pet over gets the addresses and the phone numbers when the pet is theirs.
     const isShown = reader === null || row.providerId === reader
     const meetAt = isNext ? await db.petTripPoint.findFirst({ where: { orderId: row.orderId }, orderBy: { at: 'desc' } }) : null

@@ -49,9 +49,8 @@ export type CoverPage = z.infer<typeof coverPageSchema>
 
 export const insurerSchema = z.object({
   id: z.uuid(),
+  /** As our team has read it. A new name is not shown before it was looked at. */
   name: z.string(),
-  about: z.string(),
-  image: z.string(),
   licence: z.object({ number: z.string(), validUntil: daySchema }),
   cover: coverSchema,
   /** False: only the contact is shown, and nothing can be sent. */
@@ -139,10 +138,12 @@ export const adminCoverSchema = coverPageSchema.extend({
   provider: z.object({ id: z.uuid(), name: z.string(), phone: z.string(), registrationNumber: z.string(), registrationUntil: daySchema.nullable() }),
   /** Customers see the approved text now. */
   isShown: z.boolean(),
+  /** The name that was approved with the text. Another name of the company waits like a new text. */
+  approvedName: z.string().nullable(),
 })
 export type AdminCover = z.infer<typeof adminCoverSchema>
-/** `sentAt` is the text the admin read. The answer is refused when the partner has sent a newer one. */
-export const decideCoverSchema = z.intersection(decisionSchema, z.object({ sentAt: at }))
+/** `sentAt` and `name` are the text and the name the admin read. The answer is refused when the partner has changed one of them since. */
+export const decideCoverSchema = z.intersection(decisionSchema, z.object({ sentAt: at, name: z.string() }))
 export type DecideCover = z.infer<typeof decideCoverSchema>
 
 /** Without the owner and without what was shared. */

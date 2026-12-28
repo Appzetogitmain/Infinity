@@ -75,6 +75,43 @@ export function createQueue({ read, write, post, refusalOf }: Tools) {
   }
 }
 
+type Phone = {
+  get: () => Promise<string | null>
+  set: (saved: string) => Promise<unknown>
+  /** Who is logged in now. */
+  person: () => Promise<string | undefined>
+}
+/**
+ * What waits, under the name of the person who did it. An ended login empties the phone, so there is a copy as long as the app is open:
+ * the same person finds everything again after the next login, and nobody else does.
+ */
+export function keepFor({ get, set, person }: Phone) {
+  let copy: { who: string; items: Waiting[] } | undefined
+  const write = async (items: Waiting[]) => {
+    const who = await person()
+    if (!who) {
+      if (!items.length) return
+      throw new Error('Please log in again.')
+    }
+    copy = { items, who }
+    await set(JSON.stringify(copy))
+  }
+  const read = async () => {
+    const [who, saved] = await Promise.all([person(), get()])
+    if (!who) return []
+    const kept = saved ? (JSON.parse(saved) as { who?: string; items: Waiting[] }) : undefined
+    if (kept?.who === who) {
+      copy = { items: kept.items, who }
+      return kept.items
+    }
+    if (copy?.who !== who) copy = undefined
+    if (!copy) return []
+    await write(copy.items)
+    return copy.items
+  }
+  return { read, write }
+}
+
 type Point = { latitude: number; longitude: number }
 /** Good enough to compare farms: degrees of longitude are shorter away from the equator. */
 const distance = (a: Point, b: Point) => Math.hypot(a.latitude - b.latitude, (a.longitude - b.longitude) * Math.cos((a.latitude * Math.PI) / 180))

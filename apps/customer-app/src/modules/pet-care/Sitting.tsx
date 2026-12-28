@@ -4,7 +4,7 @@ import { sittingSchema } from '@shared/contracts/pet-care/sitting'
 import type { SitterOffer, SittingDto } from '@shared/contracts/pet-care/sitting'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Stack, usePages } from '../../kit/pages'
+import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
 import { AskSitting, Sitters, WishForm } from './SittingAsk'
 import type { Wish } from './SittingAsk'
@@ -12,7 +12,7 @@ import { Sitting } from './SittingOrder'
 import { namesOf, sittingWords } from './SittingParts'
 import type { FeatureProps } from './features'
 import { showTime } from './model'
-import { Body, Btn, Failed, Header, Notice, Press, SectionHead, StatusPill, Words, box, icons, text } from './parts'
+import { Body, Btn, Failed, Header, Notice, Press, SectionHead, Stack, StatusPill, Words, box, icons, text } from './parts'
 
 const listSchema = z.array(sittingSchema)
 const fetchSittings = () => api('/pet-care/sittings', listSchema)

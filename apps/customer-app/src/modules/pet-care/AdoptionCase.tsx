@@ -130,7 +130,7 @@ export function Application({ id, user, onBack, onChanged, onOpenPet, onPetsChan
           <Words>{[shelter.addressLine, shelter.area, shelter.city].filter(Boolean).join(', ')}</Words>
           {shelter.phone ? <Btn icon={icons.phone} label="Call the shelter" onPress={() => open(`tel:+91${shelter.phone}`)} tone="plain" /> : <Words style={text.small}>You see the phone number when the shelter has answered.</Words>}
         </View>
-        <Answers application={data} />
+        {data.home && <Answers application={data} home={data.home} />}
         {status === 'adopted' && agreement && <Btn label="Read the agreement" onPress={() => setSheet({ name: 'sign' })} tone="plain" />}
         {data.canWithdraw && <Btn label="Withdraw the application" onPress={() => setSheet({ name: 'withdraw' })} tone="danger" />}
         {isHome && !comeback && <Btn label="It does not work out" onPress={() => setSheet({ name: 'return' })} tone="danger" />}
@@ -157,7 +157,7 @@ export function Application({ id, user, onBack, onChanged, onOpenPet, onPetsChan
 }
 
 /** What was sent, to read again. */
-function Answers({ application: { applicant, home, why, photos } }: { application: ApplicationDto }) {
+function Answers({ application: { applicant, why, photos }, home }: { application: ApplicationDto; home: NonNullable<ApplicationDto['home']> }) {
   const [isOpen, setOpen] = useState(false)
   if (!isOpen) return <View style={styles.center}><TextLink label="See your answers" onPress={() => setOpen(true)} /></View>
   return (

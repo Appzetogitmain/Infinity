@@ -12,7 +12,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
 import { pushClosed, pushRequest } from '@/core/notifications/push'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
-import { postEntry } from '@/core/payments/wallet'
+import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, PetFarmService, PetProvider, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, dateOf, dayOf, momentOf, plusMinutes, today } from './days'
@@ -217,6 +217,8 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
     alsoSave: async (tx, before) => {
       if (!nextBookingStates(actor, before.status as BookingState).includes(to)) throw ApiError.conflict('This cannot be done now.', 'INVALID_TRANSITION')
+      // First the wallet, as a payment out of it does. Otherwise the two could wait for each other.
+      await lockWallet(tx, before.customerId)
       const data = (await save?.(tx, await lock(tx, id))) ?? {}
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
@@ -262,6 +264,16 @@ export async function cancelForAdmin(staffId: string, id: string, { reason, keep
   return getForAdmin(id)
 }
 
+/** The vet began and never ended it, so the money stays with nobody. The visit counts as done, and nothing goes back by itself. */
+export async function endForAdmin(staffId: string, id: string, note: string) {
+  const { endsAt } = await find(id, null)
+  if (!endsAt || endsAt > new Date()) throw ApiError.conflict('The time of this visit is not over yet.', 'TOO_EARLY')
+  // Notes from before now can still come from the phone of the vet, so it ends now and not earlier.
+  await move({ id, to: 'completed', actor: 'admin', actorId: staffId, reason: note, save: async () => ({ completedAt: new Date() }) })
+  await recordAudit(staffId, 'pet-care.farm-visit.end', 'order', id, { note })
+  return getForAdmin(id)
+}
+
 /* ---------- Paying ---------- */
 
 export const isVisit = async (tx: Tx, id: string) => (await tx.petFarmVisit.count({ where: { orderId: id } })) > 0
@@ -293,9 +305,17 @@ export async function takeCash(actorId: string, providerId: string, id: string, 
 
 /* ---------- The vet ---------- */
 
-/** Checked when it is saved, not when it was accepted: a registration can end, or its papers can be looked at again, in between. */
-async function mustBeRegistered(client: Tx, providerId: string) {
-  const provider = await client.petProvider.findFirst({ where: { id: providerId, works: { has: 'livestock' }, approvalStatus: 'approved', registrationUntil: { gte: dateOf(today())! } } })
+/**
+ * The registration has to be valid on the day of the treatment, which can be sent days later. A new paper that our team still looks at
+ * does not stop a visit: only an approved vet could accept it.
+ */
+async function mustBeRegistered(client: Tx, providerId: string, treatedAt: Date) {
+  const provider = await client.petProvider.findFirst({
+    where: {
+      id: providerId, works: { has: 'livestock' }, registrationUntil: { gte: dateOf(today(treatedAt))! },
+      OR: [{ approvalStatus: 'approved' }, { approvalStatus: 'pending', pausedAt: null }],
+    },
+  })
   if (!provider) throw new ApiError(403, 'Only a vet with a valid, checked registration can save a treatment. Send your new registration paper first.', 'NOT_REGISTERED')
   return provider
 }
@@ -385,13 +405,12 @@ export async function addNote(actorId: string, providerId: string, id: string, i
   const visit = await find(id, { providerId })
   const sent = visit.notes.find((note) => note.clientId === clientId)
   if (sent) return noteDto(sent)
-  await mustBeRegistered(db, providerId)
+  await mustBeRegistered(db, providerId, between(input.madeAt, visit.checkedInAt ?? new Date(), new Date()))
   if (statusOf(visit) === 'checked_in') await beginCare(actorId, id)
   const key = { visitId_clientId: { visitId: id, clientId } }
   await db.$transaction(async (tx) => {
     const row = await lock(tx, id)
     if (row.notes.some((note) => note.clientId === clientId)) return
-    const { vetName, registrationNumber } = await mustBeRegistered(tx, providerId)
     const { checkedInAt, completedAt } = row
     if (!holdsSlot.includes(statusOf(row)) && !completedAt) throw ApiError.conflict('This visit has ended without a treatment.', 'VISIT_ENDED')
     if (!checkedInAt || !['in_service', 'completed'].includes(statusOf(row))) throw ApiError.conflict('Check in at the farm first.', 'NOT_CHECKED_IN')
@@ -401,6 +420,7 @@ export async function addNote(actorId: string, providerId: string, id: string, i
       throw ApiError.conflict('This visit has ended. Notes from before its end can be sent for 7 days.', 'TOO_LATE')
     }
     if (row.notes.length >= MAX_NOTES) throw ApiError.conflict('This visit has too many notes.', 'TOO_MANY_NOTES')
+    const { vetName, registrationNumber } = await mustBeRegistered(tx, providerId, madeAt)
     const { milkUntil, meatUntil } = waitingUntil(medicine, madeAt)
     await tx.petFarmNote.createMany({
       data: [{
@@ -418,13 +438,14 @@ export async function addNote(actorId: string, providerId: string, id: string, i
 export async function finish(actorId: string, providerId: string, id: string, { at, advice, followUpOn }: FinishFarm) {
   const isDone = async () => statusOf(await find(id, { providerId })) === 'completed'
   if (await isDone()) return getForPartner(providerId, id)
-  if (advice.trim()) await mustBeRegistered(db, providerId)
-  if (statusOf(await find(id, { providerId })) === 'checked_in') await beginCare(actorId, id)
+  const visit = await find(id, { providerId })
+  if (advice.trim()) await mustBeRegistered(db, providerId, between(at, visit.checkedInAt ?? new Date(), new Date()))
+  if (statusOf(visit) === 'checked_in') await beginCare(actorId, id)
   await once(() => move({
     id, to: 'completed', actor: 'partner', actorId,
     save: async (tx, { checkedInAt }) => {
-      if (advice.trim()) await mustBeRegistered(tx, providerId)
       const completedAt = between(at, checkedInAt!, new Date())
+      if (advice.trim()) await mustBeRegistered(tx, providerId, completedAt)
       if (followUpOn && followUpOn < today(completedAt)) throw ApiError.validation({ followUpOn: 'This day is over.' })
       return { completedAt, advice: sealed(advice), followUpOn: dateOf(followUpOn) }
     },
@@ -482,15 +503,17 @@ export async function work(providerId: string): Promise<PartnerItem[]> {
 export async function alerts(): Promise<Alert[]> {
   const now = new Date()
   const alert = (title: string, helper: string, value: number): Alert => ({ feature: 'livestock', title, helper, value, page: 'livestock', isUrgent: value > 0 })
-  const [urgent, outbreaks, missed] = await Promise.all([
+  const [urgent, outbreaks, missed, open] = await Promise.all([
     db.petFarmVisit.count({ where: { isUrgent: true, createdAt: { gte: plusMinutes(now, -2 * DAY) }, OR: [{ order: { status: 'requested' } }, { isUnanswered: true }] } }),
     db.petFarmVisit.count({ where: { isOutbreak: true, outbreakHandledAt: null } }),
     db.petFarmVisit.count({ where: { endsAt: { lt: plusMinutes(now, -DAY / 8) }, order: { status: 'confirmed' } } }),
+    db.petFarmVisit.count({ where: { endsAt: { lt: plusMinutes(now, -DAY) }, order: { status: { in: ['checked_in', 'in_service'] } } } }),
   ])
   return [
     alert('Urgent farm visits without an answer', 'Waiting now, or nobody answered in the last 2 days', urgent),
     alert('Outbreak reports', 'Several animals died or fell ill. Call the owner', outbreaks),
     alert('Farm visits that did not start', 'The time is over and the vet did not check in', missed),
+    alert('Farm visits that never ended', 'Over for more than a day. Call the vet, then end or cancel the visit', open),
   ]
 }
 

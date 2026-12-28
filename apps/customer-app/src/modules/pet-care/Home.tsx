@@ -16,6 +16,9 @@ type Openers = { onBooking: (id: string) => void; onOpenWalk: (id: string) => vo
 const everything = (going: Going | undefined): One[] => [...(going?.bookings ?? []), ...(going?.walks ?? []), ...(going?.stays ?? []), ...(going?.others ?? [])]
 const dayOf = (one: One) => ('feature' in one ? one.at : 'nights' in one ? one.firstDay : one.startsAt)
 const isNow = (one: One) => ('feature' in one ? one.isCurrent : isCurrent(one))
+const asks = (one: One) => ('feature' in one ? one.ask !== '' : one.duePaise > 0)
+/** More of them would push away what can be booked. */
+const SHOWN = 5
 const OneRow = ({ one, onBooking, onOpenWalk, onStay, onFeature }: Openers & { one: One }) =>
   'feature' in one ? <OtherRow one={one} onPress={() => onFeature(one.feature, one.id)} />
   : 'nights' in one ? <StayRow onPress={() => onStay(one.id)} stay={one} />
@@ -44,7 +47,8 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
 }) {
   const list = pets.data
   const all = everything(going.data)
-  const now = all.filter(isNow).sort((a, b) => dayOf(a).localeCompare(dayOf(b)))
+  // First what waits for the owner, then by day.
+  const now = all.filter(isNow).sort((a, b) => Number(asks(b)) - Number(asks(a)) || dayOf(a).localeCompare(dayOf(b)))
   return (
     <View style={box.page}>
       <Header icon={icons.paw} onBack={onClose} title="Pet Care" />
@@ -77,9 +81,9 @@ export function Home({ pets, going, onClose, onAdd, onPet, onPets, onFind, onWal
         {going.error && !going.data ? <Failed error={going.error} onRetry={() => void going.reload()} /> : null}
         {now.length > 0 && (
           <View>
-            <SectionHead title="Going on" />
+            <SectionHead title="Going on" {...(now.length > SHOWN ? { onAll: onHistory } : {})} />
             <View style={styles.list}>
-              {now.map((one) => <OneRow key={one.id} one={one} onBooking={onBooking} onFeature={onFeature} onOpenWalk={onOpenWalk} onStay={onStay} />)}
+              {now.slice(0, SHOWN).map((one) => <OneRow key={one.id} one={one} onBooking={onBooking} onFeature={onFeature} onOpenWalk={onOpenWalk} onStay={onStay} />)}
             </View>
           </View>
         )}

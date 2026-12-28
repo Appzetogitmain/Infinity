@@ -8,6 +8,7 @@ import { petCard } from './bookings.view'
 import { ratingOf } from './discover.service'
 import { paymentStatusOf } from './money'
 import { inCare, nextStayStates } from './pet-care.flow'
+import { plusMinutes } from './days'
 import { readSealed } from './pets.service'
 import { getSettings } from './settings.service'
 import { comingVisits, isLate, lostVisits, netTotal, paidForVisits, settledFor, sittingDue, vetBills } from './sitting.rules'
@@ -20,6 +21,10 @@ export type SittingRow = Prisma.PetSittingGetPayload<{ include: typeof sittingPa
 
 export const sittingStatus = ({ order }: { order: { status: string } }) => order.status as SittingState
 /** Paid, and not over for good. The sitter needs the address, the backup contact and the vet. */
+/** Damage can be found after the sitter has gone. */
+const CLAIM_DAYS = 7
+export const isJustOver = (row: Pick<SittingRow, 'order' | 'endedAt'>) =>
+  sittingStatus(row) === 'completed' && row.endedAt !== null && plusMinutes(row.endedAt, CLAIM_DAYS * 24 * 60) > new Date()
 export const isGoingOn = (status: SittingState) => status === 'confirmed' || inCare.includes(status)
 export const isOver = (status: SittingState) => ['completed', 'declined', 'cancelled'].includes(status)
 
@@ -122,7 +127,7 @@ function sittingDto(row: SittingRow, reader: Reader, { settings: { sitting: sett
     visitPaise: row.visitPaise, totalPaise, paidOnlinePaise: row.paidOnlinePaise, duePaise,
     paymentStatus: duePaise > 0 ? 'due' : paymentStatusOf(totalPaise, { paidOnlinePaise: row.paidOnlinePaise, paidCashPaise: 0, refundPaise: 0 }, isOver(status)),
     canPayOnline: isOwner && duePaise > 0,
-    canCancel, canEnd,
+    canCancel, canEnd, canClaim: ['checked_in', 'in_care', 'emergency', 'ready_for_pickup'].includes(status) || (isOwner && isJustOver(row)),
     cancelRefundPaise: canCancel || canEnd ? Math.max(0, paidForVisits(row) - (done + lost) * row.visitPaise) : 0,
     refundPaise,
     earnPaise: paidVisits.length ? netTotal(paidVisits.length * row.visitPaise, paidVisits.at(-1)!.commissionBps) : 0,

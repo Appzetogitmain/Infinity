@@ -47,6 +47,8 @@ model Order {
   petBooking     PetBooking?
   petWalk        PetWalk?
   payments       Payment[]
+  fitnessBooking FitnessBooking?
+  fitnessMember  FitnessMembership?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

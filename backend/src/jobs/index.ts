@@ -2,6 +2,7 @@ import type { Job } from 'bullmq'
 import { sweepSales } from '../modules/beauty/sales.service'
 import { sweepVisits } from '../modules/beauty/visits.service'
 import { cancelUnanswered } from '../modules/food/orders.service'
+import { sweep as sweepFitness } from '../modules/fitness/sweep'
 import { cancelUnanswered as cancelUnansweredGrocery } from '../modules/grocery/orders.service'
 import { sweep } from '../modules/mobility/dispatch.service'
 import { releaseUnpaidRentals } from '../modules/mobility/rental.service'
@@ -11,6 +12,7 @@ import { keepTimeLimits } from '../modules/pet-care/time-limits'
 export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
   ping: async () => 'pong',
   'food.cancel-unanswered': cancelUnanswered,
+  'fitness.sweep': sweepFitness,
   'grocery.cancel-unanswered': cancelUnansweredGrocery,
   'mobility.sweep': sweep,
   'mobility.release-rentals': releaseUnpaidRentals,
@@ -22,6 +24,7 @@ export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
 /** Jobs that repeat, with the time between two runs in milliseconds. */
 export const schedules: Record<string, number> = {
   'food.cancel-unanswered': 60_000,
+  'fitness.sweep': 60_000,
   'grocery.cancel-unanswered': 60_000,
   'mobility.sweep': 3_000,
   'mobility.release-rentals': 60_000,

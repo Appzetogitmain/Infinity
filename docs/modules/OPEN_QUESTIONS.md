@@ -47,7 +47,8 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M07: Fitness & Sports
 
-- [ ] Are gym memberships sold by us (payments) or only listed?
+- [x] Are gym memberships sold by us (payments) or only listed?
+  - Sold in the app, as the developer was told on 2026-12-26. The PM still has to confirm it.
 - [ ] Who owns progress/assessment data and is it shared with trainers?
 
 ## M08: Pet Care & Animal Services

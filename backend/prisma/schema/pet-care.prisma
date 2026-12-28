@@ -25,6 +25,7 @@ model PetProfile {
   bookings      PetBooking[]
   walks         PetWalkPet[]
   stays         PetStay[]
+  trials        PetTrial[]
 
   @@index([ownerId])
   @@map("pet_profiles")
@@ -140,6 +141,7 @@ model PetProvider {
   walks              PetWalk[]
   spaces             PetSpace[]
   stays              PetStay[]
+  trials             PetTrial[]
   health             PetHealthRecord[]
   consents           PetConsent[]
   reviews            PetReview[]
@@ -467,7 +469,7 @@ model PetSpace {
   id           String      @id @default(uuid(7)) @db.Uuid
   providerId   String      @map("provider_id") @db.Uuid
   provider     PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  /// "boarding".
+  /// "boarding" or "daycare".
   kind         String
   name         String
   about        String      @default("")
@@ -506,9 +508,11 @@ model PetStay {
   customerName       String           @map("customer_name")
   customerPhone      String           @map("customer_phone")
   firstDay           DateTime         @map("first_day") @db.Date
-  /// The day of the pickup. The night before it is the last one.
+  /// The day of the pickup. The night before it is the last one. In daycare it is the first day.
   lastDay            DateTime         @map("last_day") @db.Date
-  /// The price of a night and the late fee as they were agreed.
+  /// The first day in this daycare.
+  isTrial            Boolean          @default(false) @map("is_trial")
+  /// The price of a night, or of the day, and the late fee as they were agreed.
   nightPaise         Int              @map("night_paise")
   lateFeePaise       Int              @map("late_fee_paise")
   foodPlan           String           @map("food_plan")
@@ -550,6 +554,28 @@ model PetStay {
   @@index([providerId, firstDay])
   @@index([petId])
   @@map("pet_stays")
+}
+
+/// What the first day in a daycare showed. Without "passed" there are no more days there.
+model PetTrial {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId      String      @map("pet_id") @db.Uuid
+  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// The stay it was seen in.
+  orderId    String      @map("order_id") @db.Uuid
+  /// "passed" or "failed".
+  result     String
+  /// "calm" or "active". With the size of the pet it is the group.
+  energy     String
+  note       String
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([providerId, petId])
+  @@index([petId])
+  @@map("pet_trials")
 }
 
 /// One line of the bill of a stay.

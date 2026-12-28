@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { z } from 'zod'
+import { workNames } from '@shared/contracts/pet-care'
 import { staySchema, stayStates, type StayDto, type StayState } from '@shared/contracts/pet-care/stays'
 import { Cell, Pill, SearchBox, smallButton, TableCard, Toolbar, usePager, Window, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -13,7 +14,8 @@ const stayWords: Record<StayState, [string, Tone]> = {
   declined: ['Declined', 'red'], cancelled: ['Cancelled', 'grey'],
 }
 const staysSchema = z.array(staySchema)
-const nights = (count: number) => (count === 1 ? '1 night' : `${count} nights`)
+const length = ({ kind, nights, isTrial }: StayDto) => (kind === 'daycare' ? (isTrial ? 'Daycare, trial day' : 'Daycare') : `Boarding, ${nights === 1 ? '1 night' : `${nights} nights`}`)
+const days = ({ firstDay, lastDay }: StayDto) => (firstDay === lastDay ? day(firstDay) : `${day(firstDay)} to ${day(lastDay)}`)
 
 /** What our team has to call about. */
 const Calls = ({ stay }: { stay: StayDto }) => (
@@ -56,7 +58,7 @@ function StayTable({ load, note, empty, filter }: { load: () => Promise<StayDto[
           <TableCard columns={['Stay', 'Pet', 'Customer', 'Partner', 'Bill', 'Status', right]} isEmpty={!found.length} empty="No Data Found" emptyNote={search ? 'Nothing matches your search' : empty} footer={pager}>
             {shown.map((s) => (
               <tr key={s.id} className="hover:bg-slate-50/80">
-                <Cell><Two top={`${day(s.firstDay)} to ${day(s.lastDay)}`} bottom={nights(s.nights)} /></Cell>
+                <Cell><Two top={days(s)} bottom={length(s)} /></Cell>
                 <Cell>{s.pet.name}</Cell>
                 <Cell><Two top={s.customer.name || 'Customer'} bottom={s.customer.phone} /></Cell>
                 <Cell><Two top={s.provider.name} bottom={s.provider.phone} /></Cell>
@@ -76,14 +78,15 @@ function StayTable({ load, note, empty, filter }: { load: () => Promise<StayDto[
 function StayWindow({ stay: s, onClose, onChanged }: { stay: StayDto; onClose: () => void; onChanged: () => Promise<void> }) {
   const last = s.updates[0]
   return (
-    <Window wide title={`Boarding for ${s.pet.name}`} note={`Asked for ${dateTime(s.createdAt)}, number ${s.id}`} onClose={onClose}>
+    <Window wide title={`${workNames[s.kind]} for ${s.pet.name}`} note={`Asked for ${dateTime(s.createdAt)}, number ${s.id}`} onClose={onClose}>
       <Calls stay={s} />
       <Facts
         facts={[
-          ['Days', `${day(s.firstDay)} to ${day(s.lastDay)}, ${nights(s.nights)}`], ['Space', s.space.name],
+          ['Days', `${days(s)}. ${length(s)}`], ['Space', s.space.name],
           ['Customer', `${s.customer.name}, ${s.customer.phone}`], ['Partner', `${s.provider.name}, ${s.provider.phone}`],
           ['Others to call', s.contacts.map((one) => `${one.name}, ${one.phone}${one.mayCollect ? ' (may collect)' : ''}`).join('\n')],
           ['Emergency vet', `${s.emergency.vetName}, ${s.emergency.vetPhone}, up to ${rupees(s.emergency.limitPaise)}`],
+          ['Trial', s.trial ? `${s.trial.result === 'passed' ? 'Passed' : 'Not passed'}: ${s.trial.note}` : ''],
           ['Last update', last ? `${dateTime(last.createdAt)}: ${last.note}` : ''],
           ['Handed over', s.returnedAt ? `${dateTime(s.returnedAt)}, to ${s.returnedTo}` : ''],
           ['Bill', s.lines.filter(({ status }) => status !== 'rejected').map((l) => `${l.name}: ${rupees(l.amountPaise)}${l.status === 'proposed' ? ' (not agreed yet)' : ''}`).join('\n')],
@@ -92,7 +95,7 @@ function StayWindow({ stay: s, onClose, onChanged }: { stay: StayDto; onClose: (
         ]}
       />
       {['requested', 'accepted', 'confirmed'].includes(s.status) && (
-        <CancelBox path={`/stays/${s.id}/cancel`} schema={staySchema} money={{ paidOnlinePaise: s.paidPaise, visitFeePaise: Math.round(s.totalPaise / s.nights) }} feeName="one night" onDone={onChanged} />
+        <CancelBox path={`/stays/${s.id}/cancel`} schema={staySchema} money={{ paidOnlinePaise: s.paidPaise, visitFeePaise: Math.round(s.totalPaise / s.nights) }} feeName={s.kind === 'daycare' ? 'the day' : 'one night'} onDone={onChanged} />
       )}
       {['in_care', 'emergency', 'ready_for_pickup'].includes(s.status) && (
         <EndBox

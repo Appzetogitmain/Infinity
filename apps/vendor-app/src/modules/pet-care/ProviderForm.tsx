@@ -21,7 +21,7 @@ const AMOUNT = 'Enter an amount in rupees, such as 200. 0 if there is none.'
 
 const toggled = <T,>(list: readonly T[], one: T) => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one])
 
-/** Registers a vet, clinic, groomer, walker or boarding home, or changes one. A new one is hidden until an admin approves it. */
+/** Registers a vet, clinic, groomer, walker, boarding or daycare home, or changes one. A new one is hidden until an admin approves it. */
 export function ProviderForm({ phone, ownerName, provider, onDone, onBack, children }: {
   phone: string
   ownerName: string

@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react'
 import { ApiRequestError } from '@shared/contracts/http'
-import { sizeNames, sizes, speciesNames, vaccineNames, vaccines } from '@shared/contracts/pet-care'
+import { sizeNames, sizes, speciesNames, vaccineNames, vaccines, workNames } from '@shared/contracts/pet-care'
 import type { Vaccine } from '@shared/contracts/pet-care'
 import type { OwnedProviderDto } from '@shared/contracts/pet-care/partner'
-import { appetites, calendarSchema, spaceInputSchema, spaceSchema, staySchema } from '@shared/contracts/pet-care/stays'
-import type { Appetite, SpaceDto, StayDto } from '@shared/contracts/pet-care/stays'
+import { appetites, calendarSchema, energies, spaceInputSchema, spaceSchema, stayKinds, staySchema } from '@shared/contracts/pet-care/stays'
+import type { Appetite, Energy, SpaceDto, StayDto, StayKind } from '@shared/contracts/pet-care/stays'
 import { BedDouble, CalendarDays, Camera, FileHeart, Phone, Plus, Siren, TriangleAlert } from 'lucide-react-native'
 import { Linking } from 'react-native'
 import { z } from 'zod'
@@ -13,7 +13,7 @@ import { Box, Button, Choices, Empty, Failed, Fill, Heading, Input, Link, Loadin
 import { useBusy, useLoad } from '../../useLoad'
 import { HealthSheet, useSend } from './Bookings'
 import type { SheetProps } from './Bookings'
-import { appetiteWords, inForm, isStaying, maskClock, nightWords, rupees, showDay, showTime, stayTone, stayWords, timeLeft, toCount, toPaise, today } from './model'
+import { appetiteWords, energyWords, inForm, isStaying, maskClock, nightWords, rupees, showDay, showDays, showTime, stayTone, stayWords, timeLeft, toCount, toPaise, today, unitOf } from './model'
 import { Check, Customer, Line, PetLine, PhotoField, Photos, ProblemSheet, WordsSheet } from './parts'
 import { whyOf } from './why'
 
@@ -22,10 +22,10 @@ export function StayCard({ stay, onPress }: { stay: StayDto; onPress: () => void
   return (
     <Box alert={stay.status === 'requested' || stay.isUpdateMissing || stay.status === 'emergency'} onPress={onPress}>
       <Row>
-        <Fill><Strong>{stay.pet.name}, {nightWords(stay.nights)}</Strong></Fill>
+        <Fill><Strong>{stay.pet.name}, {stay.isTrial ? 'trial day' : nightWords(stay.nights, stay.kind)}</Strong></Fill>
         <Tag label={stayWords[stay.status]} tone={stayTone(stay.status)} />
       </Row>
-      <Text>{showDay(stay.firstDay)} to {showDay(stay.lastDay)}</Text>
+      <Text>{showDays(stay)}</Text>
       <Text size="caption" tone="muted">{stay.space.name} · {stay.customer.name || 'Customer'} · {rupees(stay.totalPaise)}</Text>
       {stay.replyBy && <Text size="caption" tone="danger">Answer it: {timeLeft(stay.replyBy, now)}</Text>}
       {stay.isUpdateMissing && <Text size="caption" tone="danger">Today's update is missing. The owner waits for it.</Text>}
@@ -53,7 +53,7 @@ export function Stays({ stays, error, onOpen, onSpaces, onCalendar }: { stays: S
   )
 }
 
-type Open = 'decline' | 'cancel' | 'checkIn' | 'notTaken' | 'update' | 'emergency' | 'extra' | 'ready' | 'return' | 'health' | 'problem'
+type Open = 'decline' | 'cancel' | 'checkIn' | 'notTaken' | 'update' | 'emergency' | 'extra' | 'trial' | 'ready' | 'return' | 'health' | 'problem'
 
 /** One stay, with only the steps that can be taken now. */
 export function StayPage({ path, id, onBack, onChanged }: { path: string; id: string; onBack: () => void; onChanged: () => Promise<unknown> }) {
@@ -85,10 +85,11 @@ export function StayPage({ path, id, onBack, onChanged }: { path: string; id: st
         open === 'decline' ? <WordsSheet about="The owner reads this, and can look for another place." button="Decline" danger label="Why can you not take it?" onClose={close} onSend={(reason) => act('decline', { reason })} title="Decline this stay?" />
         : open === 'cancel' ? <WordsSheet about="The owner gets everything back, and it counts on your record." button="Cancel the stay" danger label="Why?" onClose={close} onSend={(reason) => act('cancel', { reason })} title="Cancel this stay?" />
         : open === 'checkIn' ? <ArrivalSheet onClose={close} onSend={send('check-in')} pet={pet.name} />
-        : open === 'notTaken' ? <NotTakenSheet onClose={close} onSend={send('not-taken')} pet={pet.name} />
+        : open === 'notTaken' ? <NotTakenSheet onClose={close} onSend={send('not-taken')} pet={pet.name} unit={unitOf[stay.kind]} />
         : open === 'update' ? <UpdateSheet onClose={close} onSend={send('updates')} pet={pet.name} />
         : open === 'emergency' ? <WordsSheet about={`Bring ${pet.name} to a vet first. Our team sees this at once. Call the owner too.`} button="Report the emergency" danger label="What happened?" onClose={close} onSend={(note) => act('emergency', { note })} title="Is it an emergency?" />
         : open === 'extra' ? <ChargeSheet limitPaise={emergency.limitPaise} onClose={close} onSend={send('extras')} />
+        : open === 'trial' ? <TrialSheet onClose={close} onSend={send('trial')} stay={stay} />
         : open === 'ready' ? <ReadySheet onClose={close} onSend={send('ready')} pet={pet.name} />
         : open === 'return' ? <ReturnSheet onClose={close} onSend={send('return')} stay={stay} />
         : open === 'health' ? <HealthSheet at={at} onClose={close} pet={pet.name} />
@@ -99,10 +100,10 @@ export function StayPage({ path, id, onBack, onChanged }: { path: string; id: st
     >
       <Box alert={status === 'requested' || status === 'emergency'}>
         <Row>
-          <Fill><Strong>{showDay(stay.firstDay)} to {showDay(stay.lastDay)}</Strong></Fill>
+          <Fill><Strong>{showDays(stay)}</Strong></Fill>
           <Tag label={stayWords[status]} tone={stayTone(status)} />
         </Row>
-        <Text tone="muted">{stay.space.name} · {nightWords(stay.nights)}</Text>
+        <Text tone="muted">{stay.space.name} · {workNames[stay.kind]}, {nightWords(stay.nights, stay.kind)}</Text>
         {stay.replyBy && <Text tone="danger">{timeLeft(stay.replyBy, now)} to answer. After that it is declined by itself.</Text>}
         {stay.payBy && <Text>The owner has until {showTime(stay.payBy)} to pay. The place is kept for them.</Text>}
         {stay.cancelReason ? <Text tone="muted">{stay.cancelReason}</Text> : null}
@@ -116,13 +117,16 @@ export function StayPage({ path, id, onBack, onChanged }: { path: string; id: st
         {stay.isUpdateMissing && <Text tone="danger">Today's update is missing. Our team calls you when it does not come.</Text>}
         {isCaring && <Button icon={Camera} label="Send an update" onPress={() => setOpen('update')} />}
         {status === 'emergency' && <Button busy={busy} label="The emergency is over" onPress={() => tap('emergency-over')} tone="soft" />}
-        {isCaring && <Button label="Ready to go home" onPress={() => setOpen('ready')} tone="soft" />}
+        {stay.isTrial && !stay.trial && isCaring && <Text>This is the first day of {pet.name} here. See how it is with the others, then write the result.</Text>}
+        {stay.kind === 'daycare' && isCaring && <Button label={stay.trial ? 'Change the trial result' : 'Write the trial result'} onPress={() => setOpen('trial')} tone="soft" />}
+        {isCaring && !(stay.isTrial && !stay.trial) && <Button label="Ready to go home" onPress={() => setOpen('ready')} tone="soft" />}
         {status === 'ready_for_pickup' && !stay.returnedAt && <Button label={`Give ${pet.name} back`} onPress={() => setOpen('return')} />}
         {status === 'ready_for_pickup' && stay.returnedAt && <Text>Handed to {stay.returnedTo}, {showTime(stay.returnedAt)}. The owner confirms it, or it ends by itself after a day.</Text>}
       </Box>
 
       <Box>
         <PetLine pet={pet} />
+        {stay.trial && <Text>{stay.trial.result === 'passed' ? `Group: ${sizeNames[pet.size].toLowerCase()}, ${energyWords[stay.trial.energy].toLowerCase()}.` : 'The trial was not passed.'} {stay.trial.note}</Text>}
         <Strong>Food</Strong>
         <Text>{stay.foodPlan}</Text>
         {stay.medicine ? <><Strong>Medicine</Strong><Text>{stay.medicine}</Text></> : null}
@@ -211,13 +215,13 @@ function ArrivalSheet({ pet, onClose, onSend }: SheetProps & { pet: string }) {
   )
 }
 
-function NotTakenSheet({ pet, onClose, onSend }: SheetProps & { pet: string }) {
+function NotTakenSheet({ pet, unit, onClose, onSend }: SheetProps & { pet: string; unit: string }) {
   const [why, setWhy] = useState<'no_show' | 'not_safe'>()
   const [note, setNote] = useState('')
   const { busy, problem, send } = useSend(onSend, onClose)
   return (
     <Sheet onClose={onClose} title={`${pet} does not stay?`}>
-      <Text tone="muted">The stay ends. You keep one night, and the owner gets the rest back.</Text>
+      <Text tone="muted">The stay ends. You keep one {unit}, and the owner gets the rest back.</Text>
       <Choices label="Why" onPress={setWhy} options={[['no_show', 'Nobody came'], ['not_safe', 'I cannot take the pet safely']] as const} value={why} />
       <Input label="What the owner should know" maxLength={300} multiline onChangeText={setNote} value={note} />
       {problem('why', 'note', 'all')}
@@ -239,6 +243,24 @@ function UpdateSheet({ pet, onClose, onSend }: SheetProps & { pet: string }) {
       <PhotoField label="A photo of today" onChange={setPhotos} photos={photos} />
       {problem('ate', 'note', 'photos', 'all')}
       <Button busy={busy} label="Send to the owner" onPress={() => send({ ate, note, photos }, { ...(ate ? {} : { ate: 'Choose how it ate.' }), ...(note.trim().length < 3 ? { note: 'Write how the day was.' } : {}), ...(photos.length ? {} : { photos: PHOTO }) })} />
+    </Sheet>
+  )
+}
+
+const energyOptions = energies.map((one) => [one, energyWords[one]] as const)
+/** Without a passed trial the pet cannot come again. The owner reads the note. */
+function TrialSheet({ stay: { pet, trial }, onClose, onSend }: SheetProps & { stay: StayDto }) {
+  const [result, setResult] = useState(trial?.result)
+  const [energy, setEnergy] = useState<Energy | undefined>(trial?.energy)
+  const [note, setNote] = useState(trial?.note ?? '')
+  const { busy, problem, send } = useSend(onSend, onClose)
+  return (
+    <Sheet onClose={onClose} title={`How was ${pet.name} with the others?`}>
+      <Choices label="Result" onPress={setResult} options={[['passed', 'Can join a group'], ['failed', 'Cannot come again']] as const} value={result} />
+      <Choices label="Energy, for the right group" onPress={setEnergy} options={energyOptions} value={energy} />
+      <Input label="What you saw. The owner reads it." maxLength={500} multiline onChangeText={setNote} value={note} />
+      {problem('result', 'energy', 'note', 'all')}
+      <Button busy={busy} label="Save" onPress={() => send({ energy, note, result }, { ...(result ? {} : { result: 'Choose the result.' }), ...(energy ? {} : { energy: 'Choose calm or active.' }), ...(note.trim().length < 3 ? { note: 'Write what you saw.' } : {}) })} />
     </Sheet>
   )
 }
@@ -326,13 +348,13 @@ export function SpacesPage({ path, provider, onBack }: { path: string; provider:
   }
   return (
     <Page onBack={onBack} title="Spaces">
-      <Text tone="muted">A space is a kind of place you offer, such as a garden room or a cat room. Owners see the ones that are free on their days.</Text>
+      <Text tone="muted">A space is a kind of place you offer, such as a garden room, a cat room or a full day of daycare. Owners see the ones that are free on their days.</Text>
       {!spaces && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
       {spaces?.length === 0 && <Empty icon={BedDouble}>Add your first space. Without one, nobody can ask for a stay.</Empty>}
       {spaces?.map((space) => (
         <Box key={space.id} onPress={() => setOpen(space)}>
           <Row><Fill><Strong>{space.name}</Strong></Fill>{!space.isActive && <Tag label="Switched off" />}</Row>
-          <Text>{rupees(space.pricePaise)} a night · {space.count === 1 ? '1 pet' : `${space.count} pets`}</Text>
+          <Text>{workNames[space.kind]} · {rupees(space.pricePaise)} a {unitOf[space.kind]} · {space.count === 1 ? '1 pet' : `${space.count} pets`}</Text>
           <Text size="caption" tone="muted">{space.species.map((kind) => speciesNames[kind]).join(', ')} · {space.sizes.map((size) => sizeNames[size].toLowerCase()).join(', ')}</Text>
         </Box>
       ))}
@@ -350,6 +372,8 @@ function SpaceForm({ path, provider, space, onBack, onDone }: { path: string; pr
     about: space?.about ?? '', closesAt: space?.closesAt ?? '19:00', count: String(space?.count ?? 1), late: inForm(space?.lateFeePaise ?? 0), name: space?.name ?? '',
     opensAt: space?.opensAt ?? '09:00', price: space ? inForm(space.pricePaise) : '',
   })
+  const kinds = stayKinds.filter((one) => provider.works.includes(one))
+  const [kind, setKind] = useState<StayKind>(space?.kind ?? kinds[0] ?? 'boarding')
   const [animals, setAnimals] = useState(space?.species ?? provider.species.slice(0, 1))
   const [fits, setFits] = useState(space?.sizes ?? [...sizes])
   const [asked, setAsked] = useState<Vaccine[]>(space?.vaccines ?? [])
@@ -369,7 +393,7 @@ function SpaceForm({ path, provider, space, onBack, onDone }: { path: string; pr
   const save = () =>
     run(async () => {
       const checked = spaceInputSchema.safeParse({
-        about: values.about, closesAt: values.closesAt, count: toCount(values.count), isActive, kind: 'boarding', lateFeePaise: toPaise(values.late), name: values.name,
+        about: values.about, closesAt: values.closesAt, count: toCount(values.count), isActive, kind, lateFeePaise: toPaise(values.late), name: values.name,
         opensAt: values.opensAt, photos, pricePaise: toPaise(values.price), sizes: fits, species: animals, vaccines: asked,
       })
       if (!checked.success) {
@@ -392,7 +416,8 @@ function SpaceForm({ path, provider, space, onBack, onDone }: { path: string; pr
     })
   return (
     <Page onBack={onBack} title={space ? space.name : 'New space'}>
-      {field('name', 'Name customers see', 'name', { maxLength: 80, placeholder: 'Garden room' })}
+      {!space && kinds.length > 1 && <Choices label="For" onPress={setKind} options={kinds.map((one) => [one, workNames[one]] as const)} value={kind} />}
+      {field('name', 'Name customers see', 'name', { maxLength: 80, placeholder: kind === 'daycare' ? 'Full day' : 'Garden room' })}
       {field('about', 'What it is like (optional)', 'about', { maxLength: 500, multiline: true })}
       <Choices label="Animals" onPress={(kind) => {
         setAnimals((now) => toggled(now, kind))
@@ -406,14 +431,14 @@ function SpaceForm({ path, provider, space, onBack, onDone }: { path: string; pr
       {problem('sizes')}
       <Row>
         <Fill>{field('count', 'Pets at the same time', 'count', { keyboardType: 'number-pad', maxLength: 3 })}</Fill>
-        <Fill>{field('price', 'Price for a night (₹)', 'pricePaise', { keyboardType: 'decimal-pad', maxLength: 8 })}</Fill>
+        <Fill>{field('price', `Price for a ${unitOf[kind]} (₹)`, 'pricePaise', { keyboardType: 'decimal-pad', maxLength: 8 })}</Fill>
       </Row>
       <Row>
         <Fill>{field('opensAt', 'Bring from', 'opensAt', { keyboardType: 'number-pad', maxLength: 5 })}</Fill>
         <Fill>{field('closesAt', 'Collect until', 'closesAt', { keyboardType: 'number-pad', maxLength: 5 })}</Fill>
       </Row>
       {field('late', 'Fee for a late pickup (₹)', 'lateFeePaise', { keyboardType: 'decimal-pad', maxLength: 8 })}
-      <Text size="caption" tone="muted">It counts from an hour after closing time. Another day costs another night.</Text>
+      <Text size="caption" tone="muted">It counts from an hour after closing time. Another day costs another {unitOf[kind]}.{kind === 'daycare' ? ' Count only as many pets as your team can watch.' : ''}</Text>
       <Choices label="Vaccinations you ask for, besides rabies for dogs and cats" onPress={(one) => setAsked((now) => toggled(now, one))} options={askedVaccines} value={asked} />
       <PhotoField label="Photos of the space" onChange={setPhotos} photos={photos} />
       <Box>
@@ -433,12 +458,12 @@ export function CalendarPage({ path, onBack }: { path: string; onBack: () => voi
   const { data, error, reload } = useLoad(load)
   return (
     <Page onBack={onBack} title="Free places">
-      <Text tone="muted">For each night, from today on.</Text>
+      <Text tone="muted">For each night or day, from today on.</Text>
       {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
       {data?.spaces.length === 0 && <Empty icon={CalendarDays}>Add a space first.</Empty>}
       {data?.spaces.map((space) => (
         <Box key={space.id}>
-          <Strong>{space.name}</Strong>
+          <Strong>{space.name}, {workNames[space.kind].toLowerCase()}</Strong>
           {data.days.map((day, i) => <Line key={day} name={showDay(day)} value={space.free[i] === 0 ? 'Full' : `${space.free[i]} of ${space.count} free`} />)}
         </Box>
       ))}

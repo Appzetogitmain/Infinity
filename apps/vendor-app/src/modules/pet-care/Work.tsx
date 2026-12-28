@@ -33,7 +33,7 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
   const path = `/pet-care/partner/providers/${provider.id}`
   const isWalker = provider.works.includes('walking')
   const hasBookings = provider.works.some((work) => work === 'veterinary' || work === 'grooming')
-  const isHost = provider.works.includes('boarding')
+  const isHost = provider.works.some((work) => work === 'boarding' || work === 'daycare')
   const [tab, setTab] = useState<Tab>('home')
   const [filter, setFilter] = useState<BookingFilter>('new')
   const [over, setOver] = useState<Over>()

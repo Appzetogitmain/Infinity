@@ -1,7 +1,7 @@
 import type {
   BookingState, HealthRecordDto, IncidentInput, PetDto, Place, RefusalReason, ServicePrice, Species, WalkEvent, WalkPrice, WalkState,
 } from '@shared/contracts/pet-care'
-import type { Appetite, StayState } from '@shared/contracts/pet-care/stays'
+import type { Appetite, Energy, StayKind, StayState } from '@shared/contracts/pet-care/stays'
 
 /* A day is "2026-12-24", always a day in India, whatever the clock of the phone says. India is 5:30 ahead of UTC all year. */
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -182,9 +182,13 @@ export const staySteps = ['Asked', 'Accepted', 'Paid', 'In care', 'Ready for pic
 const stayOrder: readonly StayState[] = ['requested', 'accepted', 'confirmed', 'in_care', 'ready_for_pickup', 'completed']
 /** -1: it ended on the way. */
 export const stayStep = (status: StayState) => stayOrder.indexOf(status === 'checked_in' || status === 'emergency' ? 'in_care' : status)
-export const nightWords = (count: number) => plural(count, 'night')
+/** "2 nights", or "1 day" in daycare. */
+export const nightWords = (count: number, kind: StayKind = 'boarding') => plural(count, unitOf[kind])
+const unitOf: Record<StayKind, string> = { boarding: 'night', daycare: 'day' }
+export const showDays = ({ firstDay, lastDay }: { firstDay: string; lastDay: string }) => (firstDay === lastDay ? showDay(firstDay) : `${showDay(firstDay)} to ${showDay(lastDay)}`)
+export const energyWords: Record<Energy, string> = { calm: 'the calm group', active: 'the active group' }
 export const appetiteWords: Record<Appetite, string> = { all: 'Ate everything', some: 'Ate a little', none: 'Did not eat' }
-export const stayCancelWords = (freeDays: number, nightPrice: string) =>
-  `Cancelling is free until ${freeDays === 0 ? 'the first day' : `${plural(freeDays, 'day')} before`}; later one night, ${nightPrice}, is kept.`
+export const stayCancelWords = (freeDays: number, nightPrice: string, kind: StayKind = 'boarding') =>
+  `Cancelling is free until ${freeDays === 0 ? 'the first day' : `${plural(freeDays, 'day')} before`}; later one ${unitOf[kind]}, ${nightPrice}, is kept.`
 /** "5000" → 500000. Undefined when it is not an amount. */
 export const toPaise = (rupees: string) => (/^\d{1,6}(\.\d{1,2})?$/.test(rupees.trim()) ? Math.round(Number(rupees) * 100) : undefined)

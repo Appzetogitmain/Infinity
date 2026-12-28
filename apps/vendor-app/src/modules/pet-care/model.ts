@@ -1,5 +1,5 @@
 import type { BookingState, PetDto, Place, RefusalReason, WalkState, incidentKinds, walkEventKinds } from '@shared/contracts/pet-care'
-import type { Appetite, StayState } from '@shared/contracts/pet-care/stays'
+import type { Appetite, Energy, StayKind, StayState } from '@shared/contracts/pet-care/stays'
 import type { DocumentKind, OwnedProviderDto } from '@shared/contracts/pet-care/partner'
 
 /** "120.50" → 12050. Undefined when it is not a price. */
@@ -124,5 +124,9 @@ export const stayTone = (status: StayState) =>
   status === 'completed' ? 'success' : ['emergency', 'declined', 'cancelled'].includes(status) ? 'danger' : status === 'requested' ? 'warning' : 'info'
 /** The pet is with the partner. */
 export const isStaying = (status: StayState) => ['checked_in', 'in_care', 'emergency', 'ready_for_pickup'].includes(status)
-export const nightWords = (count: number) => (count === 1 ? '1 night' : `${count} nights`)
+export const unitOf: Record<StayKind, string> = { boarding: 'night', daycare: 'day' }
+/** "2 nights", or "1 day" in daycare. */
+export const nightWords = (count: number, kind: StayKind = 'boarding') => `${count} ${unitOf[kind]}${count === 1 ? '' : 's'}`
+export const showDays = ({ firstDay, lastDay }: { firstDay: string; lastDay: string }) => (firstDay === lastDay ? showDay(firstDay) : `${showDay(firstDay)} to ${showDay(lastDay)}`)
+export const energyWords: Record<Energy, string> = { calm: 'Calm', active: 'Active' }
 export const appetiteWords: Record<Appetite, string> = { all: 'Ate everything', some: 'Ate a little', none: 'Did not eat' }

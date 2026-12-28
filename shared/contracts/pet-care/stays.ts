@@ -5,8 +5,9 @@ import { paiseSchema } from '../orders'
 import { billLineSchema, daySchema, paymentStatuses, petSchema, sizes, species, vaccines, type Species, type Vaccine } from './index'
 
 /**
- * Contracts for stays (M08, release 2). A stay is care for days, away from the owner. Boarding is the first kind.
+ * Contracts for stays (M08, release 2). A stay is care for days, away from the owner. It is boarding (nights) or daycare (one day).
  * The first and last day are days in India. A pet that comes on the 1st and goes on the 3rd stays two nights.
+ * In daycare both are the same day. `nights` and `night` then mean that one day.
  */
 
 const text = (max: number) => z.string().trim().max(max)
@@ -21,7 +22,7 @@ export const stayStates = [
 ] as const
 export type StayState = (typeof stayStates)[number]
 
-export const stayKinds = ['boarding'] as const
+export const stayKinds = ['boarding', 'daycare'] as const
 export type StayKind = (typeof stayKinds)[number]
 
 export const MAX_NIGHTS = 90
@@ -42,9 +43,9 @@ export const spaceInputSchema = z
     photos: z.array(photo).max(6).default([]),
     species: z.array(z.enum(species)).min(1, 'Choose the animals.'),
     sizes: z.array(z.enum(sizes)).min(1, 'Choose the sizes.'),
-    /** How many pets sleep here in the same night. */
+    /** How many pets are here in the same night, or on the same day. */
     count: z.number().int().min(1, 'At least 1.').max(200),
-    /** For one night. */
+    /** For one night, or one day of daycare. */
     pricePaise: paiseSchema.min(100, 'Enter the price.').max(10_000_000),
     /** Asked for besides rabies. */
     vaccines: z.array(z.enum(vaccines)).default([]),
@@ -63,18 +64,19 @@ export type SpaceDto = z.infer<typeof spaceSchema>
 /* ---------- Finding and asking ---------- */
 
 const days = { firstDay: daySchema, lastDay: daySchema }
-const inOrder = (v: { firstDay: string; lastDay: string }) => v.lastDay > v.firstDay
+const isLonger = (v: { firstDay: string; lastDay: string }) => v.lastDay > v.firstDay
 const order = { path: ['lastDay'], message: 'The pickup is after the first day.' }
 
 export const searchStaysSchema = z
   .object({
     ...days,
+    kind: z.enum(stayKinds).default('boarding'),
     petId: z.uuid(),
     latitude: z.coerce.number().min(-90).max(90).optional(),
     longitude: z.coerce.number().min(-180).max(180).optional(),
     maxKm: z.coerce.number().min(1).max(200).default(50),
   })
-  .refine(inOrder, order)
+  .refine((v) => (v.kind === 'daycare' ? v.lastDay === v.firstDay : isLonger(v)), order)
 export type SearchStays = z.infer<typeof searchStaysSchema>
 
 export const stayQuoteSchema = z.object({
@@ -87,6 +89,8 @@ export const stayQuoteSchema = z.object({
   /** Vaccinations that are missing or end before the last night. Not empty: it cannot be asked for. */
   missingVaccines: z.array(z.enum(vaccines)),
   freeCancelDays: z.number().int(),
+  /** The first day in this daycare. It shows whether the pet can be in a group. */
+  isTrial: z.boolean(),
 })
 export type StayQuote = z.infer<typeof stayQuoteSchema>
 
@@ -133,8 +137,22 @@ export const requestStaySchema = z
     shareHealth: z.boolean().default(false),
     expectedTotalPaise: paiseSchema,
   })
-  .refine(inOrder, order)
+  // Daycare is one day. Which kind it is depends on the space, so the server checks the rest.
+  .refine((v) => v.lastDay >= v.firstDay, order)
 export type RequestStay = z.infer<typeof requestStaySchema>
+
+/* ---------- The trial of a daycare ---------- */
+
+export const energies = ['calm', 'active'] as const
+export type Energy = (typeof energies)[number]
+/** What the partner found on the first day. The group is this energy and the size of the pet. */
+export const trialInputSchema = z.object({
+  result: z.enum(['passed', 'failed']),
+  energy: z.enum(energies),
+  /** The owner reads it. */
+  note: text(500).min(3, 'Write how the pet was with the others.'),
+})
+export type TrialInput = z.infer<typeof trialInputSchema>
 
 /* ---------- The stay ---------- */
 
@@ -164,6 +182,10 @@ export const staySchema = z.object({
   provider: z.object({
     id: z.uuid(), name: z.string(), phone: z.string(), image: z.string(), addressLine: z.string(), area: z.string(), city: z.string(), location: locationSchema,
   }),
+  /** The first day in this daycare. The partner writes the result before the pet goes home. */
+  isTrial: z.boolean(),
+  /** What the trial at this partner showed, once it is known. */
+  trial: trialInputSchema.nullable(),
   space: z.object({ id: z.uuid(), name: z.string(), opensAt: z.string(), closesAt: z.string(), lateFeePaise: paise }),
   firstDay: daySchema,
   lastDay: daySchema,
@@ -243,6 +265,6 @@ export const calendarQuerySchema = z.object({ from: daySchema })
 export const CALENDAR_DAYS = 14
 export const calendarSchema = z.object({
   days: z.array(daySchema),
-  spaces: z.array(z.object({ id: z.uuid(), name: z.string(), count: z.number().int(), free: z.array(z.number().int()) })),
+  spaces: z.array(z.object({ id: z.uuid(), kind: z.enum(stayKinds), name: z.string(), count: z.number().int(), free: z.array(z.number().int()) })),
 })
 export type StayCalendar = z.infer<typeof calendarSchema>

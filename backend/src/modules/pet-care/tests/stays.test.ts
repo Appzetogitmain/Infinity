@@ -48,7 +48,7 @@ beforeEach(async () => {
   await db.adminSession.create({ data: { tokenHash: hashToken('admin'), panel: 'admin', userId: admin.id, expiresAt } })
   host = (await db.petProvider.create({
     data: {
-      ownerId: ids.host!, works: ['boarding'], name: 'Home Stay', species: ['dog', 'cat'], about: '', state: 'MP', pincode: '452001', area: '', image: '', photos: [],
+      ownerId: ids.host!, works: ['boarding', 'daycare'], name: 'Home Stay', species: ['dog', 'cat'], about: '', state: 'MP', pincode: '452001', area: '', image: '', photos: [],
       concerns: [], languages: [], addressLine: '12 MG Road', city: 'Indore', latitude: 22.72, longitude: 75.86, homeRadiusKm: 0, homeFeePaise: 0, visitFeePaise: 0,
       emergencyPhone: '', capacity: 1, commissionBps: 1_000, vetName: '', registrationNumber: '', registrationUntil: null, phone: '9000000001', ownerName: 'Meera',
       approvalStatus: 'approved', isActive: true,
@@ -358,5 +358,87 @@ describe('going home', () => {
     await partner(id, 'updates', update)
     expect((await call('host', 'post', `/admin/stays/${id}/end`, { note: 'Phone lost' })).status).not.toBe(200)
     expect((await call('admin', 'post', `/admin/stays/${id}/end`, { note: 'Phone lost' })).data).toMatchObject({ status: 'completed', returnedTo: 'Ended by our team' })
+  })
+})
+
+describe('daycare', () => {
+  let room: string
+  beforeEach(async () => {
+    room = spaceSchema.parse((await call('host', 'post', `/partner/providers/${host}/spaces`, {
+      kind: 'daycare', name: 'Play room', species: ['dog'], sizes: ['large'], count: 1, pricePaise: 40_000,
+    })).data).id
+  })
+  const day = (on: string, change: object = {}) => ask(0, { spaceId: room, firstDay: on, lastDay: on, expectedTotalPaise: 40_000, ...change })
+  const here = async (on: string) => {
+    const { id } = staySchema.parse((await day(on)).data)
+    await partner(id, 'accept')
+    expect(await pay(id, 40_000)).toBe(true)
+    clock(on, '10:00')
+    return id
+  }
+  const search = async (on: string) => stayOfferSchema.array().parse((await call('asha', 'get', `/stays/search?kind=daycare&petId=${dog}&firstDay=${on}&lastDay=${on}`)).data)
+  const passed = { result: 'passed', energy: 'calm', note: 'Good with the others.' }
+
+  it('makes the first day a trial, and sells no group day before it is passed', async () => {
+    expect((await search(start))[0]!.quote).toMatchObject({ nights: 1, totalPaise: 40_000, isTrial: true })
+    const id = await here(start)
+    expect(await stay(id)).toMatchObject({ kind: 'daycare', isTrial: true, trial: null, nights: 1, status: 'confirmed' })
+    const next = addDays(start, 1)
+    expect((await day(next)).code).toBe('TRIAL_FIRST')
+    expect((await partner(id, 'trial', passed)).status).toBe(409)
+    expect((await partner(id, 'check-in', arrival((await stay(id)).startCode))).status).toBe(200)
+    expect((await partner(id, 'ready', { report: 'All well.' })).code).toBe('TRIAL_OPEN')
+    expect((await partner(id, 'trial', passed)).status).toBe(200)
+    expect((await leave(id)).status).toBe(200)
+    expect((await stay(id)).trial).toEqual(passed)
+    expect((await search(next))[0]!.quote.isTrial).toBe(false)
+    expect(staySchema.parse((await day(next)).data).isTrial).toBe(false)
+  })
+
+  it('takes a pet that failed no more, and stops a booked day when the result changes', async () => {
+    const id = await here(start)
+    await partner(id, 'check-in', arrival((await stay(id)).startCode))
+    await partner(id, 'trial', passed)
+    const next = addDays(start, 1)
+    const later = staySchema.parse((await day(next)).data).id
+    await partner(id, 'trial', { ...passed, result: 'failed', note: 'Bites the others.' })
+    await leave(id)
+    expect((await day(addDays(start, 2))).code).toBe('TRIAL_FAILED')
+    expect(await search(addDays(start, 2))).toEqual([])
+    await partner(later, 'accept')
+    await pay(later, 40_000)
+    clock(next, '10:00')
+    expect((await partner(later, 'check-in', arrival((await stay(later)).startCode))).code).toBe('NO_TRIAL')
+  })
+
+  it('gives the pet only to a listed person', async () => {
+    const id = await here(start)
+    await partner(id, 'check-in', arrival((await stay(id)).startCode))
+    await partner(id, 'trial', passed)
+    await partner(id, 'ready', { report: 'All well.' })
+    const { returnCode: code, contacts } = await stay(id)
+    const unlisted = contacts.find(({ mayCollect }) => !mayCollect)!
+    expect((await partner(id, 'return', { code, contactId: unlisted.id })).status).toBe(422)
+    expect((await partner(id, 'return', { code, contactId: contacts.find(({ mayCollect }) => mayCollect)!.id })).status).toBe(200)
+  })
+
+  it('counts places by the day and keeps the two kinds apart', async () => {
+    await day(start)
+    expect((await day(start)).code).toBe('NOT_FREE')
+    expect(await search(start)).toEqual([])
+    expect(await search(addDays(start, 1))).toHaveLength(1)
+    const calendar = calendarSchema.parse((await call('host', 'get', `/partner/providers/${host}/calendar?from=${start}`)).data)
+    expect(calendar.spaces.find(({ id }) => id === room)!.free.slice(0, 2)).toEqual([0, 1])
+    // Two days in daycare, or a night of no length, is not a booking.
+    expect((await day(start, { lastDay: addDays(start, 1), expectedTotalPaise: 40_000 })).status).toBe(422)
+    expect((await ask(0, { expectedTotalPaise: 50_000 })).status).toBe(422)
+  })
+
+  it('needs a vaccination that is valid on the day', async () => {
+    rows.petHealthRecord = []
+    await vaccinate(addDays(start, -1))
+    expect((await day(start)).fields).toEqual(['petId'])
+    await vaccinate(start)
+    expect((await day(start)).status).toBe(201)
   })
 })

@@ -3,7 +3,7 @@ import { ApiRequestError, createApiClient } from '@shared/contracts/http'
 
 // The live server. To use a backend on your own PC, change this to
 // http://localhost:5000/api/v1 and run: adb reverse tcp:5000 tcp:5000
-export const API_BASE = 'https://infinitysuperaap.com/api/v1'
+export const API_BASE = 'https://infinitysuperapp.com/api/v1'
 const send = createApiClient(API_BASE)
 
 const session = { token: '', onExpired: () => {} }

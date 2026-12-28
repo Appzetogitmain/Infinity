@@ -38,6 +38,7 @@
 
 ## Log
 
+- 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
 - 2026-12-28, pet care developer: Pet Care can now book boarding and daycare. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: Beauty has bridal, visits at home, packages, products, courses and laser. It needs a backend with the third Beauty migration. Tried only in the browser with stand-in answers.
@@ -57,5 +58,3 @@
 - 2026-12-25, Aman: the browser preview now draws MapLibre maps with lines, circles and markers (`web/maplibre.jsx`, `web/tiles.js`), so map pages can be tried on a PC.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
 - 2026-12-24, ajaypanchal761: the location pages and the address form of Food and Grocery use Google through our server. For an address or a search use `lineAt` and `PlaceResults` of `src/PlaceSearch.tsx`. The list of nearby places and the map pictures stay on the free OpenStreetMap data, so no key is in the app.
-- 2026-12-24, ajaypanchal761: `Banners` of `makeLook` takes `dots` (false hides the dots) and `ratio` (its height for a width of 1). Without them it is as before, so Grocery did not change.
-- 2026-12-24, ajaypanchal761: tried the app on a phone with the development database: the local address in `src/api.ts`, `npm run dev` in `backend`, Metro, and `adb reverse` for ports 5000 and 8081. Only a debug build works this way, because a release build blocks `http`. Never commit the local address.

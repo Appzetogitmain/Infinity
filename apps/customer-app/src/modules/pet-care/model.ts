@@ -1,6 +1,7 @@
 import type {
   BookingState, HealthRecordDto, IncidentInput, PetDto, Place, RefusalReason, ServicePrice, Species, WalkEvent, WalkPrice, WalkState,
 } from '@shared/contracts/pet-care'
+import type { Appetite, StayState } from '@shared/contracts/pet-care/stays'
 
 /* A day is "2026-12-24", always a day in India, whatever the clock of the phone says. India is 5:30 ahead of UTC all year. */
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -131,7 +132,7 @@ export const walkWords: Record<WalkState, { label: string; tone: Tone }> = {
 }
 const ended = ['completed', 'declined', 'refused', 'no_show', 'cancelled', 'returned', 'unfilled']
 /** It is still going on, or something is still to pay. */
-export const isCurrent = ({ status, duePaise }: { status: BookingState | WalkState; duePaise: number }) =>
+export const isCurrent = ({ status, duePaise }: { status: BookingState | WalkState | StayState; duePaise: number }) =>
   !ended.includes(status) || (duePaise > 0 && ['completed', 'returned'].includes(status))
 
 export const bookingSteps = ['Asked', 'Confirmed', 'Arrived', 'In care', 'Finished'] as const
@@ -162,3 +163,28 @@ export const walkTotal = ({ pricePaise, extraPetPaise }: Pick<WalkPrice, 'priceP
 /** The cheapest price of a service for this pet, or null when it is not done for such an animal. */
 export const priceOf = (prices: readonly ServicePrice[], { species, size }: Pick<PetDto, 'species' | 'size'>) =>
   prices.find((price) => price.species === species && price.size === size) ?? prices.find((price) => price.species === species && price.size === 'any') ?? null
+
+/* ---------- Stays ---------- */
+
+export const stayWords: Record<StayState, { label: string; tone: Tone }> = {
+  requested: { label: 'Waiting for an answer', tone: 'live' },
+  accepted: { label: 'Accepted, please pay', tone: 'live' },
+  confirmed: { label: 'Confirmed', tone: 'live' },
+  checked_in: { label: 'Arrived', tone: 'live' },
+  in_care: { label: 'In care', tone: 'live' },
+  emergency: { label: 'Emergency', tone: 'off' },
+  ready_for_pickup: { label: 'Ready for pickup', tone: 'live' },
+  completed: { label: 'Finished', tone: 'done' },
+  declined: { label: 'Not possible', tone: 'off' },
+  cancelled: { label: 'Cancelled', tone: 'off' },
+}
+export const staySteps = ['Asked', 'Accepted', 'Paid', 'In care', 'Ready for pickup', 'Home again'] as const
+const stayOrder: readonly StayState[] = ['requested', 'accepted', 'confirmed', 'in_care', 'ready_for_pickup', 'completed']
+/** -1: it ended on the way. */
+export const stayStep = (status: StayState) => stayOrder.indexOf(status === 'checked_in' || status === 'emergency' ? 'in_care' : status)
+export const nightWords = (count: number) => plural(count, 'night')
+export const appetiteWords: Record<Appetite, string> = { all: 'Ate everything', some: 'Ate a little', none: 'Did not eat' }
+export const stayCancelWords = (freeDays: number, nightPrice: string) =>
+  `Cancelling is free until ${freeDays === 0 ? 'the first day' : `${plural(freeDays, 'day')} before`}; later one night, ${nightPrice}, is kept.`
+/** "5000" → 500000. Undefined when it is not an amount. */
+export const toPaise = (rupees: string) => (/^\d{1,6}(\.\d{1,2})?$/.test(rupees.trim()) ? Math.round(Number(rupees) * 100) : undefined)

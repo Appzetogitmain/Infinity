@@ -6,16 +6,17 @@ import type { PetIncident } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { markIncident } from './walks.service'
 
-/** A call for help from a customer or partner, about their own booking or walk. Our team sees it at once. */
+/** A call for help from a customer or partner, about their own booking, walk or stay. Our team sees it at once. */
 
 type Reporter = { accountId: string; providerId?: string }
 
 export async function report({ accountId, providerId }: Reporter, { orderId, kind, note, location }: IncidentInput) {
   const whose = providerId ? { providerId } : { order: { customerId: accountId } }
-  const [booking, walk] = await Promise.all([
+  const [booking, walk, stay] = await Promise.all([
     db.petBooking.findFirst({ where: { orderId, ...whose } }), db.petWalk.findFirst({ where: { orderId, ...whose } }),
+    db.petStay.findFirst({ where: { orderId, ...whose } }),
   ])
-  const about = booking ?? walk
+  const about = booking ?? walk ?? stay
   if (!about) throw ApiError.notFound('Booking')
   // First the report: it must be there also when the walk ends at this moment.
   const { id } = await db.petIncident.create({
@@ -30,16 +31,17 @@ export async function report({ accountId, providerId }: Reporter, { orderId, kin
 }
 
 async function toDtos(rows: PetIncident[]): Promise<IncidentDto[]> {
-  const [people, walks] = await Promise.all([
+  const [people, walks, stays] = await Promise.all([
     db.account.findMany({ where: { id: { in: rows.map(({ accountId }) => accountId) } } }),
     db.petWalk.findMany({ where: { orderId: { in: rows.map(({ orderId }) => orderId) } }, select: { orderId: true } }),
+    db.petStay.findMany({ where: { orderId: { in: rows.map(({ orderId }) => orderId) } }, select: { orderId: true } }),
   ])
   return rows.map((row) => {
     const person = people.find(({ id }) => id === row.accountId)
     return {
       id: row.id,
       orderId: row.orderId,
-      subject: walks.some(({ orderId }) => orderId === row.orderId) ? 'walk' : 'booking',
+      subject: walks.some(({ orderId }) => orderId === row.orderId) ? 'walk' : stays.some(({ orderId }) => orderId === row.orderId) ? 'stay' : 'booking',
       kind: row.kind as IncidentDto['kind'],
       status: row.status as IncidentDto['status'],
       note: row.note,

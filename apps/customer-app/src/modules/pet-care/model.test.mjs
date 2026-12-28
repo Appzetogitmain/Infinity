@@ -88,3 +88,13 @@ test('the price fits the size of the pet', () => {
   assert.equal(m.priceOf([any, large], { size: 'small', species: 'cat' }), null)
   assert.equal(m.walkTotal({ extraPetPaise: 50, pricePaise: 200 }, 3), 300)
 })
+
+test('a stay has its steps and words', () => {
+  assert.equal(m.stayStep('emergency'), 3)
+  assert.equal(m.stayStep('declined'), -1)
+  assert.equal(m.isCurrent({ duePaise: 0, status: 'ready_for_pickup' }), true)
+  assert.equal(m.nightWords(1), '1 night')
+  assert.equal(m.stayCancelWords(3, '₹500'), 'Cancelling is free until 3 days before; later one night, ₹500, is kept.')
+  assert.equal(m.toPaise('5000'), 500_000)
+  assert.equal(m.toPaise('a lot'), undefined)
+})

@@ -1,4 +1,5 @@
 import type { BookingState, PetDto, Place, RefusalReason, WalkState, incidentKinds, walkEventKinds } from '@shared/contracts/pet-care'
+import type { Appetite, StayState } from '@shared/contracts/pet-care/stays'
 import type { DocumentKind, OwnedProviderDto } from '@shared/contracts/pet-care/partner'
 
 /** "120.50" → 12050. Undefined when it is not a price. */
@@ -112,3 +113,16 @@ export const incidentWords: Record<(typeof incidentKinds)[number], string> = {
 export const walkEventWords: Record<(typeof walkEventKinds)[number], string> = { toilet: 'Toilet', water: 'Water', rest: 'Rest', problem: 'Problem' }
 
 export const temperWords: Record<PetDto['temperament'], string> = { friendly: 'Friendly', calm: 'Calm', playful: 'Playful', nervous: 'Nervous', aggressive: 'Aggressive' }
+
+/* ---------- Stays ---------- */
+
+export const stayWords: Record<StayState, string> = {
+  requested: 'New', accepted: 'Waits for the payment', confirmed: 'Confirmed', checked_in: 'Arrived', in_care: 'In care', emergency: 'Emergency',
+  ready_for_pickup: 'Ready for pickup', completed: 'Finished', declined: 'Declined', cancelled: 'Cancelled',
+}
+export const stayTone = (status: StayState) =>
+  status === 'completed' ? 'success' : ['emergency', 'declined', 'cancelled'].includes(status) ? 'danger' : status === 'requested' ? 'warning' : 'info'
+/** The pet is with the partner. */
+export const isStaying = (status: StayState) => ['checked_in', 'in_care', 'emergency', 'ready_for_pickup'].includes(status)
+export const nightWords = (count: number) => (count === 1 ? '1 night' : `${count} nights`)
+export const appetiteWords: Record<Appetite, string> = { all: 'Ate everything', some: 'Ate a little', none: 'Did not eat' }

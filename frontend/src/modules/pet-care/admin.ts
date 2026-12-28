@@ -5,6 +5,7 @@ import { IncidentsPage, ReviewsPage } from './admin/Care'
 import { DashboardPage } from './admin/Dashboard'
 import { PayoutsPage, SettingsPage } from './admin/Money'
 import { BookingsPage, WalksPage } from './admin/Orders'
+import { MissingUpdatesPage, StaysPage } from './admin/Stays'
 import { ApprovalsPage, PartnersPage } from './admin/Partners'
 
 export const petCareAdmin: ModuleAdmin = {
@@ -12,17 +13,19 @@ export const petCareAdmin: ModuleAdmin = {
   links: [{ slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage }],
   groups: [
     {
-      label: 'Bookings & Walks',
+      label: 'Bookings, Walks & Stays',
       icon: CalendarCheck,
       pages: [
         { slug: 'bookings', label: 'Vet & Grooming Bookings', Content: BookingsPage },
         { slug: 'walks', label: 'Dog Walks', Content: WalksPage },
+        { slug: 'stays', label: 'Boarding', Content: StaysPage },
+        { slug: 'missing-updates', label: 'Missing Updates', Content: MissingUpdatesPage },
         { slug: 'incidents', label: 'Incident Desk', Content: IncidentsPage },
         { slug: 'reviews', label: 'Reviews', Content: ReviewsPage },
       ],
     },
     {
-      label: 'Vets, Groomers & Walkers',
+      label: 'Partners',
       icon: Stethoscope,
       pages: [
         { slug: 'partners', label: 'All Partners', Content: PartnersPage },

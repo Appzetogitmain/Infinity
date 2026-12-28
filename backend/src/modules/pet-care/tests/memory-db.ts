@@ -62,6 +62,15 @@ const relations: Record<string, Record<string, Relation>> = {
     events: { table: 'petWalkEvent', from: 'orderId', to: 'orderId', many: true },
   },
   petWalkPet: { pet: { table: 'petProfile', from: 'petId', to: 'id', many: false } },
+  petStay: {
+    order: { table: 'order', from: 'orderId', to: 'id', many: false },
+    pet: { table: 'petProfile', from: 'petId', to: 'id', many: false },
+    provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false },
+    space: { table: 'petSpace', from: 'spaceId', to: 'id', many: false },
+    lines: { table: 'petStayLine', from: 'orderId', to: 'orderId', many: true },
+    updates: { table: 'petStayUpdate', from: 'orderId', to: 'orderId', many: true },
+    contacts: { table: 'petStayContact', from: 'orderId', to: 'orderId', many: true },
+  },
   petService: { prices: { table: 'petServicePrice', from: 'id', to: 'serviceId', many: true } },
   petConsent: { provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false } },
   petReview: { provider: { table: 'petProvider', from: 'providerId', to: 'id', many: false } },
@@ -85,13 +94,18 @@ const defaults: Record<string, () => Row> = {
     ...unpaid, providerId: null, passedBy: [], startCodeAttempts: 0, returnCodeAttempts: 0, startedAt: null, returnedAt: null, startPhoto: '',
     returnPhoto: '', returnNote: '', meters: 0, commissionBps: 0,
   }),
+  petStay: () => ({
+    paymentStatus: 'due', paidOnlinePaise: 0, refundPaise: 0, cancelReason: '', payBy: null, startCodeAttempts: 0, returnCodeAttempts: 0, checkedInAt: null,
+    handoverNote: '', handoverPhotos: [], report: '', returnPhotos: [], returnedAt: null, returnedTo: '',
+  }),
+  petStayLine: () => ({ status: 'approved', receipt: '' }),
   petIncident: () => ({ status: 'open', resolution: '', latitude: null, longitude: null, closedAt: null }),
   petReview: () => ({ isHidden: false }),
   petConsent: () => ({ grantedAt: new Date() }),
   petProfile: () => ({ isArchived: false }),
-  petHealthRecord: () => ({ filePath: '', fileName: '', providerId: null, orderId: null }),
+  petHealthRecord: () => ({ filePath: '', fileName: '', providerId: null, orderId: null, vaccine: '' }),
   petProvider: () => ({
-    approvalStatus: 'pending', rejectionReason: '', isActive: false, isAccepting: true, commissionBps: 0, ratingSum: 0, ratingCount: 0, closedDays: [], requestedAt: new Date(),
+    approvalStatus: 'pending', rejectionReason: '', isActive: false, isAccepting: true, commissionBps: 0, ratingSum: 0, ratingCount: 0, stayCancels: 0, closedDays: [], requestedAt: new Date(),
   }),
 }
 

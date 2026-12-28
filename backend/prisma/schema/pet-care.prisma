@@ -24,6 +24,7 @@ model PetProfile {
   consents      PetConsent[]
   bookings      PetBooking[]
   walks         PetWalkPet[]
+  stays         PetStay[]
 
   @@index([ownerId])
   @@map("pet_profiles")
@@ -37,6 +38,8 @@ model PetHealthRecord {
   /// "vaccination", "allergy", "medicine" or "document".
   kind       String
   title      String
+  /// A code of `vaccines` in the contracts, so that a stay can check it. Empty: another one.
+  vaccine    String       @default("")
   /// Sealed.
   note       String       @default("")
   /// The number on the vaccine.
@@ -80,7 +83,7 @@ model PetProvider {
   id                 String                @id @default(uuid(7)) @db.Uuid
   /// The partner account that manages it.
   ownerId            String                @map("owner_id") @db.Uuid
-  /// Any of "veterinary", "grooming", "walking".
+  /// Any of "veterinary", "grooming", "walking", "boarding".
   works              String[]
   name               String
   about              String                @default("")
@@ -119,6 +122,8 @@ model PetProvider {
   ratingSum          Int                   @default(0) @map("rating_sum")
   ratingCount        Int                   @default(0) @map("rating_count")
   /// The owner's own switch for new requests.
+  /// Stays it cancelled after accepting them.
+  stayCancels        Int                   @default(0) @map("stay_cancels")
   isAccepting        Boolean               @default(true) @map("is_accepting")
   /// Customers see it. Only ever true for an approved provider.
   isActive           Boolean               @default(false) @map("is_active")
@@ -133,6 +138,8 @@ model PetProvider {
   hours              PetProviderHour[]
   bookings           PetBooking[]
   walks              PetWalk[]
+  spaces             PetSpace[]
+  stays              PetStay[]
   health             PetHealthRecord[]
   consents           PetConsent[]
   reviews            PetReview[]
@@ -449,4 +456,147 @@ model PetSetting {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("pet_settings")
+}
+
+/**
+ * ---------- Release 2: stays ----------
+ */
+
+/// Room for pets that stay. It is switched off, never deleted, because stays point to it.
+model PetSpace {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  providerId   String      @map("provider_id") @db.Uuid
+  provider     PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// "boarding".
+  kind         String
+  name         String
+  about        String      @default("")
+  photos       String[]    @default([])
+  species      String[]
+  sizes        String[]
+  /// Pets in the same night. The row of the provider is locked while a stay is asked for, so the last place is sold once.
+  count        Int
+  pricePaise   Int         @map("price_paise")
+  /// Asked for besides rabies.
+  vaccines     String[]    @default([])
+  /// "09:00", in India.
+  opensAt      String      @map("opens_at")
+  closesAt     String      @map("closes_at")
+  lateFeePaise Int         @default(0) @map("late_fee_paise")
+  isActive     Boolean     @default(true) @map("is_active")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  stays        PetStay[]
+
+  @@index([providerId])
+  @@map("pet_spaces")
+}
+
+/// The stay part of an order. The status and customer are in "orders". The final bill is the sum of the approved lines.
+model PetStay {
+  orderId            String           @id @map("order_id") @db.Uuid
+  order              Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  kind               String
+  petId              String           @map("pet_id") @db.Uuid
+  pet                PetProfile       @relation(fields: [petId], references: [id], onDelete: Restrict)
+  providerId         String           @map("provider_id") @db.Uuid
+  provider           PetProvider      @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  spaceId            String           @map("space_id") @db.Uuid
+  space              PetSpace         @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+  customerName       String           @map("customer_name")
+  customerPhone      String           @map("customer_phone")
+  firstDay           DateTime         @map("first_day") @db.Date
+  /// The day of the pickup. The night before it is the last one.
+  lastDay            DateTime         @map("last_day") @db.Date
+  /// The price of a night and the late fee as they were agreed.
+  nightPaise         Int              @map("night_paise")
+  lateFeePaise       Int              @map("late_fee_paise")
+  foodPlan           String           @map("food_plan")
+  /// Sealed.
+  medicine           String           @default("")
+  note               String           @default("")
+  vetName            String           @map("vet_name")
+  vetPhone           String           @map("vet_phone")
+  /// The partner may pay the vet up to this without asking.
+  vetLimitPaise      Int              @map("vet_limit_paise")
+  replyBy            DateTime         @map("reply_by") @db.Timestamptz(3)
+  /// Set when the partner accepts.
+  payBy              DateTime?        @map("pay_by") @db.Timestamptz(3)
+  commissionBps      Int              @map("commission_bps")
+  startCode          String           @map("start_code")
+  startCodeAttempts  Int              @default(0) @map("start_code_attempts")
+  returnCode         String           @map("return_code")
+  returnCodeAttempts Int              @default(0) @map("return_code_attempts")
+  checkedInAt        DateTime?        @map("checked_in_at") @db.Timestamptz(3)
+  handoverNote       String           @default("") @map("handover_note")
+  handoverPhotos     String[]         @default([]) @map("handover_photos")
+  report             String           @default("")
+  returnPhotos       String[]         @default([]) @map("return_photos")
+  returnedAt         DateTime?        @map("returned_at") @db.Timestamptz(3)
+  /// The name of who collected the pet.
+  returnedTo         String           @default("") @map("returned_to")
+  /// "due", "paid" or "not_needed".
+  paymentStatus      String           @default("due") @map("payment_status")
+  paidOnlinePaise    Int              @default(0) @map("paid_online_paise")
+  refundPaise        Int              @default(0) @map("refund_paise")
+  cancelReason       String           @default("") @map("cancel_reason")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lines              PetStayLine[]
+  updates            PetStayUpdate[]
+  contacts           PetStayContact[]
+
+  @@index([spaceId, firstDay])
+  @@index([providerId, firstDay])
+  @@index([petId])
+  @@map("pet_stays")
+}
+
+/// One line of the bill of a stay.
+model PetStayLine {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  orderId     String    @map("order_id") @db.Uuid
+  stay        PetStay   @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// "night", "extra", "late" or "vet".
+  kind        String
+  name        String
+  amountPaise Int       @map("amount_paise")
+  /// "proposed", "approved" or "rejected". A vet bill within the limit is approved at once.
+  status      String    @default("approved")
+  receipt     String    @default("")
+  answeredAt  DateTime? @map("answered_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@map("pet_stay_lines")
+}
+
+/// How a day was. At least one with a photo for each day.
+model PetStayUpdate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  stay      PetStay  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  day       DateTime @db.Date
+  note      String
+  photos    String[]
+  /// "all", "some" or "none".
+  ate       String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, day])
+  @@map("pet_stay_updates")
+}
+
+/// Someone to call when the owner does not answer, or who may collect the pet.
+model PetStayContact {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  orderId    String  @map("order_id") @db.Uuid
+  stay       PetStay @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  name       String
+  phone      String
+  isBackup   Boolean @map("is_backup")
+  mayCollect Boolean @map("may_collect")
+
+  @@index([orderId])
+  @@map("pet_stay_contacts")
 }

@@ -1,6 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express'
 import { incidentInputSchema } from '@contracts/pet-care'
 import * as p from '@contracts/pet-care/partner'
+import * as s from '@contracts/pet-care/stays'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { uploadSingle } from '@/middleware/upload'
 import { parse } from '@/utils/parse'
@@ -11,6 +12,8 @@ import * as incidents from './incidents.service'
 import * as providers from './providers.service'
 import { param, send } from './send'
 import * as services from './services.service'
+import * as spaces from './spaces.service'
+import * as stays from './stays.service'
 import * as walks from './walks.service'
 
 const me = (res: Response) => accountOf(res).id
@@ -68,6 +71,25 @@ const providerRoutes = Router({ mergeParams: true })
   .post('/walks/:id/events', send((req) => walks.addEvent(provider(req), param(req, 'id'), parse(p.addWalkEventSchema, req.body))))
   .post('/walks/:id/return', send((req, res) => walks.giveToOwner(me(res), provider(req), param(req, 'id'), parse(p.returnPetSchema, req.body))))
   .post('/walks/:id/cash', send((req, res) => walks.takeCash(me(res), provider(req), param(req, 'id'), parse(p.cashSchema, req.body).amountPaise)))
+
+  .get('/spaces', send((req) => spaces.listSpaces(provider(req))))
+  .post('/spaces', send((req) => spaces.saveSpace(provider(req), null, parse(s.spaceInputSchema, req.body)), 201))
+  .put('/spaces/:id', send((req) => spaces.saveSpace(provider(req), param(req, 'id'), parse(s.spaceInputSchema, req.body))))
+  .get('/calendar', send((req) => spaces.calendar(provider(req), parse(s.calendarQuerySchema, req.query).from)))
+  .get('/stays', send((req) => stays.listForPartner(provider(req), parse(s.listStaysSchema, req.query).status)))
+  .get('/stays/:id', send((req) => stays.getForPartner(provider(req), param(req, 'id'))))
+  .get('/stays/:id/health', send((req, res) => stays.healthForPartner(me(res), provider(req), param(req, 'id'))))
+  .post('/stays/:id/accept', send((req, res) => stays.accept(me(res), provider(req), param(req, 'id'))))
+  .post('/stays/:id/decline', send((req, res) => stays.decline(me(res), provider(req), param(req, 'id'), parse(p.declineSchema, req.body).reason)))
+  .post('/stays/:id/cancel', send((req, res) => stays.cancelForPartner(me(res), provider(req), param(req, 'id'), parse(p.declineSchema, req.body).reason)))
+  .post('/stays/:id/check-in', send((req, res) => stays.checkIn(me(res), provider(req), param(req, 'id'), parse(s.checkInStaySchema, req.body))))
+  .post('/stays/:id/not-taken', send((req, res) => stays.notTaken(me(res), provider(req), param(req, 'id'), parse(s.notTakenSchema, req.body))))
+  .post('/stays/:id/updates', send((req, res) => stays.addUpdate(me(res), provider(req), param(req, 'id'), parse(s.stayUpdateInputSchema, req.body)), 201))
+  .post('/stays/:id/emergency', send((req, res) => stays.emergency(me(res), provider(req), param(req, 'id'), parse(s.stayEmergencySchema, req.body).note)))
+  .post('/stays/:id/emergency-over', send((req, res) => stays.emergencyOver(me(res), provider(req), param(req, 'id'))))
+  .post('/stays/:id/extras', send((req) => stays.addExtra(provider(req), param(req, 'id'), parse(s.stayExtraSchema, req.body)), 201))
+  .post('/stays/:id/ready', send((req, res) => stays.ready(me(res), provider(req), param(req, 'id'), parse(s.readyStaySchema, req.body))))
+  .post('/stays/:id/return', send((req, res) => stays.giveBack(me(res), provider(req), param(req, 'id'), parse(s.returnStaySchema, req.body))))
 
   .post(
     '/incidents',

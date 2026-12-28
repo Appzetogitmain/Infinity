@@ -27,6 +27,7 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: Pet Care pages for boarding stays and missing updates, and the boarding rules under Prices & Rules. Checked in a browser with a stand-in for the database.
 - 2026-12-28, pet care developer: Pet Care pages for bookings, walks, incidents, reviews, partner payments, and prices and rules. Checked in a browser with a stand-in for the database.
 - 2026-12-26, pet care developer: first Pet Care pages: dashboard, partners, approvals and support. Its applications left the global page "Vendors". Checked in a browser with a stand-in for the database.
 - 2026-12-26, rituRajsinghchouhan: added the Beauty admin pages (`src/modules/beauty`).

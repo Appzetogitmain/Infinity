@@ -1,6 +1,7 @@
 import { Router, type RequestHandler, type Response } from 'express'
 import * as a from '@contracts/pet-care/admin'
 import { PAPER_MAX_MB, uploadDocumentSchema } from '@contracts/pet-care/partner'
+import { listStaysSchema } from '@contracts/pet-care/stays'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { uploadSingle } from '@/middleware/upload'
 import { ApiError } from '@/utils/ApiError'
@@ -12,6 +13,7 @@ import * as providers from './providers.service'
 import * as reviews from './reviews.service'
 import { param, send } from './send'
 import { getSettings, saveSettings } from './settings.service'
+import * as stays from './stays.service'
 import { summary } from './summary.service'
 import * as walks from './walks.service'
 
@@ -52,6 +54,10 @@ export const adminRoutes = Router()
   .get('/walks', send((req) => walks.listForAdmin(parse(a.listWalksSchema, req.query).status)))
   .post('/walks/:id/cancel', send((req, res) => walks.cancelForAdmin(staff(res), param(req, 'id'), parse(a.cancelForSchema, req.body))))
   .post('/walks/:id/end', send((req, res) => walks.endForAdmin(staff(res), param(req, 'id'), parse(a.endWalkSchema, req.body).note)))
+  .get('/stays', send((req) => stays.listForAdmin(parse(listStaysSchema, req.query).status)))
+  .get('/missing-updates', send(() => stays.missingForAdmin()))
+  .post('/stays/:id/cancel', send((req, res) => stays.cancelForAdmin(staff(res), param(req, 'id'), parse(a.cancelForSchema, req.body))))
+  .post('/stays/:id/end', send((req, res) => stays.endForAdmin(staff(res), param(req, 'id'), parse(a.endWalkSchema, req.body).note)))
   .get('/incidents', send((req) => incidents.listAll(parse(a.listIncidentsSchema, req.query).status)))
   .patch('/incidents/:id', send((req, res) => incidents.update(staff(res), param(req, 'id'), parse(a.updateIncidentSchema, req.body))))
   .get('/reviews', send(() => reviews.listAll()))

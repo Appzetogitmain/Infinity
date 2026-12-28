@@ -30,6 +30,16 @@ export const petCareSettingsSchema = z.object({
   walkPrices: walkPrices.prefault({}),
   walkVisitFeePaise: paise.default(0),
   /** The route of a walk is deleted after this. */
+  /** Cancelling a stay earlier than this gives everything back. Later, one night is kept. */
+  stayFreeCancelDays: z.number().int().min(0).max(60).default(3),
+  /** A partner answers a stay, and the owner then pays it, within this time. */
+  stayReplyHours: z.number().int().min(1).max(72).default(12),
+  stayPayHours: z.number().int().min(1).max(72).default(12),
+  /** The daily update is due at the first hour. Our team sees it is missing at the second. */
+  updateDueHour: z.number().int().min(6).max(23).default(18),
+  updateAlarmHour: z.number().int().min(6).max(23).default(21),
+  /** A pickup is late this long after closing time. */
+  pickupGraceMinutes: z.number().int().min(0).max(600).default(60),
   keepRouteDays: z.number().int().min(1).max(365).default(30),
 })
 export type PetCareSettings = z.infer<typeof petCareSettingsSchema>
@@ -67,7 +77,7 @@ export type AdminReviewDto = z.infer<typeof adminReviewSchema>
 export const incidentSchema = z.object({
   id: z.uuid(),
   orderId: z.uuid(),
-  subject: z.enum(['booking', 'walk']),
+  subject: z.enum(['booking', 'walk', 'stay']),
   kind: z.enum(incidentKinds),
   status: z.enum(incidentStatuses),
   note: z.string(),
@@ -97,6 +107,9 @@ export const adminSummarySchema = z.object({
   /** Planned for today, whatever their status. */
   bookingsToday: z.number().int(),
   walksToday: z.number().int(),
+  /** Pets in boarding now, and those without today's update. */
+  staying: z.number().int(),
+  missingUpdates: z.number().int(),
   /** Not closed yet. */
   openIncidents: z.number().int(),
   /** All finished work, and what we keep of it. */

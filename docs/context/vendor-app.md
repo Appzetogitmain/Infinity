@@ -17,7 +17,7 @@
   - More: restaurant info (accepting orders, breaks, opening hours for each day, closed days, cooking time, delivery distance), reviews, the coupons customers can use, earnings, documents, help and support, payout requests, monthly invoices and tax summary, outlets (add and switch), storefront, rules and policies, log out.
 - Seller (`src/modules/grocery`): the Grocery module. Its state is in [modules/M03-grocery.md](modules/M03-grocery.md).
 - Salon (`src/modules/beauty`): the Beauty module. Its state is in [modules/M11-beauty.md](modules/M11-beauty.md).
-- Pet Care (`src/modules/pet-care`): registration, then visits, walks, services, hours and earnings. Its state is in [modules/M08-pet-care.md](modules/M08-pet-care.md).
+- Pet Care (`src/modules/pet-care`): registration, then visits, walks, boarding, services, hours and earnings. Its state is in [modules/M08-pet-care.md](modules/M08-pet-care.md).
 - The look of the team's existing partner app: light pages without a coloured top bar, and a charcoal tab bar along the bottom edge. Its colours and parts are in `src/theme.ts` and `src/ui.tsx`, not `shared/`.
 - New order sound, for restaurant and grocery: `src/useRing.ts` plays the sound chosen in the developer panel (`GET /sounds/order`, asked every minute) in a loop with vibration, until the order is answered, opened or the alert is closed. Without an answer it plays the sound in the app. Android: the `OrderSound` module (`OrderSoundPackage.kt`), which follows the ringer mode and keeps the downloaded sound; the browser preview does it in `web/react-native.js`. The grocery alert now shows over every page and no longer stops after a minute.
 - Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
@@ -50,6 +50,7 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: Pet Care has a tab for boarding stays, with spaces and a calendar. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: new Android parts: `PhotoPickerModule.kt` (camera and gallery, usable by every module as `NativeModules.PhotoPicker`) and `WalkTrackService.kt` (sends the place during a dog walk, also with the screen off). Google Play asks for a declaration about the location service before the next release. A debug build works; not tried on a phone. iOS has neither.
 - 2026-12-26, pet care developer: Pet Care has its own registration in place of the form of `src/apply`. Older applications stay in the admin panel, under Contact Messages of Pet Care. Seen in the browser preview, not on a phone.
 - 2026-12-26, ajaypanchal761: the cards on the home of the restaurant and the grocery store are all white with dark numbers and orange icons; `heroTone` and `statTones` are gone from `src/theme.ts`. The Online/Offline button has no shadow.
@@ -69,7 +70,3 @@
 - 2026-12-25, shubhamjamliya: sending a code now holds the button after a failure (30 seconds, 5 when nothing answered), goes to the code step when the server says one was just asked for, and gives up after 20 seconds. One tap stays one request.
 - 2026-12-25, shubhamjamliya: buttons for all 11 businesses on the first screen, and a registration form for the nine without a module (`src/apply`). `PartnerType` now has the module id of each of them; `service` is gone. Tried in the browser preview with stand-in answers, not with the real server or on a phone.
 - 2026-12-24, shubhamjamliya: the browser preview now uses the live API, like the app itself, so orders and changes made in it are real. To use the backend on your PC, set `API_TARGET=http://localhost:5000` before `npm run web`.
-- 2026-12-24, shubhamjamliya: new login flow in `src/auth` in place of `LoginScreen` and `PartnerTypeScreen`, and all restaurant and seller pages are now opened from the More lists.
-- 2026-12-24, shubhamjamliya: rebuilt the restaurant side around live orders (tabs Home, Orders, Menu, Insights, More) and plugged the Grocery module in as the seller. A module now takes `user` and `onLogout` (`PartnerModuleProps` in `src/partners.tsx`), not `phone` and `account`.
-- 2026-12-24, Ankit: merged shubhamjamliya's unfinished branch `wip/vendor-app-partner`: the new restaurant pages and the grocery seller side. Wrote the part that joins the restaurant pages, and connected the seller side. Login, restaurant orders and "Become a seller" were tried in the browser preview, not on a phone.
-- 2026-12-24, shubhamjamliya: redesigned the app. New native packages `react-native-svg` and `lucide-react-native`: run `npm install` and rebuild.

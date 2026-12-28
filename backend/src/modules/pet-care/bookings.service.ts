@@ -293,7 +293,7 @@ export async function finish(actorId: string, providerId: string, id: string, in
       if (vaccine) {
         await tx.petHealthRecord.create({
           data: {
-            petId: row.petId, kind: 'vaccination', title: vaccine.name, batch: vaccine.batch, happenedOn: dateOf(today()), validUntil: dateOf(vaccine.validUntil),
+            petId: row.petId, kind: 'vaccination', title: vaccine.name, vaccine: vaccine.vaccine, batch: vaccine.batch, happenedOn: dateOf(today()), validUntil: dateOf(vaccine.validUntil),
             providerId, orderId: id,
           },
         })

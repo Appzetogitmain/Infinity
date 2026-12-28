@@ -42,6 +42,30 @@ export const tellWalk = (orderId: string, { id, ownerId }: { id: string; ownerId
     }
   })
 
+const day = (at: Date) => at.toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })
+/** A stay was asked for. */
+export const tellStay = (orderId: string) =>
+  pushRequest(async () => {
+    const row = await db.petStay.findUniqueOrThrow({ where: { orderId }, include: { order: true, pet: true, provider: true, space: true } })
+    if (row.order.status !== 'requested') return null
+    return {
+      to: [row.provider.ownerId],
+      request: {
+        key: orderId,
+        title: `New stay: ${row.space.name}`,
+        amountPaise: Number(row.order.totalPaise),
+        line1: `${day(row.firstDay)} to ${day(row.lastDay)}`,
+        line2: `${row.pet.name}, ${row.pet.species}, ${row.pet.size}`,
+        accept: { path: `/pet-care/partner/providers/${row.providerId}/stays/${orderId}/accept` },
+      },
+    }
+  })
+export const closeStay = (orderId: string) =>
+  pushClosed(orderId, async () => {
+    const row = await db.petStay.findUnique({ where: { orderId }, include: { provider: true } })
+    return row ? [row.provider.ownerId] : []
+  })
+
 /** It was answered or cancelled: the card leaves the phones that got it. */
 export const closeRequest = (orderId: string) =>
   pushClosed(orderId, async () => {

@@ -86,6 +86,7 @@ const healthDto = (row: PetHealthRecord & { provider: { name: string } | null })
   id: row.id,
   kind: row.kind as HealthRecordDto['kind'],
   title: row.title,
+  vaccine: row.vaccine as HealthRecordDto['vaccine'],
   note: readSealed(row.note),
   batch: row.batch,
   happenedOn: dayOf(row.happenedOn),

@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
-import { healthRecordInputSchema, healthRecordSchema } from '@shared/contracts/pet-care'
-import type { HealthRecordDto } from '@shared/contracts/pet-care'
+import { healthRecordInputSchema, healthRecordSchema, vaccineNames, vaccines } from '@shared/contracts/pet-care'
+import type { HealthRecordDto, Vaccine } from '@shared/contracts/pet-care'
 import { z } from 'zod'
 import { api } from '../../api'
 import { messageOf } from '../../kit/useLoad'
 import { inForm, maskDate, problemsOf, recordNames, toDay } from './model'
 import type { RecordKind } from './model'
-import { Btn, Field, Sheet, TextLink, Words, k, text } from './parts'
+import { Btn, Field, Pick, Sheet, TextLink, Words, k, text } from './parts'
 
+const vaccineOptions = [...vaccines.map((id) => [id, vaccineNames[id]] as const), ['', 'Another one'] as const]
 const NO_DAY = 'Write the date as day/month/year, such as 24/12/2026.'
 
 /** Adds a vaccination, allergy or medicine, or changes one the owner wrote. */
@@ -27,6 +28,8 @@ export function RecordSheet({ kind, record, path, onClose, onDone }: {
     title: record?.title ?? '',
     validUntil: inForm(record?.validUntil ?? null),
   })
+  /** Undefined until it is chosen. Boarding checks these, so the name alone is not enough. */
+  const [vaccine, setVaccine] = useState<Vaccine | '' | undefined>(record?.vaccine)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<'save' | 'remove'>()
   const [asking, setAsking] = useState(false)
@@ -46,9 +49,10 @@ export function RecordSheet({ kind, record, path, onClose, onDone }: {
   const save = () => {
     const happenedOn = toDay(values.happenedOn)
     const validUntil = toDay(values.validUntil)
-    const checked = healthRecordInputSchema.safeParse({ ...values, happenedOn: happenedOn ?? '', kind, validUntil: validUntil ?? '' })
+    const checked = healthRecordInputSchema.safeParse({ ...values, happenedOn: happenedOn ?? '', kind, validUntil: validUntil ?? '', vaccine: vaccine ?? '' })
     const wrong = {
       ...(checked.success ? {} : problemsOf(checked.error.issues)),
+      ...(kind === 'vaccination' && vaccine === undefined ? { vaccine: 'Choose the vaccine.' } : {}),
       ...(happenedOn === undefined ? { happenedOn: NO_DAY } : {}),
       ...(validUntil === undefined ? { validUntil: NO_DAY } : {}),
     }
@@ -86,7 +90,14 @@ export function RecordSheet({ kind, record, path, onClose, onDone }: {
   }
   return (
     <Sheet footer={<Btn busy={busy === 'save'} label="Save" onPress={save} />} onClose={onClose} title={record ? `Change this ${names.one}` : `Add ${kind === 'allergy' ? 'an' : 'a'} ${names.one}`}>
-      {field('title', names.field, { maxLength: 120, placeholder: names.hint })}
+      {kind === 'vaccination' && (
+        <Pick error={errors.vaccine} label="Vaccine" onPick={(next) => {
+          setVaccine(next)
+          setValues((now) => ({ ...now, title: next ? vaccineNames[next] : '' }))
+          setErrors({})
+        }} options={vaccineOptions} value={vaccine} />
+      )}
+      {(kind !== 'vaccination' || vaccine === '') && field('title', kind === 'vaccination' ? 'Name of the vaccine' : names.field, { maxLength: 120, placeholder: kind === 'vaccination' ? 'As it is written on the card' : names.hint })}
       {kind === 'vaccination' ? (
         <>
           {date('happenedOn', 'Given on')}

@@ -1,0 +1,362 @@
+import express from 'express'
+import request from 'supertest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { incidentSchema } from '@contracts/pet-care/admin'
+import { earningsSchema, providerSummarySchema } from '@contracts/pet-care/partner'
+import { calendarSchema, spaceSchema, stayOfferSchema, staySchema, type StayDto } from '@contracts/pet-care/stays'
+import { db } from '@/config/database'
+import { hashToken } from '@/core/auth/tokens'
+import { errorHandler } from '@/middleware/errorHandler'
+import { addDays, dateOf, momentOf, plusMinutes, today } from '../days'
+import { petCareRoutes } from '../pet-care.routes'
+import { freeSpaces, lateCharge, nightsToPay, stayRefund } from '../stays.rules'
+import { onStayPaid, settlePaid } from '../stays.service'
+import { keepTimeLimits } from '../time-limits'
+
+/** Whole stays through the real routes, from the search to the payout, with the acceptance tests of the PRD. */
+
+vi.mock('@/config/database', async () => ({ db: (await import('./memory-db')).memoryDb() }))
+vi.mock('@/core/notifications/push', () => ({ pushRequest: async () => undefined, pushClosed: async () => undefined }))
+
+const app = express().use(express.json()).use(petCareRoutes).use(errorHandler)
+const rows = (db as unknown as { rows: Record<string, Record<string, unknown>[]> }).rows
+const table = (name: string) => rows[name] ?? []
+
+type Method = 'get' | 'post' | 'put'
+async function call(who: string, method: Method, at: string, body: object = {}, key: string = crypto.randomUUID()) {
+  const answer = await request(app)[method](at).set('Authorization', `Bearer ${who}`).set('Idempotency-Key', key).send(method === 'get' ? undefined : body)
+  return { status: answer.status, data: answer.body.data, code: answer.body.code as string, fields: Object.keys(answer.body.fieldErrors ?? {}) }
+}
+
+const photo = '/files/public/pet-care/pets/a.jpg'
+const start = addDays(today(), 10)
+const clock = (day: string, time: string) => vi.setSystemTime(momentOf(day, time))
+let host: string, dog: string, space: string
+
+beforeEach(async () => {
+  // Only the clock is made up. Everything else runs as it is.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  for (const name of Object.keys(rows)) rows[name] = []
+  const expiresAt = plusMinutes(new Date(), 999_999)
+  const ids: Record<string, string> = {}
+  for (const [token, role] of [['asha', 'customer'], ['ravi', 'customer'], ['host', 'partner'], ['rival', 'partner']] as const) {
+    const { id } = await db.account.create({ data: { phone: token, role, isActive: true, name: token } })
+    ids[token] = id
+    await db.accountSession.create({ data: { tokenHash: hashToken(token), accountId: id, expiresAt } })
+  }
+  const admin = await db.adminUser.create({ data: { name: 'Admin', email: 'a@example.com', passwordHash: '', isActive: true, isAdmin: true } })
+  await db.adminSession.create({ data: { tokenHash: hashToken('admin'), panel: 'admin', userId: admin.id, expiresAt } })
+  host = (await db.petProvider.create({
+    data: {
+      ownerId: ids.host!, works: ['boarding'], name: 'Home Stay', species: ['dog', 'cat'], about: '', state: 'MP', pincode: '452001', area: '', image: '', photos: [],
+      concerns: [], languages: [], addressLine: '12 MG Road', city: 'Indore', latitude: 22.72, longitude: 75.86, homeRadiusKm: 0, homeFeePaise: 0, visitFeePaise: 0,
+      emergencyPhone: '', capacity: 1, commissionBps: 1_000, vetName: '', registrationNumber: '', registrationUntil: null, phone: '9000000001', ownerName: 'Meera',
+      approvalStatus: 'approved', isActive: true,
+    },
+  })).id
+  dog = (await call('asha', 'post', '/pets', { name: 'Bruno', species: 'dog', size: 'large', temperament: 'playful' })).data.id
+  await vaccinate(addDays(start, 100))
+  space = spaceSchema.parse((await call('host', 'post', `/partner/providers/${host}/spaces`, {
+    name: 'Garden room', species: ['dog'], sizes: ['large'], count: 1, pricePaise: 50_000, lateFeePaise: 20_000,
+  })).data).id
+})
+afterEach(() => void vi.useRealTimers())
+
+const vaccinate = (validUntil: string) =>
+  call('asha', 'post', `/pets/${dog}/health`, { kind: 'vaccination', title: 'Rabies', vaccine: 'rabies', happenedOn: '2026-01-10', validUntil })
+const friend = { name: 'Neha', phone: '9000000009', isBackup: true, mayCollect: true }
+const ask = (nights = 3, change: object = {}, who = 'asha', key?: string) =>
+  call(who, 'post', `/providers/${host}/stays`, {
+    petId: dog, spaceId: space, firstDay: start, lastDay: addDays(start, nights), foodPlan: 'Twice a day', contacts: [friend, { ...friend, name: 'Uncle', isBackup: false, mayCollect: false }],
+    medicine: 'One tablet', emergency: { vetName: 'Dr. Rao', vetPhone: '9000000008', limitPaise: 300_000, isAgreed: true }, expectedTotalPaise: nights * 50_000, ...change,
+  }, key)
+const partner = (id: string, step: string, body?: object) => call('host', 'post', `/partner/providers/${host}/stays/${id}/${step}`, body)
+const stay = async (id: string) => staySchema.parse((await call('asha', 'get', `/stays/${id}`)).data)
+const pay = async (id: string, paise: number) => {
+  const isUsed = await db.$transaction((tx) => onStayPaid(tx, id, paise))
+  await settlePaid(id)
+  return isUsed
+}
+const accepted = async (nights = 3) => {
+  const { id } = staySchema.parse((await ask(nights)).data)
+  expect((await partner(id, 'accept')).status).toBe(200)
+  return id
+}
+const confirmed = async (nights = 3) => {
+  const id = await accepted(nights)
+  expect(await pay(id, (await stay(id)).duePaise)).toBe(true)
+  return id
+}
+const arrival = (code: string | null) => ({ code, isRightPet: true, isVaccinationChecked: true, handoverNote: 'Food and a leash', photos: [photo] })
+const arrived = async (nights = 3) => {
+  const id = await confirmed(nights)
+  clock(start, '10:00')
+  expect((await partner(id, 'check-in', arrival((await stay(id)).startCode))).status).toBe(200)
+  return id
+}
+const update = { note: 'Ate well and played.', photos: [photo], ate: 'all' }
+const leave = async (id: string) => {
+  expect((await partner(id, 'ready', { report: 'All well.' })).status).toBe(200)
+  return partner(id, 'return', { code: (await stay(id)).returnCode, contactId: null })
+}
+
+describe('the rules of a stay', () => {
+  it('counts the fullest night, and a pet that is still there', () => {
+    const one = { firstDay: '2026-05-01', lastDay: '2026-05-03', isHere: false }
+    const days = { firstDay: '2026-05-02', lastDay: '2026-05-05' }
+    expect(freeSpaces(2, [one, { ...one, firstDay: '2026-05-04', lastDay: '2026-05-06' }], days, '2026-04-01')).toBe(1)
+    // The day of a pickup is free for the next pet.
+    expect(freeSpaces(1, [one], { firstDay: '2026-05-03', lastDay: '2026-05-04' }, '2026-04-01')).toBe(1)
+    expect(freeSpaces(1, [{ ...one, isHere: true }], { firstDay: '2026-05-04', lastDay: '2026-05-05' }, '2026-05-04')).toBe(0)
+  })
+  it('asks a long stay week by week', () => {
+    const asked = (day: string) => nightsToPay(16, '2026-05-01', day)
+    expect(['2026-04-20', '2026-05-07', '2026-05-08', '2026-05-15', '2026-06-01'].map(asked)).toEqual([7, 7, 14, 16, 16])
+  })
+  it('charges a late pickup after the hour of grace', () => {
+    const at = (day: string, time: string) =>
+      lateCharge({ lastDay: '2026-05-04', closesAt: '19:00', graceMinutes: 60, lateFeePaise: 20_000, nightPaise: 50_000, now: momentOf(day, time) })?.amountPaise
+    expect([at('2026-05-04', '20:00'), at('2026-05-04', '20:01'), at('2026-05-05', '09:00'), at('2026-05-06', '09:00')]).toEqual([undefined, 20_000, 50_000, 100_000])
+  })
+  it('keeps one night only when the owner cancels late', () => {
+    const back = (by: 'customer' | 'partner' | 'admin', day: string, keepFee = false) =>
+      stayRefund({ by, paidPaise: 150_000, nightPaise: 50_000, firstDay: '2026-05-10', day, freeDays: 3, keepFee })
+    expect([back('customer', '2026-05-07'), back('customer', '2026-05-08'), back('partner', '2026-05-09'), back('admin', '2026-05-09', true)]).toEqual([
+      150_000, 100_000, 150_000, 100_000,
+    ])
+  })
+})
+
+describe('asking for a stay', () => {
+  const search = async (more = '') =>
+    stayOfferSchema.array().parse((await call('asha', 'get', `/stays/search?petId=${dog}&firstDay=${start}&lastDay=${addDays(start, 3)}&latitude=22.72&longitude=75.86${more}`)).data)
+
+  it('finds a free space with its price', async () => {
+    expect(await search()).toMatchObject([{ provider: { id: host, distanceKm: 0 }, space: { id: space }, quote: { nights: 3, totalPaise: 150_000, free: 1, missingVaccines: [] } }])
+    await ask()
+    expect(await search()).toEqual([])
+    const { spaces, days } = calendarSchema.parse((await call('host', 'get', `/partner/providers/${host}/calendar?from=${start}`)).data)
+    expect(spaces[0]!.free.slice(0, 5)).toEqual([0, 0, 0, 1, 1])
+    expect(days[0]).toBe(start)
+  })
+
+  it('refuses a pet whose vaccination ends before the last night', async () => {
+    rows.petHealthRecord = []
+    expect((await ask()).fields).toEqual(['petId'])
+    await vaccinate(addDays(start, 1))
+    expect((await search())[0]!.quote.missingVaccines).toEqual(['rabies'])
+    expect((await ask()).fields).toEqual(['petId'])
+    await vaccinate(addDays(start, 2))
+    expect((await ask()).status).toBe(201)
+  })
+
+  it('never sells a night twice, also when two ask at the same moment', async () => {
+    const answers = await Promise.all([ask(), ask()])
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+    expect(table('petStay')).toHaveLength(1)
+    expect((await ask(4, { firstDay: addDays(start, 2), expectedTotalPaise: 100_000 })).code).toBe('NOT_FREE')
+    expect((await ask(4, { firstDay: addDays(start, 3), expectedTotalPaise: 50_000 })).status).toBe(201)
+  })
+
+  it('is made once when the phone sends it twice', async () => {
+    const [first, again] = [await ask(3, {}, 'asha', 'the-same-key'), await ask(3, {}, 'asha', 'the-same-key')]
+    expect(again.data.id).toBe(first.data.id)
+    expect(table('petStay')).toHaveLength(1)
+  })
+
+  it('refuses a changed price, a strange pet, wrong days and nobody to call', async () => {
+    expect((await ask(3, { expectedTotalPaise: 1 })).code).toBe('PRICE_CHANGED')
+    expect((await ask(3, {}, 'ravi')).status).toBe(404)
+    expect((await ask(0)).fields).toEqual(['lastDay'])
+    expect((await ask(3, { firstDay: today() })).fields).toEqual(['firstDay'])
+    expect((await ask(3, { contacts: [{ ...friend, isBackup: false }] })).fields[0]).toMatch(/^contacts/)
+    table('petSpace')[0]!.sizes = ['small']
+    expect((await ask()).fields).toEqual(['petId'])
+  })
+
+  it('shows a stay only to its owner and its partner', async () => {
+    const { id } = (await ask()).data
+    expect((await call('ravi', 'get', `/stays/${id}`)).status).toBe(404)
+    expect((await call('rival', 'get', `/partner/providers/${host}/stays/${id}`)).status).toBe(404)
+    // The phone numbers come after accepting, and the codes never.
+    const before = staySchema.parse((await call('host', 'get', `/partner/providers/${host}/stays/${id}`)).data)
+    expect([before.customer.phone, before.contacts[0]!.phone, before.medicine]).toEqual(['', '', 'One tablet'])
+    const after = (await partner(id, 'accept')).data as StayDto
+    expect([after.customer.phone, after.contacts[0]!.phone, after.startCode, after.canPayOnline]).toEqual(['asha', friend.phone, null, false])
+    // The medicine is stored encrypted.
+    expect(table('petStay')[0]!.medicine).not.toContain('tablet')
+  })
+})
+
+describe('answering and paying', () => {
+  it('confirms when it is paid, and not before', async () => {
+    const { id } = (await ask()).data
+    expect(await stay(id)).toMatchObject({ status: 'requested', canPayOnline: false })
+    expect(await pay(id, 150_000)).toBe(false)
+    await partner(id, 'accept')
+    expect(await stay(id)).toMatchObject({ status: 'accepted', duePaise: 150_000, canPayOnline: true, startCode: null })
+    expect(await pay(id, 150_000)).toBe(true)
+    expect(await stay(id)).toMatchObject({ status: 'confirmed', duePaise: 0, paymentStatus: 'paid', startCode: expect.stringMatching(/^\d{4}$/) })
+  })
+
+  it('declines and frees the space when nobody answers, and cancels when nobody pays', async () => {
+    const { id } = (await ask()).data
+    vi.setSystemTime(plusMinutes(new Date(), 13 * 60))
+    await keepTimeLimits()
+    expect((await stay(id)).status).toBe('declined')
+    expect((await partner(id, 'accept')).status).toBe(409)
+    const second = await accepted()
+    vi.setSystemTime(plusMinutes(new Date(), 13 * 60))
+    await keepTimeLimits()
+    expect(await stay(second)).toMatchObject({ status: 'cancelled', paymentStatus: 'not_needed' })
+    // Money that comes too late goes to the balance, see core/payments.
+    expect(await pay(second, 150_000)).toBe(false)
+    expect((await ask()).status).toBe(201)
+  })
+
+  it('keeps a stay that was paid when the server stopped', async () => {
+    const id = await accepted()
+    Object.assign(table('petStay')[0]!, { paidOnlinePaise: 150_000 })
+    vi.setSystemTime(plusMinutes(new Date(), 13 * 60))
+    await keepTimeLimits()
+    expect((await stay(id)).status).toBe('confirmed')
+  })
+
+  it('gives back everything early and one night less when it is late', async () => {
+    const early = await confirmed()
+    await call('asha', 'post', `/stays/${early}/cancel`, { reason: 'Plans changed' })
+    expect(await stay(early)).toMatchObject({ status: 'cancelled', refundPaise: 150_000 })
+    const late = await confirmed()
+    clock(addDays(start, -1), '10:00')
+    expect((await stay(late)).cancelRefundPaise).toBe(100_000)
+    await call('asha', 'post', `/stays/${late}/cancel`, { reason: 'Plans changed' })
+    expect(await stay(late)).toMatchObject({ refundPaise: 100_000 })
+    expect(table('walletEntry').map(({ amountPaise }) => Number(amountPaise))).toEqual([150_000, 100_000])
+    // The kept night belongs to the partner, less our 10%.
+    expect(earningsSchema.parse((await call('host', 'get', `/partner/providers/${host}/earnings`)).data)).toMatchObject({ soldPaise: 50_000, duePaise: 45_000 })
+  })
+
+  it('counts a partner who cancels, and gives everything back', async () => {
+    const id = await confirmed()
+    clock(start, '08:00')
+    expect((await partner(id, 'cancel', { reason: 'The room is flooded' })).status).toBe(200)
+    expect(await stay(id)).toMatchObject({ status: 'cancelled', refundPaise: 150_000 })
+    expect(table('petProvider')[0]!.stayCancels).toBe(1)
+  })
+
+  it('keeps one night when the owner does not come', async () => {
+    const id = await confirmed()
+    clock(start, '12:00')
+    expect((await partner(id, 'not-taken', { why: 'no_show', note: 'Nobody came' })).code).toBe('TOO_EARLY')
+    clock(start, '19:30')
+    expect((await partner(id, 'not-taken', { why: 'no_show', note: 'Nobody came' })).data).toMatchObject({ status: 'cancelled', refundPaise: 100_000 })
+    expect(table('petProvider')[0]!.stayCancels).toBe(0)
+  })
+})
+
+describe('in care', () => {
+  it('checks the pet in with the code of the owner, on the day', async () => {
+    const id = await confirmed()
+    const { startCode } = await stay(id)
+    expect((await partner(id, 'check-in', arrival(startCode))).code).toBe('TOO_EARLY')
+    clock(start, '10:00')
+    expect((await partner(id, 'check-in', arrival(startCode === '0000' ? '0001' : '0000'))).fields).toEqual(['code'])
+    setVaccine(addDays(start, 1))
+    expect((await partner(id, 'check-in', arrival(startCode))).code).toBe('NOT_VACCINATED')
+    setVaccine(addDays(start, 100))
+    expect((await partner(id, 'check-in', arrival(startCode))).data).toMatchObject({ status: 'checked_in', handoverNote: 'Food and a leash' })
+  })
+  const setVaccine = (day: string) => table('petHealthRecord').forEach((row) => Object.assign(row, { validUntil: dateOf(day) }))
+
+  it('tells the partner about a missing update, and later our team', async () => {
+    const id = await arrived()
+    const missing = async () => {
+      const { missingUpdates } = providerSummarySchema.parse((await call('host', 'get', `/partner/providers/${host}/summary`)).data)
+      const { data } = await call('admin', 'get', '/admin/missing-updates')
+      return [missingUpdates, staySchema.array().parse(data).length]
+    }
+    clock(addDays(start, 1), '17:59')
+    expect(await missing()).toEqual([0, 0])
+    clock(addDays(start, 1), '18:00')
+    expect(await missing()).toEqual([1, 0])
+    clock(addDays(start, 1), '21:00')
+    expect(await missing()).toEqual([1, 1])
+    expect((await partner(id, 'updates', { ...update, photos: [] })).fields).toEqual(['photos'])
+    expect((await partner(id, 'updates', update)).data).toMatchObject({ status: 'in_care', updates: [{ day: addDays(start, 1) }] })
+    expect(await missing()).toEqual([0, 0])
+  })
+
+  it('pays the vet up to the limit, and asks the owner above it', async () => {
+    const id = await arrived()
+    expect((await partner(id, 'emergency', { note: 'He swallowed a toy.' })).data).toMatchObject({ status: 'emergency', emergency: { vetName: 'Dr. Rao', limitPaise: 300_000 } })
+    expect(incidentSchema.array().parse((await call('admin', 'get', '/admin/incidents')).data)).toMatchObject([{ orderId: id, subject: 'stay', status: 'open' }])
+    expect((await partner(id, 'extras', { kind: 'vet', name: 'X-ray', amountPaise: 200_000 })).fields).toEqual(['receipt'])
+    await partner(id, 'extras', { kind: 'vet', name: 'X-ray', amountPaise: 200_000, receipt: photo })
+    await partner(id, 'extras', { kind: 'vet', name: 'Operation', amountPaise: 200_000, receipt: photo })
+    const { lines, duePaise } = await stay(id)
+    expect(lines.map(({ name, status }) => [name, status])).toEqual([['3 nights', 'approved'], ['X-ray', 'approved'], ['Operation', 'proposed']])
+    expect(duePaise).toBe(200_000)
+    expect((await call('ravi', 'post', `/stays/${id}/extras/${lines[2]!.id}`, { approve: true })).status).toBe(404)
+    await call('asha', 'post', `/stays/${id}/extras/${lines[2]!.id}`, { approve: true })
+    expect((await stay(id)).duePaise).toBe(400_000)
+    expect((await partner(id, 'emergency-over')).data.status).toBe('in_care')
+    expect(await pay(id, 400_000)).toBe(true)
+    await leave(id)
+    await call('asha', 'post', `/stays/${id}/confirm-return`)
+    // The partner gets the vet's money back whole. Our 10% is only on the nights.
+    expect(earningsSchema.parse((await call('host', 'get', `/partner/providers/${host}/earnings`)).data)).toMatchObject({ soldPaise: 550_000, commissionPaise: 15_000 })
+  })
+
+  it('asks a long stay each week, and still pays the partner when a week is open', async () => {
+    const id = await confirmed(10)
+    expect(await stay(id)).toMatchObject({ paidPaise: 350_000, duePaise: 0, totalPaise: 500_000 })
+    clock(start, '10:00')
+    await partner(id, 'check-in', arrival((await stay(id)).startCode))
+    clock(addDays(start, 7), '10:00')
+    expect(await stay(id)).toMatchObject({ duePaise: 150_000, isPaymentLate: false })
+    clock(addDays(start, 9), '10:00')
+    expect(await stay(id)).toMatchObject({ duePaise: 150_000, isPaymentLate: true })
+    clock(addDays(start, 10), '10:00')
+    await leave(id)
+    await call('asha', 'post', `/stays/${id}/confirm-return`)
+    expect(await stay(id)).toMatchObject({ status: 'completed', duePaise: 150_000, canPayOnline: true })
+    expect((await call('host', 'get', `/partner/providers/${host}/earnings`)).data).toMatchObject({ soldPaise: 500_000, duePaise: 450_000 })
+  })
+})
+
+describe('going home', () => {
+  it('gives the pet only to someone on the list, with the code', async () => {
+    const id = await arrived()
+    clock(addDays(start, 3), '10:00')
+    await partner(id, 'ready', { report: 'All well.' })
+    const { returnCode: code, contacts } = await stay(id)
+    const [neha, uncle] = ['Neha', 'Uncle'].map((name) => contacts.find((one) => one.name === name)!.id)
+    expect((await partner(id, 'return', { code, contactId: uncle })).fields).toEqual(['contactId'])
+    expect((await partner(id, 'return', { code, contactId: crypto.randomUUID() })).fields).toEqual(['contactId'])
+    expect((await partner(id, 'return', { code: code === '0000' ? '0001' : '0000', contactId: neha })).fields).toEqual(['code'])
+    expect((await call('asha', 'post', `/stays/${id}/confirm-return`)).code).toBe('NOT_RETURNED')
+    expect((await partner(id, 'return', { code, contactId: neha })).data).toMatchObject({ returnedTo: 'Neha', duePaise: 0 })
+    expect((await call('asha', 'post', `/stays/${id}/confirm-return`)).data).toMatchObject({ status: 'completed' })
+    expect((await call('asha', 'post', `/stays/${id}/review`, { rating: 5 })).status).toBe(201)
+    expect((await stay(id)).review).toMatchObject({ rating: 5 })
+  })
+
+  it('charges a late pickup, and completes by itself after a day', async () => {
+    const id = await arrived()
+    clock(addDays(start, 3), '20:30')
+    await leave(id)
+    expect(await stay(id)).toMatchObject({ status: 'ready_for_pickup', duePaise: 20_000 })
+    await keepTimeLimits()
+    expect((await stay(id)).status).toBe('ready_for_pickup')
+    vi.setSystemTime(plusMinutes(new Date(), 24 * 60 + 1))
+    await keepTimeLimits()
+    expect(await stay(id)).toMatchObject({ status: 'completed', canPayOnline: true })
+  })
+
+  it('lets our team end a stay when the code cannot be used', async () => {
+    const id = await arrived()
+    await partner(id, 'updates', update)
+    expect((await call('host', 'post', `/admin/stays/${id}/end`, { note: 'Phone lost' })).status).not.toBe(200)
+    expect((await call('admin', 'post', `/admin/stays/${id}/end`, { note: 'Phone lost' })).data).toMatchObject({ status: 'completed', returnedTo: 'Ended by our team' })
+  })
+})

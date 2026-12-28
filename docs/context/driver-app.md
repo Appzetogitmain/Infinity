@@ -32,7 +32,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Next
 
-1. Try a request while the app is closed (swiped away), and the position while another app is in front, on an Android phone. The card and its sound came over the home screen of a Xiaomi with Android 13 on 2026-12-26, also from real bookings, and Accept on it opens the ride. While the app is on screen it ignores pushes on purpose, so press Home before a test. Use a build with `google-services.json` (one file from the Firebase console covers all three apps; not in Git). The first Captain build with it was made on 2026-12-26. Builds before that never get a push.
+1. Try a request while the app is closed (swiped away), and the position while another app is in front, on an Android phone. The card and its sound came over the home screen of a Xiaomi with Android 13 on 2026-12-26, also from real bookings, and Accept on it opens the ride. While the app is on screen it ignores pushes on purpose, so press Home before a test. Use a build with `google-services.json` (one file from the Firebase console covers all three apps; in Git since 2026-12-28). The first Captain build with it was made on 2026-12-26. Builds before that never get a push.
 2. Some phones stop background services to save battery. See on real phones whether the app has to ask to be left alone. Xiaomi switches "Autostart" off for a new app, which may stop requests while it is closed.
 3. Try a whole delivery on an Android phone with the real backend. Food and Grocery delivery, the Rides | Delivery switch and the new top bar were tried only in the browser preview with made-up answers, and the Android sound module was not run on a phone.
 4. The server has no rider balance for Food and Grocery yet: the app adds up the last 100 delivered orders of each and cannot take off cash already handed in.
@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
 - 2026-12-28, shubhamjamliya: an approved captain is asked once, on the first start, which jobs they take (`FirstJobsScreen`). Not seen on a phone.
 - 2026-12-28, shubhamjamliya: new page Profile > My services (`src/ServicesScreen.tsx`) with a switch for each job. Needs the backend with `PUT /driver/jobs`; typecheck only, not seen on a phone or in the browser.
 - 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
@@ -66,6 +67,3 @@ These parts use the backend and work in the browser preview. On an Android phone
 - 2026-12-25, shubhamjamliya: a top bar with the duty switch and Rides | Delivery, a full map Home with a slim info card, and plain fonts and weights in the whole app. The slide switch and the bottom panel of Home are gone. Tried in the browser preview with made-up answers.
 - 2026-12-25, shubhamjamliya: added Food and Grocery delivery (`src/delivery`) and the order sound. Not tried on a phone or with the real backend.
 - 2026-12-25, shubhamjamliya: the browser preview reaches a server again. It called the live address directly, which a browser refuses; now it goes through the preview's proxy, to the backend on this PC or `API_TARGET` (`web/vite.config.mjs`). Phone builds are unchanged.
-- 2026-12-25, shubhamjamliya: the app is now called Infinity Captain: the name on the phone, the splash (word redrawn in `splash.webp` and `splash-still.png`, logo `design/logo/infinity-captain-logo.png`) and the messages. Python was not on this PC, so `splash.py` was updated but not run. Not built on a phone.
-- 2026-12-25, shubhamjamliya: sending or checking a code stays one request however fast it is tapped. After a failed send the button waits (30 seconds, 5 when nothing answered), sending gives up after 20 seconds, and "a code was just asked for" opens the code step. Tried in the browser preview with made-up answers.
-- 2026-12-25, Aman: added the missing parts of the existing driver app, in Ankit's new look. `StreetMap` takes a `road`, and `Sheet` scrolls when it is long. Tried in the browser preview with made-up answers.

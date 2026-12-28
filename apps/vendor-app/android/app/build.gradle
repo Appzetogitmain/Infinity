@@ -2,7 +2,7 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
-// Push notifications need the Firebase file of this app (Firebase console, Android app "com.infinity.vendor"). It is not in Git.
+// Push notifications need the Firebase file of this app (Firebase console, Android app "com.infinity.vendor"). It is in Git, one file for the three apps.
 // Without it the app builds and works, but no request reaches it while it is closed.
 if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"

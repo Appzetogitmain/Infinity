@@ -31,7 +31,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 - Run the five migrations with the next deploy, after a backup, then follow [the test guide](../../modules/M08-pet-care-testing.md) with the real database, on phones, with an online payment, a walk and a trip outdoors
 - An admin sets the prices of walks and of transport. They are 0, so neither is offered until then
-- Try the push messages on a phone. They need the Firebase file of the Customer app (`google-services.json`, not in Git) and the Firebase service account in the developer panel. Without them nothing is sent, and nothing else changes
+- Try the push messages on a phone. They need the Firebase file of the Customer app (`google-services.json`, in Git since 2026-12-28) and the Firebase service account in the developer panel. Without them nothing is sent, and nothing else changes
 - Reminders before a visit, a vaccination or an adoption follow-up. Only steps are told today
 - Photos and tracking for the Vendor app on iOS
 - The Pet Care words in the language lists of the Vendor app. Farm vets see English until then

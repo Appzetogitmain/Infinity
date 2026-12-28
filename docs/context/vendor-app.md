@@ -5,7 +5,7 @@
 ## Done
 
 - One app for every kind of vendor. The first screen has a button for each of the 11 businesses (all modules except Mobility, whose drivers use the Driver app). Every button leads to "Log in or sign up" with a phone number and code. The choice is kept on the phone until logout.
-- Food, Grocery and Beauty then open their module. The other eight open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
+- Food, Grocery, Beauty and Pet Care then open their module. The other seven open a registration form (`src/apply`), because their modules are not built yet. It is sent as a support request with the topic "Partner registration"; admins answer it on the page "Vendors", and the partner sees the status and the answer in the app. An answer does not open anything: there is no approval and no business to manage yet.
 - Login (`src/auth`): the kind of partner, the phone number, then the code from the SMS. The kind is kept on the phone until logout.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user and `onLogout`, and shows the login and "Log out" itself.
 - Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
@@ -17,12 +17,13 @@
   - More: restaurant info (accepting orders, breaks, opening hours for each day, closed days, cooking time, delivery distance), reviews, the coupons customers can use, earnings, documents, help and support, payout requests, monthly invoices and tax summary, outlets (add and switch), storefront, rules and policies, log out.
 - Seller (`src/modules/grocery`): the Grocery module. Its state is in [modules/M03-grocery.md](modules/M03-grocery.md).
 - Salon (`src/modules/beauty`): the Beauty module. Its state is in [modules/M11-beauty.md](modules/M11-beauty.md).
+- Pet Care (`src/modules/pet-care`): registration, then visits, walks, services, hours and earnings. Its state is in [modules/M08-pet-care.md](modules/M08-pet-care.md).
 - The look of the team's existing partner app: light pages without a coloured top bar, and a charcoal tab bar along the bottom edge. Its colours and parts are in `src/theme.ts` and `src/ui.tsx`, not `shared/`.
 - New order sound, for restaurant and grocery: `src/useRing.ts` plays the sound chosen in the developer panel (`GET /sounds/order`, asked every minute) in a loop with vibration, until the order is answered, opened or the alert is closed. Without an answer it plays the sound in the app. Android: the `OrderSound` module (`OrderSoundPackage.kt`), which follows the ringer mode and keeps the downloaded sound; the browser preview does it in `web/react-native.js`. The grocery alert now shows over every page and no longer stops after a minute.
 - Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
 - Splash (`src/Splash.tsx`): the infinity road lights up with 💸 flying round it once and to the top right corner (`src/FlyingMoney.tsx`), then "infinity VENDOR" and "Run your business, Get new orders, Earn more", with a sound on Android (`SplashSound` module). The first page loads behind it, so no spinner follows. Artwork and sound: `design/vendor/splash.mjs`.
 - A browser preview for trying it on a PC: `npm run web`, port 5175
-- `npm test` runs every `src/**/*.test.mjs`: the model tests of Food and Grocery.
+- `npm test` runs every `src/**/*.test.mjs`: the model tests of Food, Grocery and Pet Care.
 
 - Home of the restaurant and the grocery store is a dashboard (`src/dashboard.tsx`): a small card with a big Online/Offline button, today's sales with yesterday to compare, four figures that count up, and a graph of sales, earnings or orders for 7 or 30 days.
 
@@ -34,7 +35,7 @@
 
 - Decide who pays for a coupon that a restaurant makes itself. Today the platform pays for every coupon. The page (`src/modules/food/offers/Coupons.tsx`) and its API (`partnerOfferRoutes`) are written, but not switched on.
 - Let a partner read the terms and the privacy policy from the login: the tick box is there, the texts cannot be opened yet.
-- Build the other eight businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
+- Build the other seven businesses. A finished module is listed in `src/partners.tsx` and then replaces the registration form.
 
 ## Blocked
 
@@ -49,6 +50,8 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: new Android parts: `PhotoPickerModule.kt` (camera and gallery, usable by every module as `NativeModules.PhotoPicker`) and `WalkTrackService.kt` (sends the place during a dog walk, also with the screen off). Google Play asks for a declaration about the location service before the next release. A debug build works; not tried on a phone. iOS has neither.
+- 2026-12-26, pet care developer: Pet Care has its own registration in place of the form of `src/apply`. Older applications stay in the admin panel, under Contact Messages of Pet Care. Seen in the browser preview, not on a phone.
 - 2026-12-26, ajaypanchal761: the cards on the home of the restaurant and the grocery store are all white with dark numbers and orange icons; `heroTone` and `statTones` are gone from `src/theme.ts`. The Online/Offline button has no shadow.
 - 2026-12-26, ajaypanchal761: no page has a charcoal top bar any more: the title, back button and filters stand on the light page (`Page` in `src/ui.tsx`). `Choices` for the top of a page is now `inBar`, not `dark`. Only the login photo, the new order alert and the tab bar stay dark.
 - 2026-12-26, ajaypanchal761: restaurant: the Online/Offline button took the place of the wallet in the top bar of Home, and the card "Accepting orders" with "Take a break" is gone (a break is still on Restaurant info). The tab Insights is now Earnings; Insights opens from More and from "Full report". The wallet chip is removed, so the money of the splash flies to the corner. The grocery store is unchanged.

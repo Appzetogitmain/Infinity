@@ -52,8 +52,34 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M08: Pet Care & Animal Services
 
-- [ ] Is pet food a marketplace (multi-seller) or single-brand inventory?
-- [ ] Insurance: referral link only or a licensed distribution flow?
+- [x] Is pet food a marketplace (multi-seller) or single-brand inventory?
+  - 2026-12-26: multi-seller, as the PRD suggests. Sellers offer their price and stock on a shared product record. Told by the pet care developer.
+- [x] Insurance: referral link only or a licensed distribution flow?
+  - 2026-12-26: follow the PRD, so referral only. We show the partner's information and pass on contact details with consent. No payment in our app. Told by the pet care developer.
+- [x] When does the owner pay for a visit, grooming or a walk? The PRD does not say.
+  - 2026-12-26: online after the partner confirms, or cash at the visit. Told by the pet care developer.
+- [x] What is refunded when the owner cancels less than 6 hours before a service? The PRD gives only "full refund" for more than 6 hours.
+  - 2026-12-26: everything except the visit fee, the same as for a pet refused for safety. Told by the pet care developer.
+- [x] What is refunded when the owner does not come (no-show)? The PRD does not say.
+  - 2026-12-28: the same as a late cancel. Told by the pet care developer.
+- [x] Who sets the price of a walk? A walk is offered to several walkers before one takes it, so it needs one price.
+  - 2026-12-28: our admins, as for taxi fares. Told by the pet care developer.
+- [x] Release 2, step 7: which vaccinations must be valid for boarding and daycare? The PRD says only "valid vaccination".
+  - 2026-12-28: rabies for dogs and cats, and a partner may ask for more. Told by the pet care developer. A vet has not confirmed the list yet.
+- [x] Release 2, step 9: a weekly payment of a long stay is not made. What happens to the pet?
+  - 2026-12-28: remind the owner for 2 days, then our team calls. The pet stays in care, and the partner is still paid for each night. Told by the pet care developer.
+- [x] Release 2, step 9: how long is the grace time at pickup, and what does being late cost?
+  - 2026-12-28: 1 hour, then a fee the partner sets, and one night after closing time if there is space. Told by the pet care developer.
+- [x] Release 2, step 9: who pays the vet in an emergency?
+  - 2026-12-28: the partner pays up to the owner's limit and adds it to the bill with the receipt. Above the limit the owner must agree first. Told by the pet care developer.
+- [x] Release 2, step 9: the PRD lets the owner confirm the return. What if they never do?
+  - 2026-12-28: the stay completes by itself after 24 hours. Told by the pet care developer.
+- [x] Release 2, step 11: what is given back for unused days or lessons of a pack?
+  - 2026-12-28: before the end date, the unused ones at the price paid for each. After it, nothing. Told by the pet care developer.
+- [x] Release 2, step 11: the PRD has no status flow for buying a pack.
+  - 2026-12-28: awaiting_payment → active → finished, with cancelled and expired. Told by the pet care developer.
+- [x] Release 2, step 13: may trainers upload homework videos? They take much room on our server.
+  - 2026-12-28: first written homework, photos and a link to a video. Told by the pet care developer.
 
 ## M09: Warehousing & Fulfilment
 

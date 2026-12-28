@@ -1,0 +1,175 @@
+import { useState } from 'react'
+import { View } from 'react-native'
+import { bookingSchema, petSchema, walkSchema } from '@shared/contracts/pet-care'
+import { z } from 'zod'
+import { api } from '../../api'
+import type { User } from '../../auth'
+import { Addresses, NewAddress } from '../../kit/Addresses'
+import { useAddressBook } from '../../kit/addressBook'
+import { Stack, usePages } from '../../kit/pages'
+import { Page } from '../../kit/parts'
+import { useLoad } from '../../kit/useLoad'
+import { Booking } from './Booking'
+import { Emergency, Find } from './Find'
+import { History, Home } from './Home'
+import { Pet } from './Pet'
+import { PetForm } from './PetForm'
+import { Pets } from './Pets'
+import { Book, Provider } from './Provider'
+import { RequestWalk, Walk } from './Walk'
+import { Failed, Header, Loading, box } from './parts'
+
+type Route =
+  | { name: 'pet' | 'edit' | 'provider' | 'booking' | 'walk'; id: string }
+  | { name: 'book'; id: string; serviceId: string }
+  | { name: 'find'; id: 'veterinary' | 'grooming' }
+  | { name: 'add' | 'pets' | 'emergency' | 'ask-walk' | 'history' | 'addresses' | 'new-address' }
+
+const petsSchema = z.array(petSchema)
+const fetchPets = () => api('/pet-care/pets', petsSchema)
+const fetchGoing = async () => {
+  const [bookings, walks] = await Promise.all([api('/pet-care/bookings', z.array(bookingSchema)), api('/pet-care/walks', z.array(walkSchema))])
+  return { bookings, walks }
+}
+
+/** Pet Care (M08) for customers. Opens from the Pet Care card on the home page. */
+export function PetCareModule({ user, onClose }: { user: User; onClose: () => void }) {
+  const { pages, open, back, home, reset } = usePages<Route>()
+  const pets = useLoad(fetchPets)
+  const going = useLoad(fetchGoing, 20_000)
+  const book = useAddressBook(user.place)
+  const [petId, setPetId] = useState('')
+  const list = pets.data ?? []
+  /** The pet that vets and groomers are looked up for. */
+  const chosen = list.find(({ id }) => id === petId) ?? list[0]
+  const near = book?.address?.location ?? user.place
+  const openAddress = () => open({ name: book?.address || book?.addresses.length ? 'addresses' : 'new-address' })
+
+  /** It was saved, but the list could not be loaded again. */
+  const waiting = (title: string) => (
+    <>
+      <Header onBack={back} title={title} />
+      {pets.error ? <Failed error={pets.error} onRetry={() => void pets.reload()} /> : <Loading />}
+    </>
+  )
+  const show = (page: Route) => {
+    switch (page.name) {
+      case 'pets':
+        return <Pets onAdd={() => open({ name: 'add' })} onBack={back} onOpen={(id) => open({ id, name: 'pet' })} pets={list} />
+      case 'pet': {
+        const pet = list.find(({ id }) => id === page.id)
+        if (!pet) return waiting('My pets')
+        return (
+          <Pet
+            onBack={back}
+            onChanged={pets.reload}
+            onEdit={() => open({ id: pet.id, name: 'edit' })}
+            onRemoved={async () => {
+              home()
+              await pets.reload()
+            }}
+            pet={pet}
+          />
+        )
+      }
+      case 'add':
+      case 'edit':
+        return (
+          <PetForm
+            onBack={back}
+            onSaved={async ({ id }) => {
+              await pets.reload()
+              reset({ id, name: 'pet' })
+            }}
+            pet={page.name === 'edit' ? list.find(({ id }) => id === page.id) : undefined}
+            user={user}
+          />
+        )
+      case 'find':
+        return chosen ? <Find near={near} onBack={back} onOpen={(id) => open({ id, name: 'provider' })} onPetId={setPetId} petId={chosen.id} pets={list} work={page.id} /> : waiting('Find')
+      case 'emergency':
+        return <Emergency near={near} onBack={back} species={chosen?.species ?? 'dog'} />
+      case 'provider':
+        return chosen ? <Provider id={page.id} onBack={back} onBook={(serviceId) => open({ id: page.id, name: 'book', serviceId })} pet={chosen} /> : waiting('Partner')
+      case 'book':
+        return chosen ? (
+          <Book
+            address={book?.address}
+            id={page.id}
+            onAddress={openAddress}
+            onBack={back}
+            onDone={async (id) => {
+              await going.reload()
+              reset({ id, name: 'booking' })
+            }}
+            onPet={() => open({ id: chosen.id, name: 'pet' })}
+            pet={chosen}
+            serviceId={page.serviceId}
+            user={user}
+          />
+        ) : waiting('Book')
+      case 'booking':
+        return (
+          <Booking
+            id={page.id}
+            onAgain={(id) => {
+              // For the same pet as before, not for the one that was looked at last.
+              const before = going.data?.bookings.find((one) => one.id === page.id)
+              if (before) setPetId(before.pet.id)
+              open({ id, name: 'provider' })
+            }}
+            onBack={back}
+            onChanged={() => Promise.all([going.reload(), pets.reload()])}
+            user={user}
+          />
+        )
+      case 'ask-walk':
+        return (
+          <RequestWalk
+            address={book?.address}
+            dogs={list.filter(({ species }) => species === 'dog')}
+            onAddress={openAddress}
+            onBack={back}
+            onDone={async (id) => {
+              await going.reload()
+              reset({ id, name: 'walk' })
+            }}
+          />
+        )
+      case 'walk':
+        return <Walk id={page.id} onAgain={() => open({ name: 'ask-walk' })} onBack={back} onChanged={going.reload} user={user} />
+      case 'history':
+        return <History going={going.data} onBack={back} onBooking={(id) => open({ id, name: 'booking' })} onOpenWalk={(id) => open({ id, name: 'walk' })} />
+      case 'addresses':
+        return book ? <Addresses back={back} book={book} onNew={() => open({ name: 'new-address' })} /> : <Loading />
+      case 'new-address':
+        return book ? <NewAddress back={back} book={book} /> : <Loading />
+    }
+  }
+  return (
+    <Page>
+      <Stack
+        back={back}
+        first={() => (
+          <Home
+            going={going}
+            onAdd={() => open({ name: 'add' })}
+            onBooking={(id) => open({ id, name: 'booking' })}
+            onClose={onClose}
+            onEmergency={() => open({ name: 'emergency' })}
+            onFind={(id) => open({ id, name: 'find' })}
+            onHistory={() => open({ name: 'history' })}
+            onOpenWalk={(id) => open({ id, name: 'walk' })}
+            onPet={(id) => open({ id, name: 'pet' })}
+            onPets={() => open({ name: 'pets' })}
+            onWalk={() => open({ name: 'ask-walk' })}
+            pets={pets}
+          />
+        )}
+        onClose={onClose}
+        pages={pages}
+        show={(page) => <View style={box.page}>{show(page)}</View>}
+      />
+    </Page>
+  )
+}

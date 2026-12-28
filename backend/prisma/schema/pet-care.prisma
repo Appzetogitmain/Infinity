@@ -1,0 +1,452 @@
+/// Pet Care & Animal Services (M08), release 1. Money is whole paise, weight is whole grams. A "day" column is a day in India.
+/// "Sealed" columns hold medical words, encrypted with ENCRYPTION_KEY (core/settings/secret-box.ts).
+
+/// A pet of a customer. It is archived, never deleted, because bookings point to it.
+model PetProfile {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  ownerId       String            @map("owner_id") @db.Uuid
+  name          String
+  species       String
+  breed         String            @default("")
+  sex           String            @default("unknown")
+  birthDate     DateTime?         @map("birth_date") @db.Date
+  weightGrams   Int?              @map("weight_grams")
+  size          String
+  coat          String            @default("short")
+  temperament   String
+  behaviourNote String            @default("") @map("behaviour_note")
+  microchip     String            @default("")
+  photo         String            @default("")
+  isArchived    Boolean           @default(false) @map("is_archived")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  health        PetHealthRecord[]
+  consents      PetConsent[]
+  bookings      PetBooking[]
+  walks         PetWalkPet[]
+
+  @@index([ownerId])
+  @@map("pet_profiles")
+}
+
+/// A vaccination, allergy, medicine or paper of a pet. A provider reads it only with a row in pet_consents.
+model PetHealthRecord {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  petId      String       @map("pet_id") @db.Uuid
+  pet        PetProfile   @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// "vaccination", "allergy", "medicine" or "document".
+  kind       String
+  title      String
+  /// Sealed.
+  note       String       @default("")
+  /// The number on the vaccine.
+  batch      String       @default("")
+  happenedOn DateTime?    @map("happened_on") @db.Date
+  /// The last valid day of a vaccination.
+  validUntil DateTime?    @map("valid_until") @db.Date
+  /// Where the file is under <storage>/private. Empty: no file. It has no public address.
+  filePath   String       @default("") @map("file_path")
+  fileName   String       @default("") @map("file_name")
+  /// The clinic that wrote it. Empty: the owner did.
+  providerId String?      @map("provider_id") @db.Uuid
+  provider   PetProvider? @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// The booking it was written at.
+  orderId    String?      @map("order_id") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([petId, kind])
+  @@index([kind, validUntil])
+  @@map("pet_health_records")
+}
+
+/// Lets a provider read the health records of a pet until a time. Who read them is in the audit log.
+model PetConsent {
+  petId      String      @map("pet_id") @db.Uuid
+  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  grantedAt  DateTime    @default(now()) @map("granted_at") @db.Timestamptz(3)
+  /// Taking the consent back sets this to now.
+  endsAt     DateTime    @map("ends_at") @db.Timestamptz(3)
+
+  @@id([petId, providerId])
+  @@index([providerId])
+  @@map("pet_consents")
+}
+
+/// A vet, clinic, groomer or walker.
+model PetProvider {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  /// The partner account that manages it.
+  ownerId            String                @map("owner_id") @db.Uuid
+  /// Any of "veterinary", "grooming", "walking".
+  works              String[]
+  name               String
+  about              String                @default("")
+  ownerName          String                @map("owner_name")
+  phone              String
+  addressLine        String                @map("address_line")
+  area               String                @default("")
+  city               String
+  state              String
+  pincode            String
+  latitude           Float
+  longitude          Float
+  image              String                @default("")
+  photos             String[]              @default([])
+  /// The animals they work with.
+  species            String[]
+  concerns           String[]              @default([])
+  languages          String[]              @default([])
+  /// The registered vet. Empty for others.
+  vetName            String                @default("") @map("vet_name")
+  registrationNumber String                @default("") @map("registration_number")
+  /// The last valid day. After it a vet is hidden and cannot be booked, checked at each search and booking.
+  registrationUntil  DateTime?             @map("registration_until") @db.Date
+  /// 0: no visits at home and no walks.
+  homeRadiusKm       Float                 @default(0) @map("home_radius_km")
+  homeFeePaise       Int                   @default(0) @map("home_fee_paise")
+  /// Kept when the owner cancels late, or the pet is refused for safety.
+  visitFeePaise      Int                   @default(0) @map("visit_fee_paise")
+  emergencyPhone     String                @default("") @map("emergency_phone")
+  /// Pets served at the same time. The row is locked while a slot is booked, so the last place is sold once.
+  capacity           Int                   @default(1)
+  closedDays         DateTime[]            @default([]) @map("closed_days") @db.Date
+  /// Hundredths of a percent: 1550 is 15.5%.
+  commissionBps      Int                   @default(0) @map("commission_bps")
+  /// The stars of all its reviews added up, and how many there are.
+  ratingSum          Int                   @default(0) @map("rating_sum")
+  ratingCount        Int                   @default(0) @map("rating_count")
+  /// The owner's own switch for new requests.
+  isAccepting        Boolean               @default(true) @map("is_accepting")
+  /// Customers see it. Only ever true for an approved provider.
+  isActive           Boolean               @default(false) @map("is_active")
+  /// "pending", "approved" or "rejected".
+  approvalStatus     String                @default("pending") @map("approval_status")
+  rejectionReason    String                @default("") @map("rejection_reason")
+  requestedAt        DateTime              @default(now()) @map("requested_at") @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  documents          PetProviderDocument[]
+  services           PetService[]
+  hours              PetProviderHour[]
+  bookings           PetBooking[]
+  walks              PetWalk[]
+  health             PetHealthRecord[]
+  consents           PetConsent[]
+  reviews            PetReview[]
+  payouts            PetPayout[]
+
+  @@index([ownerId])
+  @@index([isActive])
+  @@index([approvalStatus])
+  @@map("pet_providers")
+}
+
+/// A paper for the approval, such as the registration of a vet. One of each kind: a new one replaces it.
+model PetProviderDocument {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// "identity", "vet_registration", "certificate" or "other".
+  kind       String
+  /// Where the file is under <storage>/private. Only given to an admin or its owner.
+  filePath   String      @map("file_path")
+  fileName   String      @map("file_name")
+  uploadedAt DateTime    @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+
+  @@unique([providerId, kind])
+  @@map("pet_provider_documents")
+}
+
+/// Something a clinic or groomer does. It is switched off, never deleted, because bookings point to it.
+model PetService {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  providerId       String            @map("provider_id") @db.Uuid
+  provider         PetProvider       @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  serviceType      String            @map("service_type")
+  name             String
+  about            String            @default("")
+  /// Any of "center", "home", "van".
+  places           String[]
+  /// Booked together with another service.
+  isAddOn          Boolean           @default(false) @map("is_add_on")
+  needsVaccination Boolean           @default(false) @map("needs_vaccination")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  prices           PetServicePrice[]
+  bookings         PetBooking[]
+
+  @@index([providerId])
+  @@map("pet_services")
+}
+
+/// What a service costs and how long it takes. Bookings copy it, so these rows can be replaced.
+model PetServicePrice {
+  serviceId  String     @map("service_id") @db.Uuid
+  service    PetService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  species    String
+  /// A size, or "any" for every size without its own row.
+  size       String
+  pricePaise Int        @map("price_paise")
+  minutes    Int
+
+  @@id([serviceId, species, size])
+  @@map("pet_service_prices")
+}
+
+/// One open time on one day of the week.
+model PetProviderHour {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  /// 0 is Sunday.
+  weekday    Int
+  /// "center", "home" or "emergency".
+  kind       String
+  /// "09:00", in India.
+  opensAt    String      @map("opens_at")
+  /// "24:00" is the end of the day.
+  closesAt   String      @map("closes_at")
+
+  @@index([providerId, weekday])
+  @@map("pet_provider_hours")
+}
+
+/// The service part of an order: a clinic visit or grooming. The status and customer are in "orders", whose total is
+/// the price at booking. The final bill is the sum of the approved pet_bill_lines.
+model PetBooking {
+  orderId              String        @id @map("order_id") @db.Uuid
+  order                Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  petId                String        @map("pet_id") @db.Uuid
+  pet                  PetProfile    @relation(fields: [petId], references: [id], onDelete: Restrict)
+  providerId           String        @map("provider_id") @db.Uuid
+  provider             PetProvider   @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  serviceId            String        @map("service_id") @db.Uuid
+  service              PetService    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  customerName         String        @map("customer_name")
+  customerPhone        String        @map("customer_phone")
+  /// "center", "home" or "van".
+  place                String
+  /// Where the partner comes to. Empty for the center.
+  address              Json?
+  startsAt             DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime      @map("ends_at") @db.Timestamptz(3)
+  /// Sealed.
+  reason               String        @default("")
+  photos               String[]      @default([])
+  /// The partner answers before this, or it is declined.
+  replyBy              DateTime      @map("reply_by") @db.Timestamptz(3)
+  commissionBps        Int           @map("commission_bps")
+  /// The visit fee of the provider at booking.
+  visitFeePaise        Int           @map("visit_fee_paise")
+  /// "due", "paid" or "not_needed".
+  paymentStatus        String        @default("due") @map("payment_status")
+  paidOnlinePaise      Int           @default(0) @map("paid_online_paise")
+  paidCashPaise        Int           @default(0) @map("paid_cash_paise")
+  refundPaise          Int           @default(0) @map("refund_paise")
+  cancelReason         String        @default("") @map("cancel_reason")
+  checkedInAt          DateTime?     @map("checked_in_at") @db.Timestamptz(3)
+  isVaccinationChecked Boolean       @default(false) @map("is_vaccination_checked")
+  /// Written before grooming starts.
+  skinCheck            String        @default("") @map("skin_check")
+  beforePhotos         String[]      @default([]) @map("before_photos")
+  /// "illness", "aggression", "vaccination" or "other". Empty: not refused.
+  refusalReason        String        @default("") @map("refusal_reason")
+  completedAt          DateTime?     @map("completed_at") @db.Timestamptz(3)
+  /// Sealed.
+  visitNote            String        @default("") @map("visit_note")
+  /// Sealed.
+  prescription         String        @default("")
+  afterPhotos          String[]      @default([]) @map("after_photos")
+  nextVisitOn          DateTime?     @map("next_visit_on") @db.Date
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lines                PetBillLine[]
+
+  @@index([providerId, startsAt])
+  @@index([petId])
+  @@index([serviceId])
+  @@map("pet_bookings")
+}
+
+/// One line of the bill of a booking.
+model PetBillLine {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  orderId     String     @map("order_id") @db.Uuid
+  booking     PetBooking @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// "service", "add_on", "home_fee", "extra" or "discount".
+  kind        String
+  name        String
+  /// Below zero only for a discount.
+  amountPaise Int        @map("amount_paise")
+  /// "proposed", "approved" or "rejected". Only an extra waits for the owner's answer.
+  status      String     @default("approved")
+  answeredAt  DateTime?  @map("answered_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@map("pet_bill_lines")
+}
+
+/// The walk part of an order. The status, customer and total are in "orders".
+model PetWalk {
+  orderId            String         @id @map("order_id") @db.Uuid
+  order              Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// The walker. Empty until one takes it.
+  providerId         String?        @map("provider_id") @db.Uuid
+  provider           PetProvider?   @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// Walkers who gave it back. They are not asked again.
+  passedBy           String[]       @default([]) @map("passed_by") @db.Uuid
+  customerName       String         @map("customer_name")
+  customerPhone      String         @map("customer_phone")
+  minutes            Int
+  startsAt           DateTime       @map("starts_at") @db.Timestamptz(3)
+  address            Json
+  latitude           Float
+  longitude          Float
+  handlingNote       String         @default("") @map("handling_note")
+  /// Dogs of other homes may join only when both owners said yes.
+  allowsGroup        Boolean        @default(false) @map("allows_group")
+  /// Nobody took it by then: unfilled.
+  searchUntil        DateTime       @map("search_until") @db.Timestamptz(3)
+  startCode          String         @map("start_code")
+  startCodeAttempts  Int            @default(0) @map("start_code_attempts")
+  returnCode         String         @map("return_code")
+  returnCodeAttempts Int            @default(0) @map("return_code_attempts")
+  receivedAt         DateTime?      @map("received_at") @db.Timestamptz(3)
+  startedAt          DateTime?      @map("started_at") @db.Timestamptz(3)
+  returnedAt         DateTime?      @map("returned_at") @db.Timestamptz(3)
+  startPhoto         String         @default("") @map("start_photo")
+  returnPhoto        String         @default("") @map("return_photo")
+  returnNote         String         @default("") @map("return_note")
+  /// Counted at the return, so it stays when the route is deleted.
+  meters             Int            @default(0)
+  /// Set when a walker takes it.
+  commissionBps      Int            @default(0) @map("commission_bps")
+  visitFeePaise      Int            @map("visit_fee_paise")
+  /// "due", "paid" or "not_needed".
+  paymentStatus      String         @default("due") @map("payment_status")
+  paidOnlinePaise    Int            @default(0) @map("paid_online_paise")
+  paidCashPaise      Int            @default(0) @map("paid_cash_paise")
+  refundPaise        Int            @default(0) @map("refund_paise")
+  cancelReason       String         @default("") @map("cancel_reason")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pets               PetWalkPet[]
+  points             PetWalkPoint[]
+  events             PetWalkEvent[]
+
+  @@index([providerId, startsAt])
+  @@index([searchUntil])
+  @@map("pet_walks")
+}
+
+model PetWalkPet {
+  orderId String     @map("order_id") @db.Uuid
+  walk    PetWalk    @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  petId   String     @map("pet_id") @db.Uuid
+  pet     PetProfile @relation(fields: [petId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, petId])
+  @@index([petId])
+  @@map("pet_walk_pets")
+}
+
+/// Where a walk was. The owner reads it only during the walk, and it is deleted some days later. The time is part of the
+/// key, so a place that is sent twice is saved once.
+model PetWalkPoint {
+  orderId   String   @map("order_id") @db.Uuid
+  walk      PetWalk  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  at        DateTime @db.Timestamptz(3)
+  latitude  Float
+  longitude Float
+
+  @@id([orderId, at])
+  @@index([at])
+  @@map("pet_walk_points")
+}
+
+/// Toilet, water, a rest or a problem on a walk. The phone makes the id.
+model PetWalkEvent {
+  id      String   @id @db.Uuid
+  orderId String   @map("order_id") @db.Uuid
+  walk    PetWalk  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  kind    String
+  note    String   @default("")
+  at      DateTime @db.Timestamptz(3)
+
+  @@index([orderId, at])
+  @@map("pet_walk_events")
+}
+
+/// A lost or hurt pet, or a conflict. Our team works on it until it is closed.
+model PetIncident {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  /// The booking or the walk.
+  orderId    String    @map("order_id") @db.Uuid
+  providerId String?   @map("provider_id") @db.Uuid
+  /// The customer or partner account that called for help.
+  accountId  String    @map("account_id") @db.Uuid
+  /// "lost_pet", "injury", "bite", "conflict", "cruelty" or "other".
+  kind       String
+  note       String    @default("")
+  latitude   Float?
+  longitude  Float?
+  /// "open", "working" or "closed".
+  status     String    @default("open")
+  resolution String    @default("")
+  handledBy  String?   @map("handled_by") @db.Uuid
+  closedAt   DateTime? @map("closed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([orderId])
+  @@index([providerId])
+  @@map("pet_incidents")
+}
+
+/// What a customer said after a booking or a walk. One for each order.
+model PetReview {
+  orderId      String      @id @map("order_id") @db.Uuid
+  providerId   String      @map("provider_id") @db.Uuid
+  provider     PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  customerName String      @map("customer_name")
+  /// 1 to 5
+  rating       Int
+  comment      String      @default("")
+  /// A hidden review is not shown and no longer counts.
+  isHidden     Boolean     @default(false) @map("is_hidden")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([providerId, createdAt])
+  @@map("pet_reviews")
+}
+
+/// A payment to a provider that an admin made outside the platform and wrote down. Rows are never edited.
+model PetPayout {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  providerId  String      @map("provider_id") @db.Uuid
+  provider    PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  amountPaise Int         @map("amount_paise")
+  reference   String
+  note        String      @default("")
+  paidBy      String      @map("paid_by") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([providerId, createdAt])
+  @@map("pet_payouts")
+}
+
+/// Fees and time limits as one checked value, so a new setting needs no migration.
+model PetSetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("pet_settings")
+}

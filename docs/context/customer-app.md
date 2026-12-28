@@ -16,6 +16,7 @@
 - The logged-in user is remembered on the phone
 - The Food and Grocery cards open their modules, and the Mobility card opens rides, parcels and rental ([M01](modules/M01-mobility.md))
 - The Beauty card opens salons and booking ([M11](modules/M11-beauty.md)). Tried only in the browser preview with stand-in answers.
+- The Pet Care card opens vets, clinics, groomers and dog walks ([M08](modules/M08-pet-care.md))
 
 ## In progress
 
@@ -37,6 +38,8 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.
+- 2026-12-26, pet care developer: the Pet Care card opens its module (`built` in `App.tsx`). It needs the tables of `20261229090000_pet_care`. Seen in the browser preview, not on a phone.
 - 2026-12-26, rituRajsinghchouhan: the Beauty card opens the new Beauty module. It needs a backend with `/beauty` and its migration.
 - 2026-12-26, Ankit: a release build now clears the copied pictures first (`android/app/build.gradle`). App Builder keeps the build folder, so `banner-kitchen` from Grocery was there as .jpg and .webp, and the build failed. The Vendor and Driver apps do not have this yet.
 - 2026-12-26, ajaypanchal761: the Warehousing card shows a warehouse with a forklift and the badge "Warehousing". Before, it had a stethoscope and "Wellness". The picture has no words in it, because the card writes them.

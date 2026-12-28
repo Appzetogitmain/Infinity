@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { BeautyPartner } from './modules/beauty'
 import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
+import { PetCarePartner } from './modules/pet-care'
 
 /** Every kind of partner, in the order of the first screen. All but the first two are the id of their module. */
 export const partnerTypes = [
@@ -21,6 +22,7 @@ export type PartnerModuleProps = {
  * A kind without a component can already register: `src/apply` sends the details to the admins and shows their answer.
  */
 export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerModuleProps>>> = {
+  'pet-care': PetCarePartner,
   restaurant: Food,
   seller: GroceryPartner,
   beauty: BeautyPartner,

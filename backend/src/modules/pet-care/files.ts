@@ -1,0 +1,59 @@
+import { createHash } from 'node:crypto'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { uploadedFileSchema } from '@contracts/files'
+import { saveFile, storageRoot } from '@/core/media/files'
+import { ApiError } from '@/utils/ApiError'
+
+/** The first bytes of each file we keep. The name and the type a sender gives can say anything; the bytes cannot. */
+const formats = [
+  { extension: '.jpg', contentType: 'image/jpeg', at: 0, start: 'ffd8ff' },
+  { extension: '.png', contentType: 'image/png', at: 0, start: '89504e470d0a1a0a' },
+  { extension: '.webp', contentType: 'image/webp', at: 8, start: '57454250' },
+  { extension: '.pdf', contentType: 'application/pdf', at: 0, start: '255044462d' },
+] as const
+
+/** What the file really is, or undefined when it is none of the kinds we keep. */
+export const formatOfBytes = (bytes: Buffer) => formats.find(({ at, start }) => bytes.toString('hex', at, at + start.length / 2) === start)
+
+type Upload = { buffer: Buffer; originalname: string } | undefined
+
+/** A photo everyone may see, such as the front of a clinic. `folder` says what it is for. */
+export async function savePhoto(folder: 'pets' | 'providers', file: Upload) {
+  if (!file) throw ApiError.validation({ file: 'Choose a photo.' })
+  const format = formatOfBytes(file.buffer)
+  if (!format || format.extension === '.pdf') throw ApiError.validation({ file: 'Choose a JPG, PNG or WebP photo.' })
+  return uploadedFileSchema.parse({ path: await saveFile(`pet-care/${folder}`, file.buffer, format.extension) })
+}
+
+/* ---------- Private papers ---------- */
+
+/** Beside the public photos, not among them: nothing in here has an address. A paper is only read after a sign-in. */
+const privateRoot = path.join(storageRoot, 'private')
+const ours = /^pet-care\/providers\/[0-9a-f-]{36}\/[a-z_]+\/[0-9a-f]{32}\.(jpg|png|pdf)$/
+
+export function placeOf(filePath: string) {
+  if (!ours.test(filePath)) throw ApiError.notFound('Document')
+  return path.join(privateRoot, ...filePath.split('/'))
+}
+
+/** The sender's file name, made safe to show: no folders, no control characters, not too long. */
+export const fileLabel = (name: string) => (name.split(/[\\/]/).pop() ?? '').replace(/\p{Cc}/gu, '').trim().slice(0, 120) || 'document'
+
+/** Keeps a paper of a partner. Nothing the sender typed is in its path. Returns what the database stores. */
+export async function savePaper(providerId: string, kind: string, file: Upload) {
+  if (!file) throw ApiError.validation({ file: 'Choose a file.' })
+  const format = formatOfBytes(file.buffer)
+  if (!format || format.extension === '.webp') throw ApiError.validation({ file: 'Choose a JPG or PNG photo or a PDF.' })
+  const name = createHash('sha256').update(file.buffer).digest('hex').slice(0, 32) + format.extension
+  const filePath = ['pet-care/providers', providerId, kind, name].join('/')
+  const place = placeOf(filePath)
+  await mkdir(path.dirname(place), { recursive: true })
+  await writeFile(place, file.buffer)
+  return { filePath, fileName: fileLabel(file.originalname) }
+}
+
+/** A file that is missing already is no problem. */
+export const removePaper = (filePath: string) => rm(placeOf(filePath), { force: true }).catch(() => undefined)
+
+export const contentTypeOf = (filePath: string) => formats.find(({ extension }) => filePath.endsWith(extension))!.contentType

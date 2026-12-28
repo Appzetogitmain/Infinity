@@ -6,9 +6,9 @@ import { postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { holdsPlace, startingAt } from './fitness.flow'
-import { DAY, MINUTE, addDays, bookingRefund, bookingTotal, dayIn, entryProblem, membershipProblem, startOfDay } from './rules'
+import { DAY, MINUTE, addDays, bookingRefund, bookingTotal, dayIn, entryProblem, membershipProblem, missedProblem, startOfDay } from './rules'
 import { termOf } from './terms'
-import { lockSession, waitingInLine } from './sessions.service'
+import { daysBetween, lockSession, waitingInLine } from './sessions.service'
 
 /** Places in classes, and day passes. Every booking is an order of the module "fitness". */
 
@@ -105,6 +105,17 @@ export const list = async (scope: Scope, status?: BookingState) =>
       include: parts,
       orderBy: { startsAt: 'desc' },
       take: 200,
+    })
+  )
+
+/** The day passes of a venue that are paid, for its owner. The first day comes first. */
+export const dayPasses = async (venueId: string, days: { from: string; to: string }) =>
+  toDtos(
+    await db.fitnessBooking.findMany({
+      where: { venueId, kind: 'day_pass', startsAt: daysBetween(days), order: { status: { in: ['confirmed', 'checked_in', 'completed', 'no_show'] } } },
+      include: parts,
+      orderBy: [{ startsAt: 'asc' }, { createdAt: 'asc' }],
+      take: 500,
     })
   )
 
@@ -243,6 +254,13 @@ async function offerPlaces(tx: Tx, sessionId: string) {
     await tx.fitnessSession.update({ where: { id: sessionId }, data: { held: { increment: next.places } } })
   }
 }
+
+/** Offers what is free in one class now, such as after it got more places. */
+export const offerFree = (sessionId: string) =>
+  db.$transaction(async (tx) => {
+    await lockSession(tx, sessionId)
+    await offerPlaces(tx, sessionId)
+  })
 
 type Change = {
   to: BookingState
@@ -391,6 +409,17 @@ export async function checkIn(scope: Scope, id: string, actorId: string, isStaff
   })
 }
 
+/** The partner writes down that someone did not come, once entry to the class is closed. Nothing is given back. */
+export async function markMissed(scope: Scope, id: string, actorId: string) {
+  await confirmPaid(id)
+  const row = await find(scope, id)
+  if (row.order.status !== 'confirmed') throw ApiError.conflict('This booking is not confirmed.', 'NOT_CONFIRMED')
+  const problem = missedProblem(row, new Date())
+  if (problem) throw ApiError.conflict(problem, 'NOT_NOW')
+  await move(id, { to: 'no_show', actorId })
+  return get(scope, id)
+}
+
 /* ---------- Ratings ---------- */
 
 export async function review(customerId: string, id: string, input: z.infer<typeof reviewInputSchema>) {
@@ -435,6 +464,6 @@ export async function overdue(now = new Date()): Promise<(() => Promise<unknown>
     ...visited.map((id) => () => move(id, { to: 'completed' })),
     ...missed.map((id) => () => move(id, { to: 'no_show' })),
     ...orphans.map((id) => () => cancelFor('all', id, 'The class was cancelled.')),
-    ...freed.map(({ id }) => () => db.$transaction(async (tx) => { await lockSession(tx, id); await offerPlaces(tx, id) })),
+    ...freed.map(({ id }) => () => offerFree(id)),
   ]
 }

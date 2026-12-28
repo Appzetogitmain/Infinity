@@ -81,6 +81,12 @@ export function membershipProblem(term: Term, day: string) {
   return isFrozenOn(term, day) ? 'This membership is frozen.' : ''
 }
 
+/** Why the venue cannot write down yet that someone did not come. Empty when it can. */
+export function missedProblem({ kind, startsAt }: { kind: string; startsAt: Date }, now: Date) {
+  if (kind !== 'class') return 'A day pass can be used until the end of its day.'
+  return now.getTime() > startsAt.getTime() + LATE_ENTRY_MINUTES * MINUTE ? '' : `Wait until ${LATE_ENTRY_MINUTES} minutes after the start.`
+}
+
 /** Why nobody can come in with this booking now. Empty when they can. */
 export function entryProblem({ kind, startsAt, endsAt }: { kind: string; startsAt: Date; endsAt: Date }, now: Date) {
   const at = now.getTime()

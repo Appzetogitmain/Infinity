@@ -40,11 +40,21 @@ const venueRoutes = Router({ mergeParams: true })
     '/sessions/:id',
     send(async (req) => ({ session: await sessions.getOwn(venue(req), id(req)), bookings: await bookings.list({ sessionId: id(req) }) }))
   )
-  .patch('/sessions/:id', send((req) => sessions.change(venue(req), id(req), parse(p.changeSessionSchema, req.body))))
+  .patch(
+    '/sessions/:id',
+    send(async (req) => {
+      await sessions.change(venue(req), id(req), parse(p.changeSessionSchema, req.body))
+      // With more places the waitlist does not wait for the next sweep.
+      await bookings.offerFree(id(req))
+      return sessions.getOwn(venue(req), id(req))
+    })
+  )
   .post('/sessions/:id/cancel', send((req, res) => bookings.cancelSession(venue(req), id(req), reason(req), me(res))))
+  .get('/day-passes', send((req) => bookings.dayPasses(venue(req), parse(p.timetableSchema, req.query))))
   .get('/visits', send((req) => door.visitsToday(venue(req))))
   .post('/check-ins', send((req, res) => door.checkIn(venue(req), me(res), parse(p.checkInSchema, req.body).code), 201))
   .post('/bookings/:id/check-in', send((req, res) => door.markPresent(venue(req), me(res), id(req)), 201))
+  .post('/bookings/:id/no-show', send((req, res) => bookings.markMissed({ venueId: venue(req) }, id(req), me(res))))
   .post('/bookings/:id/cancel', send((req, res) => bookings.cancelFor({ venueId: venue(req) }, id(req), reason(req), me(res))))
 
 /** The owner of a gym or studio in the Vendor app. Mounted under /fitness/partner. */

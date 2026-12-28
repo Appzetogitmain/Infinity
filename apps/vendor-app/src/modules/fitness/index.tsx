@@ -9,6 +9,7 @@ import { api } from '../../api'
 import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text, Toasts } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { Classes, ClassForm, ClassPage } from './Classes'
+import { DayPassesPage } from './DayPasses'
 import { Door } from './Door'
 import { Home } from './Home'
 import { Members } from './Members'
@@ -105,6 +106,7 @@ function Owner({ user, onLogout }: { user: { phone: string; name: string }; onLo
 
   if (sheet?.name === 'class') return <ClassPage id={sheet.id} key={sheet.id} onBack={close} venue={venue} />
   if (sheet?.name === 'new-class') return <ClassForm onBack={close} onDone={close} venue={venue} />
+  if (sheet?.name === 'day-passes') return <DayPassesPage onBack={close} venue={venue} />
   if (sheet?.name === 'earnings') return <EarningsPage onBack={close} venue={venue} />
   if (sheet?.name === 'reviews') return <ReviewsPage onBack={close} venue={venue} />
 

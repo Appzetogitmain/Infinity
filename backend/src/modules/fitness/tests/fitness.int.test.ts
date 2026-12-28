@@ -128,6 +128,28 @@ describe('classes', () => {
     expect(await balance(a)).toBe(price)
   })
 
+  it('offers the new places of a bigger class at once', async () => {
+    const sessionId = await addClass(1, 26)
+    const [a, b] = [await person('customer'), await person('customer')]
+    await book(a, sessionId).expect(201)
+    const waiting = (await book(b, sessionId)).body.data.id
+    await call('patch', `/partner/venues/${venueId}/sessions/${sessionId}`, owner.auth, { capacity: 2, note: '', trainerName: 'Meera' }).expect(200)
+    expect((await call('get', `/bookings/${waiting}`, b.auth)).body.data.isOffered).toBe(true)
+  })
+
+  it('shows paid day passes to the owner only', async () => {
+    const a = await person('customer')
+    const day = dayIn(new Date())
+    const pass = await call('post', '/day-passes', a.auth, { venueId, day, expectedTotalPaise: 15_000, cautionRead: true }).expect(201)
+    const path = `/partner/venues/${venueId}/day-passes?from=${day}&to=${day}`
+    expect((await call('get', path, owner.auth).expect(200)).body.data).toEqual([])
+    await db.$transaction((tx) => onBookingPaid(tx, pass.body.data.id, 15_000))
+    await sweep()
+    expect((await call('get', path, owner.auth)).body.data).toMatchObject([{ id: pass.body.data.id, status: 'confirmed' }])
+    await call('get', path, (await person('partner')).auth).expect(404)
+    await call('post', `/partner/venues/${venueId}/bookings/${pass.body.data.id}/no-show`, owner.auth).expect(409)
+  })
+
   it('needs an introduction first', async () => {
     const sessionId = await addClass(3, 30, { category: 'crossfit', entry: 'after_introduction' })
     await book(await person('customer'), sessionId).expect(409)

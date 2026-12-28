@@ -4,14 +4,14 @@ import { planInputSchema, planSchema, reviewSchema } from '@shared/contracts/fit
 import type { PlanDto } from '@shared/contracts/fitness'
 import { earningsSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
-import { Building2, CreditCard, Dumbbell, Star, Wallet } from 'lucide-react-native'
+import { Building2, CreditCard, Dumbbell, Star, Ticket, Wallet } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Tag, Text, Toggle } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { dayOf, inForm, plural, rupees, showDay, toCount, toPaise } from './model'
 
-export type MorePage = 'plans' | 'earnings' | 'reviews' | 'details' | 'new-venue'
+export type MorePage = 'plans' | 'day-passes' | 'earnings' | 'reviews' | 'details' | 'new-venue'
 
 export function More({ venue, onOpen, children }: { venue: OwnedVenueDto; onOpen: (page: MorePage) => void; children: ReactNode }) {
   return (
@@ -19,6 +19,7 @@ export function More({ venue, onOpen, children }: { venue: OwnedVenueDto; onOpen
       <Heading>Your business</Heading>
       <Box>
         <MenuRow icon={CreditCard} onPress={() => onOpen('plans')} sub="Membership prices, freeze days and rules" title="Plans" />
+        <MenuRow icon={Ticket} onPress={() => onOpen('day-passes')} sub="Who comes with a day pass, and who came" title="Day passes" />
         <MenuRow icon={Wallet} onPress={() => onOpen('earnings')} sub="What you earned, what is due and payouts" title="Earnings" />
         <MenuRow
           icon={Star}
@@ -164,6 +165,25 @@ export function EarningsPage({ venue, onBack }: { venue: OwnedVenueDto; onBack: 
           </Box>
           {data.laterPaise > 0 && (
             <Text tone="muted">{rupees(data.laterPaise)} of memberships is earned in the coming months, one month at a time, before commission.</Text>
+          )}
+          {data.plans.length > 0 && (
+            <>
+              <Heading>Memberships by plan</Heading>
+              <Box>
+                {data.plans.map((plan) => (
+                  <Row key={plan.name}>
+                    <Fill>
+                      <Strong>{plan.name}</Strong>
+                      <Text size="caption" tone="muted">
+                        {plan.sold} sold{plan.laterPaise ? ` · ${rupees(plan.laterPaise)} in the coming months` : ''}
+                      </Text>
+                    </Fill>
+                    <Strong>{rupees(plan.earnedPaise)}</Strong>
+                  </Row>
+                ))}
+                <Text size="caption" tone="muted">Before commission.</Text>
+              </Box>
+            </>
           )}
           <Heading>Payouts</Heading>
           {data.payouts.length === 0 && <Empty icon={Wallet}>No payouts yet.</Empty>}

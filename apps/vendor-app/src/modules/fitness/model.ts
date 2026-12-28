@@ -1,5 +1,8 @@
 import type { BookingDto, MembershipDto } from '@shared/contracts/fitness'
 
+/** The same as LATE_ENTRY_MINUTES in the contract. Tests read this file without the contracts. */
+const LATE_ENTRY_MINUTES = 10
+
 /** ₹1,200, or ₹1,200.50 when there are paise. */
 export function rupees(paise: number) {
   const [whole = '0', part] = (Math.abs(paise) / 100).toFixed(paise % 100 ? 2 : 0).split('.')
@@ -29,9 +32,16 @@ const inIndia = (at: Date) => new Date(at.getTime() + INDIA)
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-/** The next days as "2026-12-24", today first. */
-export const nextDays = (count: number, now = new Date()) =>
-  Array.from({ length: count }, (_, i) => inIndia(new Date(now.getTime() + i * DAY)).toISOString().slice(0, 10))
+/** Days in a row as "2026-12-24". They start today, or `skip` days from today: -7 is a week ago. */
+export const nextDays = (count: number, now = new Date(), skip = 0) =>
+  Array.from({ length: count }, (_, i) => inIndia(new Date(now.getTime() + (skip + i) * DAY)).toISOString().slice(0, 10))
+/** Seven days. Week 0 starts today, week -1 is the seven days before. */
+export const weekFrom = (week: number, now = new Date()) => nextDays(7, now, week * 7)
+/** The first class can be 90 days ahead, and be repeated for 11 more weeks. */
+export const FIRST_CLASS_WEEKS = 12
+export const TIMETABLE_WEEKS = FIRST_CLASS_WEEKS + 11
+/** How far back the attendance of old classes can be read. */
+export const PAST_WEEKS = 12
 /** "2026-12-24" → "Thu 24 Dec" */
 export function showDay(day: string) {
   const at = new Date(`${day}T00:00:00Z`)
@@ -61,6 +71,8 @@ const bookingLabels: Record<BookingDto['status'], [string, Tone]> = {
   expired: ['Expired', 'neutral'],
   cancelled: ['Cancelled', 'neutral'],
 }
+/** Entry closes this long after the start. From then on someone can be written down as absent. */
+export const canBeMissed = (startsAt: string, now = new Date()) => now.getTime() > Date.parse(startsAt) + LATE_ENTRY_MINUTES * 60_000
 export const describeBooking = (status: BookingDto['status']) => bookingLabels[status]
 const memberLabels: Record<MembershipDto['status'], [string, Tone]> = {
   awaiting_payment: ['Paying now', 'warning'],

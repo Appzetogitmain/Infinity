@@ -50,6 +50,7 @@ export type ChangeSession = z.infer<typeof changeSessionSchema>
 
 /** Customers read the reason and get all their money back. */
 export const cancelSessionSchema = z.object({ reason: text(300).min(3, 'Tell the customers why.') })
+/** From one day to another, both counted in. For the timetable and for day passes. */
 export const timetableSchema = z.object({ from: daySchema, to: daySchema })
 
 export const rosterSchema = z.object({ session: sessionSchema, bookings: z.array(bookingSchema) })
@@ -81,6 +82,12 @@ export const venueSummarySchema = z.object({
 })
 export type VenueSummary = z.infer<typeof venueSummarySchema>
 
+/** What one plan brought in, before commission. Members who bought it under the same name are counted together. */
+export const planEarningsSchema = z.object({
+  name: z.string(), sold: z.number().int(), earnedPaise: z.number().int(), laterPaise: z.number().int(),
+})
+export type PlanEarnings = z.infer<typeof planEarningsSchema>
+
 export const payoutSchema = z.object({
   id: z.uuid(), amountPaise: z.number().int(), reference: z.string(), note: z.string(), createdAt: z.iso.datetime(),
 })
@@ -97,5 +104,7 @@ export const earningsSchema = z.object({
   paidPaise: z.number().int(),
   duePaise: z.number().int(),
   payouts: z.array(payoutSchema),
+  /** The memberships above, plan by plan. The one that earned most comes first. */
+  plans: z.array(planEarningsSchema).default([]),
 })
 export type Earnings = z.infer<typeof earningsSchema>

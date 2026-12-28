@@ -1,5 +1,5 @@
 import type { AdminSummary, RecordPayout, VenueMoney } from '@contracts/fitness/admin'
-import type { Earnings, VenueSummary } from '@contracts/fitness/partner'
+import type { Earnings, PlanEarnings, VenueSummary } from '@contracts/fitness/partner'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
@@ -10,11 +10,11 @@ import { termOf } from './terms'
 
 /** What venues earned and were paid, and the figures of the two dashboards. */
 
-type Sums = { classes: number; dayPasses: number; memberships: number; commission: number; later: number; paid: number }
+type Sums = { classes: number; dayPasses: number; memberships: number; commission: number; later: number; paid: number; plans: Map<string, PlanEarnings> }
 
 /** Counted from the sales themselves every time, so it can never drift away from them. */
 async function sumsOf(venueIds: string[], client: Prisma.TransactionClient = db) {
-  const sums = new Map(venueIds.map((id) => [id, { classes: 0, dayPasses: 0, memberships: 0, commission: 0, later: 0, paid: 0 } satisfies Sums as Sums]))
+  const sums = new Map(venueIds.map((id) => [id, { classes: 0, dayPasses: 0, memberships: 0, commission: 0, later: 0, paid: 0, plans: new Map() } satisfies Sums as Sums]))
   if (!venueIds.length) return sums
   const [bookings, memberships, payouts] = await Promise.all([
     // A place is earned when it is over, also when nobody came or it was cancelled too late.
@@ -42,7 +42,10 @@ async function sumsOf(venueIds: string[], client: Prisma.TransactionClient = db)
     const earned = isEnded ? totalPaise - row.refundPaise : membershipEarned({ ...termOf(row), totalPaise, joiningFeePaise: row.joiningFeePaise, months: row.months }, today)
     sum.memberships += earned
     sum.commission += share(earned, row.commissionBps)
-    if (!isEnded) sum.later += totalPaise - earned
+    const later = isEnded ? 0 : totalPaise - earned
+    sum.later += later
+    const plan = sum.plans.get(row.planName) ?? { name: row.planName, sold: 0, earnedPaise: 0, laterPaise: 0 }
+    sum.plans.set(row.planName, { ...plan, sold: plan.sold + 1, earnedPaise: plan.earnedPaise + earned, laterPaise: plan.laterPaise + later })
   }
   for (const { venueId, _sum } of payouts) sums.get(venueId)!.paid = _sum.amountPaise ?? 0
   return sums
@@ -61,6 +64,7 @@ export async function earnings(venueId: string): Promise<Earnings> {
   const sum = sums.get(venueId)!
   return {
     classesPaise: sum.classes, dayPassesPaise: sum.dayPasses, membershipsPaise: sum.memberships, laterPaise: sum.later, ...totals(sum),
+    plans: [...sum.plans.values()].sort((a, b) => b.earnedPaise - a.earnedPaise || b.laterPaise - a.laterPaise),
     payouts: payouts.map(({ id, amountPaise, reference, note, createdAt }) => ({ id, amountPaise, reference, note, createdAt: createdAt.toISOString() })),
   }
 }
@@ -77,7 +81,8 @@ export async function summary(venueId: string): Promise<VenueSummary> {
     db.fitnessVisit.count({ where: { venueId, createdAt: day } }),
     members('active'),
     members('frozen'),
-    members('active', { endDay: { gte: toDate(today), lte: toDate(addDays(today, 7)) } }),
+    // Today is the first of the 7 days, as in "days left" on the Members page.
+    members('active', { endDay: { gte: toDate(today), lte: toDate(addDays(today, 6)) } }),
   ])
   return { classesToday, bookingsToday, visitsToday, activeMembers, frozenMembers, endingSoon }
 }

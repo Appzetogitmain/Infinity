@@ -20,6 +20,22 @@ test('days and times are those of India', () => {
   assert.equal(m.momentOf('2026-12-24', '06:30'), '2026-12-24T01:00:00.000Z')
 })
 
+test('weeks follow each other, before and after today', () => {
+  const now = new Date('2026-12-31T18:30:00Z')
+  assert.deepEqual([m.weekFrom(0, now)[0], m.weekFrom(0, now)[6]], ['2027-01-01', '2027-01-07'])
+  assert.equal(m.weekFrom(1, now)[0], '2027-01-08')
+  assert.equal(m.weekFrom(-1, now)[6], '2026-12-31')
+  // The last repeat of a class that starts on the last allowed day can still be opened.
+  assert.ok(m.weekFrom(m.TIMETABLE_WEEKS, now).at(-1) >= m.nextDays(1, now, 90 + 11 * 7)[0])
+  assert.ok(m.weekFrom(m.FIRST_CLASS_WEEKS, now).at(-1) >= m.nextDays(1, now, 90)[0])
+})
+
+test('someone is absent only after entry closed', () => {
+  const start = '2026-12-24T10:00:00.000Z'
+  assert.equal(m.canBeMissed(start, new Date('2026-12-24T10:10:00Z')), false)
+  assert.equal(m.canBeMissed(start, new Date('2026-12-24T10:10:01Z')), true)
+})
+
 test('the list of a class starts with those who come, then the waitlist in order', () => {
   const one = (id, status, waitlistNumber = null) => ({ id, status, waitlistNumber, createdAt: id })
   const sorted = m.sortRoster([one('a', 'cancelled'), one('b', 'waitlisted', 2), one('c', 'waitlisted', 1), one('d', 'confirmed'), one('e', 'awaiting_payment')])

@@ -78,11 +78,16 @@ async function own(venueId: string, id: string) {
 }
 export const getOwn = async (venueId: string, id: string) => sessionDto(await own(venueId, id))
 
-export async function timetable(venueId: string, { from, to }: { from: string; to: string }) {
+/** The moments from the start of one day to the end of another. */
+export function daysBetween({ from, to }: { from: string; to: string }) {
   if (to < from) throw ApiError.validation({ to: 'The last day is before the first day.' })
   if (daysFrom(from, to) > LONGEST_VIEW) throw ApiError.validation({ to: `Choose at most ${LONGEST_VIEW} days.` })
+  return { gte: startOfDay(from), lt: new Date(startOfDay(to).getTime() + DAY) }
+}
+
+export async function timetable(venueId: string, days: { from: string; to: string }) {
   const rows = await db.fitnessSession.findMany({
-    where: { venueId, startsAt: { gte: startOfDay(from), lt: new Date(startOfDay(to).getTime() + DAY) } },
+    where: { venueId, startsAt: daysBetween(days) },
     include: parts, orderBy: { startsAt: 'asc' }, take: 1000,
   })
   return rows.map(sessionDto)

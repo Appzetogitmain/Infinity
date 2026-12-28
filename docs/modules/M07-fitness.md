@@ -58,6 +58,7 @@ Release 1 of the PRD: F01 Gym, F03 Yoga (at a studio), F04 Zumba and F07 Fitness
 - **Payment.** A place or a membership is held for 10 minutes. Money that arrives later goes to the customer's balance. All refunds go to the balance.
 - **Cancelling a class or a day pass.** Everything back until 4 hours before the class, or before midnight at the start of the day of a pass. Nothing after that. When the venue cancels, always everything.
 - **Memberships.** A freeze moves the last day by the same number of days and cancels the classes booked with it. After the first day the plan decides whether unused days are given back; the customer reads it before paying. An admin can always end one with the unused days given back.
+- **Attendance.** The partner can mark someone present until the class is over, and as absent once entry closed, 10 minutes after the start. Whoever is still "confirmed" at the end becomes "no_show". A day pass can also be let in from the page "Day passes", without a code.
 - **Entry.** A 6-digit code from the customer's app. It works once and for a minute, and is kept in Redis.
 - **Earnings.** Classes and day passes count when used. A membership is earned month by month, so there is money if a venue closes. An admin pays by bank or UPI and writes it down.
 - **Health.** The customer ticks a note before buying. No health answers are stored.

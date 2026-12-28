@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/config/database'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
-import { acceptOffer, bookingDue, cancelFor, cancelOwn, checkIn, onBookingPaid } from '../bookings.service'
+import { acceptOffer, bookingDue, cancelFor, cancelOwn, checkIn, markMissed, offerFree, onBookingPaid } from '../bookings.service'
 import { HOUR, MINUTE } from '../rules'
 
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
@@ -13,15 +13,16 @@ vi.mock('@/config/database', () => ({
     fitnessSession: { findUniqueOrThrow: vi.fn(), update: vi.fn() },
     fitnessVisit: { create: vi.fn() },
     $queryRaw: vi.fn(),
+    $transaction: vi.fn((run: (tx: unknown) => unknown) => run(db)),
   },
 }))
 
 const soon = (ms: number) => new Date(Date.now() + ms)
 
 /** Asha's booking of two places for Rs 400, in a class for 2 that is full. */
-function holds(status: string, { inMs = 24 * HOUR, paymentStatus = 'paid', deadlineAt = null as Date | null, waiting = [] as { orderId: string; places: number }[] } = {}) {
+function holds(status: string, { inMs = 24 * HOUR, paymentStatus = 'paid', deadlineAt = null as Date | null, waiting = [] as { orderId: string; places: number }[], capacity = 2 } = {}) {
   const startsAt = soon(inMs)
-  const session = { id: 's1', name: 'Zumba', category: 'zumba', trainerName: 'Meera', note: '', status: 'scheduled', capacity: 2, startsAt, endsAt: new Date(startsAt.getTime() + HOUR) }
+  const session = { id: 's1', name: 'Zumba', category: 'zumba', trainerName: 'Meera', note: '', status: 'scheduled', capacity, startsAt, endsAt: new Date(startsAt.getTime() + HOUR) }
   const row = {
     orderId: 'o1', kind: 'class', venueId: 'v1', sessionId: 's1', membershipId: null, guests: ['Ravi'], places: 2, startsAt, endsAt: session.endsAt,
     paymentStatus, deadlineAt, refundPaise: 0, cancelReason: '', createdAt: new Date(), customerName: 'Asha', customerPhone: '', review: null, session, venue: {},
@@ -92,6 +93,12 @@ describe('the waitlist', () => {
     expect(offered()).toEqual([])
     expect(group.held()).toBe(0)
   })
+  it('is offered the new places when a class gets bigger', async () => {
+    const bigger = holds('confirmed', { waiting: [{ orderId: 'one', places: 1 }, { orderId: 'two', places: 1 }], capacity: 3 })
+    await offerFree('s1')
+    expect(offered()).toEqual(['one'])
+    expect(bigger.held()).toBe(3)
+  })
   it('cannot take an offer that ended or was never made', async () => {
     for (const deadlineAt of [null, soon(-1000)]) {
       holds('waitlisted', { paymentStatus: 'due', deadlineAt })
@@ -117,6 +124,16 @@ describe('paying and coming in', () => {
     expect(vi.mocked(db.fitnessBooking.updateMany).mock.calls[0]![0].where).toEqual({
       orderId: 'o1', paymentStatus: 'due', order: { status: 'awaiting_payment', totalPaise: 40_000 },
     })
+  })
+  it('writes down who did not come once entry is closed, and gives nothing back', async () => {
+    holds('confirmed', { inMs: -9 * MINUTE })
+    await expect(markMissed({ venueId: 'v1' }, 'o1', 'boss')).rejects.toMatchObject({ code: 'NOT_NOW' })
+    holds('confirmed', { inMs: -11 * MINUTE })
+    await markMissed({ venueId: 'v1' }, 'o1', 'boss')
+    expect(vi.mocked(changeOrderStatus).mock.calls.at(-1)![0].to).toBe('no_show')
+    expect(refunded()).toBe(0)
+    holds('checked_in', { inMs: -11 * MINUTE })
+    await expect(markMissed({ venueId: 'v1' }, 'o1', 'boss')).rejects.toMatchObject({ code: 'NOT_CONFIRMED' })
   })
   it('lets a late person in only when the partner marks them', async () => {
     holds('confirmed', { inMs: -20 * MINUTE })

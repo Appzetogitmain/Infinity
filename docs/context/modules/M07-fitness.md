@@ -19,6 +19,7 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 - Let GitHub run `tests/fitness.int.test.ts`, the first run on a real database
 - Tell customers by push when a place on the waitlist opens. Today they only see it in the app
 - A QR code that the partner scans. Today the customer reads out a 6-digit code
+- Needs new columns or tables, so ask first: free cancellation and a message when the trainer changes, and closing a gym for repairs, which moves the end of every membership
 - Online yoga, entry without internet, upgrading a plan, choosing a machine in Pilates, penalties for missed classes
 - Uploading photos and documents in the Vendor app. A photo is a link for now
 
@@ -30,6 +31,7 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
 ## Log
 
+- 2026-12-27, ratneshranve: Vendor app: the timetable opens 12 weeks back and 23 weeks ahead (it stopped after 14 days, so repeated classes could not be opened or cancelled), a page "Day passes" with "Let in", "Did not come" in the list of a class once entry is closed, and memberships by plan on Earnings. "Ending in 7 days" on Home now counts the same as Members. More places in a class are offered to the waitlist at once. No new tables. Unit tests pass; new database tests wait for GitHub. The new pages were not looked at on a screen.
 - 2026-12-26, ratneshranve: new Classes page in the Customer app after a design from ratneshranve: month, days, calendar, search, filter, sort, and cards with a photo that show what is already booked. Each activity now has a third picture, `photo`, which an admin can change; `seed.ts` fills missing ones. Yoga, Zumba and CrossFit are cut from that design, the others are from Unsplash.
 - 2026-12-26, ratneshranve: new first page of Fitness in the Customer app after a design from ratneshranve, in teal and lime in place of violet: next booking, activities, places as cards, filter, map and hearts (kept on the phone only). The activities come from the server (`GET /fitness/activities`) and an admin changes their names, pictures and order on "Activities & Pictures". They are one row of `app_settings` (`FITNESS_ACTIVITIES`), so there is no new table; the row is in `infinity_dev`. **Each server keeps its own picture files: run `seed.ts` once on the live server after the deploy**, or the tiles there stay grey. The pictures in `images` were cut from that design, which looks computer-made; Aerobics is from Unsplash. Confirm that we may use them before the launch.
 - 2026-12-26, ratneshranve: applied `20261228090000_fitness` to `infinity_dev` with `db:deploy`, before the merge to `main` and without a backup of its own; ratneshranve reports that Ankit approved the tables. It only added 8 empty tables. Then added the sample gyms, plans and classes. No bookings or payments were made up.

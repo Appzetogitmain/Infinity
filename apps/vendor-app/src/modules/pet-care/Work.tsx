@@ -21,6 +21,7 @@ import { EarningsPage } from './Earnings'
 import { HoursPage, ServiceForm, Services } from './Services'
 import { CalendarPage, SpacesPage, StayCard, StayPage, Stays } from './Stays'
 import { WalkCard, WalkPage, Walks } from './Walks'
+import { GetReady } from './Welcome'
 import { featuresOf, partnerFeatures } from './features'
 import { addDays, isOpen, isStaying, isTracked, today } from './model'
 import { useTracking } from './tracking'
@@ -154,6 +155,7 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
       {tab === 'home' && (
         <>
           {about}
+          <GetReady onHours={() => setOver({ name: 'hours' })} onServices={() => setOver({ name: 'service' })} onSpaces={() => setOver({ name: 'spaces' })} path={path} provider={provider} />
           <Accepting onChanged={onChanged} provider={provider} />
           {summary.data && (
             <Box>

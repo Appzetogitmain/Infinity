@@ -2,7 +2,7 @@
 
 Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
-**Status:** In progress. All 15 features are built. [Release 1](../../modules/M08-pet-care.md#release-1-plan) and everything after it are on `main`. The push messages to customers wait on the branch `feature/M08-pet-care-notifications`. Nothing works with the real server until the five migrations run there. [How to test it](../../modules/M08-pet-care-testing.md).
+**Status:** In progress. All 15 features are built. [Release 1](../../modules/M08-pet-care.md#release-1-plan) and everything after it are on `main`. The new look and the pet-free browsing wait on the branch `feature/M08-pet-care-look`; the server has to be deployed for the second one. [How to test it](../../modules/M08-pet-care-testing.md).
 
 ## Done
 
@@ -17,6 +17,8 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 - Food and accessories from several sellers, with allergy, size and date warnings, batches, returns and exchanges, and stopping a batch
 - Pet transport with checked vehicles, codes, a live map, another vehicle, and bringing the pet back
 - Photo sessions, adoption with review of every listing, insurance as a referral with consent, and visits of vets to farm animals that also work without a network
+- The Customer app opens Pet Care with every service for everybody, after a design given on 2026-12-28 (teal, `Home.tsx` and `Services.tsx`), with a bar at the bottom (Home, Services, Bookings, Shop, Profile). The pet is asked for only when something is booked or bought, with four answers, and the booking goes on after it
+- The Vendor app welcomes a new partner first, asks in two or three short steps with the answers of the sign-up filled in, and shows how far the approval is. Prices, fees and hours come after the approval
 - A job each minute for the time limits
 - Push messages to customers at each important step of every feature, also when a time limit ends something. All words are in `notices.ts`. They hold no names, addresses, codes, amounts or health details, and nobody is told what they did themselves
 - Unit tests of the rules and of whole journeys (`backend/src/modules/pet-care/tests`). They use a stand-in for the database (`memory-db.ts`)
@@ -46,6 +48,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 ## Log
 
+- 2026-12-28, pet care developer: new look of the Customer app, no pet needed to look around, and a shorter start for partners. `petId` is now optional in the searches of stays, shop products and photographers. No table changed. Most pictures are cut out of the design, and the pet care developer confirmed they may be used (`images/CREDITS.md`).
 - 2026-12-28, pet care developer: customers get a push at each important step. No table, contract, app or core file changed. A new status needs its words in `notices.ts`; a test fails when the end of an order has none.
 - 2026-12-28, pet care developer: built packs, sitting, training, shop, transport, photography, adoption, insurance and farm animals, with the migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest`, which only add. Each feature plugs in with one `<feature>.feature.ts`. After pulling, run `npx prisma generate` in `backend`.
 - 2026-12-28, pet care developer: built daycare (step 10 of Release 2) with the migration `20261231090000_pet_daycare`, which adds one table and one column.

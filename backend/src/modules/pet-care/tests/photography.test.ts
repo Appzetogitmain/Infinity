@@ -178,6 +178,8 @@ describe('finding and asking', () => {
     const find = async (more = '') => photographerCardSchema.array().parse((await call('asha', 'get', `/photographers?petId=${dog}&latitude=22.72&longitude=75.86${more}`)).data)
     expect(await find('&place=outdoor&style=action')).toMatchObject([{ id: lens, packages: 1, fromPaise: PRICE, photos: ['/files/public/pet-care/providers/a.jpg'] }])
     expect(await find('&place=outdoor&style=festive')).toEqual([])
+    // Someone without a pet can look around too.
+    expect((await call('ravi', 'get', '/photographers?latitude=22.72&longitude=75.86')).data).toMatchObject([{ id: lens }])
     const page = photographerPageSchema.parse((await call('asha', 'get', `/photographers/${lens}`)).data)
     expect([page.packages.length, page.portfolio.length, page.terms.advanceBps]).toEqual([3, 1, 3_000])
   })

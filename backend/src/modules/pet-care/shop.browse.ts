@@ -54,18 +54,18 @@ const offersOf = ({ category, variants }: SoldProduct, minDaysLeft: number) =>
   }))
 
 export async function browse(customerId: string, { petId, kind, category, search, sort }: z.infer<typeof browseProductsSchema>): Promise<ProductCard[]> {
-  const [pet, { shop }] = await Promise.all([petFacts(customerId, petId), getSettings()])
+  const [pet, { shop }] = await Promise.all([petId ? petFacts(customerId, petId) : null, getSettings()])
   const kinds = { food: [...foodCategories], accessory: [...accessoryCategories] }
   const named = { contains: search, mode: 'insensitive' as const }
   const rows = await db.petProduct.findMany({
     where: {
-      status: 'approved', species: { has: pet.species },
+      status: 'approved', ...(pet ? { species: { has: pet.species } } : {}),
       AND: [...(kind ? [{ category: { in: kinds[kind] } }] : []), ...(category ? [{ category }] : []), ...(search ? [{ OR: [{ name: named }, { brand: named }] }] : [])],
     },
     include: soldParts(), orderBy: { createdAt: 'desc' }, take: 500,
   })
   const day = today()
-  const cards = rows.filter((row) => isFor(row, pet, day)).flatMap((row): ProductCard[] => {
+  const cards = rows.filter((row) => !pet || isFor(row, pet, day)).flatMap((row): ProductCard[] => {
     const offers = offersOf(row, shop.minDaysLeft).flatMap((one) => one.offers)
     const first = [...offers].sort((a, b) => a.pricePaise - b.pricePaise)[0]
     if (!first) return []
@@ -84,9 +84,9 @@ export async function browse(customerId: string, { petId, kind, category, search
   return cards.sort((a, b) => by(a, b) || a.name.localeCompare(b.name))
 }
 
-export async function productPage(customerId: string, id: string, petId: string): Promise<ProductPage> {
+export async function productPage(customerId: string, id: string, petId?: string): Promise<ProductPage> {
   const [pet, { shop }, row, note] = await Promise.all([
-    petFacts(customerId, petId), getSettings(), db.petProduct.findFirst({ where: { id, status: 'approved' }, include: soldParts() }), validNote(petId),
+    petId ? petFacts(customerId, petId) : null, getSettings(), db.petProduct.findFirst({ where: { id, status: 'approved' }, include: soldParts() }), petId ? validNote(petId) : null,
   ])
   if (!row) throw ApiError.notFound('Product')
   const offers = offersOf(row, shop.minDaysLeft)
@@ -96,7 +96,7 @@ export async function productPage(customerId: string, id: string, petId: string)
   return {
     product: productDto(row), offers, soonBefore, needsVetNote, vetNote: needsVetNote && note ? noteDto(note) : null,
     warnings: warningsFor(row, sizes, pet, null, soonBefore),
-    ...suggestSize(row.category as ProductCategory, sizes, pet),
+    ...(pet ? suggestSize(row.category as ProductCategory, sizes, pet) : { suggestion: null, missing: null }),
   }
 }
 

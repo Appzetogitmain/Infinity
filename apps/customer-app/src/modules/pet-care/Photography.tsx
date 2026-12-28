@@ -2,16 +2,15 @@ import { useCallback, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { photographerCardSchema, shootCardSchema, shootPlaceNames, shootPlaces, shootStyleNames, shootStyles } from '@shared/contracts/pet-care/photography'
 import type { PhotographerCard, ShootPlace, ShootStyle } from '@shared/contracts/pet-care/photography'
-import { speciesNames } from '@shared/contracts/pet-care'
-import type { PetDto } from '@shared/contracts/pet-care'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import type { FeatureProps } from './features'
 import { showKm, showTime } from './model'
-import { Body, Btn, Chip, Failed, Header, Loading, Notice, Photos, Pick, Press, SectionHead, Stars, Stack, StatusPill, Words, box, icons, text } from './parts'
+import { Body, Btn, Chip, Failed, Header, Loading, Notice, Photos, Pick, Press, SectionHead, Stars, Stack, StatusPill, Words, box, icons, kindOf, text } from './parts'
 import { AskShoot, Photographer } from './PhotographyAsk'
 import { ChoosePhotos, FinalPhotos } from './PhotographyPhotos'
 import { stageWords } from './PhotographyParts'
@@ -33,10 +32,8 @@ export function PhotographyPages(props: FeatureProps) {
   return (
     <Stack
       back={back}
-      first={(isInFront) => (startId ? shoot(startId, onBack) : pet ? (
-        <FindPhotographer {...props} isInFront={isInFront} onPhotographer={(id) => open({ id, name: 'photographer' })} onShoot={(id) => open({ id, name: 'shoot' })} pet={pet} />
-      ) : (
-        <><Header onBack={onBack} title="Photo session" /><Notice action={{ label: 'Add a pet', onPress: onAddPet }} body="The photographer wants to know who comes." title="Add your pet first" /></>
+      first={(isInFront) => (startId ? shoot(startId, onBack) : (
+        <FindPhotographer {...props} isInFront={isInFront} onPhotographer={(id) => open({ id, name: 'photographer' })} onShoot={(id) => open({ id, name: 'shoot' })} />
       ))}
       onClose={onBack}
       pages={pages}
@@ -45,7 +42,7 @@ export function PhotographyPages(props: FeatureProps) {
         if (page.name === 'choose') return <ChoosePhotos id={page.id} onBack={back} onChanged={onChanged} user={user} />
         if (page.name === 'photos') return <FinalPhotos id={page.id} onBack={back} user={user} />
         if (page.name === 'photographer') return <Photographer id={page.id} onAsk={(packageId) => open({ id: page.id, name: 'ask', packageId })} onBack={back} />
-        if (!pet) return <><Header onBack={back} title="Photo session" /><Notice action={{ label: 'Add a pet', onPress: onAddPet }} body="The photographer wants to know who comes." title="Add your pet first" /></>
+        if (!pet) return <><Header onBack={back} title="Photo session" /><Notice action={{ label: 'Add a pet', onPress: onAddPet }} body="The photographer wants to know who comes." title="Who is in the photos?" /></>
         return (
           <AskShoot
             address={props.address}
@@ -71,17 +68,18 @@ const loadShoots = () => api('/pet-care/shoots', z.array(shootCardSchema))
 
 /** The sessions of this customer, and the photographers near the address. */
 function FindPhotographer({ pet, pets, near, isInFront, onPetId, onAddress, onBack, onPhotographer, onShoot }: FeatureProps & {
-  pet: PetDto; isInFront: boolean; onPhotographer: (id: string) => void; onShoot: (id: string) => void
+  isInFront: boolean; onPhotographer: (id: string) => void; onShoot: (id: string) => void
 }) {
   const [place, setPlace] = useState<ShootPlace | 'any'>('any')
   const [style, setStyle] = useState<ShootStyle | 'any'>('any')
   const [isAll, setAll] = useState(false)
+  const petId = pet?.id
   const [latitude, longitude] = [near?.latitude, near?.longitude]
   const find = useCallback(async (): Promise<PhotographerCard[]> => {
     if (latitude === undefined || longitude === undefined) return []
     const more = `${place === 'any' ? '' : `&place=${place}`}${style === 'any' ? '' : `&style=${style}`}`
-    return api(`/pet-care/photographers?petId=${pet.id}&latitude=${latitude}&longitude=${longitude}${more}`, z.array(photographerCardSchema))
-  }, [latitude, longitude, pet.id, place, style])
+    return api(`/pet-care/photographers?${petId ? `petId=${petId}&` : ''}latitude=${latitude}&longitude=${longitude}${more}`, z.array(photographerCardSchema))
+  }, [latitude, longitude, petId, place, style])
   const found = useLoad(find)
   const mine = useLoad(loadShoots, isInFront ? 15_000 : 0, 'pet-care/shoots')
   const shoots = mine.data ?? []
@@ -90,9 +88,10 @@ function FindPhotographer({ pet, pets, near, isInFront, onPetId, onAddress, onBa
     <>
       <Header onBack={onBack} title="Photo session" />
       <Body>
+        <Cover about="In a studio, at home or outdoors, with edited photos" picture="photography" title="Pictures you keep" />
         {pets.length > 1 && (
           <ScrollView contentContainerStyle={box.chips} horizontal showsHorizontalScrollIndicator={false} style={box.bleed}>
-            {pets.map((one) => <Chip key={one.id} label={one.name} on={one.id === pet.id} onPress={() => onPetId(one.id)} />)}
+            {pets.map((one) => <Chip key={one.id} label={one.name} on={one.id === petId} onPress={() => onPetId(one.id)} />)}
           </ScrollView>
         )}
         {shoots.length > 0 && <SectionHead title="Your sessions" />}
@@ -111,7 +110,7 @@ function FindPhotographer({ pet, pets, near, isInFront, onPetId, onAddress, onBa
         {!near ? <Notice action={{ label: 'Choose an address', onPress: onAddress }} body="Then we show photographers near you." icon={icons.pin} title="Where are you?" />
         : found.isLoading ? <Loading />
         : !found.data ? <Failed error={found.error ?? ''} onRetry={() => void found.reload()} />
-        : found.data.length === 0 ? <Notice body={`Nobody near you offers this for a ${speciesNames[pet.species].toLowerCase()}. Try another place or style.`} icon={icons.camera} title="No photographer found" />
+        : found.data.length === 0 ? <Notice body={`Nobody near you offers this${pet ? ` for a ${kindOf(pet.species)}` : ''}. Try another place or style.`} icon={icons.camera} title="No photographer found" />
         : found.data.map((one) => (
           <Press accessibilityLabel={`Open ${one.name}`} key={one.id} onPress={() => onPhotographer(one.id)} style={box.card}>
             <Photos photos={one.photos.length ? one.photos : [one.image].filter(Boolean)} />

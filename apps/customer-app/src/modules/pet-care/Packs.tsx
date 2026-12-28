@@ -10,6 +10,7 @@ import type { User } from '../../auth'
 import { newId, rupees } from '../../kit/format'
 import { Stack, usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
+import { Cover } from './Cover'
 import type { FeatureProps } from './features'
 import { addDays, showDay, showTime, today } from './model'
 import { fetchPacks, freeOf, unitWords } from './PacksParts'
@@ -30,7 +31,7 @@ const inWords = (at: string) => showTime(at).replace(/^T/, 't')
 type Route = { name: 'pack'; id: string } | { name: 'buy' }
 
 /** Days of daycare, or lessons, that are paid before. */
-export function PacksPages({ user, pets, pet, onPetId, startId, onBack, onChanged }: FeatureProps) {
+export function PacksPages({ user, pets, pet, onAddPet, onPetId, startId, onBack, onChanged }: FeatureProps) {
   const { pages, open, back, reset } = usePages<Route>()
   const packs = useLoad(fetchPacks, 20_000)
   const refresh = () => Promise.all([packs.reload(), onChanged()])
@@ -46,7 +47,7 @@ export function PacksPages({ user, pets, pet, onPetId, startId, onBack, onChange
           : pet ? <Buy onBack={back} onDone={async (id) => {
             await refresh()
             reset({ id, name: 'pack' })
-          }} onPetId={onPetId} pet={pet} pets={pets} /> : null}
+          }} onPetId={onPetId} pet={pet} pets={pets} /> : <><Header onBack={back} title="Buy a pack" /><Notice action={{ label: 'Add your pet', onPress: onAddPet }} body="A daycare sells its packs once your pet has passed a trial day there." icon={icons.paw} title="Who is it for?" /></>}
         </View>
       )}
     />
@@ -62,7 +63,7 @@ function MyPacks({ packs: { data, error, reload }, onBack, onBuy, onOpen }: {
     <>
       <Header onBack={onBack} title="Packs of days" />
       <Body>
-        <Words>Pay for several daycare days at once, usually for less than single days. Choose the pack when you ask for a day.</Words>
+        <Cover about="Pay for several days at once, usually for less than single days" picture="packs" title="More daycare days together" />
         <Btn label="Buy a pack" onPress={onBuy} />
         {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)}
         {data?.length === 0 && <Notice body="Your packs of days and lessons show here, with what is left." icon={icons.wallet} title="No packs yet" />}

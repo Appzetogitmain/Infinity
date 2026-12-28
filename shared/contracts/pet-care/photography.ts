@@ -105,7 +105,8 @@ export type PortfolioDto = z.infer<typeof portfolioSchema>
 /* ---------- Finding a photographer ---------- */
 
 export const findShootsSchema = z.object({
-  petId: z.uuid(), latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180),
+  /** Left out by someone who only looks around. */
+  petId: z.uuid().optional(), latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180),
   place: z.enum(shootPlaces).optional(), style: z.enum(shootStyles).optional(),
 })
 const photographer = z.object({

@@ -7,7 +7,8 @@ One list for each later feature. The [spec](M08-pet-care.md) says what each one 
 - Without the Pet Care migrations in the database every page shows an error. See the [context file](../context/modules/M08-pet-care.md).
 - Log in with the test phones of [DATABASE.md](../DATABASE.md): one in the Customer app, one in the Vendor app. Never use real people.
 - The live site uses the same database. Mark what you make as a test, and switch test partners off afterwards.
-- Every partner first registers in the Vendor app (Pet Care), sends the papers, and is approved in the admin panel.
+- A new partner is approved twice. First the sign-up that all modules share: Vendor app, details, Pet Care, papers. Admin: Pet Care, "Vendor App Sign-ups" and "Vendor App Documents". Then the Vendor app opens Pet Care: choose the works, send the papers for them. Admin: Pet Care, "Partner Approvals".
+- Pickup and drop, or customer and partner, have to be at different places: a trip needs at least 100 m.
 - In the admin panel, Prices & Rules: set the walk prices and the transport prices. They are 0, so nothing is offered until then.
 
 ## Packs of days
@@ -72,7 +73,8 @@ Customer app again:
 12. Follow the order and see the tracking number. After the delivery ask for a return or, for a wrong size, an exchange. "Arrived damaged" needs a photo. The page says who pays for the delivery.
 13. Partner: Returns, agree or refuse with a reason. Then "It is back with me"; an exchange asks for the new carrier.
 14. Customer: rate the order with stars and the fit. Partner: "Why things come back" shows the reason and the fit.
-15. Customer: "My pet got ill, or it broke". For "ill" the app shows the vets afterwards. Stop the batch in the admin panel: the order shows "Do not use this product", and the partner sees the batch as stopped.
+15. Send another order and tap "It came back undelivered" as the partner: the customer gets everything back, and food does not return to the stock.
+16. Customer: "My pet got ill, or it broke". For "ill" the app shows the vets afterwards. Stop the batch in the admin panel: the order shows "Do not use this product", and the partner sees the batch as stopped.
 
 ## Pet transport
 
@@ -86,7 +88,8 @@ Customer app again:
 8. Partner: "We had a water break", then "I am at the drop", then hand over with the code that the customer sees.
 9. Ask again. At the drop wait for the agreed time: "Bring back" shows. The customer has a new code and the higher price.
 10. Ask again. "Report a problem", "Vehicle or AC failed". "Find another vehicle", or Admin: Transport, "Give to another partner". The second partner takes the pet over with the code of the first.
-11. Admin: end a trip without the code. A note is needed.
+11. The driver can "Ask someone else" while the first one has not answered. With a second vehicle of their own that is free, the driver swaps at once, without a code.
+12. Admin: end a trip without the code. A note is needed.
 
 ## Photo sessions
 
@@ -143,4 +146,4 @@ Customer app again:
 7. Customer: the red box shows "No milk for sale until" with the date. Tap "Ask for the next visit": vet and herd are filled in.
 8. Set the registration of the vet to yesterday during a visit: a treatment is refused.
 9. Leave an urgent request alone for 20 minutes: it ends, and the owner sees "Ask another vet" with the same form.
-10. Admin: Pet Care, Farm visits. Open the medical words with a reason, mark the outbreak as handled, cancel a visit.
+10. Admin: Pet Care, Farm visits. Open the medical words with a reason, mark the outbreak as handled, cancel a visit. A visit that began and is over by now can be ended with "End this visit".

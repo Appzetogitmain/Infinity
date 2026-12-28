@@ -19,7 +19,8 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 - Photo sessions, adoption with review of every listing, insurance as a referral with consent, and visits of vets to farm animals that also work without a network
 - A job each minute for the time limits
 - Unit tests of the rules and of whole journeys (`backend/src/modules/pet-care/tests`). They use a stand-in for the database (`memory-db.ts`)
-- Tried in a browser with that stand-in: a clinic visit and a dog walk from request to cash and review, a problem report, a boarding stay from request to review with an emergency and two vet bills, a daycare trial day, and the admin pages. The Vendor app also builds for Android Every page of the later features was opened there too
+- Tried in a browser with that stand-in: a clinic visit and a dog walk from request to cash and review, a problem report, a boarding stay from request to review with an emergency and two vet bills, a daycare trial day, and the admin pages. The Vendor app also builds for Android
+- Of the later features, every request form of the Customer app was sent there, the work pages of eight kinds of partners and all admin pages were opened, and the main steps were done. Photos, voice, the camera, a real database, a real payment and a phone were not part of it
 
 ## In progress
 

@@ -12,7 +12,7 @@ import { useLoad } from '../../kit/useLoad'
 import { Expiry, NoteCard, Warnings, dayWords, variantWords } from './ShopParts'
 import type { Basket, BasketLine } from './ShopParts'
 import { Body, Btn, Check, Failed, Footer, Header, IconButton, Line, Loading, Notice, Photo, TextLink, Words, box, icons, k, text } from './parts'
-import { whyOf } from './why'
+import { explained, whyOf } from './why'
 
 type Props = {
   user: User
@@ -38,7 +38,7 @@ export function BasketPage({ basket, pet, ...props }: Props & { basket: Basket |
 /** The price and the stock always come from the server. Nothing is replaced without asking. */
 function Filled({ basket, pet, user, address, onAddress, onBack, onBasket, onOnly, onOrdered }: Props & { basket: Basket; pet: PetDto }) {
   const items = JSON.stringify(basket.lines.map(({ offerId, quantity }) => ({ offerId, quantity })))
-  const load = useCallback(() => api('/pet-care/shop/quote', shopQuoteSchema, { body: { items: JSON.parse(items) as object, petId: pet.id }, method: 'POST' }), [items, pet])
+  const load = useCallback(() => explained(api('/pet-care/shop/quote', shopQuoteSchema, { body: { items: JSON.parse(items) as object, petId: pet.id }, method: 'POST' })), [items, pet])
   const { data: quote, error, isLoading, reload } = useLoad(load)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)

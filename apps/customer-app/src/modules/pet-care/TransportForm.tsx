@@ -17,7 +17,7 @@ import { driveWords, sizeWords, waitWords } from './TransportWords'
 import type { FeatureProps } from './features'
 import { cancelWords, dayName, halfHours, problemsOf, showClock, showTime, today } from './model'
 import { Body, Btn, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Option, Pick, Press, SectionHead, TextLink, Words, box, icons, k, text } from './parts'
-import { whyOf } from './why'
+import { explained, whyOf } from './why'
 
 /** The server wants 30 minutes. These are for reading the page. */
 const LEAD = 35 * 60_000
@@ -59,7 +59,7 @@ export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pe
   const from = address?.location
   const to = drop?.location
   const ask = useCallback(
-    async () => (options && from && to ? api('/pet-care/trips/quote', tripQuoteSchema, { body: { drop: to, isOwnCarrier, pickup: from }, method: 'POST' }) : null),
+    async () => (options && from && to ? explained(api('/pet-care/trips/quote', tripQuoteSchema, { body: { drop: to, isOwnCarrier, pickup: from }, method: 'POST' })) : null),
     [from, isOwnCarrier, options, to],
   )
   const fare = useLoad(ask)
@@ -210,7 +210,7 @@ export function AskTrip({ address, onAddress, onBack, onDone, onPet, onPetId, pe
         {from && to && !quote && (fare.error && !fare.isLoading ? <Words style={text.error}>{fare.error}</Words> : <Words>We work out the price.</Words>)}
       </Body>
       <Footer problem={problem}>
-        <Btn busy={busy} disabled={!quote} label={quote ? `Ask for ${isPlanned ? (time ? `${dayName(day)}, ${showClock(time)}` : 'a trip') : 'now'} · ${rupees(quote.totalPaise)}` : 'Choose the places'} onPress={() => void send()} />
+        <Btn busy={busy} disabled={!quote} label={quote ? `Ask for ${isPlanned ? (time ? `${dayName(day)}, ${showClock(time)}` : 'a trip') : 'now'} · ${rupees(quote.totalPaise)}` : !from || !to ? 'Choose the places' : fare.isLoading ? 'Working out the price' : 'No price for this trip'} onPress={() => void send()} />
       </Footer>
     </>
   )

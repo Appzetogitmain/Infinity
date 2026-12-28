@@ -12,7 +12,7 @@ import { useLoad } from '../../kit/useLoad'
 import { AccessFields, countWords, kindWords, oneOf } from './SittingParts'
 import { addDays, dayName, inForm, maskDate, problemsOf, showClock, showKm, toDay, toPaise, today } from './model'
 import { Body, Btn, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Photo, Pick, Press, SectionHead, Stars, TextLink, Words, box, icons, k, text } from './parts'
-import { whyOf } from './why'
+import { explained, whyOf } from './why'
 
 const offersSchema = z.array(sitterOfferSchema)
 const kinds = sittingKinds.map((one) => [one, kindWords[one]] as const)
@@ -86,7 +86,7 @@ export function WishForm({ pets, petId, address, onAddress, onNext }: { pets: Pe
 
 function useSitters({ kind, days, times, petIds, address }: Wish) {
   const body = JSON.stringify({ days, kind, location: address.location, petIds, times })
-  const load = useCallback(() => api('/pet-care/sittings/search', offersSchema, { body: JSON.parse(body) as object, method: 'POST' }), [body])
+  const load = useCallback(() => explained(api('/pet-care/sittings/search', offersSchema, { body: JSON.parse(body) as object, method: 'POST' })), [body])
   return useLoad(load, 0, `pet-care/sitters/${body}`)
 }
 

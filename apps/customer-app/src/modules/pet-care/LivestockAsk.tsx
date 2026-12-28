@@ -29,6 +29,8 @@ const yesNo = [['no', 'No'], ['yes', 'Yes']] as const
 export type Wanted = { kind: FarmServiceKind; ask: RequestFarmVisit }
 
 /** The names of the fields inside "herd" and "wish" are what the form shows. */
+/** Stands for the vet until one is chosen. It has the form that the check asks for. */
+const NOT_YET = '00000000-0000-4000-8000-000000000000'
 const wrongOf = (error: z.ZodError) =>
   problemsOf(error.issues.map(({ path, message }) => ({ message, path: [path[0] === 'herd' ? (path[1] ?? 'herd') : (path[0] ?? 'all')] })))
 
@@ -87,7 +89,7 @@ export function AskForm({ again, user, address, onAddress, onBack, onNext }: Far
       address: place, herd: { animal, count: values.count.trim() ? Number(values.count) : undefined, farmName: values.farmName, tags: values.tags.split(',').map((tag) => tag.trim()).filter(Boolean) },
       isOutbreak, isUrgent, photos, problem: values.problem, wish: isNow ? null : { day, part },
       // Both are chosen on the next page. The server gets the real ones.
-      expectedTotalPaise: 0, serviceId: newId(),
+      expectedTotalPaise: 0, serviceId: NOT_YET,
     })
     const wrong = {
       ...(checked.success ? {} : wrongOf(checked.error)),

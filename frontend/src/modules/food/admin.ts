@@ -1,5 +1,5 @@
 import {
-  Activity, Bell, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
+  Activity, ChartNoAxesCombined, CreditCard, FileText, LayoutDashboard, Map,
   Megaphone, Settings, ShoppingBag, Store, Utensils, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
@@ -67,6 +67,9 @@ export const foodCustomerPages = {
   complaints: supportPage({ module: 'food', kind: 'complaint', title: 'Customer Complaints' }),
 }
 
+/** Shown in Global > Notifications: one message can go to everyone in the app. */
+export const foodNotificationsPage = NotificationsPage
+
 export const foodAdmin: ModuleAdmin = {
   id: 'food',
   headings: [
@@ -77,7 +80,6 @@ export const foodAdmin: ModuleAdmin = {
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
-    ['HELP & SUPPORT', ['Help & Support', 'Notifications']],
     ['SYSTEM SETTINGS', ['CMS Pages', 'Settings & Configuration']],
   ],
   links: [
@@ -89,7 +91,6 @@ export const foodAdmin: ModuleAdmin = {
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
-    { slug: 'broadcast-notification', label: 'Notifications', icon: Bell, Content: NotificationsPage },
   ],
   groups: [
     {
@@ -116,6 +117,7 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', Content: DocumentReviewsPage },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'restaurants/commission', label: 'Commission Rates', Content: CommissionPage },
+        { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
       ],
     },
     {
@@ -187,13 +189,6 @@ export const foodAdmin: ModuleAdmin = {
         connected('reports/customers', 'Customer Analytics', CustomerReportPage),
         { slug: 'expense-report', label: 'Expense Reports', Content: ExpensesPage },
         { slug: 'tax-report', label: 'Tax Reports', Content: TaxPage },
-      ],
-    },
-    {
-      label: 'Help & Support',
-      icon: Headset,
-      pages: [
-        { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
       ],
     },
     {

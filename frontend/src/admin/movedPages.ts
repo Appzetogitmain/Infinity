@@ -3,6 +3,7 @@
  * address open the new one. Key: "<module>/<slug>".
  */
 export const movedPages: Record<string, string> = {
+  'food/broadcast-notification': '/admin/notifications',
   'food/support/tickets': '/admin/support-tickets',
   'food/support/enquiries': '/admin/contact-messages',
   'food/management/admins': '/admin/admin-users',

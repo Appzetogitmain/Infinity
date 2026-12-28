@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: Food's Notifications moved to Global > Notifications (it is still saved by the Food API). Food's Help & Support heading is gone; Ratings & Reviews is under Restaurants.
 - 2026-12-28, shubhamjamliya: with VITE_API_URL=/api/v1 in frontend/.env, the local panels use the live server through the Vite dev server (`API_TARGET` chooses another). The live server refuses direct calls from localhost.
 - 2026-12-28, shubhamjamliya: support tickets, contact messages, admin users and roles, and safety left the module menus for Global (`src/admin/sharedPages.tsx`); old addresses redirect. The ticket list shows every module with a filter; ride tickets are a tab of it, being a system of their own. A role can now be given any module. Checked in a browser with stand-in API answers.
 - 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (the logo of the apps, also the favicon; links to the Global dashboard), not in the top bar.

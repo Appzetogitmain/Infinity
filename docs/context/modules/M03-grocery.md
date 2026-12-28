@@ -18,7 +18,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Next
 
-- A page for the delivery partner's pay, and a record of the cash partners hold and what they are paid
+- A record of the cash partners hold and what they are paid (the pay per order is set on Grocery > Delivery Boy Commission)
 - Try the save, approve and delete buttons of the admin pages with a real admin login
 - Connect coupons and campaigns to the Customer app and to checkout
 - Online payment: save the Razorpay keys and the webhook secret in the developer panel, then try a payment, a cancelled payment and a refund on a phone. It was only tested with unit tests

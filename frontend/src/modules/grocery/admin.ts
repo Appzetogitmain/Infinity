@@ -11,7 +11,7 @@ import {
 } from './admin/Catalog'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  DeliveryCashLimitPage, 
+  DeliveryCashLimitPage, DeliveryCommissionPage,
 } from './admin/DeliveryMoney'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
@@ -171,6 +171,7 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Settings,
       pages: [
         { slug: 'fee-settings', label: 'Fees & Order Limits', Content: FeeSettingsPage },
+        { slug: 'delivery-commission', label: 'Delivery Boy Commission', Content: DeliveryCommissionPage },
         { slug: 'business-setup', label: 'Store Setup & Settings', Content: BusinessSetupPage },
       ],
     },

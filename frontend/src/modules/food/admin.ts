@@ -33,7 +33,7 @@ import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
-import { CancellationPage, FeeSettingsPage } from './admin/Settings'
+import { CancellationPage, DeliveryCommissionPage, FeeSettingsPage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
@@ -197,6 +197,7 @@ export const foodAdmin: ModuleAdmin = {
       pages: [
         { slug: 'zone-setup', label: 'Delivery Zones', Content: DeliveryZonesPage },
         { slug: 'fee-settings', label: 'Delivery & Platform Fees', Content: FeeSettingsPage },
+        { slug: 'delivery-commission', label: 'Delivery Boy Commission', Content: DeliveryCommissionPage },
       ],
     },
     {

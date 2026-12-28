@@ -12,7 +12,7 @@ import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { CouponField, noDiscount } from './Coupon'
 import { dayOf, describeBooking, fullDay, plural, showDay, showTime } from './model'
-import { Body, box, Btn, CancelSheet, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, StatusPill, text, v, Words } from './parts'
+import { Body, box, Btn, CancelSheet, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, StatusPill, letters, text, v, Words } from './parts'
 import { Caution, PayCard } from './Pay'
 import { Resources } from './Slots'
 import { useFitness } from './store'
@@ -335,6 +335,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 14 },
   third: { paddingHorizontal: 5, width: '33.33%' },
   tile: { aspectRatio: 1.15, borderRadius: 18, width: '100%' },
-  tileName: { color: v.text, fontSize: 12, fontWeight: '600', marginTop: 6, textAlign: 'center' },
-  price: { color: v.dark, fontSize: 16, fontWeight: '800' },
+  tileName: { ...letters.tile, color: v.text, marginTop: 6, textAlign: 'center' },
+  price: { ...letters.price, color: v.dark },
 })

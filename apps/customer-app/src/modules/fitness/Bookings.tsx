@@ -8,7 +8,7 @@ import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { EntryCode } from './EntryCode'
 import { activityOf, dayOf, describeBooking, plural, showDay, showTime, splitBookings } from './model'
-import { Body, box, Btn, CancelSheet, Failed, Field, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, Stars, StatusPill, Stepper, text, Words } from './parts'
+import { Body, box, Btn, CancelSheet, Failed, Field, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, Stars, StatusPill, Stepper, letters, text, Words } from './parts'
 import { PayCard, useTimeLeft } from './Pay'
 import { Timetable } from './Classes'
 import { MoveSheet } from './Slots'
@@ -326,4 +326,4 @@ function Rate({ id, onDone }: { id: string; onDone: () => Promise<void> }) {
   )
 }
 
-const styles = StyleSheet.create({ photo: { borderRadius: 14, height: 52, width: 60 }, when: { fontSize: 20, fontWeight: '800' } })
+const styles = StyleSheet.create({ photo: { borderRadius: 14, height: 52, width: 60 }, when: { ...letters.heading } })

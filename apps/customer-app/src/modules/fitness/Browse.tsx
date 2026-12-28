@@ -12,7 +12,7 @@ import { Appear, Icon, Label } from '../../ui'
 import { whenOf } from './Bookings'
 import { activityOf, describeMembership, fullDay, nextStep, noVenueFilter, pickVenues, plural, sorts, sortVenues, splitBookings } from './model'
 import type { Sort, VenueFilter } from './model'
-import { Body, box, Btn, Chip, Failed, Header, icons, Notice, Option, Photo, Press, Sheet, Skeletons, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Failed, Header, icons, Notice, Option, Photo, Press, Sheet, Skeletons, letters, text, v, Words } from './parts'
 import { useFitness } from './store'
 import { SearchBar, Top } from './Top'
 
@@ -284,32 +284,32 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 
   head: { marginBottom: 2 },
-  headTitle: { color: v.text, flexShrink: 1, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
+  headTitle: { ...letters.heading, color: v.text, flexShrink: 1 },
   link: { alignItems: 'center', flexDirection: 'row', gap: 4 },
-  linkText: { color: v.teal, fontSize: 15, fontWeight: '700' },
+  linkText: { ...letters.link, color: v.teal },
 
   next: { aspectRatio: 1080 / 402, backgroundColor: v.deep, borderRadius: 22, justifyContent: 'center', minHeight: 146, overflow: 'hidden', width: '100%' },
   banner: { height: '100%', left: 0, position: 'absolute', top: 0, width: '100%' },
   nextWords: { gap: 2, paddingLeft: 18, width: '56%' },
-  nextTop: { color: v.lime, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
-  nextTitle: { color: v.white, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
-  nextWhen: { color: '#FFFFFFE6', fontSize: 13, fontWeight: '500' },
+  nextTop: { ...letters.heroLabel, color: v.lime },
+  nextTitle: { ...letters.heroTitle, color: v.white },
+  nextWhen: { ...letters.heroText, color: '#FFFFFFE6' },
   nextButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: v.lime, borderRadius: 18, flexDirection: 'row', gap: 6, height: 34, marginTop: 7, paddingHorizontal: 16 },
-  nextButtonText: { color: v.deep, fontSize: 14, fontWeight: '800' },
+  nextButtonText: { ...letters.button, color: v.deep },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginTop: 8, rowGap: 12 },
   quarter: { paddingHorizontal: 5, width: '25%' },
   third: { paddingHorizontal: 5, width: '33.33%' },
   tile: { aspectRatio: 480 / 416, borderRadius: 18, width: '100%' },
-  tileName: { color: v.text, fontSize: 13, fontWeight: '600', marginTop: 6, textAlign: 'center' },
+  tileName: { ...letters.tile, color: v.text, marginTop: 6, textAlign: 'center' },
 
   pairs: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 12 },
   half: { paddingHorizontal: 5, width: '50%' },
   venue: { backgroundColor: v.white, borderColor: v.line, borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
   photo: { aspectRatio: 1.7, width: '100%' },
   words: { gap: 2, padding: 11 },
-  name: { color: v.text, fontSize: 15, fontWeight: '700' },
+  name: { ...letters.cardName, color: v.text },
   facts: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  price: { color: v.text, fontSize: 16, fontWeight: '800' },
+  price: { ...letters.price, color: v.text },
   heart: { alignItems: 'center', backgroundColor: '#11182766', borderRadius: 16, height: 32, justifyContent: 'center', position: 'absolute', right: 8, top: 8, width: 32 },
 })

@@ -12,7 +12,7 @@ import { Days } from './Days'
 import { LearnerFields, noLearner, readLearner } from './Learner'
 import { activityOf, addDays, agesOf, bookingOf, classSorts, coveringMembership, dayOf, describeBooking, guestProblem, isFullClass, pickClasses, plural, showDay, showTime, today, totalOf } from './model'
 import type { ClassFilter } from './model'
-import { Body, box, Btn, Chip, Chips, Failed, Field, icons, Notice, Option, Photo, Press, Sheet, Skeletons, Stepper, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Chips, Failed, Field, icons, Notice, Option, Photo, Press, Sheet, Skeletons, Stepper, letters, text, v, Words } from './parts'
 import { Caution } from './Pay'
 import { useFitness } from './store'
 import { SearchBar, Top } from './Top'
@@ -272,30 +272,30 @@ function BookSheet({ session, onClose }: { session: SessionDto; onClose: () => v
 const styles = StyleSheet.create({
   strong: { color: v.dark, fontWeight: '600' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  heading: { color: v.text, flexShrink: 1, fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
+  heading: { ...letters.heading, color: v.text, flexShrink: 1 },
   sort: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  sortText: { color: v.teal, fontSize: 14, fontWeight: '700' },
+  sortText: { ...letters.link, color: v.teal },
 
   card: { backgroundColor: v.white, borderColor: v.line, borderRadius: 18, borderWidth: 1 },
   cardRow: { flexDirection: 'row' },
   photo: { alignSelf: 'stretch', borderRadius: 17, minHeight: 142, width: '37%' },
   words: { flex: 1, gap: 2, paddingBottom: 9, paddingHorizontal: 13, paddingTop: 10 },
-  when: { color: v.teal, fontSize: 13, fontWeight: '700' },
-  name: { color: v.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
-  sub: { color: v.sub, fontSize: 13 },
+  when: { ...letters.rowTag, color: v.teal },
+  name: { ...letters.rowName, color: v.text },
+  sub: { ...letters.rowText, color: v.sub },
   shrink: { flexShrink: 1 },
   where: { alignItems: 'center', flexDirection: 'row', gap: 5 },
   rule: { backgroundColor: v.line, height: 1, marginTop: 6 },
   bottom: { height: 38, justifyContent: 'flex-end' },
-  price: { color: v.text, fontSize: 17, fontWeight: '800' },
-  few: { color: v.dark, fontSize: 11, fontWeight: '700' },
+  price: { ...letters.price, color: v.text },
+  few: { ...letters.badge, color: v.dark },
   act: { bottom: 10, position: 'absolute', right: 12 },
   book: { alignItems: 'center', backgroundColor: v.teal, borderRadius: 11, height: 33, justifyContent: 'center', minWidth: 84, paddingHorizontal: 14 },
-  bookText: { color: v.white, fontSize: 14, fontWeight: '700' },
+  bookText: { ...letters.smallButton, color: v.white },
   wait: { backgroundColor: v.white, borderColor: v.teal, borderWidth: 1.5 },
   waitText: { color: v.teal },
   booked: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#DDFB7B', borderRadius: 16, flexDirection: 'row', gap: 6, height: 31, maxWidth: '64%', paddingHorizontal: 12 },
-  bookedText: { color: v.deep, flexShrink: 1, fontSize: 13, fontWeight: '800' },
+  bookedText: { ...letters.smallButton, color: v.deep, flexShrink: 1 },
   details: { alignItems: 'center', flexDirection: 'row', gap: 3, height: 31 },
   right: { transform: [{ rotate: '-90deg' }] },
 })

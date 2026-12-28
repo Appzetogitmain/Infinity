@@ -2,7 +2,7 @@
 
 Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
-**Status:** In progress. Releases 1 and 2 are on `main`; release 3 comes with the pull request of `feature/M07-fitness`. Their tables and sample data are in `infinity_dev`. Not deployed.
+**Status:** In progress. Releases 1 to 3 are on `main` since 2026-12-28 and pass all tests of GitHub, with a database and Redis. Their tables and sample data are in `infinity_dev`. Not deployed.
 
 ## Done
 
@@ -15,8 +15,6 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
 ## Next
 
-- **Merge release 3 soon.** `infinity_dev` has `20261229090000_fitness_closures` and `20261230090000_fitness_services`, which `main` gets only with it
-- Let GitHub run `tests/fitness.int.test.ts` on the pull request: the first run on a database of its own, with Redis
 - Notifications need the Firebase file of the Customer app and the service account in the developer panel ([customer app](../customer-app.md))
 - Not built from the brief: progress photos, hiring equipment, banners that vendors plan, moderation of reviews, admins limited to a city, holds and refund times that an admin can set, settlement states, one calendar for a coach who works at two businesses, check-out, moving to a time with another price. `/vendor` on the web has no packages, batches, desk sales, staff or clients: those are in the Vendor app
 
@@ -28,6 +26,7 @@ Owner: Dev 4 · Folder: `fitness` · [Spec](../../modules/M07-fitness.md)
 
 ## Log
 
+- 2026-12-28, ratneshranve: Fitness in the Customer app has the letters of Food: sizes, weights and line heights are in `letters` of `parts.tsx`. Change them together with those of Food. Seen in a browser with sample answers.
 - 2026-12-28, ratneshranve: the database tests of Fitness switch the request limit off, as those of Mobility do. They ask more than 120 times in a minute, so GitHub would have refused some.
 - 2026-12-28, ratneshranve: release 3 on top of release 2: all 16 services with onboarding (Select All) and a dashboard that follows from them, approval and commission for each service, packages, batches, trials, home visits, requests, moving a booking, coupons, desk sales, staff roles, client progress, reports and receipts. Applied `20261230090000_fitness_services` to `infinity_dev` (17 new tables, and the services of the venues that were there); ratneshranve reports that Ankit approved it. No backup was made. **From now on a venue sells only services that are on and approved**, so a new one must choose them. Then ran `seed.ts`; the test customer and vendor have a few sample sales. Pictures of the new activities are from Unsplash.
 - 2026-12-28, ratneshranve: applied `20261229090000_fitness_closures` to `infinity_dev` with `db:deploy`; ratneshranve reports that Ankit approved it. No backup was made for it, and it is not on `main` yet. Its table is now called `fitness_venue_closures`, because `20261229090000_fitness_release_2`, applied there earlier the same day, already has a `fitness_closures` for courts and trainers. It only added 5 columns and 1 table.

@@ -8,7 +8,7 @@ import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { EntryCode } from './EntryCode'
 import { addDays, daysFrom, describeMembership, fullDay, plural, renewalDay, showDay, today } from './model'
-import { Body, box, Btn, CancelSheet, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, StatusPill, Stepper, text, v, Words } from './parts'
+import { Body, box, Btn, CancelSheet, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Skeletons, StatusPill, Stepper, letters, text, v, Words } from './parts'
 import { PackageCard } from './Packages'
 import { PayCard } from './Pay'
 import { useFitness } from './store'
@@ -228,7 +228,7 @@ function FreezeSheet({ membership, onClose, onDone }: { membership: MembershipDt
 const styles = StyleSheet.create({
   photo: { borderRadius: 14, height: 52, width: 52 },
   card: { backgroundColor: v.deep, borderRadius: 24, boxShadow: `0px 8px 18px ${v.deep}40`, gap: 6, padding: 20 },
-  small: { color: '#FFFFFFE0', fontSize: 12, fontWeight: '700' },
-  plan: { color: v.lime, fontSize: 22, fontWeight: '800' },
-  name: { color: v.white, fontSize: 15, fontWeight: '600' },
+  small: { ...letters.heroLabel, color: '#FFFFFFE0' },
+  plan: { ...letters.heroTitle, color: v.lime },
+  name: { ...letters.time, color: v.white },
 })

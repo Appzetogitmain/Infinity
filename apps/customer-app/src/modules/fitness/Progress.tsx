@@ -6,7 +6,7 @@ import { api } from '../../api'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { fullDay, gramsOf, monthOf, plural, today } from './model'
-import { Body, box, Btn, Chip, Failed, Field, Header, icons, Loading, Notice, Option, SectionHead, Sheet, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Failed, Field, Header, icons, Loading, Notice, Option, SectionHead, Sheet, letters, text, v, Words } from './parts'
 import { useFitness } from './store'
 
 const fetchProgress = () => api('/fitness/progress', progressSchema)
@@ -186,6 +186,6 @@ const styles = StyleSheet.create({
   bars: { alignItems: 'flex-end', flexDirection: 'row', gap: 8 },
   column: { alignItems: 'center', flex: 1, gap: 4 },
   bar: { backgroundColor: v.teal, borderRadius: 8, maxWidth: 44, width: '100%' },
-  value: { color: v.text, fontSize: 12, fontWeight: '700' },
-  name: { color: v.sub, fontSize: 11 },
+  value: { ...letters.link, color: v.text },
+  name: { ...letters.tile, color: v.sub },
 })

@@ -4,7 +4,7 @@ import { entryCodeSchema } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
-import { Btn, Failed, Loading, Sheet, text, v, Words } from './parts'
+import { Btn, Failed, Loading, Sheet, letters, text, v, Words } from './parts'
 import { useTimeLeft } from './Pay'
 import { qrRows } from './qr'
 
@@ -75,6 +75,6 @@ const styles = StyleSheet.create({
   qr: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: DOT * 4 - 8 },
   row: { flexDirection: 'row' },
   page: { alignItems: 'center', gap: 10, paddingVertical: 12 },
-  code: { backgroundColor: v.tint, borderRadius: 20, color: v.dark, fontSize: 44, fontVariant: ['tabular-nums'], fontWeight: '800', letterSpacing: 4, overflow: 'hidden', paddingHorizontal: 24, paddingVertical: 16 },
+  code: { ...letters.code, backgroundColor: v.tint, borderRadius: 20, color: v.dark, fontVariant: ['tabular-nums'], overflow: 'hidden', paddingHorizontal: 24, paddingVertical: 16 },
   words: { textAlign: 'center' },
 })

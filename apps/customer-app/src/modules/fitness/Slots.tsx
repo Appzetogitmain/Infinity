@@ -10,7 +10,7 @@ import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { LearnerFields, noLearner, readLearner } from './Learner'
 import { dayOf, daysFrom, guestProblem, plural, showDay, showTime, today } from './model'
-import { Body, box, Btn, Chip, Chips, Failed, Field, Header, icons, Loading, Notice, Photo, Press, Sheet, Skeletons, StatusPill, Stepper, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Chips, Failed, Field, Header, icons, Loading, Notice, Photo, Press, Sheet, Skeletons, StatusPill, Stepper, letters, text, v, Words } from './parts'
 import { Caution } from './Pay'
 import { useFitness } from './store'
 
@@ -276,13 +276,13 @@ const styles = StyleSheet.create({
   thumb: { borderRadius: 16, height: 76, width: 84 },
   photo: { borderRadius: 22, height: 180, width: '100%' },
   block: { gap: 4 },
-  price: { color: v.dark, fontSize: 15, fontWeight: '800' },
+  price: { ...letters.price, color: v.dark },
   list: { gap: 10 },
-  head: { color: v.text, fontSize: 18, fontWeight: '800' },
+  head: { ...letters.heading, color: v.text },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
   third: { paddingHorizontal: 4, width: '33.33%' },
   slot: { alignItems: 'center', backgroundColor: v.tint, borderRadius: 14, gap: 2, paddingVertical: 10 },
   taken: { backgroundColor: v.chip },
-  clock: { color: v.dark, fontSize: 14, fontWeight: '800' },
+  clock: { ...letters.time, color: v.dark },
   muted: { color: v.muted, textDecorationLine: 'line-through' },
 })

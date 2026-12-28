@@ -12,7 +12,7 @@ import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { Timetable } from './Classes'
 import { daysFrom, fullDay, plural, showDay, today } from './model'
-import { Body, box, Btn, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Stars, StatusPill, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Chips, Failed, Header, icons, Loading, Notice, Photo, Press, SectionHead, Sheet, Stars, StatusPill, letters, text, v, Words } from './parts'
 import { CouponField, noDiscount } from './Coupon'
 import { VenueBatches, VenueOffers } from './Packages'
 import { Caution } from './Pay'
@@ -265,6 +265,6 @@ export function PlanSheet({ plan, venueId, from, upgradeFrom, onClose }: { plan:
 const styles = StyleSheet.create({
   photo: { borderRadius: 22, height: 190, width: '100%' },
   block: { gap: 4 },
-  price: { color: v.dark, fontSize: 16, fontWeight: '800' },
-  old: { color: v.muted, fontSize: 12, textAlign: 'right', textDecorationLine: 'line-through' },
+  price: { ...letters.price, color: v.dark },
+  old: { ...letters.oldPrice, color: v.muted, textAlign: 'right', textDecorationLine: 'line-through' },
 })

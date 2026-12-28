@@ -55,6 +55,41 @@ export const {
 } = look
 const { Bone } = look
 
+/**
+ * The letters of Fitness: the same sizes, weights and line heights as those of Food in the same place. Change both
+ * together. Everything that comes from the look above already has the letters of Food.
+ */
+export const letters = {
+  /** The name of a main page. */
+  page: { fontSize: 20, fontWeight: '700' },
+  /** The name of a part of a page. */
+  heading: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24 },
+  link: { fontSize: 13, fontWeight: '700' },
+  /** The line under a name at the top, such as the address. */
+  line: { fontSize: 12, fontWeight: '500', lineHeight: 16 },
+  search: { fontSize: 16 },
+  /** The words on a coloured card. */
+  heroLabel: { fontSize: 12, fontWeight: '600' },
+  heroTitle: { fontSize: 21, fontWeight: '700', lineHeight: 27 },
+  heroText: { fontSize: 13 },
+  button: { fontSize: 14, fontWeight: '700' },
+  smallButton: { fontSize: 13, fontWeight: '700' },
+  /** Under a round or square picture. */
+  tile: { fontSize: 12, fontWeight: '500', lineHeight: 15 },
+  /** A small card, as that of a restaurant. */
+  cardName: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
+  /** A wide row with a photo, a price and a button, as that of a dish. */
+  rowTag: { fontSize: 11.5, fontWeight: '700' },
+  rowName: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
+  rowText: { fontSize: 13, lineHeight: 18 },
+  price: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  oldPrice: { fontSize: 11, fontWeight: '500' },
+  badge: { fontSize: 11, fontWeight: '700' },
+  /** An hour or a day to choose. */
+  time: { fontSize: 14, fontWeight: '600' },
+  code: { fontSize: 32, fontWeight: '700', letterSpacing: 8 },
+} as const
+
 /** Blocks shown while a page of cards loads. */
 export const Skeletons = ({ count = 3, height = 132 }: { count?: number; height?: number }) => (
   <View accessibilityLabel="Loading" accessible style={styles.skeletons}>

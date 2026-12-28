@@ -30,7 +30,7 @@
 
 ## Log
 
-- 2026-12-28, shubhamjamliya: added `start-all.bat` in the root, which starts the backend, the web panels and the three apps in the browser on Windows.
+- 2026-12-28, shubhamjamliya: added `start-all.bat` in the root, which starts the backend, the web panels and the three apps in the browser on Windows. The panels it starts use the backend on the PC (`API_TARGET`), not the live server.
 - 2026-12-28, shubhamjamliya: Rides has the heading **Rider Fee Management**: the three fare pages (User Side) and **Riders: Commission**. Commission is changed only there; a new fare starts at 0. No server change.
 - 2026-12-28, shubhamjamliya: Grocery has the same **Delivery Fee Management** heading: **User Side** (moved off Fees & Order Limits) and **Delivery Men** (the Delivery Boy Commission page). No server change.
 - 2026-12-28, shubhamjamliya: Food has the heading **Delivery Fee Management**: **User Side** (fee by distance, smallest and largest fee, free delivery) and **Delivery Men** (commission of delivery boys and the extra on big orders). These are set nowhere else. Delivery & Platform Fees is now **Platform Fees & Limits**. Replaces the Food part of the entry below. No server change.

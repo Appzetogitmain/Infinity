@@ -14,7 +14,6 @@ import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
 import { PartnerDocuments } from './partners/PartnerApplications'
-import { Captains } from './people/Captains'
 import { Customers } from './people/Customers'
 
 /** All modules until the server says which are switched off. */
@@ -44,13 +43,12 @@ export function AdminPanel() {
       <Route path="categories" element={<Categories />} />
       <Route path="customers" element={<Customers />} />
       <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
-      <Route path="captains/jobs" element={<Captains />} />
       {captainPages.map(([path, title, Content]) => (
         <Route
           key={path}
           path={path}
           element={
-            <AdminPage key={path} eyebrow="Captains" title={title}>
+            <AdminPage key={path} eyebrow="Captain Management" title={title}>
               <Content />
             </AdminPage>
           }

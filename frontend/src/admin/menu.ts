@@ -1,6 +1,6 @@
 import {
-  BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, FileText, Gauge, HandCoins, History,
-  LifeBuoy, ListChecks, Map as MapIcon, Star, Headset, LayoutDashboard, MapPin, Newspaper,
+  BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, FileText, HandCoins, History,
+  LifeBuoy, Map as MapIcon, Star, Headset, LayoutDashboard, MapPin, Newspaper,
   Percent, RotateCcw, Settings, ShieldCheck, Tags, Ticket, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
@@ -30,34 +30,18 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     ],
   },
   {
-    heading: 'Captains',
+    heading: 'Captain Management',
     links: [
       { to: '/admin/captains', label: 'All Captains', icon: Bike },
       { to: '/admin/captains/requests', label: 'Joining Requests', icon: UserCheck },
-      { to: '/admin/captains/jobs', label: 'Chosen Services', icon: ListChecks },
       { to: '/admin/captains/documents', label: 'Captain Documents', icon: Files },
       { to: '/admin/captains/live-map', label: 'Live Map', icon: MapIcon },
+      { to: '/admin/captains/assignments', label: 'Order Assignments', icon: ClipboardList },
+      { to: '/admin/captains/history', label: 'Delivery History', icon: History },
+      { to: '/admin/captains/order-help', label: 'Order Help', icon: LifeBuoy },
+      { to: '/admin/captains/performance', label: 'Performance & Ratings', icon: Star },
       { to: '/admin/captains/cash-collection', label: 'Cash Collection', icon: Banknote },
-      { to: '/admin/captains/settlements', label: 'Captain Settlements', icon: HandCoins },
-    ],
-  },
-  {
-    heading: 'Food Deliveries',
-    links: [
-      { to: '/admin/captains/food-assignments', label: 'Food Order Assignments', icon: ClipboardList },
-      { to: '/admin/captains/food-order-help', label: 'Food Order Help', icon: LifeBuoy },
-      { to: '/admin/captains/food-history', label: 'Food Delivery History', icon: History },
-      { to: '/admin/captains/food-performance', label: 'Food Performance & Ratings', icon: Star },
-    ],
-  },
-  {
-    heading: 'Grocery Deliveries',
-    links: [
-      { to: '/admin/captains/grocery-cash-limit', label: 'Grocery Cash Limit', icon: Gauge },
-      { to: '/admin/captains/grocery-cash-settlements', label: 'Grocery Cash Settlements', icon: Banknote },
-      { to: '/admin/captains/grocery-reviews', label: 'Grocery Captain Reviews', icon: Star },
-      { to: '/admin/captains/grocery-earnings', label: 'Grocery Captain Earnings', icon: HandCoins },
-      { to: '/admin/captains/grocery-withdrawals', label: 'Grocery Withdrawals', icon: Wallet },
+      { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
     ],
   },
   {

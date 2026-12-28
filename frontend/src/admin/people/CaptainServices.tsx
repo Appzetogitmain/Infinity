@@ -6,7 +6,6 @@ import { adminSession } from '../../shell/session'
 import { useLoad } from '../../shell/useLoad'
 import { ActionError, Badge, DataTable, dateTime, Decide, Two, useAction, words } from '../kit'
 import { PillTabs } from '../look'
-import { AdminPage } from '../ui'
 
 const listSchema = z.array(driverSchema)
 const tabs = [
@@ -23,7 +22,7 @@ const jobLabels: Record<DriverJob, string> = {
 const jobsOf = (driver: DriverDto) => [...driver.deliveries, ...driver.services].map((job) => jobLabels[job]).join(', ')
 
 /** Every captain (delivery partner and driver) of the platform. One captain does both deliveries and rides. */
-export function Captains() {
+export function CaptainServices() {
   const [status, setStatus] = useState<Status>('')
   const fetchDrivers = useCallback(() => adminSession.request(status ? `/drivers?status=${status}` : '/drivers', listSchema), [status])
   const state = useLoad(fetchDrivers)
@@ -35,7 +34,7 @@ export function Captains() {
     })
 
   return (
-    <AdminPage eyebrow="Global" title="Chosen Services">
+    <div className="space-y-4">
       <PillTabs value={status} onChange={setStatus} tabs={[...tabs]} />
       <p className="text-sm text-neutral-500">
         Approve a captain once. They switch their jobs on and off in the Captain app.
@@ -61,6 +60,6 @@ export function Captains() {
           />
         )}
       </LoadState>
-    </AdminPage>
+    </div>
   )
 }

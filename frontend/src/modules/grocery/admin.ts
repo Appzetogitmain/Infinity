@@ -12,7 +12,7 @@ import {
 import { CustomersPage } from './admin/Customers'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  CashSettlementsPage, DeliveryCashLimitPage, DeliveryWithdrawalsPage, PartnerEarningsPage, PartnerReviewsPage,
+  DeliveryCashLimitPage, 
 } from './admin/DeliveryMoney'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
@@ -48,13 +48,10 @@ const payments = (slug: string, label: string, Content: ModulePageSpec['Content'
   Content,
 })
 
-/** Money and reviews of captains for Grocery orders. They are in Global > Captains. */
+/** What Grocery adds to Global > Captain Management. */
 export const groceryCaptainPages = {
   cashLimit: DeliveryCashLimitPage,
-  cashSettlements: CashSettlementsPage,
-  reviews: PartnerReviewsPage,
-  earnings: PartnerEarningsPage,
-  withdrawals: DeliveryWithdrawalsPage,
+  orderHelp: supportPage({ module: 'grocery', kind: 'order_help', title: 'Grocery Order Help' }),
 }
 
 export const groceryAdmin: ModuleAdmin = {

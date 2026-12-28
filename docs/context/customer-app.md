@@ -15,6 +15,7 @@
 - Search of services on the home screen, and voice search on Android
 - The logged-in user is remembered on the phone
 - The Food and Grocery cards open their modules, and the Mobility card opens rides, parcels and rental ([M01](modules/M01-mobility.md))
+- The Beauty card opens salons and booking ([M11](modules/M11-beauty.md)). Tried only in the browser preview with stand-in answers.
 
 ## In progress
 
@@ -36,6 +37,7 @@
 
 ## Log
 
+- 2026-12-26, rituRajsinghchouhan: the Beauty card opens the new Beauty module. It needs a backend with `/beauty` and its migration.
 - 2026-12-26, Ankit: a release build now clears the copied pictures first (`android/app/build.gradle`). App Builder keeps the build folder, so `banner-kitchen` from Grocery was there as .jpg and .webp, and the build failed. The Vendor and Driver apps do not have this yet.
 - 2026-12-26, ajaypanchal761: the Warehousing card shows a warehouse with a forklift and the badge "Warehousing". Before, it had a stethoscope and "Wellness". The picture has no words in it, because the card writes them.
 - 2026-12-26, ajaypanchal761: "Select a location" shows the last place of the phone and what is around it at once (`location:1` in the storage, filled by `keepAround` when the app starts) and checks the place meanwhile. A tap on "Use current location" during that check waits for its answer. The Razorpay helper of Mobility is now `src/kit/pay.ts`, for all modules; `modules/mobility/pay.ts` passes it on.
@@ -55,4 +57,3 @@
 - 2026-12-24, Ankit: opening Services or History from the profile now also closes the module below it, when the profile was opened from Food or Grocery.
 - 2026-12-24, Aman: added the Mobility module. New native package `react-native-razorpay`: run `npm install` and rebuild.
 - 2026-12-24, ajaypanchal761: added the location pages, wallet, services, history, notifications, edit profile, themes and languages, and joined them with the phone login and the Food module. The main colour of the app is teal, so Food is teal too (`color.purple` is now the colour of the theme). New native packages: run `npm install` and rebuild.
-- 2026-12-24, ajaypanchal761: after changing texts run `npm run translate`. It translates only new texts on the PC and keeps corrections made by hand in `src/languages`. In screens use `Text` or `Label` of `src/ui.tsx`, and `t()` for placeholders, alerts and texts with changing parts.

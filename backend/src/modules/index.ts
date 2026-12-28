@@ -1,6 +1,7 @@
 import type { ModuleDefinition } from '@/core/module'
 import { isProduction } from '@/config/env'
 import { templateModule } from './_template/template.module'
+import { beautyModule } from './beauty/beauty.module'
 import { foodModule } from './food/food.module'
 import { groceryModule } from './grocery/grocery.module'
 import { mobilityModule } from './mobility/mobility.module'
@@ -10,6 +11,7 @@ export const modules: ModuleDefinition[] = [
   foodModule,
   groceryModule,
   mobilityModule,
+  beautyModule,
   // The template has no login check, so it never runs in production.
   ...(isProduction ? [] : [templateModule]),
 ]

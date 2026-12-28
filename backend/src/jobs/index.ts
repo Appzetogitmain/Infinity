@@ -1,4 +1,5 @@
 import type { Job } from 'bullmq'
+import { sweepVisits } from '../modules/beauty/visits.service'
 import { cancelUnanswered } from '../modules/food/orders.service'
 import { cancelUnanswered as cancelUnansweredGrocery } from '../modules/grocery/orders.service'
 import { sweep } from '../modules/mobility/dispatch.service'
@@ -11,6 +12,7 @@ export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
   'grocery.cancel-unanswered': cancelUnansweredGrocery,
   'mobility.sweep': sweep,
   'mobility.release-rentals': releaseUnpaidRentals,
+  'beauty.sweep': sweepVisits,
 }
 
 /** Jobs that repeat, with the time between two runs in milliseconds. */
@@ -19,6 +21,7 @@ export const schedules: Record<string, number> = {
   'grocery.cancel-unanswered': 60_000,
   'mobility.sweep': 3_000,
   'mobility.release-rentals': 60_000,
+  'beauty.sweep': 60_000,
 }
 
 export const JOB_QUEUE = 'infinity-jobs'

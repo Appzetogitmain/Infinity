@@ -8,11 +8,17 @@ import { paiseSchema } from './orders'
 
 export const customerStatuses = ['active', 'blocked'] as const
 
+export const customerSorts = ['newest', 'name_asc', 'name_desc', 'orders_asc', 'orders_desc'] as const
+
 export const listCustomersSchema = z.object({
   status: z.enum(customerStatuses).optional(),
   search: z.string().trim().max(80).default(''),
+  /** Days in India: joined on that day, or placed an order on it. */
+  joinedOn: z.iso.date().optional(),
+  orderedOn: z.iso.date().optional(),
+  sort: z.enum(customerSorts).default('newest'),
   offset: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
 })
 
 export const customerSchema = z.object({
@@ -24,6 +30,8 @@ export const customerSchema = z.object({
   createdAt: z.iso.datetime(),
   /** In all modules. */
   orders: z.number().int(),
+  /** Of the orders that were delivered or completed, in all modules. */
+  spentPaise: paiseSchema,
 })
 export type Customer = z.infer<typeof customerSchema>
 

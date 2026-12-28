@@ -41,7 +41,24 @@ describe('customers in the admin panel', () => {
     const found = await call('get', `/admin/customers?search=${phone}`, adminToken).expect(200)
     const { rows, total } = customersSchema.parse(found.body.data)
     expect(total).toBe(1)
-    expect(rows[0]).toMatchObject({ id: customerId, isActive: true, orders: 0 })
+    expect(rows[0]).toMatchObject({ id: customerId, isActive: true, orders: 0, spentPaise: 0 })
+  })
+
+  it('counts and adds up orders of every module, and filters by day', async () => {
+    const order = (module: string, status: string, totalPaise: number) =>
+      db.order.create({ data: { module, status, totalPaise, customerId, idempotencyKey: randomUUID() } })
+    await Promise.all([order('food', 'delivered', 12_000), order('mobility', 'completed', 5_000), order('grocery', 'placed', 900)])
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    const list = async (query: string) =>
+      customersSchema.parse((await call('get', `/admin/customers?search=${phone}&${query}`, adminToken).expect(200)).body.data)
+
+    for (const sort of ['newest', 'name_asc', 'name_desc', 'orders_asc', 'orders_desc']) {
+      expect((await list(`sort=${sort}`)).rows[0]).toMatchObject({ orders: 3, spentPaise: 17_000 })
+    }
+    expect((await list(`orderedOn=${today}&joinedOn=${today}`)).total).toBe(1)
+    expect((await list('orderedOn=2000-01-01')).total).toBe(0)
+    expect((await list('joinedOn=2000-01-01')).total).toBe(0)
+    await db.order.deleteMany({ where: { customerId } })
   })
 
   it('is for staff only', async () => {

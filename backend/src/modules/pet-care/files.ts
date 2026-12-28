@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { NextFunction, Response } from 'express'
 import { uploadedFileSchema } from '@contracts/files'
 import { saveFile, storageRoot } from '@/core/media/files'
 import { ApiError } from '@/utils/ApiError'
@@ -30,7 +31,7 @@ export async function savePhoto(folder: 'pets' | 'providers', file: Upload) {
 
 /** Beside the public photos, not among them: nothing in here has an address. A paper is only read after a sign-in. */
 const privateRoot = path.join(storageRoot, 'private')
-const ours = /^pet-care\/providers\/[0-9a-f-]{36}\/[a-z_]+\/[0-9a-f]{32}\.(jpg|png|pdf)$/
+const ours = /^pet-care\/(?:providers|pets)\/[0-9a-f-]{36}\/[a-z_]+\/[0-9a-f]{32}\.(jpg|png|pdf)$/
 
 export function placeOf(filePath: string) {
   if (!ours.test(filePath)) throw ApiError.notFound('Document')
@@ -40,17 +41,28 @@ export function placeOf(filePath: string) {
 /** The sender's file name, made safe to show: no folders, no control characters, not too long. */
 export const fileLabel = (name: string) => (name.split(/[\\/]/).pop() ?? '').replace(/\p{Cc}/gu, '').trim().slice(0, 120) || 'document'
 
-/** Keeps a paper of a partner. Nothing the sender typed is in its path. Returns what the database stores. */
-export async function savePaper(providerId: string, kind: string, file: Upload) {
+/** Keeps a paper of a partner, or of a pet. Nothing the sender typed is in its path. Returns what the database stores. */
+export async function savePaper(id: string, kind: string, file: Upload, whose: 'providers' | 'pets' = 'providers') {
   if (!file) throw ApiError.validation({ file: 'Choose a file.' })
   const format = formatOfBytes(file.buffer)
   if (!format || format.extension === '.webp') throw ApiError.validation({ file: 'Choose a JPG or PNG photo or a PDF.' })
   const name = createHash('sha256').update(file.buffer).digest('hex').slice(0, 32) + format.extension
-  const filePath = ['pet-care/providers', providerId, kind, name].join('/')
+  const filePath = [`pet-care/${whose}`, id, kind, name].join('/')
   const place = placeOf(filePath)
   await mkdir(path.dirname(place), { recursive: true })
   await writeFile(place, file.buffer)
   return { filePath, fileName: fileLabel(file.originalname) }
+}
+
+/** Streams a private paper. Nothing on the way may keep a copy. */
+export function sendPaper(res: Response, next: NextFunction, filePath: string) {
+  res.setHeader('Cache-Control', 'private, no-store')
+  res.setHeader('Content-Disposition', 'inline')
+  res.type(contentTypeOf(filePath))
+  // dotfiles: the storage folder itself may be under a folder that starts with a dot. Our own names never do.
+  res.sendFile(placeOf(filePath), { cacheControl: false, dotfiles: 'allow' }, (error) => {
+    if (error && !res.headersSent) next(ApiError.notFound('Document'))
+  })
 }
 
 /** A file that is missing already is no problem. */

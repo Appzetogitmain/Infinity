@@ -4,7 +4,7 @@ import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 import {
   bookingSchema, concerns, daySchema, healthRecordSchema, petSchema, places, refusalReasons, servicePriceSchema, serviceSchema,
-  serviceTypes, species, vaccineSchema, walkEventKinds, walkSchema, works, workOf, type Work,
+  needsRegistration, needsVet, serviceTypes, species, vaccineSchema, walkEventKinds, walkSchema, works, workOf, type Work,
 } from './index'
 
 /** Contracts for vets, clinics, groomers and walkers in the Vendor app (M08). Money is whole paise. */
@@ -45,11 +45,13 @@ export const providerInputSchema = z
     emergencyPhone: z.union([z.literal(''), phoneSchema]).default(''),
     /** How many pets can be served at the same time. */
     capacity: z.number().int().min(1).max(50).default(1),
+    /** A trainer who has experience with aggressive animals. */
+    takesAggressive: z.boolean().default(false),
   })
   .superRefine((v, context) => {
     const missing = (path: string, message: string) => context.addIssue({ code: 'custom', path: [path], message })
-    if (v.works.includes('veterinary')) {
-      if (!v.vetName) missing('vetName', 'Enter the name of the registered vet.')
+    if (needsVet(v.works) && !v.vetName) missing('vetName', 'Enter the name of the registered vet.')
+    if (needsRegistration(v.works)) {
       if (!v.registrationNumber) missing('registrationNumber', 'Enter the registration number.')
       if (!v.registrationUntil) missing('registrationUntil', 'Enter how long the registration is valid.')
     }
@@ -57,6 +59,7 @@ export const providerInputSchema = z
       if (!v.species.includes('dog')) missing('species', 'A walker works with dogs.')
       if (!v.homeRadiusKm) missing('homeRadiusKm', 'Enter how far you go for a walk.')
     }
+    if (v.works.some((work) => ['sitting', 'transport', 'livestock'].includes(work)) && !v.homeRadiusKm) missing('homeRadiusKm', 'Enter how far you go.')
   })
 export type ProviderInput = z.infer<typeof providerInputSchema>
 
@@ -70,6 +73,8 @@ export const ownedProviderSchema = z.object({
   isActive: z.boolean(),
   /** The owner's own switch: no new requests while it is off. */
   isAccepting: z.boolean(),
+  /** Our team looks at a complaint. Customers do not see this partner until then. Empty: not paused. */
+  pauseReason: z.string(),
   commissionBps: z.number().int(),
   rating: z.number(),
   ratingCount: z.number().int(),
@@ -81,14 +86,23 @@ export const acceptingSchema = z.object({ isAccepting: z.boolean() })
 
 /* ---------- Papers for the approval: private files ---------- */
 
-export const documentKinds = ['identity', 'vet_registration', 'certificate', 'other'] as const
+export const documentKinds = [
+  'identity', 'vet_registration', 'police_check', 'vehicle', 'shelter_registration', 'insurance_licence', 'certificate', 'other',
+] as const
 export type DocumentKind = (typeof documentKinds)[number]
 export const documentNames: Record<DocumentKind, string> = {
-  identity: 'Identity paper', vet_registration: 'Vet registration', certificate: 'Certificate', other: 'Other paper',
+  identity: 'Identity paper', vet_registration: 'Vet registration', police_check: 'Police check', vehicle: 'Vehicle registration and insurance',
+  shelter_registration: 'Shelter registration', insurance_licence: 'Insurance licence', certificate: 'Certificate', other: 'Other paper',
+}
+/** The paper that some work needs besides the identity paper. */
+const documentFor: Partial<Record<Work, DocumentKind>> = {
+  veterinary: 'vet_registration', livestock: 'vet_registration', sitting: 'police_check', transport: 'vehicle', adoption: 'shelter_registration', insurance: 'insurance_licence',
 }
 /** An admin can approve a provider only after these were sent. */
 export const requiredDocuments = (list: readonly Work[]): DocumentKind[] =>
-  list.includes('veterinary') ? ['identity', 'vet_registration'] : ['identity']
+  [...new Set<DocumentKind>(['identity', ...list.flatMap((work) => documentFor[work] ?? [])])]
+/** Papers this partner can send: the needed ones, and any other proof. */
+export const possibleDocuments = (list: readonly Work[]): DocumentKind[] => [...requiredDocuments(list), 'certificate', 'other']
 
 export const PAPER_MAX_MB = 5
 /** The words beside the file, which is in the field "file". One paper of each kind: a new one replaces it. */

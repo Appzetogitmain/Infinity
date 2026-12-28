@@ -12,7 +12,7 @@ import { getSettings } from './settings.service'
 const lineOrder = ['service', 'add_on', 'home_fee', 'extra', 'discount']
 
 export const bookingParts = {
-  order: true, pet: true, provider: true, service: true, lines: { orderBy: { createdAt: 'asc' } },
+  order: true, pet: true, provider: true, service: true, pack: true, lines: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.PetBookingInclude
 export type BookingRow = Prisma.PetBookingGetPayload<{ include: typeof bookingParts }>
 
@@ -85,6 +85,7 @@ export async function bookingDtos(rows: BookingRow[]): Promise<BookingDto[]> {
       afterPhotos: row.afterPhotos,
       nextVisitOn: dayOf(row.nextVisitOn),
       sharesHealth: consents.some(({ petId, providerId }) => petId === row.petId && providerId === row.providerId),
+      pack: row.pack && { id: row.pack.orderId, name: row.pack.name },
       review: review ? { rating: review.rating, comment: review.comment } : null,
       customer: { name: row.customerName, phone: row.customerPhone },
       createdAt: row.createdAt.toISOString(),

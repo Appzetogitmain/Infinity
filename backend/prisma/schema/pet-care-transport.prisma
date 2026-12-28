@@ -1,0 +1,34 @@
+/// Pet transport (M08-F12). Money is whole paise. A "day" column is a day in India.
+
+/// A vehicle of a partner that is fit for pets.
+model PetVehicle {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  trips      PetTrip[]
+
+  @@index([providerId])
+  @@map("pet_vehicles")
+}
+
+/// The trip part of an order.
+model PetTrip {
+  orderId    String       @id @map("order_id") @db.Uuid
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  petId      String       @map("pet_id") @db.Uuid
+  pet        PetProfile   @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// Empty until a driver takes it.
+  providerId String?      @map("provider_id") @db.Uuid
+  provider   PetProvider? @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  vehicleId  String?      @map("vehicle_id") @db.Uuid
+  vehicle    PetVehicle?  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([providerId])
+  @@index([petId])
+  @@index([vehicleId])
+  @@map("pet_trips")
+}

@@ -1,0 +1,33 @@
+/// Pet photography (M08-F14). Money is whole paise. A "day" column is a day in India.
+
+/// What a photographer offers.
+model PetShootPackage {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shoots     PetShoot[]
+
+  @@index([providerId])
+  @@map("pet_shoot_packages")
+}
+
+/// The photo session part of an order.
+model PetShoot {
+  orderId    String          @id @map("order_id") @db.Uuid
+  order      Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerId String          @map("provider_id") @db.Uuid
+  provider   PetProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId      String          @map("pet_id") @db.Uuid
+  pet        PetProfile      @relation(fields: [petId], references: [id], onDelete: Restrict)
+  packageId  String          @map("package_id") @db.Uuid
+  package    PetShootPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([providerId])
+  @@index([petId])
+  @@index([packageId])
+  @@map("pet_shoots")
+}

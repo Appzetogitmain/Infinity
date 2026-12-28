@@ -1,0 +1,29 @@
+/// Adoption (M08-F10). An application is not an order: no money is involved. Money is whole paise. A "day" column is a day in India.
+
+/// An animal of a shelter that looks for a home.
+model PetAdoptionListing {
+  id           String                   @id @default(uuid(7)) @db.Uuid
+  providerId   String                   @map("provider_id") @db.Uuid
+  provider     PetProvider              @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  applications PetAdoptionApplication[]
+
+  @@index([providerId])
+  @@map("pet_adoption_listings")
+}
+
+/// Someone who wants to give the animal a home.
+model PetAdoptionApplication {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  listingId  String             @map("listing_id") @db.Uuid
+  listing    PetAdoptionListing @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  /// The customer account that applies.
+  customerId String             @map("customer_id") @db.Uuid
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([listingId])
+  @@index([customerId])
+  @@map("pet_adoption_applications")
+}

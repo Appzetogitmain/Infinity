@@ -1,4 +1,4 @@
-import { BedDouble, CalendarCheck, CameraOff, CalendarClock, Dog, Hourglass, IndianRupee, PawPrint, Percent, Siren, Stethoscope } from 'lucide-react'
+import { BedDouble, BellRing, CalendarCheck, CameraOff, CalendarClock, Dog, Hourglass, IndianRupee, PawPrint, Percent, Siren, Stethoscope } from 'lucide-react'
 import { adminSummarySchema } from '@shared/contracts/pet-care/admin'
 import { MetricGrid } from '../../../admin/metrics'
 import { LoadState } from '../../../shell/Page'
@@ -27,8 +27,9 @@ export function DashboardPage() {
             { title: 'Commission', value: rupees(s.commissionPaise), helper: 'What we keep of it', icon: Percent, colour: 'orange', to: to('payouts') },
             { title: 'Requests', value: s.waitingProviders, helper: 'Waiting for approval', icon: Hourglass, colour: 'amber', to: to('partners/joining-request') },
             { title: 'Partners', value: s.providers, helper: 'Customers can see them', icon: Stethoscope, colour: 'blue', to: to('partners') },
-            { title: 'Expiring vets', value: s.endingRegistrations, helper: 'Ended or in 30 days', icon: CalendarClock, colour: 'purple', to: to('partners') },
+            { title: 'Expiring papers', value: s.endingRegistrations, helper: 'Ended or in 30 days', icon: CalendarClock, colour: 'purple', to: to('partners') },
             { title: 'Pets', value: s.pets, helper: 'Added by customers', icon: PawPrint, colour: 'pink', to: to('partners') },
+            ...s.alerts.map(({ title, helper, value, page, isUrgent }) => ({ title, value, helper, icon: BellRing, colour: isUrgent && value ? ('red' as const) : ('cyan' as const), to: to(page) })),
           ]}
         />
       )}

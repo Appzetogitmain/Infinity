@@ -1,0 +1,77 @@
+/// Pet food and accessories (M08-F08 and F09). Money is whole paise. A "day" column is a day in India.
+
+/// A product that all sellers share. Shown after our team has checked it.
+model PetProduct {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  variants  PetProductVariant[]
+
+  @@map("pet_products")
+}
+
+/// A size, weight or colour of a product.
+model PetProductVariant {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  productId String         @map("product_id") @db.Uuid
+  product   PetProduct     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  offers    PetShopOffer[]
+
+  @@index([productId])
+  @@map("pet_product_variants")
+}
+
+/// Delivery of a seller.
+model PetShopTerms {
+  providerId String      @id @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("pet_shop_terms")
+}
+
+/// The price of a seller for one variant.
+model PetShopOffer {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  providerId String            @map("provider_id") @db.Uuid
+  provider   PetProvider       @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  variantId  String            @map("variant_id") @db.Uuid
+  variant    PetProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([providerId, variantId])
+  @@index([variantId])
+  @@map("pet_shop_offers")
+}
+
+/// The note of a vet for a prescription diet. A private file.
+model PetVetNote {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  petId     String     @map("pet_id") @db.Uuid
+  pet       PetProfile @relation(fields: [petId], references: [id], onDelete: Restrict)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([petId])
+  @@map("pet_vet_notes")
+}
+
+/// The products part of an order.
+model PetShopOrder {
+  orderId    String      @id @map("order_id") @db.Uuid
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId      String      @map("pet_id") @db.Uuid
+  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([providerId])
+  @@index([petId])
+  @@map("pet_shop_orders")
+}

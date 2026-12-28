@@ -4,9 +4,10 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { PetIncident } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { aboutOrder } from './features'
 import { markIncident } from './walks.service'
 
-/** A call for help from a customer or partner, about their own booking, walk or stay. Our team sees it at once. */
+/** A call for help from a customer or partner, about their own order. Our team sees it at once. */
 
 type Reporter = { accountId: string; providerId?: string }
 
@@ -16,7 +17,9 @@ export async function report({ accountId, providerId }: Reporter, { orderId, kin
     db.petBooking.findFirst({ where: { orderId, ...whose } }), db.petWalk.findFirst({ where: { orderId, ...whose } }),
     db.petStay.findFirst({ where: { orderId, ...whose } }),
   ])
-  const about = booking ?? walk ?? stay
+  const other = booking ?? walk ?? stay ? undefined : await aboutOrder(orderId)
+  const isOwn = other && (providerId ? other.providerId === providerId : other.customerId === accountId)
+  const about = booking ?? walk ?? stay ?? (isOwn ? other : undefined)
   if (!about) throw ApiError.notFound('Booking')
   // First the report: it must be there also when the walk ends at this moment.
   const { id } = await db.petIncident.create({
@@ -31,17 +34,18 @@ export async function report({ accountId, providerId }: Reporter, { orderId, kin
 }
 
 async function toDtos(rows: PetIncident[]): Promise<IncidentDto[]> {
-  const [people, walks, stays] = await Promise.all([
+  const [people, walks, stays, others] = await Promise.all([
     db.account.findMany({ where: { id: { in: rows.map(({ accountId }) => accountId) } } }),
     db.petWalk.findMany({ where: { orderId: { in: rows.map(({ orderId }) => orderId) } }, select: { orderId: true } }),
     db.petStay.findMany({ where: { orderId: { in: rows.map(({ orderId }) => orderId) } }, select: { orderId: true } }),
+    Promise.all(rows.map(({ orderId }) => aboutOrder(orderId))),
   ])
-  return rows.map((row) => {
+  return rows.map((row, index) => {
     const person = people.find(({ id }) => id === row.accountId)
     return {
       id: row.id,
       orderId: row.orderId,
-      subject: walks.some(({ orderId }) => orderId === row.orderId) ? 'walk' : stays.some(({ orderId }) => orderId === row.orderId) ? 'stay' : 'booking',
+      subject: walks.some(({ orderId }) => orderId === row.orderId) ? 'walk' : stays.some(({ orderId }) => orderId === row.orderId) ? 'stay' : (others[index]?.subject ?? 'booking'),
       kind: row.kind as IncidentDto['kind'],
       status: row.status as IncidentDto['status'],
       note: row.note,

@@ -1,6 +1,7 @@
 import type { BookingState, PetDto, Place, RefusalReason, WalkState, incidentKinds, walkEventKinds } from '@shared/contracts/pet-care'
 import type { Appetite, Energy, StayKind, StayState } from '@shared/contracts/pet-care/stays'
 import type { DocumentKind, OwnedProviderDto } from '@shared/contracts/pet-care/partner'
+import { needsRegistration } from '@shared/contracts/pet-care'
 
 /** "120.50" → 12050. Undefined when it is not a price. */
 export const toPaise = (text: string) => (/^\d{1,5}(\.\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text) * 100) : undefined)
@@ -36,12 +37,12 @@ export const toList = (text: string) => [...new Set(text.split(',').map((word) =
 export const missingPapers = (needed: readonly DocumentKind[], sent: readonly { kind: DocumentKind }[]) =>
   needed.filter((kind) => !sent.some((paper) => paper.kind === kind))
 
-/** What the owner of a vet clinic has to know about the registration. '' when all is well. */
+/** What the owner has to know about the registration of the vet, or the licence. '' when all is well. */
 export function registrationWarning({ works, registrationUntil }: Pick<OwnedProviderDto, 'works' | 'registrationUntil'>, now = today()) {
-  if (!works.includes('veterinary') || !registrationUntil) return ''
-  if (registrationUntil < now) return `The vet registration ended on ${showDay(registrationUntil)}. Customers cannot see you until you send the new one.`
+  if (!needsRegistration(works) || !registrationUntil) return ''
+  if (registrationUntil < now) return `The registration ended on ${showDay(registrationUntil)}. Customers cannot see you until you send the new one.`
   const days = Math.round((Date.parse(registrationUntil) - Date.parse(now)) / 86_400_000)
-  return days <= 30 ? `The vet registration ends on ${showDay(registrationUntil)}. Send the new one in time to stay visible.` : ''
+  return days <= 30 ? `The registration ends on ${showDay(registrationUntil)}. Send the new one in time to stay visible.` : ''
 }
 
 /* ---------- Times ---------- */

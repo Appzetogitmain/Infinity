@@ -2,14 +2,14 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { uploadedFileSchema } from '@shared/contracts/files'
 import { ApiRequestError } from '@shared/contracts/http'
-import { concernNames, concerns, species, speciesNames, workNames, works } from '@shared/contracts/pet-care'
+import { concernNames, concerns, needsRegistration, needsVet, species, speciesNames, workNames, works } from '@shared/contracts/pet-care'
 import type { Concern, Species, Work } from '@shared/contracts/pet-care'
 import { ownedProviderSchema, providerInputSchema } from '@shared/contracts/pet-care/partner'
 import type { OwnedProviderDto, ProviderInput } from '@shared/contracts/pet-care/partner'
 import { PawPrint } from 'lucide-react-native'
 import { api, photoUrl } from '../../api'
 import { locate } from '../../location'
-import { Box, Button, Choices, Fill, Input, Page, Row, Strong, Text, Thumb } from '../../ui'
+import { Box, Button, Choices, Fill, Input, Page, Row, Strong, Text, Thumb, Toggle } from '../../ui'
 import { messageOf, useBusy } from '../../useLoad'
 import { dayInForm, inForm, maskDate, toCount, toDay, toList, toPaise } from './model'
 import { canPickFile, pickFile, sendFile } from './upload'
@@ -21,7 +21,7 @@ const AMOUNT = 'Enter an amount in rupees, such as 200. 0 if there is none.'
 
 const toggled = <T,>(list: readonly T[], one: T) => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one])
 
-/** Registers a vet, clinic, groomer, walker, boarding or daycare home, or changes one. A new one is hidden until an admin approves it. */
+/** Registers someone who works with animals, or changes the details. A new one is hidden until an admin approves it. */
 export function ProviderForm({ phone, ownerName, provider, onDone, onBack, children }: {
   phone: string
   ownerName: string
@@ -53,14 +53,22 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
   const [does, setDoes] = useState<Work[]>(provider?.works ?? [])
   const [animals, setAnimals] = useState<Species[]>(provider?.species ?? ['dog'])
   const [helpsWith, setHelpsWith] = useState<Concern[]>(provider?.concerns ?? [])
+  const [takesAggressive, setTakesAggressive] = useState(provider?.takesAggressive ?? false)
   const [image, setImage] = useState(provider?.image ?? '')
   const [location, setLocation] = useState<ProviderInput['location'] | undefined>(provider?.location)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, run] = useBusy()
-  const isVet = does.includes('veterinary')
+  const isClinic = does.includes('veterinary')
+  const isVet = needsVet(does)
+  const isRegistered = needsRegistration(does)
   const isWalker = does.includes('walking')
-  const hasCenter = isVet || does.includes('grooming')
-  const goesOut = hasCenter || isWalker
+  const isTrainer = does.includes('training')
+  const hasCenter = isClinic || does.includes('grooming') || isTrainer
+  /** Their work is away from their address. */
+  const mustGoOut = isWalker || does.some((work) => ['sitting', 'transport', 'livestock'].includes(work))
+  const goesOut = hasCenter || mustGoOut || does.includes('photography')
+  /** Farm animals, products and policies have their own lists. */
+  const hasPets = does.length === 0 || does.some((work) => !['shop', 'livestock', 'insurance'].includes(work))
 
   const fail = (name: string, message: string) => setErrors((now) => ({ ...now, [name]: message }))
   const findPlace = () =>
@@ -93,15 +101,16 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
       const checked = providerInputSchema.safeParse({
         ...values,
         capacity, homeFeePaise, homeRadiusKm, visitFeePaise,
-        concerns: isVet ? helpsWith : [],
-        emergencyPhone: isVet ? values.emergencyPhone.trim() : '',
+        concerns: isClinic ? helpsWith : [],
+        emergencyPhone: isClinic ? values.emergencyPhone.trim() : '',
         image,
         languages: toList(values.languages),
         location,
         photos: provider?.photos ?? [],
-        registrationNumber: isVet ? values.registrationNumber : '',
-        registrationUntil: (isVet && registrationUntil) || null,
-        species: animals,
+        registrationNumber: isRegistered ? values.registrationNumber : '',
+        registrationUntil: (isRegistered && registrationUntil) || null,
+        species: hasPets ? animals : ['other'],
+        takesAggressive: isTrainer && takesAggressive,
         vetName: isVet ? values.vetName : '',
         works: does,
       })
@@ -109,10 +118,10 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
         ...Object.fromEntries([...(checked.error?.issues ?? [])].reverse().map(({ path, message }) => [String(path[0]), message])),
         // The contract looks at these only once all other fields are right. Said here too, they show with the rest.
         ...(isVet && !values.vetName.trim() ? { vetName: 'Enter the name of the registered vet.' } : {}),
-        ...(isVet && !values.registrationNumber.trim() ? { registrationNumber: 'Enter the registration number.' } : {}),
+        ...(isRegistered && !values.registrationNumber.trim() ? { registrationNumber: 'Enter the registration number.' } : {}),
         ...(isWalker && !animals.includes('dog') ? { species: 'A walker works with dogs.' } : {}),
-        ...(isVet && !registrationUntil ? { registrationUntil: 'Write the date as day/month/year, such as 31/03/2028.' } : {}),
-        ...(isWalker && !homeRadiusKm ? { homeRadiusKm: 'Enter how many km you go for a walk.' } : homeRadiusKm === undefined ? { homeRadiusKm: 'Enter whole km, such as 5.' } : {}),
+        ...(isRegistered && !registrationUntil ? { registrationUntil: 'Write the date as day/month/year, such as 31/03/2028.' } : {}),
+        ...(mustGoOut && !homeRadiusKm ? { homeRadiusKm: 'Enter how many km you go.' } : homeRadiusKm === undefined ? { homeRadiusKm: 'Enter whole km, such as 5.' } : {}),
         ...(homeFeePaise === undefined ? { homeFeePaise: AMOUNT } : {}),
         ...(visitFeePaise === undefined ? { visitFeePaise: AMOUNT } : {}),
         ...(capacity ? {} : { capacity: 'Enter a number, at least 1.' }),
@@ -149,7 +158,7 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
         {!provider
           ? 'Tell us about your work with animals. Our team checks it, and then customers can find you.'
           : provider.approvalStatus === 'approved'
-            ? 'When you change what you do or the vet registration, our team looks at it again. Customers do not see you until then.'
+            ? 'When you change what you do or the registration, our team looks at it again. Customers do not see you until then.'
             : 'Our team sees your changes when it looks at your registration.'}
       </Text>
       <Choices
@@ -162,10 +171,10 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
         value={does}
       />
       {error('works')}
-      {field('name', hasCenter ? 'Name of the clinic or salon' : 'Name customers see', { maxLength: 120 })}
+      {field('name', isClinic || does.includes('grooming') ? 'Name of the clinic or salon' : 'Name customers see', { maxLength: 120 })}
       {field('ownerName', 'Owner name', { autoComplete: 'name', maxLength: 80 })}
       {field('phone', 'Phone for customers', { keyboardType: 'phone-pad', maxLength: 10 })}
-      <Choices
+      {hasPets && <Choices
         label="Animals you work with"
         onPress={(kind) => {
           setAnimals((now) => toggled(now, kind))
@@ -173,18 +182,30 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
         }}
         options={speciesOptions}
         value={animals}
-      />
+      />}
       {error('species')}
 
-      {isVet && (
+      {isRegistered && (
         <Box>
-          <Strong>The registered vet</Strong>
+          <Strong>{isVet ? 'The registered vet' : 'Your licence'}</Strong>
           <Text size="caption" tone="muted">Customers see the name and the number. When the registration ends, they cannot find you until you send the new one.</Text>
-          {field('vetName', 'Name of the vet', { maxLength: 80 })}
-          {field('registrationNumber', 'Registration number', { autoCapitalize: 'characters', maxLength: 40 })}
+          {isVet && field('vetName', 'Name of the vet', { maxLength: 80 })}
+          {field('registrationNumber', isVet ? 'Registration number' : 'Licence number', { autoCapitalize: 'characters', maxLength: 40 })}
           {field('registrationUntil', 'Valid until (day/month/year)', { keyboardType: 'number-pad', maxLength: 10, placeholder: 'DD/MM/YYYY' })}
-          <Choices label="What you help with" onPress={(concern) => setHelpsWith((now) => toggled(now, concern))} options={concernOptions} value={helpsWith} />
-          {field('emergencyPhone', 'Emergency phone. Leave empty if you take none.', { keyboardType: 'phone-pad', maxLength: 10 })}
+          {isClinic && <Choices label="What you help with" onPress={(concern) => setHelpsWith((now) => toggled(now, concern))} options={concernOptions} value={helpsWith} />}
+          {isClinic && field('emergencyPhone', 'Emergency phone. Leave empty if you take none.', { keyboardType: 'phone-pad', maxLength: 10 })}
+        </Box>
+      )}
+
+      {isTrainer && (
+        <Box>
+          <Row>
+            <Fill>
+              <Strong>I have experience with aggressive animals</Strong>
+              <Text size="caption" tone="muted">Only then you get requests for them. Send a certificate with your papers.</Text>
+            </Fill>
+            <Toggle label="Experience with aggressive animals" onChange={setTakesAggressive} value={takesAggressive} />
+          </Row>
         </Box>
       )}
 
@@ -202,7 +223,7 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
 
       {goesOut && <Box>
         <Strong>Visits and fees</Strong>
-        {field('homeRadiusKm', isWalker ? 'How far you go for walks and home visits (km)' : 'How far you go for home visits (km). 0 if you do not.', { keyboardType: 'number-pad', maxLength: 3 })}
+        {field('homeRadiusKm', mustGoOut ? 'How far you go (km)' : 'How far you go for home visits (km). 0 if you do not.', { keyboardType: 'number-pad', maxLength: 3 })}
         {hasCenter && field('homeFeePaise', 'Extra for coming to the home (₹)', { keyboardType: 'decimal-pad', maxLength: 8 })}
         {hasCenter && field('visitFeePaise', 'Fee you keep when a customer cancels late or the pet cannot be treated (₹)', { keyboardType: 'decimal-pad', maxLength: 8 })}
         {hasCenter && field('capacity', 'Pets you can serve at the same time', { keyboardType: 'number-pad', maxLength: 2 })}

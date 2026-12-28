@@ -1,0 +1,43 @@
+/// Pet sitting (M08-F11): care at the owner's home. Money is whole paise. A "day" column is a day in India.
+
+/// What a sitter offers, with its price for one visit.
+model PetSittingService {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  providerId String       @map("provider_id") @db.Uuid
+  provider   PetProvider  @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sittings   PetSitting[]
+
+  @@index([providerId])
+  @@map("pet_sitting_services")
+}
+
+/// The sitting part of an order.
+model PetSitting {
+  orderId    String            @id @map("order_id") @db.Uuid
+  order      Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerId String            @map("provider_id") @db.Uuid
+  provider   PetProvider       @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  serviceId  String            @map("service_id") @db.Uuid
+  service    PetSittingService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pets       PetSittingPet[]
+
+  @@index([providerId])
+  @@index([serviceId])
+  @@map("pet_sittings")
+}
+
+/// A pet that is cared for in a sitting.
+model PetSittingPet {
+  orderId String     @map("order_id") @db.Uuid
+  sitting PetSitting @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  petId   String     @map("pet_id") @db.Uuid
+  pet     PetProfile @relation(fields: [petId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, petId])
+  @@index([petId])
+  @@map("pet_sitting_pets")
+}

@@ -22,7 +22,7 @@ type User = { phone: string; name: string }
 /** A page over the first one. */
 type Sheet = 'details' | 'papers' | 'new'
 
-/** Pet Care (M08) for a vet, clinic, groomer, dog walker, boarding or daycare home. */
+/** Pet Care (M08) for everyone who works with animals, from a vet to a shelter. */
 export function PetCarePartner(props: { user: User; onLogout: () => void }) {
   return (
     <Toasts>
@@ -121,7 +121,7 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
       {error ? <Text tone="danger">{error}</Text> : null}
       {warning !== '' && (
         <Box alert>
-          <Strong>Vet registration</Strong>
+          <Strong>Registration</Strong>
           <Text tone="muted">{warning}</Text>
         </Box>
       )}
@@ -143,7 +143,7 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
       <Box>
         <MenuRow icon={PawPrint} onPress={() => onSheet('details')} sub="What you do, address, animals and fees" title="Details" />
         <MenuRow icon={FileText} onPress={() => onSheet('papers')} sub="Identity and registration" title="Papers" />
-        <MenuRow icon={Plus} onPress={() => onSheet('new')} sub="Another clinic, salon, walker, boarding or daycare home" title="Add one more" />
+        <MenuRow icon={Plus} onPress={() => onSheet('new')} sub="Another clinic, shop, shelter or other work with animals" title="Add one more" />
       </Box>
       {children}
     </>

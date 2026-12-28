@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import {
-  workOf, type browseProvidersSchema, type emergencySchema, type PetDto, type Place, type ProviderDto, type ProviderPage, type QuoteBooking,
+  needsVet, workOf, type browseProvidersSchema, type emergencySchema, type PetDto, type Place, type ProviderDto, type ProviderPage, type QuoteBooking,
   type slotsQuerySchema,
 } from '@contracts/pet-care'
 import { db } from '@/config/database'
@@ -8,6 +8,7 @@ import { boxAround, metersBetween, type Point } from '@/core/location/geo'
 import type { PetProvider, PetProviderHour, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, momentOf, plusMinutes, today } from './days'
+import { features } from './features'
 import { holdsSlot } from './pet-care.flow'
 import * as pets from './pets.service'
 import { cheapest, quoteFor } from './prices'
@@ -33,7 +34,7 @@ export const ratingOf = ({ ratingSum, ratingCount }: Pick<PetProvider, 'ratingSu
 
 function providerDto(row: Row, from: Point | null, species: string | undefined, now: Date): ProviderDto {
   const hours = hoursOf(row)
-  const isVet = row.works.includes('veterinary')
+  const isVet = needsVet(row.works)
   return {
     id: row.id,
     works: row.works as ProviderDto['works'],
@@ -50,6 +51,7 @@ function providerDto(row: Row, from: Point | null, species: string | undefined, 
     languages: row.languages,
     registration: isVet ? { vetName: row.vetName, number: row.registrationNumber } : null,
     homeRadiusKm: row.homeRadiusKm,
+    takesAggressive: row.takesAggressive,
     emergencyPhone: row.emergencyPhone,
     isOpenNow: isOpenAt(hours, ['center', 'home'], now),
     takesEmergenciesNow: row.emergencyPhone !== '' && isOpenAt(hours, ['emergency'], now),
@@ -148,12 +150,11 @@ export async function slotsOn(client: Prisma.TransactionClient, providerId: stri
   const { bookAheadDays } = await getSettings()
   if (day < today() || day > addDays(today(), bookAheadDays)) return []
   const provider = await client.petProvider.findUniqueOrThrow({ where: { id: providerId }, include: { hours: true } })
-  const busy = await client.petBooking.findMany({
-    where: {
-      providerId, startsAt: { lt: momentOf(day, '24:00') }, endsAt: { gt: momentOf(day, '00:00') }, order: { status: { in: [...holdsSlot] } },
-    },
-    select: { startsAt: true, endsAt: true },
+  const [from, to] = [momentOf(day, '00:00'), momentOf(day, '24:00')]
+  const bookings = await client.petBooking.findMany({
+    where: { providerId, startsAt: { lt: to }, endsAt: { gt: from }, order: { status: { in: [...holdsSlot] } } }, select: { startsAt: true, endsAt: true },
   })
+  const busy = [...bookings, ...(await Promise.all(features.map((feature) => feature.busy?.(client, providerId, from, to) ?? []))).flat()]
   return freeSlots({ hours: hoursOf(provider), day, place, minutes, capacity: provider.capacity, busy, earliest: plusMinutes(new Date(), LEAD_MINUTES) })
 }
 

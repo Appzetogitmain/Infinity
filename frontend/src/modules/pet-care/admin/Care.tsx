@@ -14,7 +14,8 @@ const statusWords: Record<IncidentDto['status'], [string, Tone]> = { open: ['New
 const fetchIncidents = () => api('/incidents', z.array(incidentSchema))
 
 /** The desk for lost pets, injuries and everything else that cannot wait. */
-const subjectWords = { booking: 'At a visit', walk: 'On a walk', stay: 'In boarding or daycare' }
+/** The later features send their own words. */
+const subjectWords: Record<string, string> = { booking: 'At a visit', walk: 'On a walk', stay: 'In boarding or daycare' }
 export function IncidentsPage() {
   const state = useLoad(fetchIncidents)
   const [tab, setTab] = useState<IncidentDto['status']>('open')
@@ -35,7 +36,7 @@ export function IncidentsPage() {
             {shown.map((one) => (
               <tr key={one.id} className="hover:bg-slate-50/80">
                 <Cell>{dateTime(one.createdAt)}</Cell>
-                <Cell><Two top={kindWords[one.kind]} bottom={subjectWords[one.subject]} /></Cell>
+                <Cell><Two top={kindWords[one.kind]} bottom={subjectWords[one.subject] ?? one.subject} /></Cell>
                 <Cell><Two top={one.reportedBy.name || '—'} bottom={`${one.reportedBy.role === 'partner' ? 'Partner' : 'Customer'}, ${one.reportedBy.phone}`} /></Cell>
                 <Cell><p className="max-w-80 truncate">{one.note || '—'}</p></Cell>
                 <Cell className="text-right"><button type="button" className={smallButton} onClick={() => setOpen(one.id)}>Open</button></Cell>

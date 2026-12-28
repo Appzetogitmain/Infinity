@@ -1,0 +1,19 @@
+/// Pet training (M08-F07): the plan after an assessment. Money is whole paise. A "day" column is a day in India.
+
+/// What a trainer proposes after the assessment.
+model PetTrainingPlan {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId      String      @map("pet_id") @db.Uuid
+  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// The pack that was bought for it. Empty until the owner accepts the plan.
+  packId     String?     @unique @map("pack_id") @db.Uuid
+  pack       PetPack?    @relation(fields: [packId], references: [orderId], onDelete: Restrict)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([providerId])
+  @@index([petId])
+  @@map("pet_training_plans")
+}

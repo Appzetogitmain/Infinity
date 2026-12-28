@@ -1,0 +1,29 @@
+/// Pet insurance (M08-F13). A referral only: no premium and no policy is stored. Money is whole paise. A "day" column is a day in India.
+
+/// What an authorised partner says about its cover. Shown after our team has read it.
+model PetInsurancePage {
+  providerId String      @id @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("pet_insurance_pages")
+}
+
+/// Details that were sent to a partner with consent.
+model PetInsuranceReferral {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  providerId String      @map("provider_id") @db.Uuid
+  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId      String      @map("pet_id") @db.Uuid
+  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
+  /// The customer account that agreed.
+  customerId String      @map("customer_id") @db.Uuid
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([providerId])
+  @@index([petId])
+  @@index([customerId])
+  @@map("pet_insurance_referrals")
+}

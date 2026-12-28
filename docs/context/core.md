@@ -17,6 +17,7 @@
 - Asking delivery partners again (`core/dispatch/calls.ts`), kept in the API's memory: a restart forgets it, and it works with one API process only
 - Booking (`core/booking`): opening hours, free times and a calendar in which one person or chair cannot be booked twice. Beauty is the first module that uses it. Unit tests only; its tables are in a migration that is not applied yet, see In progress.
 - Audit log for staff actions
+- Customers for the admin (`core/customers`, `/admin/customers`): search, filters by joining and order day, sorting, amount spent on delivered or completed orders in all modules, block and unblock. Needs the head's review.
 - Developer keys, stored encrypted in the database. Needs `ENCRYPTION_KEY`.
 
 ## In progress

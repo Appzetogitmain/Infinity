@@ -1,11 +1,12 @@
 import {
   BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, HandCoins, History,
-  LifeBuoy, Map as MapIcon, Star, Headset, LayoutDashboard, MapPin, Newspaper,
+  LifeBuoy, Mail, Map as MapIcon, MessageSquareWarning, PiggyBank, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
   Percent, RotateCcw, Settings, ShieldCheck, Tags, Ticket, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
 export type AdminLink = { to: string; label: string; icon: LucideIcon }
-export type AdminGroup = { label: string; icon: LucideIcon; items: { to: string; label: string }[] }
+/** A button that opens a list. `listed`: no button, its pages always show under its name. */
+export type AdminGroup = { label: string; icon: LucideIcon; items: { to: string; label: string }[]; listed?: boolean }
 
 const page = (label: string) => ({
   to: `/admin/${label.toLowerCase().replace(/[^a-z]+/g, '-')}`,
@@ -27,6 +28,12 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     links: [
       { to: '/admin/customers', label: 'All Customers', icon: Users },
       { to: '/admin/customers/blocked', label: 'Blocked Customers', icon: UserX },
+      { to: '/admin/customers/complaints', label: 'Customer Complaints', icon: MessageSquareWarning },
+      { to: '/admin/customers/ride-balances', label: 'Ride Balances', icon: Wallet },
+      { to: '/admin/customers/subscribers', label: 'Subscribed Users', icon: Mail },
+      { to: '/admin/customers/support-deposits', label: 'Support Deposits', icon: PiggyBank },
+      { to: '/admin/customers/deletion-requests', label: 'Deletion Requests', icon: Trash2 },
+      { to: '/admin/customers/bulk-upload', label: 'Bulk Upload', icon: Upload },
     ],
   },
   {
@@ -84,11 +91,26 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
-  (item) => !item.to.startsWith('/admin/captains') && ![
+  (item) => !/^\/admin\/(captains|customers)/.test(item.to) && ![
     '/admin', '/admin/categories',
-    '/admin/customers', '/admin/customers/blocked',
   ].includes(item.to)
 )
+
+/** Colour of each module's box in the sidebar. */
+export const moduleColours: Record<string, string> = {
+  mobility: 'border-yellow-400 bg-yellow-400 text-black hover:border-yellow-300 hover:bg-yellow-300',
+  food: 'border-orange-600 bg-orange-600 text-white hover:border-orange-500 hover:bg-orange-500',
+  grocery: 'border-green-600 bg-green-600 text-white hover:border-green-500 hover:bg-green-500',
+  'home-services': 'border-blue-600 bg-blue-600 text-white hover:border-blue-500 hover:bg-blue-500',
+  repairs: 'border-slate-600 bg-slate-600 text-white hover:border-slate-500 hover:bg-slate-500',
+  healthcare: 'border-teal-600 bg-teal-600 text-white hover:border-teal-500 hover:bg-teal-500',
+  fitness: 'border-violet-600 bg-violet-600 text-white hover:border-violet-500 hover:bg-violet-500',
+  'pet-care': 'border-amber-700 bg-amber-700 text-white hover:border-amber-600 hover:bg-amber-600',
+  warehousing: 'border-cyan-700 bg-cyan-700 text-white hover:border-cyan-600 hover:bg-cyan-600',
+  b2b: 'border-indigo-600 bg-indigo-600 text-white hover:border-indigo-500 hover:bg-indigo-500',
+  beauty: 'border-pink-600 bg-pink-600 text-white hover:border-pink-500 hover:bg-pink-500',
+  laundry: 'border-sky-600 bg-sky-600 text-white hover:border-sky-500 hover:bg-sky-500',
+}
 
 /** Short name of each module, for the header dropdown and the sidebar title. */
 export const moduleNames: Record<string, string> = {

@@ -1,8 +1,17 @@
 /**
- * Captain pages that left the Food, Grocery and Taxi menus for Global > Captain Management. Links and bookmarks to the old
+ * Captain and customer pages that left the Food, Grocery and Taxi menus for Global. Links and bookmarks to the old
  * address open the new one. Key: "<module>/<slug>".
  */
 export const movedPages: Record<string, string> = {
+  'food/customers': '/admin/customers',
+  'food/customers/blocked': '/admin/customers/blocked',
+  'food/customers/complaints': '/admin/customers/complaints',
+  'food/support-deposits': '/admin/customers/support-deposits',
+  'grocery/customers': '/admin/customers',
+  'grocery/subscribed-mail-list': '/admin/customers/subscribers',
+  'mobility/passengers': '/admin/customers',
+  'mobility/passengers/deletion-requests': '/admin/customers/deletion-requests',
+  'mobility/passengers/bulk-upload': '/admin/customers/bulk-upload',
   'mobility/drivers': '/admin/captains',
   'mobility/drivers/requests': '/admin/captains/requests',
   'mobility/drivers/services': '/admin/captains',

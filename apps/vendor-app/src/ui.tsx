@@ -45,6 +45,8 @@ export function useNow(every = 15_000) {
 export function Page({
   title,
   onBack,
+  lead,
+  action,
   header,
   tail,
   bar,
@@ -58,6 +60,10 @@ export function Page({
 }: {
   title: string
   onBack?: (() => void) | undefined
+  /** Stands before the title, where a page over the tabs has its back button. */
+  lead?: ReactNode
+  /** Stands at the right end of the title, such as a button with an icon. */
+  action?: ReactNode
   /** Replaces the title, for the home page. */
   header?: ReactNode
   /** Extra content under the title that does not scroll away, such as filter chips. */
@@ -90,7 +96,9 @@ export function Page({
                 <ArrowLeft color={colors.text} size={20} />
               </Pressable>
             )}
+            {lead}
             <NativeText accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</NativeText>
+            {action}
           </View>
         )}
         {tail}
@@ -120,8 +128,17 @@ export function Page({
       </View>
       {bar && <View style={[styles.barWrap, { paddingBottom: Math.max(bottom, 10) }]}>{bar}</View>}
       {tabs}
-      {overlay}
+      <UnderSheet.Provider value={flush ? 0 : bottom}>{overlay}</UnderSheet.Provider>
     </KeyboardAvoidingView>
+  )
+}
+
+/** A round button with only an icon, for the `lead` and the `action` of a page. */
+export function RoundButton({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityLabel={label} accessibilityRole="button" hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+      <Icon color={colors.text} size={20} />
+    </Pressable>
   )
 }
 
@@ -427,6 +444,8 @@ export function MenuRow({ icon: Icon, title, sub, onPress, soon = false, danger 
 
 /** False around a page that is kept but hidden, such as a tab that is not open. */
 export const Shown = createContext(true)
+/** The height of the phone's own buttons that a `Sheet` keeps clear of. 0 on a page over the tab bar, which does it already. */
+const UnderSheet = createContext<number | undefined>(undefined)
 
 /**
  * A panel that slides over the bottom of a page. Give it to the page's `overlay`, so it covers the page and not only a card.
@@ -434,6 +453,8 @@ export const Shown = createContext(true)
  */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const isShown = useContext(Shown)
+  const insets = useSafeAreaInsets()
+  const under = useContext(UnderSheet) ?? insets.bottom
   useEffect(() => {
     if (!isShown) return
     const button = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -452,7 +473,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
             <X color={colors.textSecondary} size={18} />
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.sheetBody, { paddingBottom: under + 20 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       </View>
@@ -627,7 +648,7 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 8, maxHeight: '88%', paddingHorizontal: 16, paddingTop: 16 },
   sheetTitle: { color: colors.text, flex: 1, fontSize: fs.section, fontWeight: '700' },
   sheetClose: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
-  sheetBody: { gap: 12, paddingBottom: 20, paddingTop: 4 },
+  sheetBody: { gap: 12, paddingTop: 4 },
   toast: { backgroundColor: colors.danger, borderRadius: 16, bottom: 96, left: 16, padding: 14, position: 'absolute', right: 16, zIndex: 40, ...shadow },
   toastGood: { backgroundColor: colors.deep },
   toastText: { color: colors.white, fontSize: fs.body, fontWeight: '600' },

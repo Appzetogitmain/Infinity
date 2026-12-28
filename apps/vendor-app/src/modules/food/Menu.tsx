@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import { addonInputSchema, addonSchema, categoryInputSchema, foodCategorySchema } from '@shared/contracts/food'
 import type { FoodCategoryDto, ItemDto } from '@shared/contracts/food'
@@ -26,7 +27,9 @@ const Approval = ({ of }: { of: Parameters<typeof approvalOf>[0] }) => {
  * A stock switch works at once and goes back, with a message, when the server refuses.
  * A new dish, add-on or change waits for an admin, and says so on its card.
  */
-export function Menu({ shopId, menu, error, onReload, onChange, onOpen }: {
+export function Menu({ action, shopId, menu, error, onReload, onChange, onOpen }: {
+  /** The button at the right end of the title. */
+  action: ReactNode
   shopId: string
   menu: OwnerMenu | undefined
   error: string | undefined
@@ -47,7 +50,7 @@ export function Menu({ shopId, menu, error, onReload, onChange, onOpen }: {
 
   if (!menu) {
     return (
-      <Page flush title="Menu">
+      <Page action={action} flush title="Menu">
         {error ? <Failed error={error} onRetry={() => void onReload()} /> : <Loading />}
       </Page>
     )
@@ -86,6 +89,7 @@ export function Menu({ shopId, menu, error, onReload, onChange, onOpen }: {
 
   return (
     <Page
+      action={action}
       float={
         <Pressable
           accessibilityRole="button"

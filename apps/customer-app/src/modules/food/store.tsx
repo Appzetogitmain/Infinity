@@ -19,7 +19,7 @@ type Saved = { cart: Cart | null }
 export type Route =
   | { name: 'restaurant' | 'table'; id: string }
   | { name: 'cart' | 'addresses' | 'new-address' | 'orders' | 'saved' | 'dining' | 'under150' }
-  | { name: 'order' | 'placed'; id: string }
+  | { name: 'order' | 'placed' | 'booking'; id: string }
   | { name: 'dishes'; id: 'popular' | 'deals' | 'budget' | 'store99' }
 
 const KEY = 'food'

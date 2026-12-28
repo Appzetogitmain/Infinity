@@ -1,0 +1,78 @@
+/// Food & Dining (M02): eating at the restaurant.
+
+/// What a restaurant tells about eating there. No row: the owner has not asked for dining yet.
+model FoodDining {
+  restaurantId    String         @id @map("restaurant_id") @db.Uuid
+  restaurant      FoodRestaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  /// "locked", "requested", "approved" or "rejected". Only an approved restaurant can fill in the rest.
+  access          String         @default("locked")
+  requestedAt     DateTime?      @map("requested_at") @db.Timestamptz(3)
+  /// Why the admin refused.
+  rejectReason    String         @default("") @map("reject_reason")
+  /// The owner's switch.
+  isEnabled       Boolean        @default(false) @map("is_enabled")
+  /// The admin's switch to pause it after the approval.
+  isAllowed       Boolean        @default(true) @map("is_allowed")
+  /// Not used any more. Kept, because columns are not dropped from the shared database.
+  costForTwoPaise Int            @default(0) @map("cost_for_two_paise")
+  /// Indian time, such as "11:00". Closing at or before opening means after midnight.
+  openTime        String         @default("") @map("open_time")
+  closeTime       String         @default("") @map("close_time")
+  seats           Int            @default(0)
+  about           String         @default("")
+  amenities       String[]       @default([])
+  coverImage      String         @default("") @map("cover_image")
+  foodPhotos      String[]       @default([]) @map("food_photos")
+  placePhotos     String[]       @default([]) @map("place_photos")
+  /// The pages of the printed menu.
+  menuPhotos      String[]       @default([]) @map("menu_photos")
+  /// Hundredths of a percent. Empty: the commission of the restaurant's orders.
+  commissionBps   Int?           @map("commission_bps")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("food_dining")
+}
+
+/// A booked table and its bill. The status is on the order, whose module is "food_dining".
+model FoodTableBooking {
+  orderId         String         @id @map("order_id") @db.Uuid
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Shown as "DIN-0047".
+  number          Int            @unique @default(autoincrement())
+  restaurantId    String         @map("restaurant_id") @db.Uuid
+  restaurant      FoodRestaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  customerName    String         @map("customer_name")
+  customerPhone   String         @map("customer_phone")
+  startsAt        DateTime       @map("starts_at") @db.Timestamptz(3)
+  guests          Int
+  note            String         @default("")
+  reason          String         @default("")
+  /// The commission in force when the table was booked.
+  commissionBps   Int            @map("commission_bps")
+  /// The dishes the owner wrote on the bill: [{ name, pricePaise }]. food_paise is their sum.
+  billItems       Json           @default("[]") @map("bill_items")
+  foodPaise       Int            @default(0) @map("food_paise")
+  gstBps          Int            @default(0) @map("gst_bps")
+  gstPaise        Int            @default(0) @map("gst_paise")
+  totalPaise      Int            @default(0) @map("total_paise")
+  /// "none" before the bill, then "due", "paid" or "not_needed".
+  paymentStatus   String         @default("none") @map("payment_status")
+  /// "online", "wallet" or "cash". Empty until it is paid.
+  paymentMethod   String         @default("") @map("payment_method")
+  paidAt          DateTime?      @map("paid_at") @db.Timestamptz(3)
+  /// Who gets what. Filled when the bill is paid.
+  commissionPaise Int?           @map("commission_paise")
+  restaurantPaise Int?           @map("restaurant_paise")
+  /// 1 to 5 stars.
+  rating          Int?
+  comment         String         @default("")
+  reviewedAt      DateTime?      @map("reviewed_at") @db.Timestamptz(3)
+  isReviewHidden  Boolean        @default(false) @map("is_review_hidden")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, startsAt])
+  @@index([createdAt])
+  @@map("food_table_bookings")
+}

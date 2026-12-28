@@ -29,6 +29,8 @@
 
 ## Log
 
+- 2026-12-28, ajaypanchal761: Food, Dining Book and Dining Review/Rating load again every 10 seconds, and bills paid from the wallet have their own payment name and filter.
+- 2026-12-28, ajaypanchal761: Food, Dining List: "GST on bills" sets one GST for the dining bills of every restaurant.
 - 2026-12-28, pet care developer: Pet Care pages for boarding, daycare and missing updates, and the boarding rules under Prices & Rules. Checked in a browser with a stand-in for the database.
 - 2026-12-28, pet care developer: Pet Care pages for bookings, walks, incidents, reviews, partner payments, and prices and rules. Checked in a browser with a stand-in for the database.
 - 2026-12-28, rituRajsinghchouhan: Beauty admin: a page for packages, products and courses, the check of a clinic licence for laser, and three new settings.
@@ -38,6 +40,8 @@
 - 2026-12-26, ratneshranve: Fitness has a page "Activities & Pictures" for the tiles of the Customer app. Not tried with a real admin login.
 - 2026-12-26, ratneshranve: added the Fitness section: dashboard, venues, approvals, bookings, waitlist, memberships and payouts, on `feature/M07-fitness`. The page "Vendors" no longer lists Fitness; messages about it are under Fitness, Contact Messages. Seen in a browser with made-up answers only.
 - 2026-12-26, shubhamjamliya: added the admin page "Partner Applications" (People). The "Vendors" page now holds only older registrations and contact messages.
+- 2026-12-28, ajaypanchal761: Dining List has the button "Dining requests": approve with a commission, or reject with a reason. The page looks for new requests every 10 seconds.
+- 2026-12-28, ajaypanchal761: Food has a new group "Dining" with Dining List, Dining Book and Dining Review/Rating (`src/modules/food/admin/Dining.tsx`). Checked in a browser with stand-in answers, not with the real server.
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.
 - 2026-12-26, shubhamjamliya: the public page at "/" scrolls by itself and starts over at the end; a click or tap stops it and the next starts it (`landing/autoScroll.ts`). It waits for the visitor when the device asks for less motion.
 - 2026-12-26, shubhamjamliya: the developer panel has a "Website Sound" page: the sound added there plays in a loop on the public page at "/", where a speaker button stops it for that visitor (`landing/sound.ts`). A browser starts it only after the visitor's first click, tap or key press. Upload it on the live panel: a file uploaded from a PC stays on that PC. Not deployed, and not yet tried with a real upload.

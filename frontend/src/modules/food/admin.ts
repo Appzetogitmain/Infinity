@@ -1,6 +1,6 @@
 import {
   Activity, Bell, Bike, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
-  Megaphone, Settings, ShoppingBag, Store, Users, Utensils, Wallet,
+  Megaphone, Settings, ShoppingBag, Store, Users, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
 import { createElement } from 'react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
@@ -13,6 +13,7 @@ import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOr
 import { CashbackPage } from './admin/Cashback'
 import { CategoriesPage } from './admin/Categories'
 import { CouponsPage } from './admin/Coupons'
+import { DiningBookPage, DiningListPage, DiningReviewsPage } from './admin/Dining'
 import { DocumentReviewsPage, PartnerDocumentsPage, SignUpDocumentsPage } from './admin/Documents'
 import { LiveMapPage } from './admin/LiveMap'
 import { LiveOperationsPage } from './admin/LiveOperations'
@@ -60,6 +61,7 @@ export const foodAdmin: ModuleAdmin = {
     ['', ['Dashboard', 'Live Operations']],
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
+    ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
     ['DELIVERYMAN MANAGEMENT', ['Delivery Partners']],
     ['CUSTOMER MANAGEMENT', ['Customers']],
@@ -103,6 +105,15 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', Content: DocumentReviewsPage },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'restaurants/commission', label: 'Commission Rates', Content: CommissionPage },
+      ],
+    },
+    {
+      label: 'Dining',
+      icon: UtensilsCrossed,
+      pages: [
+        connected('dining', 'Dining List', DiningListPage),
+        connected('dining/bookings', 'Dining Book', DiningBookPage),
+        connected('dining/reviews', 'Dining Review/Rating', DiningReviewsPage),
       ],
     },
     {

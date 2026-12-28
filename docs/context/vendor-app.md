@@ -10,9 +10,10 @@
 - The restaurant and store forms are filled from the sign-up.
 - Fitness, Pet Care and Beauty have no way back to "My services" yet: their modules do not use `onServices`.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user, `onLogout`, `onServices` and `prefill`.
-- Restaurant (`src/modules/food`): register, the wait for approval, then five tabs.
+- Restaurant (`src/modules/food`): register, the wait for approval, then five tabs: Home, Orders, Dining, Menu and Earnings. The More list opens from the profile button at the top right of every tab but Home.
   - The top bar of Home has the Online/Offline button. A break is started on Restaurant info. What is still to be paid to the restaurant is on the Earnings tab; Withdraw is under More.
   - Home and Orders: orders are read every 5 seconds while the app is open. A new order shows over every page with Accept and View, and the phone rings and vibrates until it is answered (switched off under More).
+  - Dining (`src/modules/food/dining`): locked with a button "Request for dining" (`Locked.tsx`) until an admin approves; while the request waits, the page asks the server every 4 seconds and opens by itself. Then: table bookings under Today, Upcoming and History, with the details of the customer, cancel, the bill and "Paid at the restaurant". The button left of the title opens a sidebar with everything customers see about dining: the switch, timings, seats, photos, menu card, facilities and a text. Needs the backend with dining: it is not deployed yet.
   - Menu: dishes by category with photo, price, price before discount, sizes, add-ons and veg mark, search and filters, a stock switch that works at once, approval badges, and forms for dishes, categories and add-ons.
   - Earnings: earned, paid and due, day by day, and the payouts.
   - Insights (opened from More): orders and sales by day, best-selling dishes, busiest hours and rates, counted on the phone from the orders of the last 30 days (500 at most).
@@ -55,6 +56,10 @@
 
 ## Log
 
+- 2026-12-28, ajaypanchal761: restaurant, Dining: a paid bill says whether it was paid online, from the wallet or at the restaurant.
+- 2026-12-28, ajaypanchal761: restaurant, Dining: "Make the bill" takes the name and the price of every dish, with a button to add more, and shows the sum, the GST of the admin and the total.
+- 2026-12-28, ajaypanchal761: restaurant, Dining: no Accept and Decline any more, a table is booked at once. Tabs Today, Upcoming and History; the eye on a card shows who booked. An open booking of an earlier day is in History and can still be billed there. The open tab asks for new bookings every 5 seconds.
+- 2026-12-28, ajaypanchal761: restaurant, Dining, Timings and seats: the form says from when to when customers can book, and warns when closing is set to 12:00 pm (noon) or opening to 12:00 am.
 - 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
 - 2026-12-28, pet care developer: Pet Care has a tab for boarding and daycare, with spaces and a calendar. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: new Android parts: `PhotoPickerModule.kt` (camera and gallery, usable by every module as `NativeModules.PhotoPicker`) and `WalkTrackService.kt` (sends the place during a dog walk, also with the screen off). Google Play asks for a declaration about the location service before the next release. A debug build works; not tried on a phone. iOS has neither.
@@ -62,6 +67,9 @@
 - 2026-12-26, pet care developer: Pet Care has its own registration in place of the form of `src/apply`. Older applications stay in the admin panel, under Contact Messages of Pet Care. Seen in the browser preview, not on a phone.
 - 2026-12-26, ratneshranve: Fitness, More has "Courts and trainers", on `feature/M07-fitness-release-2`.
 - 2026-12-26, ratneshranve: "Fitness & Sports" opens the new module (`src/modules/fitness`) and no longer the registration form, on `feature/M07-fitness`. Do not release it before the backend has the Fitness tables. Fitness registrations that were already sent through the form have to be entered again by the partner.
+- 2026-12-28, ajaypanchal761: restaurant, Dining: the times are chosen on the clock of the Android phone (new native package `@react-native-community/datetimepicker`: run `npm install` and rebuild); an iPhone and the browser show our own sheet (`TimeField.tsx`). Every `Sheet` in `src/ui.tsx` now stays above the navigation buttons of the phone. The cost for two and the photos of dishes are gone from the app; the column and the field `foodPhotos` stay in the API.
+- 2026-12-28, ajaypanchal761: restaurant: new tab Dining, and photos can be chosen from the gallery of the phone. New native package `react-native-image-picker` (the version of the Driver app): run `npm install` and rebuild. `Page` in `src/ui.tsx` has `lead`, a place left of the title. The page for documents still takes files only in a browser.
+- 2026-12-28, ajaypanchal761: restaurant: the tab More is gone from the bar. The same list opens from a round profile button at the top right of Orders, Menu and Earnings (`action` of `Page` and `RoundButton` in `src/ui.tsx`), with a back button. Home has no such button. The grocery store still has its tab More.
 - 2026-12-26, ajaypanchal761: the cards on the home of the restaurant and the grocery store are all white with dark numbers and orange icons; `heroTone` and `statTones` are gone from `src/theme.ts`. The Online/Offline button has no shadow.
 - 2026-12-26, ajaypanchal761: no page has a charcoal top bar any more: the title, back button and filters stand on the light page (`Page` in `src/ui.tsx`). `Choices` for the top of a page is now `inBar`, not `dark`. Only the login photo, the new order alert and the tab bar stay dark.
 - 2026-12-26, ajaypanchal761: restaurant: the Online/Offline button took the place of the wallet in the top bar of Home, and the card "Accepting orders" with "Take a break" is gone (a break is still on Restaurant info). The tab Insights is now Earnings; Insights opens from More and from "Full report". The wallet chip is removed, so the money of the splash flies to the corner. The grocery store is unchanged.

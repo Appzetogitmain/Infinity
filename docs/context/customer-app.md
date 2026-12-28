@@ -38,6 +38,10 @@
 
 ## Log
 
+- 2026-12-28, ajaypanchal761: the clock of Food has its red on Android 12 and newer too: a theme item must be in both `values/styles.xml` and `values-v31/styles.xml`.
+- 2026-12-28, ajaypanchal761: Food, Bookings: "Pay bill" opens the booking, where the customer pays online or from the wallet and can add what is missing. My Wallet in the profile is still a placeholder that shows ₹0.00: it does not read `/wallet` yet.
+- 2026-12-28, ajaypanchal761: "Orders & bookings" in the profile opens a page (`FoodOrdersPage` of Food) with the tabs Orders and Bookings. It has only Food and Dining; other modules can add theirs. The History tab of the home page is still empty.
+- 2026-12-28, ajaypanchal761: new native package `@react-native-community/datetimepicker` for the clock of the phone (Food, Dining): run `npm install` and rebuild. Its colour is the style `Clock` in `styles.xml`.
 - 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
 - 2026-12-28, pet care developer: Pet Care can now book boarding and daycare. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.

@@ -93,8 +93,14 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M11: Beauty, Salon & Spa
 
-- [ ] Are packages prepaid with refund rules?
-- [ ] Home beauty: is travel charge part of the service price?
+- [x] Are packages prepaid with refund rules?
+  - 2026-12-28: yes, packages and memberships are paid before. Who cancels before the last day gets the visits that were not used back in the wallet; after the last day nothing. The salon sets the number of days.
+- [x] Home beauty: is travel charge part of the service price?
+  - 2026-12-28: no, it is a line of its own. The salon sets the amount (0 is free) and how many km it goes.
+- [x] Bridal: how much is paid when booking, and what if the customer cancels?
+  - 2026-12-28: the salon sets the advance in percent and until how many days before cancelling is free, for each service. Who cancels later loses the advance to the salon.
+- [x] Products: delivery or pickup?
+  - 2026-12-28: pickup at the salon only.
 
 ## M12: Laundry & Lifestyle
 

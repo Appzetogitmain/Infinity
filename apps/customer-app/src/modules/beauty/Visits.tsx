@@ -115,10 +115,10 @@ export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean })
         await reload()
       }
     })
-  const { status, items, salon } = visit
+  const { status, items, salon, address } = visit
   const isAsked = status === 'rescheduled' && visit.movedBy === 'salon'
   const proposed = items.filter(({ state }) => state === 'proposed')
-  const isBeforeVisit = status === 'awaiting_payment' || (status === 'confirmed' && visit.payBy === 'online')
+  const isBeforeVisit = status === 'awaiting_payment' || (status === 'confirmed' && (visit.payBy === 'online' || visit.advancePaise > 0))
   const isInSalon = status === 'checked_in' || status === 'in_service'
 
   return (
@@ -158,8 +158,8 @@ export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean })
 
         <View style={box.card}>
           <Words style={text.strong}>{salon.name}</Words>
-          <Words>{salon.addressLine}</Words>
-          <TextLink label="Show the way" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${salon.location.latitude},${salon.location.longitude}`)} />
+          <Words>{address ? `Comes to: ${[address.line, address.landmark, address.city].filter(Boolean).join(', ')}` : salon.addressLine}</Words>
+          {!address && <TextLink label="Show the way" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${salon.location.latitude},${salon.location.longitude}`)} />}
         </View>
 
         <View style={box.card}>
@@ -169,6 +169,7 @@ export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean })
                 <Words style={[text.strong, styles.shrink]}>{item.name}</Words>
                 <Words style={text.strong}>{rupees(item.pricePaise)}</Words>
               </View>
+              {item.isFromPlan && <Words style={text.small}>Paid with your package</Words>}
               <Words>{[item.option, ...item.addons].join(', ')}</Words>
               <Words style={text.small}>{showTime(item.startAt)} · {item.staff.name}{item.state === 'done' ? ' · Finished' : item.state === 'started' ? ' · Started' : ''}</Words>
               {item.needsPatchTest && !item.patchTest && isOpen(status) && <Words style={text.error}>Please visit the salon before for a short patch test.</Words>}
@@ -181,15 +182,15 @@ export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean })
         </View>
 
         <BillCard
-          lines={[['Services', visit.totalPaise], ['Paid', -visit.paidPaise], ['Back in your wallet', visit.refundPaise]]}
-          total={isOpen(status) ? 'Still to pay' : 'Total'}
+          lines={[['Services', visit.totalPaise - visit.travelPaise], ['Travel', visit.travelPaise], ['Paid', -visit.paidPaise], ['Back in your wallet', visit.refundPaise]]}
+          total={status === 'awaiting_payment' ? 'To pay now' : isOpen(status) ? 'Still to pay' : 'Total'}
           totalPaise={isOpen(status) ? visit.duePaise : visit.totalPaise}
         />
         {visit.duePaise > 0 && (isBeforeVisit || isInSalon) && (
           <View style={gap}>
             <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(visit.duePaise)} online`} onPress={() => pay(() => payOnline(id, user.phone))} />
             <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />
-            {isInSalon && <Words style={text.small}>You can also pay at the salon.</Words>}
+            {isInSalon && <Words style={text.small}>{address ? 'You can also pay the professional.' : 'You can also pay at the salon.'}</Words>}
           </View>
         )}
         {action.error !== '' && <Words style={text.error}>{action.error}</Words>}
@@ -197,7 +198,7 @@ export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean })
         {visit.suggestedNextDate && <Words>The salon suggests your next visit on {showDay(visit.suggestedNextDate, today)}.</Words>}
         {status === 'completed' && !visit.isReviewed && <Button icon={icons.star} label="Rate this visit" onPress={() => setSheet('review')} />}
         {!isOpen(status) && <TextLink label="Book this salon again" onPress={() => open({ id: salon.id, name: 'salon' })} />}
-        {status === 'confirmed' && !visit.isRepair && <TextLink label="Choose another time" onPress={() => open({ id, name: 'move' })} />}
+        {status === 'confirmed' && !visit.isRepair && <TextLink label="Choose another time" onPress={() => open({ id, isLong: items.some(({ category }) => category === 'bridal'), name: 'move' })} />}
         {visit.cancelFeePaise !== null && !isAsked && (
           <View style={gap}>
             <Words style={text.small}>{cancelNote(visit, rupees)}</Words>

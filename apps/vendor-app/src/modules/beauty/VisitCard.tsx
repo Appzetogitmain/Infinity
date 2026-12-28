@@ -16,7 +16,7 @@ export function VisitCard({ visit, withDay = false, busy = false, onOpen, onAcce
         </Fill>
         <Tag label={statusNames[visit.status]} tone={statusTone(visit.status)} />
       </Row>
-      <Text>{visit.customer.name || 'Customer'}{visit.isWalkIn ? ' · Walk-in' : ''}{visit.isRepair ? ' · Free repair' : ''}</Text>
+      <Text>{visit.customer.name || 'Customer'}{visit.isWalkIn ? ' · Walk-in' : ''}{visit.isRepair ? ' · Free repair' : ''}{visit.place === 'home' ? ' · At home' : ''}</Text>
       <Text size="caption" tone="muted">{items.map(({ name, option }) => `${name} (${option})`).join(', ')} · {people}</Text>
       <Text size="caption" tone="muted">#{visit.number} · {rupees(visit.totalPaise)}{visit.duePaise ? ` · ${rupees(visit.duePaise)} to collect` : ''}</Text>
       {onAccept && isWaiting(visit) && <Button busy={busy} label={visit.status === 'requested' ? 'Accept' : 'Accept the new time'} onPress={onAccept} />}

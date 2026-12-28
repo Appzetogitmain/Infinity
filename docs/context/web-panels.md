@@ -29,6 +29,7 @@
 
 - 2026-12-28, pet care developer: Pet Care pages for bookings, walks, incidents, reviews, partner payments, and prices and rules. Checked in a browser with a stand-in for the database.
 - 2026-12-26, pet care developer: first Pet Care pages: dashboard, partners, approvals and support. Its applications left the global page "Vendors". Checked in a browser with a stand-in for the database.
+- 2026-12-28, rituRajsinghchouhan: Beauty admin: a page for packages, products and courses, the check of a clinic licence for laser, and three new settings.
 - 2026-12-26, rituRajsinghchouhan: added the Beauty admin pages (`src/modules/beauty`).
 - 2026-12-26, shubhamjamliya: the admin's module dropdown moved from the top bar to the sidebar, as a small orange button above "Global". On a collapsed sidebar a gear button opens it.
 - 2026-12-26, shubhamjamliya: the public page at "/" scrolls by itself and starts over at the end; a click or tap stops it and the next starts it (`landing/autoScroll.ts`). It waits for the visitor when the device asks for less motion.

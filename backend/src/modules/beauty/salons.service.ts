@@ -5,6 +5,7 @@ import type {
   adminSalonUpdateSchema,
   BeautyReviewDto,
   browseSalonsSchema,
+  ClinicInput,
   chairInputSchema,
   ChairDto,
   OwnedSalonDto,
@@ -21,10 +22,11 @@ import type {
 } from '@contracts/beauty'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
+import { dateOf } from '@/core/booking/hours'
 import { boxAround, metersBetween } from '@/core/location/geo'
 import { Prisma, type BeautyChair, type BeautySalon, type BeautyService, type BeautyStaff } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { canServe, fromPrice, medicalWord } from './rules'
+import { canServe, fromPrice, medicalWord, withoutClinicWords } from './rules'
 
 /* ---------- What the apps see ---------- */
 
@@ -44,6 +46,9 @@ export const toServiceDto = (row: BeautyService): ServiceDto => ({
   safetyCheck: row.safetyCheck as ServiceDto['safetyCheck'],
   products: row.products,
   repairDays: row.repairDays,
+  isAtHome: row.isAtHome,
+  advanceBps: row.advanceBps,
+  freeCancelDays: row.freeCancelDays,
   comboOf: row.comboOf,
   isActive: row.isActive,
   sortOrder: row.sortOrder,
@@ -59,6 +64,7 @@ const toStaffDto = (row: BeautyStaff): StaffDto => ({
   gender: row.gender as StaffDto['gender'],
   level: row.level as StaffDto['level'],
   about: row.about,
+  qualification: row.qualification,
   serviceIds: row.serviceIds,
 })
 const toOwnedStaffDto = (row: BeautyStaff): OwnedStaffDto => ({
@@ -71,6 +77,10 @@ const toChairDto = ({ id, name, kind, isActive }: BeautyChair): ChairDto => ({ i
 
 type SalonRow = BeautySalon & { services: Pick<BeautyService, 'options'>[] }
 const withPrices = { services: { where: { isActive: true }, select: { options: true } } } as const
+
+/** The licence for laser is checked and still valid. */
+const isClinic = (row: BeautySalon) =>
+  row.clinicStatus === 'approved' && row.clinicUntil !== null && row.clinicUntil.toISOString().slice(0, 10) >= dateOf(new Date())
 
 function toSalonDto(row: SalonRow, distanceKm: number | null = null): SalonDto {
   const prices = row.services.map((service) => fromPrice(service.options as ServiceDto['options']))
@@ -91,6 +101,10 @@ function toSalonDto(row: SalonRow, distanceKm: number | null = null): SalonDto {
     ratingCount: row.ratingCount,
     isAcceptingBookings: row.isAcceptingBookings,
     fromPaise: prices.length ? Math.min(...prices) : null,
+    offersHome: row.offersHome,
+    travelPaise: row.travelPaise,
+    homeRadiusKm: row.homeRadiusKm,
+    isClinic: isClinic(row),
     distanceKm,
   }
 }
@@ -105,6 +119,10 @@ const toOwnedDto = (row: SalonRow): OwnedSalonDto => ({
   status: row.status as OwnedSalonDto['status'],
   rejectionReason: row.rejectionReason,
   commissionBps: row.commissionBps,
+  travelMinutes: row.travelMinutes,
+  clinic: row.clinic as OwnedSalonDto['clinic'],
+  clinicStatus: row.clinicStatus as OwnedSalonDto['clinicStatus'],
+  clinicReason: row.clinicReason,
   createdAt: row.createdAt.toISOString(),
 })
 
@@ -113,7 +131,7 @@ const toOwnedDto = (row: SalonRow): OwnedSalonDto => ({
 const isPublic = { status: 'approved', isActive: true } as const
 
 export async function browse(query: z.infer<typeof browseSalonsSchema>): Promise<SalonDto[]> {
-  const { latitude, longitude, radiusKm, search, category, serves, minRating } = query
+  const { latitude, longitude, radiusKm, search, category, serves, minRating, atHome } = query
   const here = latitude !== undefined && longitude !== undefined ? { latitude, longitude } : null
   const contains = { contains: search, mode: 'insensitive' } as const
   const isFor = serves && serves !== 'all' ? { in: [serves, 'all'] } : undefined
@@ -123,8 +141,10 @@ export async function browse(query: z.infer<typeof browseSalonsSchema>): Promise
       ...(here ? boxAround(here, radiusKm) : {}),
       // A unisex salon serves everybody.
       ...(isFor ? { serves: isFor } : {}),
+      ...(atHome === 'true' ? { offersHome: true } : {}),
+      ...(category === 'laser' ? { clinicStatus: 'approved', clinicUntil: { gte: new Date(dateOf(new Date())) } } : {}),
       // It must also have such a service for them, not only for others.
-      services: { some: { isActive: true, ...(category ? { category } : {}), ...(isFor ? { forWhom: isFor } : {}) } },
+      services: { some: { isActive: true, ...(category ? { category } : {}), ...(isFor ? { forWhom: isFor } : {}), ...(atHome === 'true' ? { isAtHome: true } : {}) } },
       ...(search
         ? { OR: [{ name: contains }, { area: contains }, { services: { some: { isActive: true, name: contains } } }] }
         : {}),
@@ -154,7 +174,7 @@ export async function page(id: string): Promise<SalonPageDto> {
     },
   })
   if (!row) throw ApiError.notFound('Salon')
-  return { salon: toSalonDto(row), services: row.services.map(toServiceDto), staff: row.staff.map(toStaffDto) }
+  return { salon: toSalonDto(row), services: row.services.filter(({ category }) => category !== 'laser' || isClinic(row)).map(toServiceDto), staff: row.staff.map(toStaffDto) }
 }
 
 export async function reviews(salonId: string): Promise<BeautyReviewDto[]> {
@@ -233,22 +253,40 @@ export async function resubmit(ownerId: string, id: string, input: SalonInput) {
 export const updateOwn = async (id: string, data: z.infer<typeof salonUpdateSchema>) =>
   toOwnedDto(await db.beautySalon.update({ where: { id }, data, include: withPrices }))
 
+/** A new licence is checked again. Until then nobody can book laser. */
+export async function saveClinic(ownerId: string, id: string, clinic: ClinicInput) {
+  if (clinic.licenceUntil < dateOf(new Date())) throw ApiError.validation({ licenceUntil: 'This licence is over.' })
+  const row = await db.beautySalon.update({
+    where: { id },
+    data: { clinic, clinicUntil: new Date(clinic.licenceUntil), clinicStatus: 'pending', clinicReason: '' },
+    include: withPrices,
+  })
+  await recordAudit(ownerId, 'beauty.clinic.send', 'beauty_salon', id)
+  return toOwnedDto(row)
+}
+
 /* ---------- Owner: services, chairs and staff ---------- */
 
 export const listServices = async (salonId: string) =>
   (await db.beautyService.findMany({ where: { salonId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })).map(toServiceDto)
 
 async function checkService(salonId: string, input: ServiceInput, id?: string) {
-  const word = medicalWord(input.name, input.description, ...input.options.map((option) => option.label))
+  const texts = [input.name, input.description, ...input.options.map((option) => option.label)]
+  const word = medicalWord(...(input.category === 'laser' ? texts.map(withoutClinicWords) : texts))
   if (word) {
     throw ApiError.validation({ name: `"${word}" is a medical word. A salon service must not promise to treat or heal.` })
   }
-  const salon = await db.beautySalon.findUniqueOrThrow({ where: { id: salonId }, select: { serves: true } })
+  const salon = await db.beautySalon.findUniqueOrThrow({ where: { id: salonId }, select: { serves: true, clinicStatus: true } })
   if (!canServe(salon.serves, input.forWhom)) {
     throw ApiError.validation({ forWhom: `Your salon serves ${salon.serves} only.` })
   }
+  if (input.category === 'laser' && salon.clinicStatus !== 'approved') {
+    throw ApiError.validation({ category: 'First send your clinic licence, under More. An admin checks it.' })
+  }
   // Nail tools touch many people, so this check cannot be left out.
   if (input.category === 'nails') input.safetyCheck = 'tools'
+  // A small spot is always tried before laser.
+  if (input.category === 'laser') input.needsPatchTest = true
 
   const all = await db.beautyService.findMany({ where: { salonId } })
   const priceById = new Map(all.map((row) => [row.id, fromPrice(row.options as ServiceDto['options'])]))
@@ -321,7 +359,7 @@ export async function setAvailability(salonId: string, id: string, input: z.infe
 export const listAll = async (status?: string) =>
   (await db.beautySalon.findMany({ where: { status }, include: withPrices, orderBy: { createdAt: 'desc' }, take: 500 })).map(toOwnedDto)
 
-type AdminChange = z.infer<typeof adminSalonUpdateSchema> & { status?: string; rejectionReason?: string }
+type AdminChange = z.infer<typeof adminSalonUpdateSchema> & { status?: string; rejectionReason?: string; clinicStatus?: string; clinicReason?: string }
 async function changeAsAdmin(id: string, staffId: string, action: string, data: AdminChange) {
   const { count } = await db.beautySalon.updateMany({ where: { id }, data })
   if (!count) throw ApiError.notFound('Salon')
@@ -335,3 +373,10 @@ export const decide = (id: string, staffId: string, answer: Decision) =>
     status: answer.decision === 'approve' ? 'approved' : 'rejected',
     rejectionReason: answer.decision === 'approve' ? '' : answer.reason,
   })
+export async function decideClinic(id: string, staffId: string, answer: Decision) {
+  if (!(await db.beautySalon.count({ where: { id, clinicStatus: { not: '' } } }))) throw ApiError.notFound('Licence')
+  return changeAsAdmin(id, staffId, `beauty.clinic.${answer.decision}`, {
+    clinicStatus: answer.decision === 'approve' ? 'approved' : 'rejected',
+    clinicReason: answer.decision === 'approve' ? '' : answer.reason,
+  })
+}

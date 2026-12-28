@@ -35,85 +35,153 @@ const Check = ({ label, name, value }: { label: string; name: string; value: boo
 const Grid = ({ children }: { children: ReactNode }) => <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
 const optional = (paise: number | null) => (paise === null ? '' : inForm(paise))
 
-/** Rupees and percent in the form become paise and hundredths of a percent. */
-function readFees(data: FormData, now: FoodSettings): FoodSettings {
+/** What a form field holds. Rupees and percent become paise and hundredths of a percent. */
+function fieldsOf(data: FormData) {
   const text = (name: string) => String(data.get(name) ?? '')
   const cents = (name: string) => toPaise(text(name) || '0')
   const centsOrNull = (name: string) => (text(name) ? cents(name) : null)
   const count = (name: string) => Number(text(name) || 0)
-  return {
-    ...now,
-    gstBps: cents('gst'),
-    platformFeePaise: cents('platformFee'),
-    platformFeeGstBps: text('platformFeeGst') ? cents('platformFeeGst') : 1800,
-    cashLimitPaise: cents('cashLimit'),
-    delivery: {
-      customer: { basePaise: cents('cBase'), includedKm: count('cKm'), perKmPaise: cents('cPerKm') },
-      rider: now.delivery.rider,
-      minFeePaise: centsOrNull('minFee'),
-      maxFeePaise: centsOrNull('maxFee'),
-    },
-    freeDelivery: { isEnabled: data.has('freeOn'), maxDistanceKm: count('freeKm'), minOrderPaise: cents('freeMin') },
-    packaging: {
-      isEnabled: data.has('packOn'),
-      mode: text('packMode') === 'restaurant' ? 'restaurant' : 'platform',
-      chargePaise: cents('packCharge'),
-      itemsPerCharge: count('packItems'),
-    },
-    maxQuantityPerItem: text('maxQuantity') ? count('maxQuantity') : 99,
-    maxRadiusKm: count('radius'),
-    unansweredMinutes: count('unanswered'),
-  }
+  return { text, cents, centsOrNull, count, has: (name: string) => data.has(name) }
 }
+type Fields = ReturnType<typeof fieldsOf>
 
-export function FeeSettingsPage() {
+/** A page that changes its own part of the Food settings and leaves the rest as it is. */
+function SettingsForm({ note, save, read, children }: {
+  note: string
+  save: string
+  read: (fields: Fields, now: FoodSettings) => FoodSettings
+  children: (settings: FoodSettings) => ReactNode
+}) {
   const state = useLoad(fetchSettings)
   const { run, busy, error } = useAction()
   const [isSaved, setIsSaved] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    setIsSaved(await run(async () => state.setData(await saveSettings((now) => readFees(data, now)))))
+    const fields = fieldsOf(new FormData(event.currentTarget))
+    setIsSaved(await run(async () => state.setData(await saveSettings((now) => read(fields, now)))))
   }
 
   return (
     <LoadState {...state}>
       {(s) => (
         <form className="space-y-6" onSubmit={(e) => void submit(e)} onChange={() => setIsSaved(false)}>
-          <Toolbar note="Delivery fees, platform fee, GST and order limits. The pay of the delivery boy is on Delivery Boy Commission. A change applies to new orders only.">
+          <Toolbar note={`${note} A change applies to new orders only.`}>
             {isSaved && (
               <span role="status" className="text-sm font-medium text-emerald-700">
                 Saved. New orders use it.
               </span>
             )}
             <button type="submit" disabled={busy} className={button}>
-              {busy ? 'Saving…' : 'Save Settings'}
+              {busy ? 'Saving…' : save}
             </button>
           </Toolbar>
           <ActionError error={error} />
+          {children(s)}
+        </form>
+      )}
+    </LoadState>
+  )
+}
 
-          <Panel title="Delivery Fee by Distance" note="The base covers the first kilometres. After that the customer pays for each kilometre.">
-            <div className="space-y-4">
-              <Grid>
-                <Num label="Customer base fee (₹)" name="cBase" value={inForm(s.delivery.customer.basePaise)} />
-                <Num label="Kilometres in the base" name="cKm" value={s.delivery.customer.includedKm} max={100} />
-                <Num label="Per km after that (₹)" name="cPerKm" value={inForm(s.delivery.customer.perKmPaise)} />
-                <Num label="Smallest fee (₹)" name="minFee" value={optional(s.delivery.minFeePaise)} placeholder="None" />
-                <Num label="Largest fee (₹)" name="maxFee" value={optional(s.delivery.maxFeePaise)} placeholder="None" />
-              </Grid>
-            </div>
-          </Panel>
-          <Panel
-            title="Free Delivery"
-            note="The platform pays for it. The delivery partner is still paid in full."
-            action={<Check label="Enable Free Delivery" name="freeOn" value={s.freeDelivery.isEnabled} />}
-          >
-            <Grid>
-              <Num label="Within (km)" name="freeKm" value={s.freeDelivery.maxDistanceKm} required min={0.1} step={0.1} max={50} />
-              <Num label="From order of (₹)" name="freeMin" value={inForm(s.freeDelivery.minOrderPaise)} />
-            </Grid>
-          </Panel>
+/* ---------- Delivery Fee Management: User Side ---------- */
+
+const readUserFee = ({ cents, centsOrNull, count, has }: Fields, now: FoodSettings): FoodSettings => ({
+  ...now,
+  delivery: {
+    ...now.delivery,
+    customer: { basePaise: cents('cBase'), includedKm: count('cKm'), perKmPaise: cents('cPerKm') },
+    minFeePaise: centsOrNull('minFee'),
+    maxFeePaise: centsOrNull('maxFee'),
+  },
+  freeDelivery: { isEnabled: has('freeOn'), maxDistanceKm: count('freeKm'), minOrderPaise: cents('freeMin') },
+})
+
+export const UserDeliveryFeePage = () => (
+  <SettingsForm note="The delivery fee a customer pays for a Food order." save="Save Delivery Fee" read={readUserFee}>
+    {(s) => (
+      <>
+        <Panel title="Delivery Fee by Distance" note="The base covers the first kilometres. After that the customer pays for each kilometre.">
+          <Grid>
+            <Num label="Customer base fee (₹)" name="cBase" value={inForm(s.delivery.customer.basePaise)} />
+            <Num label="Kilometres in the base" name="cKm" value={s.delivery.customer.includedKm} max={100} />
+            <Num label="Per km after that (₹)" name="cPerKm" value={inForm(s.delivery.customer.perKmPaise)} />
+            <Num label="Smallest fee (₹)" name="minFee" value={optional(s.delivery.minFeePaise)} placeholder="None" />
+            <Num label="Largest fee (₹)" name="maxFee" value={optional(s.delivery.maxFeePaise)} placeholder="None" />
+          </Grid>
+        </Panel>
+        <Panel
+          title="Free Delivery"
+          note="The platform pays for it. The delivery boy is still paid in full."
+          action={<Check label="Enable Free Delivery" name="freeOn" value={s.freeDelivery.isEnabled} />}
+        >
+          <Grid>
+            <Num label="Within (km)" name="freeKm" value={s.freeDelivery.maxDistanceKm} required min={0.1} step={0.1} max={50} />
+            <Num label="From order of (₹)" name="freeMin" value={inForm(s.freeDelivery.minOrderPaise)} />
+          </Grid>
+        </Panel>
+      </>
+    )}
+  </SettingsForm>
+)
+
+/* ---------- Delivery Fee Management: Delivery Men ---------- */
+
+const readCommission = ({ cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
+  ...now,
+  delivery: { ...now.delivery, rider: { basePaise: cents('rBase'), includedKm: count('rKm'), perKmPaise: cents('rPerKm') } },
+  riderIncentive: { isEnabled: has('bonusOn'), minOrderPaise: cents('bonusMin'), bps: cents('bonus') },
+})
+
+export const DeliveryCommissionPage = () => (
+  <SettingsForm note="The commission a delivery boy earns for a Food order." save="Save Commission" read={readCommission}>
+    {(s) => (
+      <>
+        <Panel title="Commission for each order" note="Set apart from the delivery fee of the customer. A tip goes to the delivery boy on top.">
+          <Grid>
+            <Num label="Base commission (₹)" name="rBase" value={inForm(s.delivery.rider.basePaise)} />
+            <Num label="Kilometres in the base" name="rKm" value={s.delivery.rider.includedKm} max={100} />
+            <Num label="Per km after that (₹)" name="rPerKm" value={inForm(s.delivery.rider.perKmPaise)} />
+          </Grid>
+        </Panel>
+        <Panel
+          title="Extra on big orders"
+          note="When the food reaches the threshold, the delivery boy gets an extra payout: a percentage of the food."
+          action={<Check label="Enable Incentive" name="bonusOn" value={s.riderIncentive.isEnabled} />}
+        >
+          <Grid>
+            <Num label="Order Amount Threshold (₹)" name="bonusMin" value={inForm(s.riderIncentive.minOrderPaise)} />
+            <Num label="Incentive Percentage (%)" name="bonus" value={inForm(s.riderIncentive.bps)} max={100} />
+          </Grid>
+        </Panel>
+      </>
+    )}
+  </SettingsForm>
+)
+
+/* ---------- Platform Fees & Limits ---------- */
+
+const readFees = ({ text, cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
+  ...now,
+  gstBps: cents('gst'),
+  platformFeePaise: cents('platformFee'),
+  platformFeeGstBps: text('platformFeeGst') ? cents('platformFeeGst') : 1800,
+  cashLimitPaise: cents('cashLimit'),
+  packaging: {
+    isEnabled: has('packOn'),
+    mode: text('packMode') === 'restaurant' ? 'restaurant' : 'platform',
+    chargePaise: cents('packCharge'),
+    itemsPerCharge: count('packItems'),
+  },
+  maxQuantityPerItem: text('maxQuantity') ? count('maxQuantity') : 99,
+  maxRadiusKm: count('radius'),
+  unansweredMinutes: count('unanswered'),
+})
+
+export const FeeSettingsPage = () => (
+  <SettingsForm note="Platform fee, GST, order limits and packaging. Delivery fees are under Delivery Fee Management." save="Save Settings" read={readFees}>
+    {(s) => (
+      <>
           <Panel title="Platform Fee, GST and Limits">
             <Grid>
               <Num label="Platform Fee (₹)" name="platformFee" value={inForm(s.platformFeePaise)} />
@@ -146,73 +214,10 @@ export function FeeSettingsPage() {
               <Num label="Charge once per this many items" name="packItems" value={s.packaging.itemsPerCharge} step={1} max={999} note="0 is once per order." />
             </Grid>
           </Panel>
-        </form>
-      )}
-    </LoadState>
-  )
-}
-
-/* ---------- Delivery Boy Commission ---------- */
-
-/** What a delivery boy earns for a Food order. Each module sets its own. */
-function readCommission(data: FormData, now: FoodSettings): FoodSettings {
-  const cents = (name: string) => toPaise(String(data.get(name) || '0'))
-  return {
-    ...now,
-    delivery: { ...now.delivery, rider: { basePaise: cents('rBase'), includedKm: Number(data.get('rKm') || 0), perKmPaise: cents('rPerKm') } },
-    riderIncentive: { isEnabled: data.has('bonusOn'), minOrderPaise: cents('bonusMin'), bps: cents('bonus') },
-  }
-}
-
-export function DeliveryCommissionPage() {
-  const state = useLoad(fetchSettings)
-  const { run, busy, error } = useAction()
-  const [isSaved, setIsSaved] = useState(false)
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    setIsSaved(await run(async () => state.setData(await saveSettings((now) => readCommission(data, now)))))
-  }
-
-  return (
-    <LoadState {...state}>
-      {(s) => (
-        <form className="space-y-6" onSubmit={(e) => void submit(e)} onChange={() => setIsSaved(false)}>
-          <Toolbar note="What a delivery boy earns for a Food order. A change applies to new orders only.">
-            {isSaved && (
-              <span role="status" className="text-sm font-medium text-emerald-700">
-                Saved. New orders use it.
-              </span>
-            )}
-            <button type="submit" disabled={busy} className={button}>
-              {busy ? 'Saving…' : 'Save Commission'}
-            </button>
-          </Toolbar>
-          <ActionError error={error} />
-
-          <Panel title="Pay for each order" note="Set apart from the delivery fee of the customer. A tip goes to the delivery boy on top.">
-            <Grid>
-              <Num label="Partner base pay (₹)" name="rBase" value={inForm(s.delivery.rider.basePaise)} />
-              <Num label="Kilometres in the base" name="rKm" value={s.delivery.rider.includedKm} max={100} />
-              <Num label="Per km after that (₹)" name="rPerKm" value={inForm(s.delivery.rider.perKmPaise)} />
-            </Grid>
-          </Panel>
-          <Panel
-            title="Extra on big orders"
-            note="When the food reaches the threshold, the partner gets an extra payout: a percentage of the food."
-            action={<Check label="Enable Incentive" name="bonusOn" value={s.riderIncentive.isEnabled} />}
-          >
-            <Grid>
-              <Num label="Order Amount Threshold (₹)" name="bonusMin" value={inForm(s.riderIncentive.minOrderPaise)} />
-              <Num label="Incentive Percentage (%)" name="bonus" value={inForm(s.riderIncentive.bps)} max={100} />
-            </Grid>
-          </Panel>
-        </form>
-      )}
-    </LoadState>
-  )
-}
+      </>
+    )}
+  </SettingsForm>
+)
 
 /* ---------- Cancellation Policies ---------- */
 

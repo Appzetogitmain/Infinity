@@ -15,8 +15,8 @@ export function DeliveryCommissionPage() {
       {(limits) => (
         <div className="grid gap-6 lg:grid-cols-2">
           <Limit
-            title="Pay for each order"
-            note="What a delivery boy earns for one Grocery order. A change applies to new orders only."
+            title="Commission for each order"
+            note="The commission a delivery boy earns for one Grocery order. A change applies to new orders only."
             value={limits.riderPayPaise}
             onSave={async (riderPayPaise) => state.setData(await save({ riderPayPaise }))}
           />

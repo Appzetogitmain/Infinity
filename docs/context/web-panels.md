@@ -30,6 +30,8 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: Grocery has the same **Delivery Fee Management** heading: **User Side** (moved off Fees & Order Limits) and **Delivery Men** (the Delivery Boy Commission page). No server change.
+- 2026-12-28, shubhamjamliya: Food has the heading **Delivery Fee Management**: **User Side** (fee by distance, smallest and largest fee, free delivery) and **Delivery Men** (commission of delivery boys and the extra on big orders). These are set nowhere else. Delivery & Platform Fees is now **Platform Fees & Limits**. Replaces the Food part of the entry below. No server change.
 - 2026-12-28, shubhamjamliya: Food and Grocery each have a **Delivery Boy Commission** page (what a delivery boy earns for an order). Food: base, per km and the extra on big orders, moved off Delivery & Platform Fees. Grocery: a fixed pay per order, which had no screen before. Ride commission stays on Ride Fares and Parcel Delivery Fees. No server change.
 - 2026-12-28, shubhamjamliya: Global has the headings **Content & Policies** and **Settings** in the sidebar, one button for each page, instead of one page with tabs each. Old Food addresses open the matching page. No server change.
 - 2026-12-28, shubhamjamliya: removed the **Money** heading of Global (Commission, Payments, Settlements, Coupons, Memberships: empty pages with no backend). The dashboard money cards open Reports & Analytics. Module money pages are unchanged.

@@ -8,14 +8,20 @@ import { AdminUsersPage, staffModuleOf } from './staff'
 import { supportPage } from './support'
 import { tabbed } from './tabbed'
 
+type SharedPage = [path: string, title: string, Content: ComponentType, eyebrow?: string]
+
 /** Who may sign in to the panel, and which parts of each module a role may open. */
 const AdminUsers = () =>
   createElement(AdminUsersPage, {
     modules: Object.values(moduleAdmins).map((admin) => staffModuleOf(admin, moduleNames[admin.id] ?? admin.id)),
   })
 
-/** Help, safety and staff: what each page shows, under /admin/. No module has these in its own menu. */
-export const sharedPages: [path: string, title: string, Content: ComponentType][] = [
+/** One page for each button of a sidebar heading, at /admin/<heading>/<label>. */
+const underHeading = (dir: string, eyebrow: string, pages: [label: string, Content: ComponentType][]) =>
+  pages.map(([label, Content]): SharedPage => [`${dir}/${label.toLowerCase().replace(/[^a-z]+/g, '-')}`, label, Content, eyebrow])
+
+/** Help, safety, content, settings and staff: what each page shows, under /admin/. No module has these in its own menu. */
+export const sharedPages: SharedPage[] = [
   [
     'support-tickets',
     'Support Tickets',
@@ -23,8 +29,8 @@ export const sharedPages: [path: string, title: string, Content: ComponentType][
   ],
   ['contact-messages', 'Contact Messages', supportPage({ kind: 'enquiry', title: 'Contact Messages' })],
   ['safety', 'Safety & SOS', tabbed([['Ride SOS', rides.sos], ['Grocery reports', grocerySafetyPage], ['Emergency settings', rides.safety]])],
-  ['content', 'Content & Policies', tabbed(foodContentPages)],
-  ['settings', 'Settings', tabbed(foodSettingsPages)],
+  ...underHeading('content', 'Content & Policies', foodContentPages),
+  ...underHeading('settings', 'Settings', foodSettingsPages),
   ['notifications', 'Notifications', foodNotificationsPage],
   ['admin-users', 'Admin Users & Roles', AdminUsers],
 ]

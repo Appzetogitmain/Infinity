@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { appointmentSchema, marketSchema, salonDaySchema, saleSchema, shopItemSchema, shopSchema, slotListSchema } from '@contracts/beauty'
 import { beautyDeliverySchema } from '@contracts/beauty/delivery'
 import { weekdays } from '@contracts/booking'
@@ -9,6 +9,12 @@ import { db } from '@/config/database'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
 import { addDays, dateOf } from '@/core/booking/hours'
+
+// These tests ask more often than one address may in a minute.
+vi.mock('@/middleware/rateLimiter', () => {
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next()
+  return { apiLimiter: pass, loginLimiter: pass }
+})
 
 type Auth = Record<string, string>
 const call = (method: 'get' | 'post' | 'put' | 'patch', path: string, auth: Auth = {}, body?: object) => {

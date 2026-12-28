@@ -5,19 +5,24 @@ import { recordAudit } from '@/core/audit/audit'
 import type { PetPayout } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { momentOf, today } from './days'
+import { inCare } from './pet-care.flow'
 import { earningsOf, type Sold } from './money'
+import { withoutUpdate } from './stays.service'
+import { getSettings } from './settings.service'
+import { stayEarned } from './stays.rules'
 
 /** Ended for good. The visit fee that was kept from a cancelled booking is the partner's too. */
 const finished = { order: { status: { in: ['completed', 'returned', 'refused', 'no_show', 'cancelled'] } } }
 const columns = { providerId: true, paidOnlinePaise: true, paidCashPaise: true, refundPaise: true, commissionBps: true } as const
 
-type Client = Pick<typeof db, 'petBooking' | 'petWalk' | 'petPayout'>
+type Client = Pick<typeof db, 'petBooking' | 'petWalk' | 'petStay' | 'petPayout'>
 export async function soldBy(client: Client, providerId?: string) {
   const where = { ...finished, ...(providerId ? { providerId } : {}) }
-  const [bookings, walks] = await Promise.all([
+  const [bookings, walks, stays] = await Promise.all([
     client.petBooking.findMany({ where, select: columns }), client.petWalk.findMany({ where, select: columns }),
+    client.petStay.findMany({ where, include: { order: true, lines: true } }),
   ])
-  return [...bookings, ...walks] satisfies (Sold & { providerId: string | null })[]
+  return [...bookings, ...walks, ...stays.map(stayEarned)] satisfies (Sold & { providerId: string | null })[]
 }
 const sum = (payouts: PetPayout[]) => payouts.reduce((total, { amountPaise }) => total + amountPaise, 0)
 
@@ -63,11 +68,15 @@ export async function recordPayout(staffId: string, providerId: string, input: R
 export async function summaryOf(providerId: string): Promise<ProviderSummary> {
   const day = today()
   const startsAt = { gte: momentOf(day, '00:00'), lt: momentOf(day, '24:00') }
-  const [waiting, bookings, petsHereNow, walksToday] = await Promise.all([
+  const { updateDueHour } = await getSettings()
+  const [waiting, bookings, petsHereNow, walksToday, staying, staysWaiting, late] = await Promise.all([
     db.petBooking.count({ where: { providerId, order: { status: 'requested' } } }),
     db.petBooking.count({ where: { providerId, startsAt, order: { status: { in: ['confirmed', 'checked_in', 'in_service', 'completed'] } } } }),
     db.petBooking.count({ where: { providerId, order: { status: { in: ['checked_in', 'in_service'] } } } }),
     db.petWalk.count({ where: { providerId, startsAt, order: { status: { in: ['assigned', 'pet_received', 'in_progress', 'incident', 'returned'] } } } }),
+    db.petStay.count({ where: { providerId, returnedAt: null, order: { status: { in: [...inCare] } } } }),
+    db.petStay.count({ where: { providerId, order: { status: 'requested' } } }),
+    withoutUpdate(updateDueHour, providerId),
   ])
-  return { waiting, today: bookings, petsHereNow, walksToday }
+  return { waiting, today: bookings, petsHereNow, walksToday, staying, staysWaiting, missingUpdates: late.length }
 }

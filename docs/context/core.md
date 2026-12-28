@@ -36,6 +36,7 @@
 
 ## Log
 
+- 2026-12-28, pet care developer: one relation line for boarding stays on `Order` in `core.prisma`, and 5 new tables in `pet-care.prisma`. The migration `20261230090000_pet_stays` only adds, and has not run on any database. No core code changed.
 - 2026-12-28, pet care developer: a new job `pet-care.time-limits` in `backend/src/jobs/index.ts` runs each minute. It needs the tables of `20261229090000_pet_care`, which has not run on any database. No core code changed.
 - 2026-12-28, rituRajsinghchouhan: migration `20261229100000_beauty_release_2` is written for Beauty and not applied. Only Beauty tables; the `Order` model has one more relation, without a column. The worker has a new job `beauty.sweep-sales`.
 - 2026-12-28, rituRajsinghchouhan: migration `20261228100000_beauty_rooms` is written for Beauty and not applied. Only Beauty tables; `core/booking` did not change.

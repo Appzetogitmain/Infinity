@@ -141,7 +141,7 @@ Each step is one small pull request with its tests. The acceptance points on pag
 
 ## Release 2 plan
 
-Only a plan: nothing of it is written. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
+Steps 7 to 9 (boarding) are built. Steps 10 to 14 are only planned. Content, from page 185 of the PRD: F04 Boarding, F05 Daycare, F11 Sitting and F07 Training. The first three use the pet stay flow, training uses the pet service flow of Release 1.
 
 ### How the four features fit together
 
@@ -165,10 +165,10 @@ They go in `pet-care.prisma` with a second migration, and two more relation line
 | Table | Holds |
 |---|---|
 | `pet_spaces` | Spaces of a partner for boarding or daycare: species, sizes, how many, price for a night, day or half day |
-| `pet_stays` | Stay part of an order: kind, pet, partner, space, first and last day, food plan, medicine, handover, codes, condition at the return, payment |
+| `pet_stays` | Stay part of an order: kind, pet, partner, space, first and last day, food plan, medicine, the vet and spending limit for an emergency, handover, codes, condition at the return, payment |
 | `pet_stay_updates` | Daily note with photos, meals and how the pet is |
 | `pet_stay_contacts` | Backup contact and the people who may collect the pet |
-| `pet_emergency_consents` | The vet and the spending limit the owner agreed to, for one stay |
+| `pet_stay_lines` | Extras and vet bills of a stay, each with the owner's answer |
 | `pet_trials` | Result of the behaviour check at one daycare, and the group by size and energy |
 | `pet_visits` | Each visit of a sitter: time, code, place at check-in, tasks, photos |
 | `pet_home_access` | Way in, door code (sealed), rooms that may be used, and who has the key since when |
@@ -183,18 +183,19 @@ Under `/api/v1/pet-care`. The contracts come first in `shared/contracts/pet-care
 
 | Who | Routes |
 |---|---|
-| Customer | `/stays/search`, `/providers/:id/stay-quote`, `/providers/:id/stays`; `/stays` and under one `/cancel`, `/contacts`, `/access`, `/updates`, `/extras`, `/confirm-return`, `/review`; `/packs`; `/training-plans` and under one `/accept` |
-| Partner | Under `/partner/providers/:providerId`: `/spaces`, `/calendar`, `/stays` and under one `/accept`, `/decline`, `/check-in`, `/updates`, `/emergency`, `/ready`; `/trials`, `/visits`, `/training-plans` |
+| Customer | `/stays/search` (each offer holds its price), `/providers/:id/stays`; `/stays` and under one `/cancel`, `/contacts`, `/access`, `/updates`, `/extras`, `/confirm-return`, `/review`; `/packs`; `/training-plans` and under one `/accept` |
+| Partner | Under `/partner/providers/:providerId`: `/spaces`, `/calendar`, `/stays` and under one `/accept`, `/decline`, `/check-in`, `/not-taken`, `/updates`, `/emergency`, `/extras`, `/ready`, `/return`; `/trials`, `/visits`, `/training-plans` |
 | Admin | `/admin/stays`, `/admin/missing-updates`, `/admin/packs`, `/admin/providers/:id/pause` |
 
 ### Rules that need care
 
 - **Spaces.** Counted for each night, or each day in daycare. The partner's row is locked while a stay is requested, as for slots, so the last space is sold once. A request holds its space until it is declined, cancelled or too late.
-- **Paying.** The PRD confirms a stay only when it is paid, so stays are paid online and not in cash. The partner has 12 hours to answer and the owner then 12 hours to pay. A stay of more than seven nights is paid week by week.
-- **Cancelling.** Everything back until 3 days before. After that, less one night, one day or one visit. When the partner cancels, everything goes back and it counts on the partner's record. This is not the 6-hour rule of visits.
+- **Paying.** The PRD confirms a stay only when it is paid, so stays are paid online and not in cash. The partner has 12 hours to answer and the owner then 12 hours to pay. A stay of more than seven nights is paid week by week. When a week is not paid, the pet stays in care, our team calls the owner, and the partner is still paid for every night.
+- **Cancelling.** Everything back until 3 days before. After that, less one night, one day or one visit. When the partner cancels, everything goes back and it counts on the partner's record. When nobody comes, or the partner cannot take the pet safely, one night is kept. This is not the 6-hour rule of visits.
 - **Vaccination.** For shared spaces it must be valid until the last night. Checked when booking and again at check-in.
-- **Daily update.** At least one with a photo each day. When it is missing, the partner is told first and then our team.
-- **Emergency.** The owner names a vet, a backup contact and a spending limit before the stay. The partner sees them at once in an emergency, and it opens an incident.
+- **Daily update.** At least one with a photo each day. When it is missing, the partner sees it from 18:00 and our team from 21:00 (settings). There is no push for it yet.
+- **Emergency.** The owner names a vet, a backup contact and a spending limit before the stay. The partner sees them at once in an emergency, and it opens an incident. A vet bill inside the limit counts at once, above it the owner agrees first. We take no commission on it.
+- **Pickup.** The partner picks the person from the owner's list and enters the code of the owner's app. The owner confirms, or the stay ends by itself after a day. Late costs a fee from an hour after closing, and each further day a night.
 - **Daycare.** No group day without a passed trial. A pet leaves only with a listed person. A pack day is used at check-in, never at booking.
 - **Access to a home.** The door code is sealed, shown only near the visit, and each look goes to the audit log. A replacement sitter sees nothing before the owner says yes. A sitter needs a police check to be approved.
 - **Training.** No plan before the assessment. Lessons used are the lessons completed. The method is stated and cruel tools are banned. A cruelty report hides the trainer until our team has looked at it.

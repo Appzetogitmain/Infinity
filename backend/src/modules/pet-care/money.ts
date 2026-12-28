@@ -51,7 +51,11 @@ export function paymentStatusOf(totalPaise: number, paid: Paid, isOver: boolean)
   return totalPaise ? 'paid' : 'not_needed'
 }
 
-export type Sold = Paid & { commissionBps: number }
+export type Sold = Paid & {
+  commissionBps: number
+  /** Money the partner laid out, such as for a vet. We take no commission on it. */
+  laidOutPaise?: number
+}
 /**
  * What a partner earned. Only money that really came in counts: a bill nobody paid is not owed to the partner by us.
  * Cash is already with the partner, and every refund came from us.
@@ -59,7 +63,7 @@ export type Sold = Paid & { commissionBps: number }
 export function earningsOf(finished: readonly Sold[], paidPaise: number) {
   const add = (value: (one: Sold) => number) => finished.reduce((sum, one) => sum + value(one), 0)
   const soldPaise = add(heldOf)
-  const commissionPaise = add((one) => Math.round((heldOf(one) * one.commissionBps) / 10_000))
+  const commissionPaise = add((one) => Math.round((Math.max(0, heldOf(one) - (one.laidOutPaise ?? 0)) * one.commissionBps) / 10_000))
   const cashPaise = add((one) => one.paidCashPaise)
   return { soldPaise, commissionPaise, cashPaise, paidPaise, duePaise: soldPaise - commissionPaise - cashPaise - paidPaise }
 }

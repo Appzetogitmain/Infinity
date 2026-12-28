@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import { locate } from '../../location'
 import { colors } from '../../theme'
-import { Box, Button, Choices, Fill, Input, Row, Sheet, Strong, Tag, Text, Thumb, useSay } from '../../ui'
+import { Box, Button, Choices, Fill, Input, Row, Sheet, Strong, Tag, Text, Thumb, Toggle, useSay } from '../../ui'
 import { useBusy } from '../../useLoad'
 import { incidentWords, temperWords } from './model'
 import { canPickFile, hasCamera, pickFile, sendFile } from './upload'
@@ -51,6 +51,14 @@ export const Line = ({ name, value, strong = false }: { name: string; value: str
   <Row>
     <Fill>{strong ? <Strong>{name}</Strong> : <Text tone="muted">{name}</Text>}</Fill>
     {strong ? <Strong>{value}</Strong> : <Text>{value}</Text>}
+  </Row>
+)
+
+/** Something that was done or not. */
+export const Check = ({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) => (
+  <Row>
+    <Fill><Text>{label}</Text></Fill>
+    <Toggle label={label} onChange={onChange} value={value} />
   </Row>
 )
 

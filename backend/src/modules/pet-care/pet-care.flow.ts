@@ -1,4 +1,5 @@
 import type { BookingState, WalkState } from '@contracts/pet-care'
+import type { StayState } from '@contracts/pet-care/stays'
 
 type Flow<S extends string> = { initial: S; transitions: Record<S, readonly S[]> }
 
@@ -38,6 +39,25 @@ export const walkFlow = {
   },
 } as const satisfies Flow<WalkState>
 
+/** The pet stay flow of the PRD. */
+export const stayFlow = {
+  initial: 'requested',
+  transitions: {
+    requested: ['accepted', 'declined', 'cancelled'],
+    // Confirmed by the first payment.
+    accepted: ['confirmed', 'cancelled'],
+    confirmed: ['checked_in', 'cancelled'],
+    checked_in: ['in_care'],
+    in_care: ['ready_for_pickup', 'emergency'],
+    emergency: ['in_care', 'ready_for_pickup'],
+    // The owner confirms that the pet is back.
+    ready_for_pickup: ['completed'],
+    completed: [],
+    declined: [],
+    cancelled: [],
+  },
+} as const satisfies Flow<StayState>
+
 const bookingMoves: Record<Actor, readonly BookingState[]> = {
   customer: ['cancelled'],
   partner: ['confirmed', 'declined', 'checked_in', 'in_service', 'completed', 'refused', 'no_show', 'cancelled'],
@@ -51,10 +71,27 @@ const walkMoves: Record<Actor, readonly WalkState[]> = {
   system: ['unfilled'],
 }
 
+const stayMoves: Record<Actor, readonly StayState[]> = {
+  customer: ['cancelled', 'completed'],
+  partner: ['accepted', 'declined', 'cancelled', 'checked_in', 'in_care', 'emergency', 'ready_for_pickup'],
+  admin: ['cancelled', 'in_care', 'ready_for_pickup', 'completed'],
+  system: ['confirmed', 'declined', 'cancelled', 'completed'],
+}
+
 export const nextBookingStates = (actor: Actor, from: BookingState): BookingState[] =>
   bookingFlow.transitions[from].filter((to) => bookingMoves[actor].includes(to))
 export const nextWalkStates = (actor: Actor, from: WalkState): WalkState[] =>
   walkFlow.transitions[from].filter((to) => walkMoves[actor].includes(to))
+
+export const nextStayStates = (actor: Actor, from: StayState): StayState[] =>
+  stayFlow.transitions[from].filter((to) => stayMoves[actor].includes(to))
+
+/** The pet is with the partner. */
+export const inCare: readonly StayState[] = ['checked_in', 'in_care', 'emergency', 'ready_for_pickup']
+/** The stay takes a place in its space. */
+export const holdsSpace: readonly StayState[] = ['requested', 'accepted', 'confirmed', ...inCare]
+/** Online payment opens when the partner has accepted. */
+export const payableStay: readonly StayState[] = ['accepted', 'confirmed', ...inCare, 'completed']
 
 /** The booking takes one of the provider's places at its time. */
 export const holdsSlot: readonly BookingState[] = ['requested', 'confirmed', 'checked_in', 'in_service']

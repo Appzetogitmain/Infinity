@@ -1,15 +1,15 @@
 import { useCallback, useState } from 'react'
 import { workOf } from '@shared/contracts/pet-care'
-import type { RefusalReason } from '@shared/contracts/pet-care'
+import type { RefusalReason, Vaccine } from '@shared/contracts/pet-care'
 import { partnerBookingSchema, petHealthSchema } from '@shared/contracts/pet-care/partner'
 import type { PartnerBookingDto } from '@shared/contracts/pet-care/partner'
-import { refusalReasons } from '@shared/contracts/pet-care'
+import { refusalReasons, vaccineNames, vaccines } from '@shared/contracts/pet-care'
 import { CalendarCheck, FileHeart, IndianRupee, Plus, TriangleAlert } from 'lucide-react-native'
 import { api } from '../../api'
-import { Box, Button, Choices, Empty, Failed, Fill, Heading, Input, Link, Loading, Page, Row, Sheet, Strong, Tag, Text, Toggle, useNow, useSay } from '../../ui'
+import { Box, Button, Choices, Empty, Failed, Fill, Heading, Input, Link, Loading, Page, Row, Sheet, Strong, Tag, Text, useNow, useSay } from '../../ui'
 import { useBusy, useLoad } from '../../useLoad'
 import { bookingWords, inForm, isOpen, maskDate, placeWords, refusalWords, rupees, showDay, showTime, timeLeft, toDay, toGrams, toPaise, toneOf } from './model'
-import { Customer, Line, PetLine, PhotoField, Photos, ProblemSheet, WordsSheet } from './parts'
+import { Check, Customer, Line, PetLine, PhotoField, Photos, ProblemSheet, WordsSheet } from './parts'
 import { whyOf } from './why'
 
 export function BookingCard({ booking, onPress }: { booking: PartnerBookingDto; onPress: () => void }) {
@@ -172,7 +172,7 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
 }
 
 /** Runs what a sheet sends and keeps the errors, by the name of the field. */
-function useSend(onSend: (body: object) => Promise<unknown>, onClose: () => void) {
+export function useSend(onSend: (body: object) => Promise<unknown>, onClose: () => void) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, run] = useBusy()
   const send = (body: object, wrong: Record<string, string> = {}) =>
@@ -189,14 +189,7 @@ function useSend(onSend: (body: object) => Promise<unknown>, onClose: () => void
   const problem = (...names: string[]) => names.filter((name) => errors[name]).map((name) => <Text key={name} size="caption" tone="danger">{errors[name]}</Text>)
   return { busy, errors, problem, send }
 }
-type SheetProps = { onClose: () => void; onSend: (body: object) => Promise<unknown> }
-
-const Check = ({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) => (
-  <Row>
-    <Fill><Text>{label}</Text></Fill>
-    <Toggle label={label} onChange={onChange} value={value} />
-  </Row>
-)
+export type SheetProps = { onClose: () => void; onSend: (body: object) => Promise<unknown> }
 
 function CheckInSheet({ pet, isGrooming, onClose, onSend }: SheetProps & { pet: string; isGrooming: boolean }) {
   const [isRightPet, setRight] = useState(false)
@@ -262,9 +255,11 @@ function ExtraSheet({ onClose, onSend }: SheetProps) {
   )
 }
 
+const vaccineOptions = [...vaccines.map((one) => [one, vaccineNames[one]] as const), ['', 'Another one'] as const]
 function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking: PartnerBookingDto; isVet: boolean }) {
   const [words, setWords] = useState({ batch: '', discount: '', nextVisitOn: '', prescription: '', vaccine: '', validUntil: '', visitNote: '' })
   const [hasVaccine, setHasVaccine] = useState(booking.service.type === 'vaccination')
+  const [vaccine, setVaccine] = useState<Vaccine | ''>()
   const [afterPhotos, setPhotos] = useState<string[]>([])
   const { busy, problem, send } = useSend(onSend, onClose)
   const field = (name: keyof typeof words, label: string, more: Partial<Parameters<typeof Input>[0]> = {}) => (
@@ -272,6 +267,7 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
   )
   const date = { keyboardType: 'number-pad', maxLength: 10, placeholder: 'DD/MM/YYYY' } as const
   const waits = booking.lines.filter(({ status }) => status === 'proposed')
+  const vaccineName = vaccine ? vaccineNames[vaccine] : words.vaccine
   const save = () => {
     const nextVisitOn = words.nextVisitOn ? toDay(words.nextVisitOn) : null
     const validUntil = toDay(words.validUntil)
@@ -279,12 +275,12 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
     send(
       {
         afterPhotos, discountPaise, nextVisitOn, prescription: words.prescription, visitNote: words.visitNote,
-        vaccine: hasVaccine ? { batch: words.batch, name: words.vaccine, validUntil } : null,
+        vaccine: hasVaccine ? { batch: words.batch, name: vaccineName, vaccine: vaccine ?? '', validUntil } : null,
       },
       {
         ...(nextVisitOn === undefined ? { nextVisitOn: 'Write the next date as day/month/year.' } : {}),
         ...(discountPaise === undefined ? { discountPaise: 'Enter the discount in rupees.' } : {}),
-        ...(hasVaccine && (words.vaccine.trim().length < 2 || !words.batch.trim() || !validUntil) ? { vaccine: 'Enter the vaccine, its batch and until when it is valid.' } : {}),
+        ...(hasVaccine && (vaccine === undefined || vaccineName.trim().length < 2 || !words.batch.trim() || !validUntil) ? { vaccine: 'Enter the vaccine, its batch and until when it is valid.' } : {}),
       }
     )
   }
@@ -296,7 +292,8 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
       {isVet && <Check label="I gave a vaccine" onChange={setHasVaccine} value={hasVaccine} />}
       {hasVaccine && isVet && (
         <>
-          {field('vaccine', 'Vaccine', { maxLength: 120 })}
+          <Choices label="Vaccine" onPress={setVaccine} options={vaccineOptions} value={vaccine} />
+          {vaccine === '' && field('vaccine', 'Name of the vaccine', { maxLength: 120 })}
           {field('batch', 'Batch', { autoCapitalize: 'characters', maxLength: 60 })}
           {field('validUntil', 'Valid until', date)}
         </>
@@ -313,7 +310,7 @@ function FinishSheet({ booking, isVet, onClose, onSend }: SheetProps & { booking
 }
 
 const kindWords = { allergy: 'Allergy', document: 'Paper', medicine: 'Medicine', vaccination: 'Vaccination' }
-function HealthSheet({ at, pet, onClose }: { at: string; pet: string; onClose: () => void }) {
+export function HealthSheet({ at, pet, onClose }: { at: string; pet: string; onClose: () => void }) {
   const load = useCallback(() => api(`${at}/health`, petHealthSchema), [at])
   const { data: records, error, reload } = useLoad(load)
   return (

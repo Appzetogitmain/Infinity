@@ -78,6 +78,14 @@ export type PetDto = z.infer<typeof petSchema>
 
 /* ---------- Health records: private, shared only by consent ---------- */
 
+/** Vaccines a partner can ask for. Any other one is written down with a name only, "". */
+export const vaccines = ['rabies', 'dhpp', 'leptospirosis', 'kennel_cough', 'fvrcp', 'felv'] as const
+export type Vaccine = (typeof vaccines)[number]
+export const vaccineNames: Record<Vaccine, string> = {
+  rabies: 'Rabies', dhpp: 'Distemper and parvo (DHPP)', leptospirosis: 'Leptospirosis', kennel_cough: 'Kennel cough', fvrcp: 'Cat flu (FVRCP)', felv: 'Cat leukaemia (FeLV)',
+}
+export const vaccineSchema = z.enum(['', ...vaccines]).default('')
+
 export const healthKinds = ['vaccination', 'allergy', 'medicine', 'document'] as const
 export type HealthKind = (typeof healthKinds)[number]
 
@@ -87,6 +95,8 @@ export const healthRecordInputSchema = z
     kind: z.enum(healthKinds),
     /** The vaccine, the allergy, the medicine or the name of the paper. */
     title: text(120).min(2, 'Enter a name.'),
+    /** Which vaccine it is, so that it can be checked for a stay. */
+    vaccine: vaccineSchema,
     note: text(1000).default(''),
     /** The number on the vaccine. An owner may not know it; a clinic must give it. */
     batch: text(60).default(''),
@@ -107,6 +117,7 @@ export const healthRecordSchema = z.object({
   id: z.uuid(),
   kind: z.enum(healthKinds),
   title: z.string(),
+  vaccine: vaccineSchema,
   note: z.string(),
   batch: z.string(),
   happenedOn: daySchema.nullable(),
@@ -128,9 +139,12 @@ export type ConsentDto = z.infer<typeof consentSchema>
 
 /* ---------- Vets, clinics, groomers and walkers ---------- */
 
-export const works = ['veterinary', 'grooming', 'walking'] as const
+export const works = ['veterinary', 'grooming', 'walking', 'boarding'] as const
 export type Work = (typeof works)[number]
-export const workNames: Record<Work, string> = { veterinary: 'Vet & clinic', grooming: 'Grooming', walking: 'Dog walking' }
+export const workNames: Record<Work, string> = { veterinary: 'Vet & clinic', grooming: 'Grooming', walking: 'Dog walking', boarding: 'Boarding' }
+/** Work that is booked as a service with a time. */
+export const serviceWorks = ['veterinary', 'grooming'] as const
+export type ServiceWork = (typeof serviceWorks)[number]
 
 /** What a vet can be searched by. It finds a vet; it never names an illness. */
 export const concerns = [
@@ -150,7 +164,7 @@ export const serviceTypeNames: Record<ServiceType, string> = {
   checkup: 'Check-up', vaccination: 'Vaccination', treatment: 'Treatment', follow_up: 'Follow-up',
   bathing: 'Bath', haircut: 'Haircut', nail_care: 'Nail care', tick_care: 'Tick care',
 }
-export const workOf: Record<ServiceType, Exclude<Work, 'walking'>> = {
+export const workOf: Record<ServiceType, ServiceWork> = {
   checkup: 'veterinary', vaccination: 'veterinary', treatment: 'veterinary', follow_up: 'veterinary',
   bathing: 'grooming', haircut: 'grooming', nail_care: 'grooming', tick_care: 'grooming',
 }
@@ -221,7 +235,7 @@ const flag = z.enum(['true', 'false']).default('false').transform((value) => val
 export const browseProvidersSchema = z.object({
   latitude: near.latitude.optional(),
   longitude: near.longitude.optional(),
-  work: z.enum(['veterinary', 'grooming']),
+  work: z.enum(serviceWorks),
   species: z.enum(species).optional(),
   concern: z.enum(concerns).optional(),
   serviceType: z.enum(serviceTypes).optional(),

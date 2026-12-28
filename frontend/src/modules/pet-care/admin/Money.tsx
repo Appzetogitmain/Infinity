@@ -118,6 +118,8 @@ function readForm(data: FormData): PetCareSettings {
   return petCareSettingsSchema.parse({
     commissionBps: toBps(text('commission')), replyMinutes: count('reply'), walkSearchMinutes: count('search'), freeCancelHours: count('freeCancel'),
     bookAheadDays: count('ahead'), keepRouteDays: count('keepRoute'), walkVisitFeePaise: toPaise(text('walkFee')),
+    stayReplyHours: count('stayReply'), stayPayHours: count('stayPay'), stayFreeCancelDays: count('stayFree'), updateDueHour: count('updateDue'),
+    updateAlarmHour: count('updateAlarm'), pickupGraceMinutes: count('grace'),
     walkPrices: Object.fromEntries(walkMinutes.map((minutes) => [minutes, walk(minutes)])),
   })
 }
@@ -159,6 +161,16 @@ export function SettingsPage() {
               <Num label="Time to answer (minutes)" name="reply" value={s.replyMinutes} min={1} max={1440} note="A partner who does not answer declines." />
               <Num label="Free cancelling until (hours before)" name="freeCancel" value={s.freeCancelHours} max={168} />
               <Num label="Book at most ahead (days)" name="ahead" value={s.bookAheadDays} min={1} max={365} />
+            </div>
+          </Panel>
+          <Panel title="Boarding" note="Partners set the price of a night and the fee for a late pickup.">
+            <div className={grid}>
+              <Num label="Time to answer (hours)" name="stayReply" value={s.stayReplyHours} min={1} max={72} note="A partner who does not answer declines." />
+              <Num label="Time to pay (hours)" name="stayPay" value={s.stayPayHours} min={1} max={72} note="After that the space is free again." />
+              <Num label="Free cancelling until (days before)" name="stayFree" value={s.stayFreeCancelDays} max={60} note="Later, one night is kept." />
+              <Num label="Daily update due at (hour)" name="updateDue" value={s.updateDueHour} min={6} max={23} note="18 is 6 in the evening. The partner sees it from then on." />
+              <Num label="Our team is told at (hour)" name="updateAlarm" value={s.updateAlarmHour} min={6} max={23} />
+              <Num label="Late pickup after (minutes)" name="grace" value={s.pickupGraceMinutes} max={600} note="Counted from the closing time." />
             </div>
           </Panel>
         </form>

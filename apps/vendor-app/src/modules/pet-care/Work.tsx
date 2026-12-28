@@ -4,7 +4,8 @@ import { BackHandler } from 'react-native'
 import { walkSchema } from '@shared/contracts/pet-care'
 import { ownedProviderSchema, partnerBookingSchema, providerSummarySchema, walkOfferSchema } from '@shared/contracts/pet-care/partner'
 import type { OwnedProviderDto, OwnedServiceDto } from '@shared/contracts/pet-care/partner'
-import { CalendarCheck, Dog, House, Menu, Scissors, Wallet } from 'lucide-react-native'
+import { BedDouble, CalendarCheck, Dog, House, Menu, Scissors, Wallet } from 'lucide-react-native'
+import { staySchema } from '@shared/contracts/pet-care/stays'
 import { z } from 'zod'
 import { api } from '../../api'
 import { Box, Button, Choices, Empty, Fill, Heading, Loading, MenuRow, Page, Row, Strong, Tabs, Text, Toggle, useSay } from '../../ui'
@@ -14,14 +15,15 @@ import { BookingCard, BookingPage, Bookings, bookingFilters } from './Bookings'
 import type { BookingFilter } from './Bookings'
 import { EarningsPage } from './Earnings'
 import { HoursPage, ServiceForm, Services } from './Services'
+import { CalendarPage, SpacesPage, StayCard, StayPage, Stays } from './Stays'
 import { WalkCard, WalkPage, Walks } from './Walks'
-import { addDays, isOpen, isTracked, today } from './model'
+import { addDays, isOpen, isStaying, isTracked, today } from './model'
 import { useTracking } from './tracking'
 import { whyOf } from './why'
 
-type Tab = 'home' | 'bookings' | 'walks' | 'services' | 'more'
+type Tab = 'home' | 'bookings' | 'walks' | 'stays' | 'services' | 'more'
 /** A page over the tabs. */
-type Over = { name: 'booking' | 'walk'; id: string } | { name: 'service'; service?: OwnedServiceDto | undefined } | { name: 'hours' | 'earnings' }
+type Over = { name: 'booking' | 'walk' | 'stay'; id: string } | { name: 'service'; service?: OwnedServiceDto | undefined } | { name: 'hours' | 'earnings' | 'spaces' | 'calendar' }
 /** Long, short, long, and again. */
 const RING = [0, 800, 500, 800, 500]
 const nothing = () => Promise.resolve([])
@@ -30,7 +32,8 @@ const nothing = () => Promise.resolve([])
 export function Work({ provider, about, more, onChanged }: { provider: OwnedProviderDto; about: ReactNode; more: ReactNode; onChanged: () => Promise<unknown> }) {
   const path = `/pet-care/partner/providers/${provider.id}`
   const isWalker = provider.works.includes('walking')
-  const hasBookings = provider.works.some((work) => work !== 'walking')
+  const hasBookings = provider.works.some((work) => work === 'veterinary' || work === 'grooming')
+  const isHost = provider.works.includes('boarding')
   const [tab, setTab] = useState<Tab>('home')
   const [filter, setFilter] = useState<BookingFilter>('new')
   const [over, setOver] = useState<Over>()
@@ -43,17 +46,20 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
   )
   const loadWalks = useCallback(() => (isWalker ? api(`${path}/walks`, z.array(walkSchema)) : nothing()), [path, isWalker])
   const loadOffers = useCallback(() => (isWalker ? api(`${path}/walk-offers`, z.array(walkOfferSchema)) : nothing()), [path, isWalker])
+  const loadStays = useCallback(() => (isHost ? api(`${path}/stays`, z.array(staySchema)) : nothing()), [path, isHost])
   const loadSummary = useCallback(() => api(`${path}/summary`, providerSummarySchema), [path])
   // Asked for here, whichever page is open, so that new work always rings.
   const bookings = useLoad(loadBookings, 15_000)
   const walks = useLoad(loadWalks, 30_000)
   const offers = useLoad(loadOffers, 10_000)
+  const stays = useLoad(loadStays, 20_000)
   const summary = useLoad(loadSummary, 60_000)
-  const reload = () => Promise.all([bookings.reload(), walks.reload(), offers.reload(), summary.reload()])
+  const reload = () => Promise.all([bookings.reload(), walks.reload(), offers.reload(), stays.reload(), summary.reload()])
 
   const waiting = [
     ...(bookings.data ?? []).filter(({ status }) => status === 'requested').map(({ id }) => id),
     ...(offers.data ?? []).map(({ id }) => id),
+    ...(stays.data ?? []).filter(({ status }) => status === 'requested').map(({ id }) => id),
   ]
   const ringing = waiting.filter((id) => !quiet.includes(id))
   useRing(ringing.length > 0, RING)
@@ -67,13 +73,16 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
     })
     return () => button.remove()
   }, [over, close])
-  const open = (name: 'booking' | 'walk', id: string) => {
+  const open = (name: 'booking' | 'walk' | 'stay', id: string) => {
     setQuiet((now) => [...now, id])
     setOver({ id, name })
   }
 
   if (over?.name === 'booking') return <BookingPage id={over.id} key={over.id} onBack={close} onChanged={reload} path={path} />
   if (over?.name === 'walk') return <WalkPage id={over.id} key={over.id} onBack={close} onChanged={reload} path={path} />
+  if (over?.name === 'stay') return <StayPage id={over.id} key={over.id} onBack={close} onChanged={reload} path={path} />
+  if (over?.name === 'spaces') return <SpacesPage onBack={close} path={path} provider={provider} />
+  if (over?.name === 'calendar') return <CalendarPage onBack={close} path={path} />
   if (over?.name === 'service') return <ServiceForm onBack={close} onDone={close} path={path} provider={provider} service={over.service} />
   if (over?.name === 'hours') return <HoursPage onBack={close} path={path} provider={provider} />
   if (over?.name === 'earnings') return <EarningsPage onBack={close} path={path} />
@@ -82,18 +91,22 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
     ['home', 'Today', House] as const,
     ...(hasBookings ? [['bookings', 'Bookings', CalendarCheck] as const] : []),
     ...(isWalker ? [['walks', 'Walks', Dog] as const] : []),
+    ...(isHost ? [['stays', 'Stays', BedDouble] as const] : []),
     ...(hasBookings ? [['services', 'Services', Scissors] as const] : []),
     ['more', 'More', Menu] as const,
   ]
   const todays = (bookings.data ?? []).filter(({ status, startsAt }) => status !== 'requested' && isOpen(status) && today(new Date(startsAt)) <= today())
   const walksNow = (walks.data ?? []).filter(({ status, startsAt }) => isOpen(status) && today(new Date(startsAt)) <= today())
-  const isLoading = !bookings.data || !walks.data
+  /** Those who are here, come today, or wait for an update. */
+  const staysNow = (stays.data ?? []).filter(({ status, firstDay }) => isStaying(status) || (status === 'confirmed' && firstDay <= today()))
+  const isLoading = !bookings.data || !walks.data || !stays.data
+  const problem = bookings.error ?? walks.error ?? stays.error
   return (
     <Page
       key={tab}
       onRefresh={() => Promise.all([reload(), onChanged()])}
       tail={tab === 'bookings' ? <Choices inBar label="Show" onPress={setFilter} options={bookingFilters} value={filter} /> : undefined}
-      tabs={<Tabs badges={{ bookings: (bookings.data ?? []).filter(({ status }) => status === 'requested').length, walks: offers.data?.length ?? 0 }} onChange={setTab} tabs={tabs} value={tab} />}
+      tabs={<Tabs badges={{ bookings: (bookings.data ?? []).filter(({ status }) => status === 'requested').length, stays: (stays.data ?? []).filter(({ status }) => status === 'requested').length, walks: offers.data?.length ?? 0 }} onChange={setTab} tabs={tabs} value={tab} />}
       title={tab === 'home' ? provider.name : tabs.find(([id]) => id === tab)![1]}
     >
       {ringing.length > 0 && (
@@ -104,7 +117,7 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
             onPress={() => {
               setQuiet((now) => [...now, ...ringing])
               setFilter('new')
-              setTab((offers.data ?? []).some(({ id }) => id === ringing[0]) ? 'walks' : 'bookings')
+              setTab((offers.data ?? []).some(({ id }) => id === ringing[0]) ? 'walks' : (stays.data ?? []).some(({ id }) => id === ringing[0]) ? 'stays' : 'bookings')
             }}
           />
           <Button label="Stop ringing" onPress={() => setQuiet((now) => [...now, ...ringing])} tone="soft" />
@@ -120,19 +133,23 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
                 {hasBookings && <Fill><Text size="title">{summary.data.today}</Text><Text size="caption" tone="muted">visits today</Text></Fill>}
                 {hasBookings && <Fill><Text size="title">{summary.data.petsHereNow}</Text><Text size="caption" tone="muted">pets here now</Text></Fill>}
                 {isWalker && <Fill><Text size="title">{summary.data.walksToday}</Text><Text size="caption" tone="muted">walks today</Text></Fill>}
+                {isHost && <Fill><Text size="title">{summary.data.staying}</Text><Text size="caption" tone="muted">pets staying</Text></Fill>}
+                {isHost && <Fill><Text size="title">{summary.data.missingUpdates}</Text><Text size="caption" tone="muted">updates missing</Text></Fill>}
               </Row>
             </Box>
           )}
           <Heading>Today</Heading>
-          {isLoading && !bookings.error && !walks.error && <Loading />}
-          {(bookings.error ?? walks.error) ? <Text tone="danger">{bookings.error ?? walks.error}</Text> : null}
-          {!isLoading && todays.length + walksNow.length === 0 && <Empty icon={CalendarCheck}>Nothing planned for today.</Empty>}
+          {isLoading && !problem && <Loading />}
+          {problem ? <Text tone="danger">{problem}</Text> : null}
+          {!isLoading && todays.length + walksNow.length + staysNow.length === 0 && <Empty icon={CalendarCheck}>Nothing planned for today.</Empty>}
           {todays.map((booking) => <BookingCard booking={booking} key={booking.id} onPress={() => open('booking', booking.id)} />)}
           {walksNow.map((walk) => <WalkCard key={walk.id} onPress={() => open('walk', walk.id)} walk={walk} />)}
+          {staysNow.map((stay) => <StayCard key={stay.id} onPress={() => open('stay', stay.id)} stay={stay} />)}
         </>
       )}
       {tab === 'bookings' && <Bookings bookings={bookings.data} error={bookings.error} filter={filter} onOpen={(id) => open('booking', id)} onRetry={() => void bookings.reload()} />}
       {tab === 'walks' && <Walks error={offers.error ?? walks.error} offers={offers.data} onChanged={reload} onOpen={(id) => open('walk', id)} path={path} walks={walks.data} />}
+      {tab === 'stays' && <Stays error={stays.error} onCalendar={() => setOver({ name: 'calendar' })} onOpen={(id) => open('stay', id)} onSpaces={() => setOver({ name: 'spaces' })} stays={stays.data} />}
       {tab === 'services' && <Services onHours={() => setOver({ name: 'hours' })} onOpen={(service) => setOver({ name: 'service', service })} path={path} />}
       {tab === 'more' && (
         <>

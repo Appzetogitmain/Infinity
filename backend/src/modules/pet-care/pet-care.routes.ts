@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express'
 import * as c from '@contracts/pet-care'
+import * as s from '@contracts/pet-care/stays'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { uploadSingle } from '@/middleware/upload'
 import { parse } from '@/utils/parse'
@@ -13,6 +14,8 @@ import { partnerRoutes } from './partner.routes'
 import * as pets from './pets.service'
 import { reviewOf } from './reviews.service'
 import { keyOf, param, send } from './send'
+import * as spaces from './spaces.service'
+import * as stays from './stays.service'
 import * as walks from './walks.service'
 
 const me = (res: Response) => accountOf(res).id
@@ -67,6 +70,19 @@ const customerRoutes = Router()
   .get('/walks/:id/live', send((req, res) => walks.live(me(res), param(req, 'id'))))
   .post('/walks/:id/cancel', send((req, res) => walks.cancelOwn(me(res), param(req, 'id'), parse(c.cancelSchema, req.body).reason)))
   .post('/walks/:id/review', send((req, res) => reviewOf(me(res), param(req, 'id'), parse(c.reviewInputSchema, req.body)), 201))
+
+  .get('/stays/search', send((req, res) => spaces.search(me(res), parse(s.searchStaysSchema, req.query))))
+  .post('/providers/:id/stays', send((req, res) => stays.request(accountOf(res), param(req, 'id'), parse(s.requestStaySchema, req.body), keyOf(req)), 201))
+  .get('/stays', send((_req, res) => stays.listStays(me(res))))
+  .get('/stays/:id', send((req, res) => stays.getStay(me(res), param(req, 'id'))))
+  .put('/stays/:id/contacts', send((req, res) => stays.saveContacts(me(res), param(req, 'id'), parse(s.contactsSchema, req.body))))
+  .post('/stays/:id/cancel', send((req, res) => stays.cancelOwn(me(res), param(req, 'id'), parse(c.cancelSchema, req.body).reason)))
+  .post(
+    '/stays/:id/extras/:lineId',
+    send((req, res) => stays.answerExtra(me(res), param(req, 'id'), param(req, 'lineId'), parse(c.answerExtraSchema, req.body).approve))
+  )
+  .post('/stays/:id/confirm-return', send((req, res) => stays.confirmReturn(me(res), param(req, 'id'))))
+  .post('/stays/:id/review', send((req, res) => reviewOf(me(res), param(req, 'id'), parse(c.reviewInputSchema, req.body)), 201))
 
   .post('/incidents', send((req, res) => incidents.report({ accountId: me(res) }, parse(c.incidentInputSchema, req.body)), 201))
 

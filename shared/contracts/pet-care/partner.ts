@@ -4,7 +4,7 @@ import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 import {
   bookingSchema, concerns, daySchema, healthRecordSchema, petSchema, places, refusalReasons, servicePriceSchema, serviceSchema,
-  serviceTypes, species, walkEventKinds, walkSchema, works, workOf, type Work,
+  serviceTypes, species, vaccineSchema, walkEventKinds, walkSchema, works, workOf, type Work,
 } from './index'
 
 /** Contracts for vets, clinics, groomers and walkers in the Vendor app (M08). Money is whole paise. */
@@ -187,7 +187,7 @@ export const finishBookingSchema = z.object({
   prescription: text(3000).default(''),
   /** The three belong together, so none of them can be missing. */
   vaccine: z
-    .object({ name: text(120).min(2, 'Enter the vaccine.'), batch: text(60).min(1, 'Enter the batch.'), validUntil: daySchema })
+    .object({ name: text(120).min(2, 'Enter the vaccine.'), vaccine: vaccineSchema, batch: text(60).min(1, 'Enter the batch.'), validUntil: daySchema })
     .nullable()
     .default(null),
   nextVisitOn: daySchema.nullable().default(null),
@@ -239,6 +239,11 @@ export const providerSummarySchema = z.object({
   today: z.number().int(),
   petsHereNow: z.number().int(),
   walksToday: z.number().int(),
+  /** Pets that stay for the night, and stays that wait for an answer. */
+  staying: z.number().int(),
+  staysWaiting: z.number().int(),
+  /** Stays without today's update, which is due by now. */
+  missingUpdates: z.number().int(),
 })
 export type ProviderSummary = z.infer<typeof providerSummarySchema>
 

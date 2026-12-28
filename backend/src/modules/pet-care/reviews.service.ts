@@ -4,7 +4,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { ApiError } from '@/utils/ApiError'
 
-/** Stars after a finished booking or walk. The partner keeps the sum, so a list of partners needs no counting. */
+/** Stars after a finished booking, walk or stay. The partner keeps the sum, so a list of partners needs no counting. */
 
 export const latestReviews = async (providerId: string): Promise<ReviewDto[]> =>
   (await db.petReview.findMany({ where: { providerId, isHidden: false }, orderBy: { createdAt: 'desc' }, take: 30 })).map(
@@ -13,7 +13,8 @@ export const latestReviews = async (providerId: string): Promise<ReviewDto[]> =>
 
 export async function reviewOf(customerId: string, orderId: string, { rating, comment }: ReviewInput) {
   const mine = { orderId, order: { customerId } }
-  const done = (await db.petBooking.findFirst({ where: mine, include: { order: true } })) ?? (await db.petWalk.findFirst({ where: mine, include: { order: true } }))
+  const done = (await db.petBooking.findFirst({ where: mine, include: { order: true } })) ?? (await db.petWalk.findFirst({ where: mine, include: { order: true } })) ??
+    (await db.petStay.findFirst({ where: mine, include: { order: true } }))
   if (!done) throw ApiError.notFound('Booking')
   const { providerId, customerName, order } = done
   if (!providerId || !['completed', 'returned'].includes(order.status)) throw ApiError.conflict('You can rate it once it is finished.', 'NOT_FINISHED')

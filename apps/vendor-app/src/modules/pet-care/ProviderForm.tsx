@@ -21,7 +21,7 @@ const AMOUNT = 'Enter an amount in rupees, such as 200. 0 if there is none.'
 
 const toggled = <T,>(list: readonly T[], one: T) => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one])
 
-/** Registers a vet, clinic, groomer or walker, or changes one. A new one is hidden until an admin approves it. */
+/** Registers a vet, clinic, groomer, walker or boarding home, or changes one. A new one is hidden until an admin approves it. */
 export function ProviderForm({ phone, ownerName, provider, onDone, onBack, children }: {
   phone: string
   ownerName: string
@@ -60,6 +60,7 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
   const isVet = does.includes('veterinary')
   const isWalker = does.includes('walking')
   const hasCenter = isVet || does.includes('grooming')
+  const goesOut = hasCenter || isWalker
 
   const fail = (name: string, message: string) => setErrors((now) => ({ ...now, [name]: message }))
   const findPlace = () =>
@@ -199,13 +200,13 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
         {error('location')}
       </Box>
 
-      <Box>
+      {goesOut && <Box>
         <Strong>Visits and fees</Strong>
         {field('homeRadiusKm', isWalker ? 'How far you go for walks and home visits (km)' : 'How far you go for home visits (km). 0 if you do not.', { keyboardType: 'number-pad', maxLength: 3 })}
         {hasCenter && field('homeFeePaise', 'Extra for coming to the home (₹)', { keyboardType: 'decimal-pad', maxLength: 8 })}
         {hasCenter && field('visitFeePaise', 'Fee you keep when a customer cancels late or the pet cannot be treated (₹)', { keyboardType: 'decimal-pad', maxLength: 8 })}
         {hasCenter && field('capacity', 'Pets you can serve at the same time', { keyboardType: 'number-pad', maxLength: 2 })}
-      </Box>
+      </Box>}
 
       {field('languages', 'Languages, with a comma between them (optional)', { maxLength: 200, placeholder: 'Hindi, English' })}
       {field('about', 'About (optional)', { maxLength: 600, multiline: true })}
@@ -215,7 +216,7 @@ export function ProviderForm({ phone, ownerName, provider, onDone, onBack, child
             <Thumb icon={PawPrint} image={image && photoUrl(image)} size={64} />
             <Fill>
               <Strong>Photo (optional)</Strong>
-              <Text size="caption" tone="muted">Your clinic, salon or you with a dog</Text>
+              <Text size="caption" tone="muted">Your clinic, salon, home or you with a dog</Text>
             </Fill>
           </Row>
           <Button disabled={busy} label={image ? 'Change the photo' : 'Choose a photo'} onPress={choosePhoto} tone="soft" />

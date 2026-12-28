@@ -14,7 +14,7 @@ import { incidentWords } from './model'
 import { Btn, Field, Line, Option, Pick, Sheet, Stars, Words, box, text } from './parts'
 import { whyOf } from './why'
 
-/* The sheets a booking and a walk have in common. */
+/* The sheets a booking, a walk and a stay have in common. */
 
 type Money = {
   totalPaise: number; duePaise: number; paidOnlinePaise: number; paidCashPaise: number; refundPaise: number; canPayOnline: boolean
@@ -53,7 +53,7 @@ type Props = { onClose: () => void; onDone: () => Promise<unknown> }
 const problem = (error: string) => (error ? <Words style={text.error}>{error}</Words> : null)
 
 const fetchWallet = () => api('/wallet', walletSchema)
-export function PaySheet({ orderId, duePaise, user, onClose, onDone }: Props & { orderId: string; duePaise: number; user: User }) {
+export function PaySheet({ orderId, duePaise, user, isOnlineOnly = false, onClose, onDone }: Props & { orderId: string; duePaise: number; user: User; isOnlineOnly?: boolean }) {
   const { data: wallet } = useLoad(fetchWallet)
   const balance = wallet?.balancePaise ?? 0
   const [way, setWay] = useState<'online' | 'wallet'>('online')
@@ -67,7 +67,7 @@ export function PaySheet({ orderId, duePaise, user, onClose, onDone }: Props & {
     >
       <Option label="UPI, card or netbanking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />
       {hasEnough && <Option label={`My wallet, it has ${rupees(balance)}`} on={way === 'wallet'} onPress={() => setWay('wallet')} role="radio" />}
-      <Words style={text.small}>You can also pay in cash when you meet.</Words>
+      {!isOnlineOnly && <Words style={text.small}>You can also pay in cash when you meet.</Words>}
       {problem(error)}
     </Sheet>
   )

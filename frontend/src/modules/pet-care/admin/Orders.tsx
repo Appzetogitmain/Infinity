@@ -16,23 +16,23 @@ const walkWords: Record<WalkState, [string, Tone]> = {
   incident: ['Problem reported', 'red'], returned: ['Finished', 'green'], unfilled: ['No walker found', 'red'], cancelled: ['Cancelled', 'grey'],
 }
 const placeWords = { center: "At the partner's place", home: 'At home', van: 'In the van' }
-const right = { label: 'Action', className: 'text-right' }
+export const right = { label: 'Action', className: 'text-right' }
 
-type Money = Pick<BookingDto, 'totalPaise' | 'duePaise' | 'refundPaise' | 'paymentStatus'>
-const moneyCell = ({ totalPaise, duePaise, refundPaise, paymentStatus }: Money) => (
+export type Money = Pick<BookingDto, 'totalPaise' | 'duePaise' | 'refundPaise' | 'paymentStatus'>
+export const moneyCell = ({ totalPaise, duePaise, refundPaise, paymentStatus }: Money) => (
   <Two
     key="money"
     top={rupees(totalPaise)}
     bottom={refundPaise > 0 ? `${rupees(refundPaise)} given back` : duePaise > 0 ? `${rupees(duePaise)} to pay` : paymentStatus === 'paid' ? 'Paid' : 'Nothing to pay'}
   />
 )
-const StateFilter = <T extends string>({ value, onChange, states }: { value: T | ''; onChange: (value: T | '') => void; states: [T, string][] }) => (
+export const StateFilter = <T extends string>({ value, onChange, states }: { value: T | ''; onChange: (value: T | '') => void; states: [T, string][] }) => (
   <select aria-label="Status" value={value} onChange={(e) => onChange(e.target.value as T | '')} className={smallControl}>
     <option value="">Every status</option>
     {states.map(([state, label]) => <option key={state} value={state}>{label}</option>)}
   </select>
 )
-const has = (search: string, ...values: (string | undefined)[]) => values.join(' ').toLowerCase().includes(search.trim().toLowerCase())
+export const has = (search: string, ...values: (string | undefined)[]) => values.join(' ').toLowerCase().includes(search.trim().toLowerCase())
 
 export function BookingsPage() {
   const [status, setStatus] = useState<BookingState | ''>('')
@@ -71,7 +71,7 @@ export function BookingsPage() {
   )
 }
 
-const Facts = ({ facts }: { facts: [string, string][] }) => (
+export const Facts = ({ facts }: { facts: [string, string][] }) => (
   <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[9rem_1fr]">
     {facts.filter(([, value]) => value).map(([name, value]) => (
       <div key={name} className="contents">
@@ -150,7 +150,10 @@ export function WalksPage() {
                 ]}
               />
               {['requested', 'assigned'].includes(opened.status) && <CancelBox path={`/walks/${opened.id}/cancel`} schema={walkSchema} money={opened} onDone={state.reload} />}
-              {['in_progress', 'incident'].includes(opened.status) && <EndBox walk={opened} onDone={state.reload} />}
+              {['in_progress', 'incident'].includes(opened.status) && <EndBox
+                  path={`/walks/${opened.id}/end`} schema={walkSchema} title="End this walk without the code" button="End the walk" onDone={state.reload}
+                  note="Only when you are sure where the dog is. The map stops, and the walk counts as finished."
+                />}
             </Window>
           )}
         </div>
@@ -160,7 +163,7 @@ export function WalksPage() {
 }
 
 /** Cancels for the customer. Everything paid goes back unless the box is ticked. */
-function CancelBox({ path, schema, money, onDone }: { path: string; schema: z.ZodType; money: Pick<BookingDto, 'paidOnlinePaise' | 'visitFeePaise'>; onDone: () => Promise<void> }) {
+export function CancelBox({ path, schema, money, feeName = 'the visit fee', onDone }: { path: string; schema: z.ZodType; money: Pick<BookingDto, 'paidOnlinePaise' | 'visitFeePaise'>; feeName?: string; onDone: () => Promise<void> }) {
   const { run, busy, error } = useAction()
   const [reason, setReason] = useState('')
   const [keepFee, setKeepFee] = useState(false)
@@ -177,7 +180,7 @@ function CancelBox({ path, schema, money, onDone }: { path: string; schema: z.Zo
       {money.paidOnlinePaise > 0 && money.visitFeePaise > 0 && (
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={keepFee} onChange={(e) => setKeepFee(e.target.checked)} className="size-4" />
-          Keep the visit fee of {rupees(money.visitFeePaise)}. Without this, everything goes back.
+          Keep {feeName} of {rupees(money.visitFeePaise)}. Without this, everything goes back.
         </label>
       )}
       <ActionError error={error} />
@@ -187,21 +190,21 @@ function CancelBox({ path, schema, money, onDone }: { path: string; schema: z.Zo
 }
 
 /** For when the owner cannot read the code to the walker, such as after an accident. */
-function EndBox({ walk, onDone }: { walk: WalkDto; onDone: () => Promise<void> }) {
+export function EndBox({ path, schema, title, note: about, button, onDone }: { path: string; schema: z.ZodType; title: string; note: string; button: string; onDone: () => Promise<void> }) {
   const { run, busy, error } = useAction()
   const [note, setNote] = useState('')
   const end = () =>
     run(async () => {
-      await api(`/walks/${walk.id}/end`, walkSchema, { method: 'POST', body: endWalkSchema.parse({ note }) })
+      await api(path, schema, { method: 'POST', body: endWalkSchema.parse({ note }) })
       await onDone()
     })
   return (
     <div className="space-y-3 border-t border-slate-200 pt-4">
-      <Field label="End this walk without the code" note="Only when you are sure where the dog is. The map stops, and the walk counts as finished.">
+      <Field label={title} note={about}>
         <input value={note} maxLength={500} placeholder="What happened" onChange={(e) => setNote(e.target.value)} className={box} />
       </Field>
       <ActionError error={error} />
-      <button type="button" disabled={busy || note.trim().length < 3} className={plainButton} onClick={() => void end()}>{busy ? 'Saving…' : 'End the walk'}</button>
+      <button type="button" disabled={busy || note.trim().length < 3} className={plainButton} onClick={() => void end()}>{busy ? 'Saving…' : button}</button>
     </div>
   )
 }

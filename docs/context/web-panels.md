@@ -30,7 +30,7 @@
 
 ## Log
 
-- 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (red logo, links to the Global dashboard), not in the top bar.
+- 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (the logo of the apps, also the favicon; links to the Global dashboard), not in the top bar.
 - 2026-12-28, shubhamjamliya: the admin top bar shows the open module's icon in its colour and has a smaller search bar; dashboards have no heading card.
 - 2026-12-28, rituRajsinghchouhan: the Beauty admin has a page Banners for the pictures on the first page of Beauty in the Customer app.
 - 2026-12-28, shubhamjamliya: the sidebar module box is its own list (`src/admin/ModuleSwitcher.tsx`), a popover that slides out over the page beside the sidebar, with an icon and colour for each module, and the sidebar shows no scrollbar. The list starts with Food, then Grocery.

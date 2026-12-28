@@ -1,6 +1,7 @@
 import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import logo from './infinity-logo.webp'
 import { links, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
 import { lookOf, ModuleSwitcher } from './ModuleSwitcher'
@@ -181,12 +182,10 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
     >
       <div className="shrink-0 border-b border-neutral-700/60 p-3">
         <div className={`mb-3 flex items-center ${narrow ? 'flex-col gap-2' : 'justify-between'}`}>
-          <Link to="/admin" onClick={onClose} title="Infinity" className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-white">
-            <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center text-4xl leading-none text-red-600">
-              ∞
-            </span>
+          <Link to="/admin" onClick={onClose} title="Infinity" className={`flex min-w-0 items-center gap-2 rounded-lg ${narrow ? '' : 'flex-1'} focus-visible:outline-2 focus-visible:outline-white`}>
+            <img src={logo} alt="" className="w-11 shrink-0" />
             {!narrow && (
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1 text-center">
                 <span className="block truncate text-xl leading-tight font-extrabold tracking-tight">{brand}</span>
                 <span className="block truncate text-[10px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">System admin</span>
               </span>

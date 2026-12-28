@@ -16,13 +16,22 @@ const sexOptions = [['male', 'Male'], ['female', 'Female'], ['unknown', 'Not sur
 const coatOptions = [['none', 'No hair'], ['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']] as const
 const temperOptions = [['friendly', 'Friendly'], ['calm', 'Calm'], ['playful', 'Playful'], ['nervous', 'Nervous'], ['aggressive', 'Aggressive']] as const
 
+/** Centimetres as typed: "38.5". Empty is null. Undefined when it is not a length. */
+function toCm(typed: string, decimals: 0 | 1) {
+  const clean = typed.trim().replace(',', '.')
+  if (clean === '') return null
+  return (decimals ? /^\d{1,3}(\.\d)?$/ : /^\d{1,3}$/).test(clean) && Number(clean) > 0 ? Number(clean) : undefined
+}
+
 /** Adds a pet, or changes one. */
 export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefined; user: User; onBack: () => void; onSaved: (pet: PetDto) => Promise<void> }) {
   const [values, setValues] = useState({
     behaviourNote: pet?.behaviourNote ?? '',
     birthDate: inForm(pet?.birthDate ?? null),
     breed: pet?.breed ?? '',
+    length: pet?.lengthCm ? String(pet.lengthCm) : '',
     microchip: pet?.microchip ?? '',
+    neck: pet?.neckMm ? String(pet.neckMm / 10) : '',
     name: pet?.name ?? '',
     weight: pet?.weightGrams ? String(pet.weightGrams / 1000) : '',
   })
@@ -58,10 +67,12 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
   const save = async () => {
     const birthDate = toDay(values.birthDate)
     const weightGrams = toGrams(values.weight)
+    const neck = toCm(values.neck, 1)
+    const lengthCm = toCm(values.length, 0)
     const { behaviourNote, breed, microchip, name } = values
     const checked = petInputSchema.safeParse({
       behaviourNote, birthDate: birthDate || null, breed, coat: kind && !hasCoat(kind) ? 'none' : coat,
-      microchip, name, photo, sex, size, species: kind, temperament, weightGrams: weightGrams ?? null,
+      lengthCm: lengthCm ?? null, microchip, name, neckMm: neck ? Math.round(neck * 10) : null, photo, sex, size, species: kind, temperament, weightGrams: weightGrams ?? null,
     })
     const wrong: Record<string, string> = {
       ...(checked.success ? {} : problemsOf(checked.error.issues)),
@@ -70,8 +81,12 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
       ...(temperament ? {} : { temperament: 'Choose how your pet is with strangers.' }),
       ...(birthDate === undefined ? { birthDate: 'Write the date as day/month/year, such as 24/12/2024.' } : {}),
       ...(weightGrams === undefined ? { weight: 'Write the weight in kilograms, such as 12.5.' } : {}),
+      ...(neck === undefined || (neck !== null && neck < 2) ? { neck: 'Write the neck in centimetres, such as 38.5.' } : {}),
+      ...(lengthCm === undefined ? { length: 'Write the length in whole centimetres, such as 62.' } : {}),
     }
     if (wrong.weightGrams) wrong.weight = wrong.weightGrams
+    if (wrong.neckMm && !wrong.neck) wrong.neck = wrong.neckMm
+    if (wrong.lengthCm && !wrong.length) wrong.length = wrong.lengthCm
     if (!checked.success || Object.keys(wrong).length) return setErrors({ ...wrong, all: 'Please correct the fields above.' })
     setBusy('save')
     setErrors({})
@@ -124,6 +139,11 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
           keyboardType: 'number-pad', maxLength: 10, placeholder: 'DD/MM/YYYY',
         })}
         {field('weight', 'Weight in kg (optional, needed for medicine)', { keyboardType: 'decimal-pad', maxLength: 8, placeholder: '12.5' })}
+        <View style={styles.measures}>
+          <View style={styles.measure}>{field('neck', 'Neck in cm (optional)', { keyboardType: 'decimal-pad', maxLength: 5, placeholder: '38.5' })}</View>
+          <View style={styles.measure}>{field('length', 'Length in cm (optional)', { keyboardType: 'number-pad', maxLength: 3, placeholder: '62' })}</View>
+        </View>
+        <Words style={text.small}>For the right collar and bed. Neck: around it where the collar sits, with two fingers under the tape. Length: from the nose to the start of the tail.</Words>
         <Pick error={errors.size} label="Size" onPick={picking('size', setSize)} options={sizeOptions} value={size} />
         {(!kind || hasCoat(kind)) && <Pick label="Coat" onPick={setCoat} options={coatOptions} value={coat} />}
         <Pick error={errors.temperament} label="With strangers" onPick={picking('temperament', setTemperament)} options={temperOptions} value={temperament} />
@@ -139,6 +159,8 @@ export function PetForm({ pet, user, onBack, onSaved }: { pet: PetDto | undefine
 }
 
 const styles = StyleSheet.create({
+  measure: { flex: 1 },
+  measures: { flexDirection: 'row', gap: 10 },
   photoRow: { alignItems: 'center', flexDirection: 'row', gap: 16 },
   photo: { borderRadius: 24, height: 96, width: 96 },
   photoLinks: { flex: 1, gap: 12 },

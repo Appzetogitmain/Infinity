@@ -2,32 +2,174 @@
 
 /// What a photographer offers.
 model PetShootPackage {
-  id         String      @id @default(uuid(7)) @db.Uuid
-  providerId String      @map("provider_id") @db.Uuid
-  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
-  shoots     PetShoot[]
+  id              String      @id @default(uuid(7)) @db.Uuid
+  providerId      String      @map("provider_id") @db.Uuid
+  provider        PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  name            String
+  about           String      @default("")
+  /// "portrait", "natural", "action" or "festive".
+  style           String
+  /// "studio", "home" or "outdoor".
+  place           String
+  /// Only for outdoors.
+  meetingPoint    String      @default("") @map("meeting_point")
+  minutes         Int
+  maxAnimals      Int         @map("max_animals")
+  maxPeople       Int         @map("max_people")
+  /// Edited photos in the price.
+  photos          Int
+  deliveryDays    Int         @map("delivery_days")
+  pricePaise      Int         @map("price_paise")
+  extraPhotoPaise Int         @map("extra_photo_paise")
+  isActive        Boolean     @default(true) @map("is_active")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shoots          PetShoot[]
 
   @@index([providerId])
   @@map("pet_shoot_packages")
 }
 
-/// The photo session part of an order.
+/// The photo session part of an order. What was agreed is copied from the package, so a later change does not touch it.
 model PetShoot {
-  orderId    String          @id @map("order_id") @db.Uuid
-  order      Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  providerId String          @map("provider_id") @db.Uuid
-  provider   PetProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  petId      String          @map("pet_id") @db.Uuid
-  pet        PetProfile      @relation(fields: [petId], references: [id], onDelete: Restrict)
-  packageId  String          @map("package_id") @db.Uuid
-  package    PetShootPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
-  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  orderId         String          @id @map("order_id") @db.Uuid
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerId      String          @map("provider_id") @db.Uuid
+  provider        PetProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId           String          @map("pet_id") @db.Uuid
+  pet             PetProfile      @relation(fields: [petId], references: [id], onDelete: Restrict)
+  packageId       String          @map("package_id") @db.Uuid
+  package         PetShootPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  customerName    String          @map("customer_name")
+  customerPhone   String          @map("customer_phone")
+  /// The package as it was, see shootPackageInputSchema.
+  terms           Json
+  startsAt        DateTime        @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime        @map("ends_at") @db.Timestamptz(3)
+  animals         Int
+  people          Int
+  /// Only for a session at home.
+  address         Json?
+  /// Encrypted.
+  scares          String          @default("")
+  treatsAllowed   Boolean         @default(false) @map("treats_allowed")
+  noFlash         Boolean         @default(false) @map("no_flash")
+  /// Off unless the owner switched it on. Without it no photo goes to the portfolio.
+  allowsMarketing Boolean         @default(false) @map("allows_marketing")
 
-  @@index([providerId])
+  replyBy         DateTime        @map("reply_by") @db.Timestamptz(3)
+  acceptedAt      DateTime?       @map("accepted_at") @db.Timestamptz(3)
+  payBy           DateTime?       @map("pay_by") @db.Timestamptz(3)
+  pricePaise      Int             @map("price_paise")
+  advancePaise    Int             @map("advance_paise")
+  lateBps         Int             @map("late_bps")
+  maxLateBps      Int             @map("max_late_bps")
+  commissionBps   Int             @map("commission_bps")
+  extraPhotos     Int             @default(0) @map("extra_photos")
+  extraPaise      Int             @default(0) @map("extra_paise")
+  /// Taken off the bill because the photos were late.
+  lateOffPaise    Int             @default(0) @map("late_off_paise")
+  paidOnlinePaise Int             @default(0) @map("paid_online_paise")
+  refundPaise     Int             @default(0) @map("refund_paise")
+  cancelReason    String          @default("") @map("cancel_reason")
+  /// "normal". "free": the photographer chose the new date. "fee": the owner moved it when cancelling already cost the advance.
+  cancelRule      String          @default("normal") @map("cancel_rule")
+
+  startCode         String        @map("start_code")
+  startCodeAttempts Int           @default(0) @map("start_code_attempts")
+  /// Empty again when a second try was agreed.
+  arrivedAt       DateTime?       @map("arrived_at") @db.Timestamptz(3)
+  isRepeat        Boolean         @default(false) @map("is_repeat")
+  /// "", "repeat" or "refund": what the photographer offers when the pet does not take part.
+  offer           String          @default("")
+  offerStartsAt   DateTime?       @map("offer_starts_at") @db.Timestamptz(3)
+  offerUntil      DateTime?       @map("offer_until") @db.Timestamptz(3)
+  shotAt          DateTime?       @map("shot_at") @db.Timestamptz(3)
+  previewsAt      DateTime?       @map("previews_at") @db.Timestamptz(3)
+  chosenAt        DateTime?       @map("chosen_at") @db.Timestamptz(3)
+  choiceNote      String          @default("") @map("choice_note")
+  /// The last day for the previews, then for the edited photos. Empty while the owner chooses.
+  deliverBy       DateTime?       @map("deliver_by") @db.Date
+  /// Late days that are certain: of the previews, and at the end of all.
+  lateDays        Int             @default(0) @map("late_days")
+  deliveredAt     DateTime?       @map("delivered_at") @db.Timestamptz(3)
+  /// The files are deleted after this day.
+  keepUntil       DateTime?       @map("keep_until") @db.Date
+  filesDeletedAt  DateTime?       @map("files_deleted_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  files           PetShootPhoto[]
+  breaks          PetShootBreak[]
+  changes         PetShootChange[]
+
+  @@index([providerId, startsAt])
   @@index([petId])
   @@index([packageId])
+  @@index([deliverBy])
+  @@index([keepUntil])
   @@map("pet_shoots")
+}
+
+/// One photo of a session: the small preview, and the edited one when it was chosen. The files are private.
+model PetShootPhoto {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  shoot       PetShoot @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  previewPath String   @map("preview_path")
+  isChosen    Boolean  @default(false) @map("is_chosen")
+  /// Empty until the photographer sent it.
+  finalPath   String   @default("") @map("final_path")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("pet_shoot_photos")
+}
+
+/// A rest for the pet. Without an end it goes on.
+model PetShootBreak {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  orderId   String    @map("order_id") @db.Uuid
+  shoot     PetShoot  @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  endedAt   DateTime? @map("ended_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("pet_shoot_breaks")
+}
+
+/// A new date because of the weather.
+model PetShootChange {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  shoot     PetShoot @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// "customer" or "partner".
+  by        String
+  /// "rain", "storm" or "heat".
+  weather   String
+  fromAt    DateTime @map("from_at") @db.Timestamptz(3)
+  toAt      DateTime @map("to_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("pet_shoot_changes")
+}
+
+/// Past work of a photographer that everyone may see.
+model PetPortfolioPhoto {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  /// The PetProvider.
+  providerId   String   @map("provider_id") @db.Uuid
+  photo        String
+  /// As in PetShootPackage.
+  place        String
+  style        String
+  words        String   @default("")
+  /// Set when it was copied from a session with the permission of the owner. It is deleted when that is taken back.
+  orderId      String?  @map("order_id") @db.Uuid
+  shootPhotoId String?  @unique @map("shoot_photo_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([providerId, createdAt])
+  @@index([orderId])
+  @@map("pet_portfolio_photos")
 }

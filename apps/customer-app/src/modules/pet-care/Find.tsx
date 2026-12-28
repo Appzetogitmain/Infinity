@@ -16,9 +16,13 @@ const listSchema = z.array(providerSchema)
 const queryOf = (values: Record<string, string | number | boolean | undefined>) =>
   Object.entries(values).filter(([, value]) => value !== undefined && value !== '').map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`).join('&')
 
-/** Vets or groomers for one pet, the nearest first. */
+const titles = {
+  veterinary: { title: 'Vets and clinics', hint: 'Name of a vet, clinic or area' }, grooming: { title: 'Groomers', hint: 'Name of a salon or area' }, training: { title: 'Trainers', hint: 'Name of a trainer or area' },
+}
+
+/** Vets, groomers or trainers for one pet, the nearest first. */
 export function Find({ work, pets, petId, near, onPetId, onBack, onOpen }: {
-  work: 'veterinary' | 'grooming'
+  work: keyof typeof titles
   pets: PetDto[]
   petId: string
   near: Point | undefined
@@ -31,29 +35,35 @@ export function Find({ work, pets, petId, near, onPetId, onBack, onOpen }: {
   const [serviceType, setServiceType] = useState<ServiceType>()
   const [atHome, setAtHome] = useState(false)
   const search = useDeferredValue(typed.trim())
-  const species = pets.find(({ id }) => id === petId)?.species
+  const pet = pets.find(({ id }) => id === petId)
+  const species = pet?.species
+  // The server refuses the others for such a pet.
+  const needsExperience = work === 'training' && pet?.temperament === 'aggressive'
   const query = queryOf({ atHome, concern, latitude: near?.latitude, longitude: near?.longitude, search, serviceType, species, work })
   const load = useCallback(() => api(`/pet-care/providers?${query}`, listSchema), [query])
-  const { data, error, isLoading, reload } = useLoad(load, 0, `pet-care/${query}`)
+  const { data: all, error, isLoading, reload } = useLoad(load, 0, `pet-care/${query}`)
+  const data = needsExperience ? all?.filter(({ takesAggressive }) => takesAggressive) : all
   const isVet = work === 'veterinary'
   return (
     <>
-      <Header onBack={onBack} title={isVet ? 'Vets and clinics' : 'Groomers'} />
+      <Header onBack={onBack} title={titles[work].title} />
       <Body>
-        <SearchBox editable label={isVet ? 'Name of a vet, clinic or area' : 'Name of a salon or area'} onChange={setTyped} value={typed} />
+        <SearchBox editable label={titles[work].hint} onChange={setTyped} value={typed} />
         {pets.length > 1 && <Pick label="For" onPick={onPetId} options={pets.map(({ id, name }) => [id, name] as const)} value={petId} />}
         <ScrollView contentContainerStyle={box.chips} horizontal showsHorizontalScrollIndicator={false} style={box.bleed}>
           <Chip label="Comes to my home" on={atHome} onPress={() => setAtHome(!atHome)} />
           {isVet
             ? concerns.map((one) => <Chip key={one} label={concernNames[one]} on={one === concern} onPress={() => setConcern(one === concern ? undefined : one)} />)
-            : serviceTypes.filter((type) => workOf[type] === 'grooming').map((type) => <Chip key={type} label={serviceTypeNames[type]} on={type === serviceType} onPress={() => setServiceType(type === serviceType ? undefined : type)} />)}
+            : work === 'grooming' && serviceTypes.filter((type) => workOf[type] === work).map((type) => <Chip key={type} label={serviceTypeNames[type]} on={type === serviceType} onPress={() => setServiceType(type === serviceType ? undefined : type)} />)}
         </ScrollView>
+        {work === 'training' && <Words>Every training starts with an assessment. After it the trainer writes a plan with lessons for your pet.</Words>}
+        {needsExperience && <Words style={text.strong}>{pet.name} is marked as aggressive, so you only see trainers with experience of such animals.</Words>}
         {concern && <Words style={text.small}>This finds a vet who helps with it. It does not say what your pet has.</Words>}
         {error && !isLoading ? <Failed error={error} onRetry={() => void reload()} /> : isLoading ? <Loading /> : (
           <>
             {data?.length === 0 && (
               <Notice
-                body={species && !['dog', 'cat'].includes(species) ? `Few partners work with a ${speciesNames[species].toLowerCase()}. Try fewer filters, or call a clinic from the emergency page.` : 'Try fewer filters. More partners join every week.'}
+                body={needsExperience ? 'No trainer near you has this experience yet. Please ask your vet for someone who can help.' : species && !['dog', 'cat'].includes(species) ? `Few partners work with a ${speciesNames[species].toLowerCase()}. Try fewer filters, or call a clinic from the emergency page.` : 'Try fewer filters. More partners join every week.'}
                 icon={icons.search}
                 title="Nobody found near you"
               />
@@ -68,7 +78,7 @@ export function Find({ work, pets, petId, near, onPetId, onBack, onOpen }: {
 
 const placeOf = ({ distanceKm, area, city }: ProviderDto) => [distanceKm === null ? '' : showKm(distanceKm), area || city].filter(Boolean).join(' · ')
 
-function ProviderCard({ provider, onPress }: { provider: ProviderDto; onPress: () => void }) {
+export function ProviderCard({ provider, onPress }: { provider: ProviderDto; onPress: () => void }) {
   return (
     <Press accessibilityLabel={provider.name} onPress={onPress} style={[box.card, styles.card]}>
       <Photo icon={icons.paw} style={styles.photo} uri={provider.image} />
@@ -76,6 +86,7 @@ function ProviderCard({ provider, onPress }: { provider: ProviderDto; onPress: (
         <Words style={styles.name}>{provider.name}</Words>
         {provider.registration && <Words>{provider.registration.vetName}</Words>}
         <Words>{placeOf(provider)}</Words>
+        {provider.works.includes('training') && provider.takesAggressive && <Words>Experience with aggressive animals</Words>}
         <View style={box.row}>
           {provider.ratingCount > 0 ? <><Stars value={provider.rating} /><Words>{provider.rating} ({provider.ratingCount})</Words></> : <Words>New here</Words>}
         </View>

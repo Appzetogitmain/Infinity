@@ -12,6 +12,7 @@ import { newId, rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import type { Point } from '../../places'
 import { addDays, appetiteWords, energyWords, inForm, maskDate, nightWords, problemsOf, showDay, showDays, showKm, showTime, stayCancelWords, stayStep, staySteps, stayWords, toDay, toPaise, today } from './model'
+import { ONLINE, PayWith, freeOf, unitWords, usePacksFor } from './PacksParts'
 import { Body, Btn, CancelSheet, Check, Chip, Failed, Field, Footer, Header, Line, Loading, Notice, Photo, Photos, Pick, Press, SectionHead, Sheet, Stars, StatusPill, TextLink, Timeline, Words, box, icons, k, text } from './parts'
 import { CancelNote, MoneyLines, PaySheet, ProblemSheet, ReviewSheet, cancelReasons } from './sheets'
 import { whyOf } from './why'
@@ -121,6 +122,11 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
   const { data: offers } = useOffers(offer.space.kind, pet, days, near)
   const { provider, space, quote } = offers?.find((one) => one.space.id === offer.space.id) ?? offer
   const isDaycare = space.kind === 'daycare'
+  const { packs, error: packsError, isLoading: isAskingPacks, reload: reloadPacks } = usePacksFor({ day: days.firstDay, isDaycare, petId: pet.id, spaceId: space.id })
+  /** Someone who has paid a pack uses it, unless they choose to pay. */
+  const [way, setWay] = useState('')
+  const pack = way === ONLINE ? undefined : (packs.find(({ id }) => id === way) ?? packs[0])
+  const totalPaise = pack ? 0 : quote.totalPaise
   const [words, setWords] = useState({ foodPlan: '', limit: '5000', medicine: '', name: '', note: '', phone: '', vetName: '', vetPhone: '' })
   const [mayCollect, setMayCollect] = useState(true)
   const [isAgreed, setAgreed] = useState(false)
@@ -138,7 +144,7 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
     const limitPaise = toPaise(words.limit)
     const checked = requestStaySchema.safeParse({
       firstDay: days.firstDay, lastDay: isDaycare ? days.firstDay : days.lastDay, contacts: [{ isBackup: true, mayCollect, name: words.name, phone: words.phone }], emergency: { isAgreed, limitPaise, vetName: words.vetName, vetPhone: words.vetPhone },
-      expectedTotalPaise: quote.totalPaise, foodPlan: words.foodPlan, medicine: words.medicine, note: words.note, petId: pet.id, shareHealth, spaceId: space.id,
+      expectedTotalPaise: totalPaise, foodPlan: words.foodPlan, medicine: words.medicine, note: words.note, packId: pack?.id ?? null, petId: pet.id, shareHealth, spaceId: space.id,
     })
     if (!checked.success) {
       // The names of the fields inside "contacts" and "emergency" are at the end of the path.
@@ -153,6 +159,8 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
     } catch (e) {
       setErrors({ all: whyOf(e) })
       if (e instanceof ApiRequestError) setKey(newId())
+      // The pack may be used up or have ended meanwhile.
+      if (pack) reloadPacks()
       setBusy(false)
     }
   }
@@ -199,18 +207,20 @@ export function AskStay({ offer, days, pet, near, onPet, onBack, onDone }: { off
           <Check label="My pet may be treated in an emergency" on={isAgreed} onChange={setAgreed} />
           {errors.isAgreed ? <Words style={text.error}>{errors.isAgreed}</Words> : null}
         </View>
+        <PayWith error={packsError} onPick={setWay} onRetry={reloadPacks} packs={packs} pricePaise={quote.totalPaise} value={pack?.id ?? ONLINE} />
         <View style={box.card}>
-          <Line name={`${nightWords(quote.nights, space.kind)} at ${rupees(space.pricePaise)}`} value={rupees(quote.totalPaise)} />
+          <Line name={pack ? '1 day of your pack' : `${nightWords(quote.nights, space.kind)} at ${rupees(space.pricePaise)}`} value={rupees(totalPaise)} />
           {quote.firstPaise < quote.totalPaise && <Line name="To pay first, for 7 nights" value={rupees(quote.firstPaise)} />}
-          <Line name="Total" strong value={rupees(quote.totalPaise)} />
+          {pack && <Line name="Free in the pack after this" value={unitWords(freeOf(pack) - 1, pack.kind)} />}
+          <Line name="Total" strong value={rupees(totalPaise)} />
           <Words style={text.small}>
-            You pay online after they accept, and the space is yours once it is paid. {stayCancelWords(quote.freeCancelDays, rupees(space.pricePaise), space.kind)}
+            {pack ? 'The space is yours once they accept. The day is taken from the pack only when your pet arrives, so cancelling before costs nothing.' : `You pay online after they accept, and the space is yours once it is paid. ${stayCancelWords(quote.freeCancelDays, rupees(space.pricePaise), space.kind)}`}
             {space.lateFeePaise > 0 ? ` A pickup long after ${space.closesAt} costs ${rupees(space.lateFeePaise)}.` : ''}
           </Words>
         </View>
       </Body>
       <Footer problem={errors.all ?? ''}>
-        <Btn busy={busy} disabled={isBlocked} label={`Ask for ${nightWords(quote.nights, space.kind)} · ${rupees(quote.totalPaise)}`} onPress={() => void ask()} />
+        <Btn busy={busy} disabled={isBlocked || isAskingPacks} label={`Ask for ${nightWords(quote.nights, space.kind)} · ${pack ? 'with your pack' : rupees(totalPaise)}`} onPress={() => void ask()} />
       </Footer>
     </>
   )
@@ -327,6 +337,7 @@ export function Stay({ id, user, onBack, onChanged, onAgain }: { id: string; use
 
         <View style={box.card}>
           {stay.lines.filter((line) => line.status === 'approved').map((line) => <Line key={line.id} name={line.name} value={rupees(line.amountPaise)} />)}
+          {stay.pack && <Words>Paid with a day of your pack "{stay.pack.name}".{stay.canCancel ? ' If you cancel before your pet arrives, the day stays in the pack.' : ''}</Words>}
           <MoneyLines money={{ ...money, duePaise: stay.canPayOnline ? stay.duePaise : 0 }} />
           {stay.isPaymentLate && <Words style={text.error}>This week is not paid yet. {pet.name} stays in good care, and our team will call you.</Words>}
           {stay.canPayOnline && <Btn icon={icons.wallet} label={`Pay ${rupees(stay.duePaise)}`} onPress={() => setSheet('pay')} />}

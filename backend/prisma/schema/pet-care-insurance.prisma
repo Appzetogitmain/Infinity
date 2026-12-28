@@ -2,28 +2,59 @@
 
 /// What an authorised partner says about its cover. Shown after our team has read it.
 model PetInsurancePage {
-  providerId String      @id @map("provider_id") @db.Uuid
-  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  providerId    String      @id @map("provider_id") @db.Uuid
+  provider      PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// "waiting", "approved" or "refused": the answer to the text that was sent last.
+  status        String      @default("waiting")
+  /// The text that was sent last. Its form is `coverSchema` in the contracts.
+  latest        Json
+  sentAt        DateTime    @map("sent_at") @db.Timestamptz(3)
+  refusalReason String      @default("") @map("refusal_reason")
+  /// The text customers see. It stays while a newer one waits.
+  approved      Json?
+  approvedAt    DateTime?   @map("approved_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  @@index([status])
   @@map("pet_insurance_pages")
 }
 
 /// Details that were sent to a partner with consent.
 model PetInsuranceReferral {
-  id         String      @id @default(uuid(7)) @db.Uuid
-  providerId String      @map("provider_id") @db.Uuid
-  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  petId      String      @map("pet_id") @db.Uuid
-  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
+  id               String      @id @default(uuid(7)) @db.Uuid
+  providerId       String      @map("provider_id") @db.Uuid
+  provider         PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId            String      @map("pet_id") @db.Uuid
+  pet              PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
   /// The customer account that agreed.
-  customerId String      @map("customer_id") @db.Uuid
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  customerId       String      @map("customer_id") @db.Uuid
+  /// "sent", "received", "contacted", "closed" or "withdrawn".
+  status           String      @default("sent")
+  /// Customer, pet and partner while it is open, so there is never a second open one.
+  openKey          String?     @unique @map("open_key")
+  /// The record of the consent. It has no personal data and is kept.
+  consentText      String      @map("consent_text")
+  consentVersion   Int         @map("consent_version")
+  consentAt        DateTime    @map("consent_at") @db.Timestamptz(3)
+  withdrawnAt      DateTime?   @map("withdrawn_at") @db.Timestamptz(3)
+  /// What was sent, as it was then. All empty once `wipedAt` is set.
+  petName          String      @map("pet_name")
+  species          String
+  breed            String
+  birthDate        DateTime?   @map("birth_date") @db.Date
+  sex              String
+  ownerName        String      @map("owner_name")
+  ownerPhone       String      @map("owner_phone")
+  wipedAt          DateTime?   @map("wiped_at") @db.Timestamptz(3)
+  /// The partner confirmed that it deleted a withdrawn lead too.
+  partnerDeletedAt DateTime?   @map("partner_deleted_at") @db.Timestamptz(3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([providerId])
+  @@index([providerId, status])
   @@index([petId])
   @@index([customerId])
+  @@index([wipedAt, createdAt])
   @@map("pet_insurance_referrals")
 }

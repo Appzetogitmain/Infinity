@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { BackHandler, View } from 'react-native'
 import { bookingSchema, petSchema, walkSchema, workNames } from '@shared/contracts/pet-care'
 import { goingSchema } from '@shared/contracts/pet-care/features'
 import type { FeatureId } from '@shared/contracts/pet-care/features'
@@ -40,6 +41,18 @@ const fetchPets = () => api('/pet-care/pets', petsSchema)
 const fetchGoing = async () => {
   const [bookings, walks, stays, others] = await Promise.all([api('/pet-care/bookings', z.array(bookingSchema)), api('/pet-care/walks', z.array(walkSchema)), api('/pet-care/stays', z.array(staySchema)), api('/pet-care/going', z.array(goingSchema))])
   return { bookings, others, stays, walks }
+}
+
+/** The back button of the phone closes this page, and not one of the feature below, which listens too. The last who listens is asked first. */
+function BackFirst({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const button = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack()
+      return true
+    })
+    return () => button.remove()
+  }, [onBack])
+  return children
 }
 
 /** Pet Care (M08) for customers. Opens from the Pet Care card on the home page. */
@@ -90,7 +103,10 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
             onBack={back}
             onSaved={async ({ id }) => {
               await pets.reload()
-              reset({ id, name: 'pet' })
+              // A feature below stays open, with what was chosen in it.
+              if (!pages.some(({ name }) => name === 'feature')) return reset({ id, name: 'pet' })
+              setPetId(id)
+              back()
             }}
             pet={page.name === 'edit' ? list.find(({ id }) => id === page.id) : undefined}
             user={user}
@@ -122,6 +138,7 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
       case 'booking':
         return (
           <Booking
+            onPlan={(planId) => open({ id: 'training', name: 'feature', startId: planId })}
             id={page.id}
             onAgain={(id) => {
               // For the same pet as before, not for the one that was looked at last.
@@ -228,7 +245,7 @@ export function PetCareModule({ user, onClose }: { user: User; onClose: () => vo
         )}
         onClose={onClose}
         pages={pages}
-        show={(page) => <View style={box.page}>{show(page)}</View>}
+        show={(page) => <View style={box.page}>{page.name === 'feature' ? show(page) : <BackFirst onBack={back}>{show(page)}</BackFirst>}</View>}
       />
     </Page>
   )

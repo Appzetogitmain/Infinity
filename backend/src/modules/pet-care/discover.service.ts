@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import {
   needsVet, workOf, type browseProvidersSchema, type emergencySchema, type PetDto, type Place, type ProviderDto, type ProviderPage, type QuoteBooking,
-  type slotsQuerySchema,
+  type ServiceType, type slotsQuerySchema,
 } from '@contracts/pet-care'
 import { db } from '@/config/database'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
@@ -56,7 +56,8 @@ function providerDto(row: Row, from: Point | null, species: string | undefined, 
     isOpenNow: isOpenAt(hours, ['center', 'home'], now),
     takesEmergenciesNow: row.emergencyPhone !== '' && isOpenAt(hours, ['emergency'], now),
     visitFeePaise: row.visitFeePaise,
-    fromPaise: cheapest(row.services.filter(({ isAddOn }) => !isAddOn).flatMap((service) => serviceDto(service).prices), species),
+    // A lesson has no price of its own: it comes with a plan.
+    fromPaise: cheapest(row.services.filter(({ isAddOn, serviceType }) => !isAddOn && serviceType !== 'lesson').flatMap((service) => serviceDto(service).prices), species),
     rating: ratingOf(row),
     ratingCount: row.ratingCount,
     distanceKm: kmTo(row, from),
@@ -122,15 +123,22 @@ export async function providerPage(id: string): Promise<ProviderPage> {
 
 /* ---------- Prices and times ---------- */
 
+export function checkTemper(pet: Pick<PetDto, 'name' | 'temperament'>, provider: Pick<PetProvider, 'takesAggressive'>) {
+  if (pet.temperament === 'aggressive' && !provider.takesAggressive) {
+    throw ApiError.conflict(`${pet.name} needs a trainer with experience of aggressive animals. Please choose one of those.`, 'NEEDS_SPECIALIST')
+  }
+}
+
 export type Chosen = { provider: Row; service: ServiceRow; addOns: ServiceRow[]; pet: PetDto; quote: NonNullable<ReturnType<typeof quoteFor>> }
 
-/** Checks that this pet can have these services there, and says what they cost. */
-export async function choose(customerId: string, providerId: string, { petId, serviceId, addOnIds, place }: QuoteBooking): Promise<Chosen> {
+/** Checks that this pet can have these services there, and says what they cost. `isPaid`: a lesson of a plan, which a full trainer still gives. */
+export async function choose(customerId: string, providerId: string, { petId, serviceId, addOnIds, place }: QuoteBooking, isPaid = false): Promise<Chosen> {
   const [provider, pet, { freeCancelHours }] = await Promise.all([openProvider(providerId), pets.get(customerId, petId), getSettings()])
-  if (!provider.isAccepting) throw ApiError.conflict('This partner takes no new bookings right now.', 'NOT_ACCEPTING')
+  if (!provider.isAccepting && !isPaid) throw ApiError.conflict('This partner takes no new bookings right now.', 'NOT_ACCEPTING')
   if (!provider.species.includes(pet.species)) throw ApiError.validation({ petId: 'This partner does not work with such an animal.' })
   const service = provider.services.find(({ id, isAddOn }) => id === serviceId && !isAddOn)
   if (!service || !service.places.includes(place)) throw ApiError.validation({ serviceId: 'This service cannot be booked there any more.' })
+  if (workOf[service.serviceType as ServiceType] === 'training') checkTemper(pet, provider)
   const addOns = [...new Set(addOnIds)].map((id) => provider.services.find((one) => one.id === id && one.isAddOn && one.places.includes(place)))
   if (addOns.some((one) => !one)) throw ApiError.validation({ addOnIds: 'One of the extras cannot be booked there any more.' })
   const extras = addOns as ServiceRow[]

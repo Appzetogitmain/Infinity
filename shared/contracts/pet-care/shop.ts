@@ -68,6 +68,8 @@ export const chewStrengths = ['light', 'medium', 'strong'] as const
 const range = { min: z.number().int().min(1), max: z.number().int().max(1_000_000) }
 /** A size or colour of a product. Each has its own price and stock at every seller. */
 export const variantInputSchema = z.object({
+  /** Only when our team edits a product: which saved variant this is, so that its sellers stay with it. */
+  id: z.uuid().optional(),
   /** "3 kg", or "Red, medium" */
   name: text(60).min(1, 'Enter the size or weight.'),
   colour: text(30).default(''),
@@ -372,7 +374,7 @@ export const stopBatchSchema = z.object({ isStopped: z.boolean(), reason: text(3
  * Partner, under /partner/providers/:providerId: GET and PUT /shop/terms, GET /shop/catalogue (→ product[]), POST /shop/products (productInput → product, waits for our team),
  *   GET /shop/offers (→ ownedOffer[]), PUT /shop/offers (offerInput → ownedOffer, one for each variant), POST /shop/offers/:id/batches, PUT /shop/batches/:id (batchInput → ownedOffer),
  *   GET /shop/orders, GET /shop/orders/:id, POST /shop/orders/:id/pack, /ship, /delivered, /reject {reason}, /cancel {reason}, /answer-return (→ shopOrder),
- *   GET /shop/orders/:id/vet-note (the file), GET /shop/returns (→ returnStats)
+ *   POST /shop/orders/:id/seen (→ shopOrder, changes nothing: for the button of the push card), GET /shop/orders/:id/vet-note (the file), GET /shop/returns (→ returnStats)
  * Admin: GET and POST /admin/shop/products, PUT /admin/shop/products/:id, POST /admin/shop/products/:id/decision (decisionSchema), GET /admin/shop/orders,
  *   POST /admin/shop/orders/:id/cancel {note}, GET /admin/shop/safety, POST /admin/shop/safety/:id/close, POST /admin/shop/batches/:id/stop, GET /admin/shop/orders/:id/vet-note
  */

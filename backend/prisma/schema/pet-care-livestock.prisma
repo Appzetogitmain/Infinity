@@ -2,12 +2,26 @@
 
 /// What a registered vet does for farm animals.
 model PetFarmService {
-  id         String         @id @default(uuid(7)) @db.Uuid
-  providerId String         @map("provider_id") @db.Uuid
-  provider   PetProvider    @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  visits     PetFarmVisit[]
+  id               String         @id @default(uuid(7)) @db.Uuid
+  providerId       String         @map("provider_id") @db.Uuid
+  provider         PetProvider    @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  /// "health_visit", "vaccination", "breeding" or "advice".
+  kind             String
+  about            String         @default("")
+  /// "cattle", "goat" and so on.
+  animals          String[]
+  visitFeePaise    Int            @map("visit_fee_paise")
+  /// 0: the visit fee is for the whole herd.
+  perAnimalPaise   Int            @default(0) @map("per_animal_paise")
+  /// For each started km after the free ones.
+  travelPerKmPaise Int            @default(0) @map("travel_per_km_paise")
+  freeKm           Int            @default(0) @map("free_km")
+  /// How long the vet is taken.
+  minutes          Int            @default(60)
+  isActive         Boolean        @default(true) @map("is_active")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  visits           PetFarmVisit[]
 
   @@index([providerId])
   @@map("pet_farm_services")
@@ -15,16 +29,103 @@ model PetFarmService {
 
 /// The farm visit part of an order.
 model PetFarmVisit {
-  orderId    String         @id @map("order_id") @db.Uuid
-  order      Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  providerId String         @map("provider_id") @db.Uuid
-  provider   PetProvider    @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  serviceId  String         @map("service_id") @db.Uuid
-  service    PetFarmService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  orderId           String         @id @map("order_id") @db.Uuid
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerId        String         @map("provider_id") @db.Uuid
+  provider          PetProvider    @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  serviceId         String         @map("service_id") @db.Uuid
+  service           PetFarmService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  customerName      String         @map("customer_name")
+  customerPhone     String         @map("customer_phone")
+  /// Copied from the service, which can change later.
+  kind              String
+  minutes           Int
+  animal            String
+  animalCount       Int            @map("animal_count")
+  farmName          String         @map("farm_name")
+  tags              String[]       @default([])
+  address           Json
+  /// In a straight line from the address of the vet.
+  distanceMeters    Int            @map("distance_meters")
+  /// Sealed. In any language, as it was written.
+  problem           String         @default("")
+  photos            String[]       @default([])
+  isUrgent          Boolean        @default(false) @map("is_urgent")
+  /// Several animals died or fell ill within a few days.
+  isOutbreak        Boolean        @default(false) @map("is_outbreak")
+  /// When our team had looked at it, and what was done.
+  outbreakHandledAt DateTime?      @map("outbreak_handled_at") @db.Timestamptz(3)
+  outbreakNote      String         @default("") @map("outbreak_note")
+  /// Empty: as soon as possible.
+  wishDay           DateTime?      @map("wish_day") @db.Date
+  /// "morning", "afternoon" or "evening".
+  wishPart          String         @default("") @map("wish_part")
+  /// The partner answers before this, or it is declined.
+  replyBy           DateTime       @map("reply_by") @db.Timestamptz(3)
+  /// Declined because nobody answered.
+  isUnanswered      Boolean        @default(false) @map("is_unanswered")
+  /// The exact time, from the partner.
+  startsAt          DateTime?      @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime?      @map("ends_at") @db.Timestamptz(3)
+  confirmedAt       DateTime?      @map("confirmed_at") @db.Timestamptz(3)
+  visitFeePaise     Int            @map("visit_fee_paise")
+  animalsPaise      Int            @map("animals_paise")
+  travelPaise       Int            @map("travel_paise")
+  commissionBps     Int            @map("commission_bps")
+  paidOnlinePaise   Int            @default(0) @map("paid_online_paise")
+  paidCashPaise     Int            @default(0) @map("paid_cash_paise")
+  refundPaise       Int            @default(0) @map("refund_paise")
+  cancelReason      String         @default("") @map("cancel_reason")
+  /// "not_safe" or "cannot_help". Empty: not refused.
+  refusalReason     String         @default("") @map("refusal_reason")
+  checkedInAt       DateTime?      @map("checked_in_at") @db.Timestamptz(3)
+  /// Where the phone was then. Empty when it did not know.
+  checkInLatitude   Float?         @map("check_in_latitude")
+  checkInLongitude  Float?         @map("check_in_longitude")
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz(3)
+  /// Sealed.
+  advice            String         @default("")
+  followUpOn        DateTime?      @map("follow_up_on") @db.Date
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  notes             PetFarmNote[]
 
-  @@index([providerId])
+  @@index([providerId, startsAt])
   @@index([serviceId])
+  @@index([replyBy])
+  @@index([createdAt])
   @@map("pet_farm_visits")
+}
+
+/// One treatment, of an animal or of the whole group. Never changed after it was saved.
+model PetFarmNote {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  visitId            String       @map("visit_id") @db.Uuid
+  visit              PetFarmVisit @relation(fields: [visitId], references: [orderId], onDelete: Restrict)
+  /// Made by the phone, so a note that is sent twice is there once.
+  clientId           String       @map("client_id") @db.Uuid
+  /// The tag or name. Empty: the whole group.
+  animal             String       @default("")
+  /// Sealed, like the treatment, the medicine and the dose.
+  finding            String       @default("")
+  treatment          String       @default("")
+  medicine           String       @default("")
+  dose               String       @default("")
+  /// How many days the medicine is given.
+  courseDays         Int          @default(1) @map("course_days")
+  /// After the last dose. Empty: no medicine. 0: no waiting period.
+  milkDays           Int?         @map("milk_days")
+  meatDays           Int?         @map("meat_days")
+  /// The last day on which nothing may be sold.
+  milkUntil          DateTime?    @map("milk_until") @db.Date
+  meatUntil          DateTime?    @map("meat_until") @db.Date
+  /// Who treated, as registered at that moment.
+  vetName            String       @map("vet_name")
+  registrationNumber String       @map("registration_number")
+  /// When it was written at the farm. It can arrive days later.
+  madeAt             DateTime     @map("made_at") @db.Timestamptz(3)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([visitId, clientId])
+  @@map("pet_farm_notes")
 }

@@ -9,12 +9,17 @@ import { markIncident } from './walks.service'
 
 /** A call for help from a customer or partner, about their own order. Our team sees it at once. */
 
+const PAUSE_REASON = 'Our team is looking at a report.'
+/** Nobody can hide a trainer they only asked, or never met. */
+const neverMet = ({ order, checkedInAt }: { order: { status: string }; checkedInAt: Date | null }) =>
+  !checkedInAt && ['requested', 'declined', 'cancelled'].includes(order.status)
+
 type Reporter = { accountId: string; providerId?: string }
 
 export async function report({ accountId, providerId }: Reporter, { orderId, kind, note, location }: IncidentInput) {
   const whose = providerId ? { providerId } : { order: { customerId: accountId } }
   const [booking, walk, stay] = await Promise.all([
-    db.petBooking.findFirst({ where: { orderId, ...whose } }), db.petWalk.findFirst({ where: { orderId, ...whose } }),
+    db.petBooking.findFirst({ where: { orderId, ...whose }, include: { order: true } }), db.petWalk.findFirst({ where: { orderId, ...whose } }),
     db.petStay.findFirst({ where: { orderId, ...whose } }),
   ])
   const other = booking ?? walk ?? stay ? undefined : await aboutOrder(orderId)
@@ -22,9 +27,18 @@ export async function report({ accountId, providerId }: Reporter, { orderId, kin
   const about = booking ?? walk ?? stay ?? (isOwn ? other : undefined)
   if (!about) throw ApiError.notFound('Booking')
   // First the report: it must be there also when the walk ends at this moment.
-  const { id } = await db.petIncident.create({
-    data: { orderId, providerId: about.providerId, accountId, kind, note, ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}) },
+  const isPaused = kind === 'cruelty' && !providerId && about.providerId !== null && !(booking && neverMet(booking))
+  const { id, hasPaused } = await db.$transaction(async (tx) => {
+    const incident = await tx.petIncident.create({
+      data: { orderId, providerId: about.providerId, accountId, kind, note, ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}) },
+    })
+    // Hidden at once, until an admin has looked at it. A pause that is there already keeps its reason.
+    const { count } = isPaused
+      ? await tx.petProvider.updateMany({ where: { id: about.providerId!, pausedAt: null, works: { has: 'training' } }, data: { pausedAt: new Date(), pauseReason: PAUSE_REASON } })
+      : { count: 0 }
+    return { id: incident.id, hasPaused: count > 0 }
   })
+  if (hasPaused) await recordAudit(accountId, 'pet-care.provider.pause', 'pet_provider', about.providerId!, { reason: PAUSE_REASON, incidentId: id })
   if (walk && providerId) {
     await markIncident(accountId, orderId).catch((error: unknown) => {
       if (!(error instanceof ApiError)) throw error

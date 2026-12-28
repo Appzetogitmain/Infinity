@@ -2,22 +2,64 @@
 
 /// A product that all sellers share. Shown after our team has checked it.
 model PetProduct {
-  id        String              @id @default(uuid(7)) @db.Uuid
-  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  variants  PetProductVariant[]
+  id              String              @id @default(uuid(7)) @db.Uuid
+  /// A code of `productCategories` in the contracts. It also says whether it is food or an accessory.
+  category        String
+  name            String
+  brand           String
+  about           String              @default("")
+  images          String[]            @default([])
+  species         String[]
+  /// Empty: for all sizes, and for all ages.
+  sizes           String[]            @default([])
+  stages          String[]            @default([])
+  /// Food only.
+  ingredients     String              @default("")
+  allergens       String[]            @default([])
+  /// Accessories only.
+  material        String              @default("")
+  chewStrength    String              @default("") @map("chew_strength")
+  isWashable      Boolean             @default(false) @map("is_washable")
+  hasSmallParts   Boolean             @default(false) @map("has_small_parts")
+  sizeGuide       String              @default("") @map("size_guide")
+  safetyNote      String              @default("") @map("safety_note")
+  /// "pending", "approved" or "rejected"
+  status          String              @default("pending")
+  rejectionReason String              @default("") @map("rejection_reason")
+  /// The seller who suggested it. Empty: our team added it.
+  suggestedById   String?             @map("suggested_by_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  variants        PetProductVariant[]
 
+  @@index([status, category])
+  @@index([suggestedById])
   @@map("pet_products")
 }
 
 /// A size, weight or colour of a product.
 model PetProductVariant {
-  id        String         @id @default(uuid(7)) @db.Uuid
-  productId String         @map("product_id") @db.Uuid
-  product   PetProduct     @relation(fields: [productId], references: [id], onDelete: Restrict)
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  offers    PetShopOffer[]
+  id          String         @id @default(uuid(7)) @db.Uuid
+  productId   String         @map("product_id") @db.Uuid
+  product     PetProduct     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// The place in the list.
+  position    Int            @default(0)
+  name        String
+  colour      String         @default("")
+  size        String         @default("")
+  barcode     String?        @unique
+  image       String         @default("")
+  netGrams    Int?           @map("net_grams")
+  /// The neck, weight and length of the pets it fits.
+  neckMinMm   Int?           @map("neck_min_mm")
+  neckMaxMm   Int?           @map("neck_max_mm")
+  petMinGrams Int?           @map("pet_min_grams")
+  petMaxGrams Int?           @map("pet_max_grams")
+  lengthMinCm Int?           @map("length_min_cm")
+  lengthMaxCm Int?           @map("length_max_cm")
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  offers      PetShopOffer[]
 
   @@index([productId])
   @@map("pet_product_variants")
@@ -25,53 +67,218 @@ model PetProductVariant {
 
 /// Delivery of a seller.
 model PetShopTerms {
-  providerId String      @id @map("provider_id") @db.Uuid
-  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  providerId    String      @id @map("provider_id") @db.Uuid
+  provider      PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  deliveryPaise Int         @default(0) @map("delivery_paise")
+  /// 0: never free.
+  freeFromPaise Int         @default(0) @map("free_from_paise")
+  deliveryDays  Int         @default(4) @map("delivery_days")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("pet_shop_terms")
 }
 
-/// The price of a seller for one variant.
+/// The price of a seller for one variant. The row is locked while its batches change, so the last piece is sold once.
 model PetShopOffer {
   id         String            @id @default(uuid(7)) @db.Uuid
   providerId String            @map("provider_id") @db.Uuid
   provider   PetProvider       @relation(fields: [providerId], references: [id], onDelete: Restrict)
   variantId  String            @map("variant_id") @db.Uuid
   variant    PetProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  pricePaise Int               @map("price_paise")
+  isActive   Boolean           @default(true) @map("is_active")
   createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  batches    PetShopBatch[]
 
   @@unique([providerId, variantId])
   @@index([variantId])
   @@map("pet_shop_offers")
 }
 
+/// Pieces that came together. An order takes its pieces out at once, so `stock` is what can still be sold.
+model PetShopBatch {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  offerId    String             @map("offer_id") @db.Uuid
+  offer      PetShopOffer       @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  /// The same as on the offer: a batch is stopped at every seller of the variant.
+  variantId  String             @map("variant_id") @db.Uuid
+  /// In capitals, as printed on the pack.
+  code       String
+  /// The last day of food. Empty for accessories.
+  expiresOn  DateTime?          @map("expires_on") @db.Date
+  stock      Int
+  isStopped  Boolean            @default(false) @map("is_stopped")
+  stopReason String             @default("") @map("stop_reason")
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lines      PetShopLineBatch[]
+
+  @@unique([offerId, code])
+  @@index([variantId, code])
+  @@map("pet_shop_batches")
+}
+
 /// The note of a vet for a prescription diet. A private file.
 model PetVetNote {
-  id        String     @id @default(uuid(7)) @db.Uuid
-  petId     String     @map("pet_id") @db.Uuid
-  pet       PetProfile @relation(fields: [petId], references: [id], onDelete: Restrict)
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id         String         @id @default(uuid(7)) @db.Uuid
+  petId      String         @map("pet_id") @db.Uuid
+  pet        PetProfile     @relation(fields: [petId], references: [id], onDelete: Restrict)
+  vetName    String         @map("vet_name")
+  /// The last valid day.
+  validUntil DateTime       @map("valid_until") @db.Date
+  /// Where the file is under <storage>/private. It has no public address.
+  filePath   String         @map("file_path")
+  fileName   String         @map("file_name")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  orders     PetShopOrder[]
 
   @@index([petId])
   @@map("pet_vet_notes")
 }
 
-/// The products part of an order.
+/// The products part of an order. One order has one seller.
 model PetShopOrder {
-  orderId    String      @id @map("order_id") @db.Uuid
-  order      Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  providerId String      @map("provider_id") @db.Uuid
-  provider   PetProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  petId      String      @map("pet_id") @db.Uuid
-  pet        PetProfile  @relation(fields: [petId], references: [id], onDelete: Restrict)
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  orderId          String            @id @map("order_id") @db.Uuid
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerId       String            @map("provider_id") @db.Uuid
+  provider         PetProvider       @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  petId            String            @map("pet_id") @db.Uuid
+  pet              PetProfile        @relation(fields: [petId], references: [id], onDelete: Restrict)
+  customerName     String            @map("customer_name")
+  customerPhone    String            @map("customer_phone")
+  address          Json
+  itemsPaise       Int               @map("items_paise")
+  deliveryPaise    Int               @map("delivery_paise")
+  paidOnlinePaise  Int               @default(0) @map("paid_online_paise")
+  refundPaise      Int               @default(0) @map("refund_paise")
+  /// Of the seller when it was ordered.
+  commissionBps    Int               @map("commission_bps")
+  /// The stock is held until then.
+  payBy            DateTime          @map("pay_by") @db.Timestamptz(3)
+  packBy           DateTime?         @map("pack_by") @db.Timestamptz(3)
+  /// It has a prescription diet.
+  needsVetNote     Boolean           @default(false) @map("needs_vet_note")
+  vetNoteId        String?           @map("vet_note_id") @db.Uuid
+  vetNote          PetVetNote?       @relation(fields: [vetNoteId], references: [id], onDelete: Restrict)
+  /// The owner read that the pet is allergic to something in it.
+  isWarningRead    Boolean           @default(false) @map("is_warning_read")
+  carrier          String            @default("")
+  trackingNumber   String            @default("") @map("tracking_number")
+  packedAt         DateTime?         @map("packed_at") @db.Timestamptz(3)
+  shippedAt        DateTime?         @map("shipped_at") @db.Timestamptz(3)
+  deliveredAt      DateTime?         @map("delivered_at") @db.Timestamptz(3)
+  /// The last day for a return, set at the delivery.
+  returnUntil      DateTime?         @map("return_until") @db.Date
+  cancelReason     String            @default("") @map("cancel_reason")
+  /// "small", "right" or "large", from the review.
+  fit              String?
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lines            PetShopLine[]
+  shopReturn       PetShopReturn?
+  safetyReports    PetSafetyReport[]
 
-  @@index([providerId])
+  @@index([providerId, createdAt])
+  @@index([providerId, deliveredAt])
   @@index([petId])
+  @@index([vetNoteId])
   @@map("pet_shop_orders")
+}
+
+/// One product of an order, with the words and the price of that day.
+model PetShopLine {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  orderId       String             @map("order_id") @db.Uuid
+  shopOrder     PetShopOrder       @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  offerId       String             @map("offer_id") @db.Uuid
+  productId     String             @map("product_id") @db.Uuid
+  variantId     String             @map("variant_id") @db.Uuid
+  category      String
+  name          String
+  variant       String
+  image         String             @default("")
+  quantity      Int
+  pricePaise    Int                @map("price_paise")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  batches       PetShopLineBatch[]
+  safetyReports PetSafetyReport[]
+
+  @@index([orderId])
+  @@index([offerId])
+  @@map("pet_shop_lines")
+}
+
+/// Which batches the pieces of a line come from.
+model PetShopLineBatch {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  lineId        String       @map("line_id") @db.Uuid
+  line          PetShopLine  @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  batchId       String       @map("batch_id") @db.Uuid
+  batch         PetShopBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  quantity      Int
+  /// The other size of an exchange. It was not in the first parcel.
+  isReplacement Boolean      @default(false) @map("is_replacement")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([lineId])
+  @@index([batchId])
+  @@map("pet_shop_line_batches")
+}
+
+/// The one return or exchange of an order.
+model PetShopReturn {
+  orderId          String       @id @map("order_id") @db.Uuid
+  shopOrder        PetShopOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  /// "return" or "exchange"
+  kind             String
+  lineId           String       @map("line_id") @db.Uuid
+  quantity         Int
+  reason           String
+  note             String       @default("")
+  photos           String[]     @default([])
+  /// The exchange: what is wanted instead.
+  offerId          String?      @map("offer_id") @db.Uuid
+  wanted           String       @default("")
+  /// What goes back when the item is there.
+  refundPaise      Int          @map("refund_paise")
+  /// "requested", "approved", "received" or "rejected"
+  status           String       @default("requested")
+  answer           String       @default("")
+  /// When the job goes on without the seller. Empty: it has ended.
+  dueAt            DateTime?    @map("due_at") @db.Timestamptz(3)
+  carrier          String       @default("")
+  trackingNumber   String       @default("") @map("tracking_number")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, dueAt])
+  @@map("pet_shop_returns")
+}
+
+/// A pet became ill, or something broke. Our team looks for others with the same batch.
+model PetSafetyReport {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  shopOrder  PetShopOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  lineId     String       @map("line_id") @db.Uuid
+  line       PetShopLine  @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  /// "ill", "broke" or "other"
+  kind       String
+  /// Sealed.
+  note       String
+  photos     String[]     @default([])
+  /// "open" or "closed"
+  status     String       @default("open")
+  resolution String       @default("")
+  handledBy  String?      @map("handled_by") @db.Uuid
+  closedAt   DateTime?    @map("closed_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([lineId])
+  @@index([status, createdAt])
+  @@map("pet_safety_reports")
 }

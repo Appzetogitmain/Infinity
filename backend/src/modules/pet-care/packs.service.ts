@@ -1,3 +1,4 @@
+import type { BookingState } from '@contracts/pet-care'
 import type { BuyPack, PackChoice, PackDto, PackEntryKind, PackOffer, PackOfferInput, PackState } from '@contracts/pet-care/packs'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -16,17 +17,24 @@ import { visible } from './providers.service'
 const module = 'pet-care'
 const PAY_MINUTES = 60
 const MAX_OFFERS = 30
+/** A lesson on the last day is written down within this. */
+const LESSON_GRACE_DAYS = 7
 type Tx = Prisma.TransactionClient
 
-const packParts = {
+/** A lesson that is asked for or goes on. */
+const openLesson: readonly BookingState[] = ['requested', 'confirmed', 'checked_in', 'in_service']
+export const packParts = {
   order: true, pet: true, provider: true, space: true, entries: { orderBy: { createdAt: 'asc' } },
   // Booked and not used yet.
   stays: { where: { checkedInAt: null, order: { status: { in: ['requested', 'accepted', 'confirmed'] } } } },
+  bookings: { where: { order: { status: { in: [...openLesson] } } } },
 } satisfies Prisma.PetPackInclude
-type PackRow = Prisma.PetPackGetPayload<{ include: typeof packParts }>
+export type PackRow = Prisma.PetPackGetPayload<{ include: typeof packParts }>
 
 const statusOf = ({ order }: { order: { status: string } }) => order.status as PackState
 const leftOf = ({ entries }: { entries: readonly { units: number }[] }) => entries.reduce((sum, { units }) => sum + units, 0)
+export const bookedOf = ({ stays, bookings }: Pick<PackRow, 'stays' | 'bookings'>) => stays.length + bookings.length
+const isPastEnd = ({ endsOn }: Pick<PackRow, 'endsOn'>) => endsOn !== null && dayOf(endsOn)! < today()
 const refundOf = (row: PackRow) => unitsValue(row.pricePaise, leftOf(row), row.units)
 
 /** Used units are earned at once. The rest is earned when the pack has ended and nothing more can go back. */
@@ -37,17 +45,17 @@ export function packEarned(row: Prisma.PetPackGetPayload<{ include: { order: tru
   return { providerId, paidOnlinePaise: earned, paidCashPaise: 0, refundPaise: 0, commissionBps }
 }
 
-function packDto(row: PackRow, reader: 'customer' | 'partner' | 'admin'): PackDto {
+export function packDto(row: PackRow, reader: 'customer' | 'partner' | 'admin'): PackDto {
   const status = statusOf(row)
   const { pet, provider, space } = row
-  const canCancel = nextPackStates('customer', status).includes('cancelled') && !row.stays.length
+  const canCancel = nextPackStates('customer', status).includes('cancelled') && !bookedOf(row) && !isPastEnd(row)
   const duePaise = status === 'awaiting_payment' ? row.pricePaise : 0
   return {
     id: row.orderId, kind: row.kind as PackDto['kind'], status, name: row.name,
     pet: { id: pet.id, name: pet.name, photo: pet.photo, species: pet.species as PackDto['pet']['species'] },
     provider: { id: provider.id, name: provider.name, phone: provider.phone },
     space: space ? { id: space.id, name: space.name } : null,
-    units: row.units, left: leftOf(row), booked: row.stays.length, validDays: row.validDays, endsOn: dayOf(row.endsOn),
+    units: row.units, left: leftOf(row), booked: bookedOf(row), validDays: row.validDays, endsOn: dayOf(row.endsOn),
     payBy: status === 'awaiting_payment' ? row.payBy.toISOString() : null,
     totalPaise: row.pricePaise, duePaise, canPayOnline: reader === 'customer' && duePaise > 0,
     canCancel, cancelRefundPaise: canCancel ? refundOf(row) : 0, refundPaise: row.refundPaise, cancelReason: row.cancelReason,
@@ -114,6 +122,21 @@ export const listForAdmin = (status?: PackState) => many(null, status)
 
 /* ---------- Buying ---------- */
 
+type NewPack = Pick<Prisma.PetPackUncheckedCreateInput, 'kind' | 'petId' | 'providerId' | 'spaceId' | 'name' | 'units' | 'validDays' | 'pricePaise'>
+/** Every kind of pack starts here and waits for its payment. `alsoSave` belongs to the same transaction and can refuse it. */
+export async function createPack(customer: Account, pack: NewPack, idempotencyKey: string, alsoSave?: (tx: Tx, packId: string) => Promise<unknown>) {
+  const { commissionBps } = await db.petProvider.findUniqueOrThrow({ where: { id: pack.providerId } })
+  return createOrder({
+    module, flow, customerId: customer.id, totalPaise: pack.pricePaise, idempotencyKey,
+    alsoSave: async (tx, { id }) => {
+      await tx.petPack.create({
+        data: { ...pack, orderId: id, customerName: customer.name, customerPhone: customer.phone, commissionBps, payBy: plusMinutes(new Date(), PAY_MINUTES) },
+      })
+      await alsoSave?.(tx, id)
+    },
+  })
+}
+
 export async function buy(customer: Account, input: BuyPack, idempotencyKey: string): Promise<PackDto> {
   const customerId = customer.id
   const before = await db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
@@ -121,19 +144,8 @@ export async function buy(customer: Account, input: BuyPack, idempotencyKey: str
   const offer = (await offersFor(customerId, input.petId)).find(({ id }) => id === input.offerId)
   if (!offer) throw ApiError.conflict('This pack cannot be bought for this pet. It needs a passed trial day there first.', 'NOT_OFFERED')
   if (offer.pricePaise !== input.expectedTotalPaise) throw ApiError.conflict('The price has changed. Please check it again.', 'PRICE_CHANGED')
-  const { commissionBps } = await db.petProvider.findUniqueOrThrow({ where: { id: offer.provider.id } })
-  const { name, units, validDays, pricePaise, spaceId } = offer
-  const order = await createOrder({
-    module, flow, customerId, totalPaise: pricePaise, idempotencyKey,
-    alsoSave: async (tx, { id }) => {
-      await tx.petPack.create({
-        data: {
-          orderId: id, kind: 'daycare', petId: input.petId, providerId: offer.provider.id, spaceId, customerName: customer.name, customerPhone: customer.phone,
-          name, units, validDays, pricePaise, commissionBps, payBy: plusMinutes(new Date(), PAY_MINUTES),
-        },
-      })
-    },
-  })
+  const { provider, name, units, validDays, pricePaise, spaceId } = offer
+  const order = await createPack(customer, { kind: 'daycare', petId: input.petId, providerId: provider.id, spaceId, name, units, validDays, pricePaise }, idempotencyKey)
   return getPack(customerId, order.id)
 }
 
@@ -174,7 +186,8 @@ async function cancel(id: string, actor: 'customer' | 'partner' | 'admin', actor
   await move({
     id, to: 'cancelled', actor, actorId, reason,
     save: async (tx, row) => {
-      if (row.stays.length) throw ApiError.conflict('Cancel the days that are booked with this pack first.', 'DAYS_BOOKED')
+      if (bookedOf(row)) throw ApiError.conflict(`Cancel the ${row.kind === 'training' ? 'lessons' : 'days'} that are booked with this pack first.`, 'DAYS_BOOKED')
+      if (actor === 'customer' && isPastEnd(row)) throw ApiError.conflict('The time of this pack is over.', 'PACK_ENDED')
       const refundPaise = refundOf(row)
       await clear(tx, row, 'returned')
       return { cancelReason: reason, refundPaise }
@@ -240,6 +253,30 @@ export async function useUnit(tx: Tx, id: string, entry: { kind: 'used' | 'misse
   if (leftOf(row) < 1) throw ApiError.conflict('Nothing is left in the pack.', 'PACK_EMPTY')
   await tx.petPackEntry.create({ data: { ...entry, packId: id, units: -1 } })
 }
+type Lesson = { customerId: string; petId: string; providerId: string; serviceId: string; day: string }
+/** A booked lesson waits in the pack. It is used when it is finished, so used lessons are always finished ones. */
+export async function reserveLesson(tx: Tx, id: string, { customerId, petId, providerId, serviceId, day }: Lesson) {
+  const isTheirs = await tx.petPack.count({ where: { orderId: id, kind: 'training', petId, providerId, order: { customerId } } })
+  if (!isTheirs || !(await tx.petTrainingPlan.count({ where: { packId: id, lessonServiceId: serviceId } }))) {
+    throw ApiError.validation({ packId: 'This plan is not for this pet, trainer and lesson.' })
+  }
+  const row = await lock(tx, id)
+  if (statusOf(row) !== 'active') throw ApiError.conflict('This plan is not active.', 'PACK_ENDED')
+  if (day > dayOf(row.endsOn)!) throw ApiError.validation({ startsAt: 'The time for the lessons of this plan ends before this day.' })
+  if (leftOf(row) <= bookedOf(row)) throw ApiError.conflict('All lessons of this plan are used or booked.', 'PACK_EMPTY')
+}
+
+/** A plan whose time ended while the lesson went on has nothing left to use. */
+export async function useLesson(tx: Tx, id: string, { bookingId, day }: { bookingId: string; day: string }) {
+  if (statusOf(await lock(tx, id)) === 'active') await useUnit(tx, id, { kind: 'used', note: day, reference: `lesson:${bookingId}` })
+}
+/** The booking is a no-show already when this counts, so it is one of those that were missed. */
+export async function missLesson(tx: Tx, id: string, { bookingId, day, freeMisses }: { bookingId: string; day: string; freeMisses: number }) {
+  const row = await lock(tx, id)
+  const missed = await tx.petBooking.count({ where: { packId: id, order: { status: 'no_show' } } })
+  if (statusOf(row) === 'active' && missed > freeMisses) await useUnit(tx, id, { kind: 'missed', note: day, reference: `lesson:${bookingId}` })
+}
+
 export async function finishUsed(id: string) {
   const row = await db.petPack.findUnique({ where: { orderId: id }, include: packParts })
   if (row && statusOf(row) === 'active' && leftOf(row) === 0) await move({ id, to: 'finished', actor: 'system' }).catch(ignoreConflict)
@@ -260,7 +297,22 @@ export async function keepPackLimits() {
     }).catch(ignoreConflict)
   }
   for (const row of await some({ endsOn: { lt: dateOf(today())! }, order: { status: 'active' } })) {
+    // The last lesson may still go on. It does not hold the pack for ever.
+    if (row.bookings.length && dayOf(row.endsOn)! >= addDays(today(), -LESSON_GRACE_DAYS)) continue
     if (!leftOf(row)) await finishUsed(row.orderId)
+    // Nobody could book while our team looked at a report about the trainer.
+    else if (row.kind === 'training' && row.provider.pausedAt) await giveBackPaused(row.orderId)
     else await move({ id: row.orderId, to: 'expired', actor: 'system', save: async (tx, now) => (await clear(tx, now, 'expired'), {}) }).catch(ignoreConflict)
   }
+}
+const giveBackPaused = (id: string) => {
+  const reason = 'The trainer could not be booked, so the lessons that were left were given back.'
+  return move({
+    id, to: 'cancelled', actor: 'system', reason,
+    save: async (tx, row) => {
+      const refundPaise = refundOf(row)
+      await clear(tx, row, 'returned')
+      return { cancelReason: reason, refundPaise }
+    },
+  }).catch(ignoreConflict)
 }

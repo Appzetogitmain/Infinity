@@ -1,9 +1,10 @@
-import { workOf, type ServiceDto, type ServicePrice } from '@contracts/pet-care'
+import { workOf, type ServiceDto, type ServicePrice, type Size, type Species } from '@contracts/pet-care'
 import type { Hours, OpenTime, OwnedServiceDto, ServiceInput } from '@contracts/pet-care/partner'
 import { db } from '@/config/database'
 import type { PetProvider, PetProviderHour, PetService, PetServicePrice } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dateOf, dayOf } from './days'
+import { priceFor } from './prices'
 
 const MAX_SERVICES = 60
 
@@ -27,6 +28,25 @@ const ownedDto = (row: ServiceRow): OwnedServiceDto => ({ ...serviceDto(row), is
 export const listServices = async (providerId: string) =>
   (await db.petService.findMany({ where: { providerId }, include: withPrices, orderBy: { createdAt: 'asc' } })).map(ownedDto)
 
+const animalOf = ({ species, size }: { species: string; size: string }) => ({ species: species as Species, size: size as Size })
+
+/** Owners have paid for lessons with this service, and a finished assessment stays one. */
+async function checkPlans(providerId: string, id: string, { type, prices, isActive }: Pick<ServiceInput, 'type' | 'prices' | 'isActive'>) {
+  const before = await db.petService.findFirst({ where: { id, providerId } })
+  const isTraining = [before?.serviceType, type].some((one) => one && workOf[one as ServiceDto['type']] === 'training')
+  if (!before || !isTraining) return
+  if (before.serviceType !== type && (await db.petBooking.count({ where: { serviceId: id } }))) {
+    throw ApiError.validation({ type: 'This service was already booked. Add a new one for the other kind.' })
+  }
+  const plans = await db.petTrainingPlan.findMany({
+    where: { lessonServiceId: id, status: { in: ['offered', 'accepted'] } }, include: { pet: true, pack: { include: { order: true } } }, take: 500,
+  })
+  const open = plans.filter(({ pack }) => !pack || ['awaiting_payment', 'active'].includes(pack.order.status))
+  if (open.length && (!isActive || before.serviceType !== type)) throw ApiError.conflict('An open training plan has lessons of this service. Finish it or take it back first.', 'PLAN_OPEN')
+  const missing = open.find(({ pet }) => !priceFor(prices, animalOf(pet)))
+  if (missing) throw ApiError.validation({ prices: `Keep a price for ${missing.pet.name}: its training plan has lessons of this service.` })
+}
+
 /** With an id it changes that service. Bookings copy the price, so the ones already made stay as they are. */
 export async function saveService(providerId: string, id: string | null, { prices, type, ...input }: ServiceInput) {
   const provider = await db.petProvider.findUniqueOrThrow({ where: { id: providerId } })
@@ -34,6 +54,8 @@ export async function saveService(providerId: string, id: string | null, { price
   if (prices.some(({ species }) => !provider.species.includes(species))) {
     throw ApiError.validation({ prices: 'Add this animal to your details first.' })
   }
+  if (workOf[type] === 'training' && input.isAddOn) throw ApiError.validation({ isAddOn: 'An assessment or a lesson is booked by itself.' })
+  if (id) await checkPlans(providerId, id, { type, prices, isActive: input.isActive })
   const data = { ...input, serviceType: type }
   const saved = await db.$transaction(async (tx) => {
     if (id) {

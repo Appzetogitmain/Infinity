@@ -7,6 +7,7 @@ import type { OwnedProviderDto, OwnedServiceDto } from '@shared/contracts/pet-ca
 import { BedDouble, BriefcaseBusiness, CalendarCheck, Dog, House, Menu, Scissors, Wallet } from 'lucide-react-native'
 import { serviceWorks } from '@shared/contracts/pet-care'
 import { partnerItemSchema } from '@shared/contracts/pet-care/features'
+import { tripSchema } from '@shared/contracts/pet-care/transport'
 import type { FeatureId, PartnerItem } from '@shared/contracts/pet-care/features'
 import { staySchema } from '@shared/contracts/pet-care/stays'
 import { z } from 'zod'
@@ -54,6 +55,8 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
   const loadOffers = useCallback(() => (isWalker ? api(`${path}/walk-offers`, z.array(walkOfferSchema)) : nothing()), [path, isWalker])
   const loadStays = useCallback(() => (isHost ? api(`${path}/stays`, z.array(staySchema)) : nothing()), [path, isHost])
   const loadItems = useCallback(() => (hasOthers ? api(`${path}/work`, z.array(partnerItemSchema)) : nothing()), [path, hasOthers])
+  const isDriver = provider.works.includes('transport')
+  const loadTrips = useCallback(() => (isDriver ? api(`${path}/trips`, z.array(tripSchema)) : nothing()), [path, isDriver])
   const loadSummary = useCallback(() => api(`${path}/summary`, providerSummarySchema), [path])
   // Asked for here, whichever page is open, so that new work always rings.
   const bookings = useLoad(loadBookings, 15_000)
@@ -61,8 +64,9 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
   const offers = useLoad(loadOffers, 10_000)
   const stays = useLoad(loadStays, 20_000)
   const items = useLoad(loadItems, 10_000)
+  const trips = useLoad(loadTrips, 30_000)
   const summary = useLoad(loadSummary, 60_000)
-  const reload = () => Promise.all([bookings.reload(), walks.reload(), offers.reload(), stays.reload(), items.reload(), summary.reload()])
+  const reload = () => Promise.all([bookings.reload(), walks.reload(), offers.reload(), stays.reload(), items.reload(), trips.reload(), summary.reload()])
 
   const waiting = [
     ...(bookings.data ?? []).filter(({ status }) => status === 'requested').map(({ id }) => id),
@@ -72,7 +76,10 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
   ]
   const ringing = waiting.filter((id) => !quiet.includes(id))
   useRing(ringing.length > 0, RING)
-  useTracking(provider.id, walks.data?.filter(({ status }) => isTracked(status)).map(({ id }) => id))
+  useTracking(provider.id, walks.data && trips.data && [
+    ...walks.data.filter(({ status }) => isTracked(status)).map(({ id }) => `walks/${id}`),
+    ...trips.data.filter(({ isNext, status }) => !isNext && isTracked(status)).map(({ id }) => `trips/${id}`),
+  ])
 
   useEffect(() => {
     if (!over) return

@@ -3,7 +3,7 @@ import type { BillLineDto, BookingDto, BookingState } from '@contracts/pet-care'
 import type { PartnerBookingDto } from '@contracts/pet-care/partner'
 import { db } from '@/config/database'
 import type { PetProfile, Prisma } from '@/generated/prisma/client'
-import { dayOf } from './days'
+import { dayOf, plusMinutes } from './days'
 import { billTotal, cancelRefund, heldOf, paymentStatusOf } from './money'
 import { nextBookingStates, payableBooking } from './pet-care.flow'
 import { readSealed } from './pets.service'
@@ -23,6 +23,10 @@ export const petCard = (pet: PetProfile) => ({
 /** Ended without the service: nothing is to be paid any more. */
 const isOver = (status: string) => ['declined', 'refused', 'no_show', 'cancelled'].includes(status)
 export const statusOf = ({ order }: Pick<BookingRow, 'order'>) => order.status as BookingState
+
+/** From its start a lesson of a plan is finished or missed, which the trainer writes down. After a day without that, the owner can cancel it. */
+export const isLessonRunning = ({ packId, startsAt, endsAt }: Pick<BookingRow, 'packId' | 'startsAt' | 'endsAt'>, now: Date) =>
+  packId !== null && startsAt <= now && plusMinutes(endsAt, 24 * 60) > now
 
 /** The bill as it is now. */
 export function billOf(row: BookingRow) {
@@ -48,7 +52,7 @@ export async function bookingDtos(rows: BookingRow[]): Promise<BookingDto[]> {
     const bill = billOf(row)
     const { provider } = row
     const review = reviews.find(({ orderId }) => orderId === row.orderId)
-    const canCancel = nextBookingStates('customer', status).includes('cancelled')
+    const canCancel = nextBookingStates('customer', status).includes('cancelled') && !isLessonRunning(row, now)
     return {
       id: row.orderId,
       status,

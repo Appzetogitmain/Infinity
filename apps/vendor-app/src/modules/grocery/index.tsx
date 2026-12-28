@@ -219,7 +219,6 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
   }
   return (
     <Page
-      bar={<Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />}
       key={tab}
       overlay={
         isLeaving ? (
@@ -230,10 +229,11 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
           </BottomSheet>
         ) : undefined
       }
+      tabs={<Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />}
       tail={
         <>
           {alert}
-          {tab === 'orders' && <Choices dark label="Show" onPress={setStage} options={stageOptions(orders)} value={stage} />}
+          {tab === 'orders' && <Choices inBar label="Show" onPress={setStage} options={stageOptions(orders)} value={stage} />}
         </>
       }
       title={tabs.find(([id]) => id === tab)![1]}
@@ -241,14 +241,11 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
         ? {
             header: (
               <View style={styles.brand}>
-                <View style={styles.logo}>
-                  <NativeText style={styles.logoText}>{store.name.slice(0, 1).toUpperCase()}</NativeText>
-                </View>
                 <View style={styles.fill}>
                   <NativeText numberOfLines={1} style={styles.name}>{store.name}</NativeText>
                   <View style={styles.status}>
                     <NativeText style={styles.sub}>{store.area || store.city}</NativeText>
-                    <View style={[styles.dot, { backgroundColor: store.isOpen ? '#4ADE80' : '#94A3B8' }]} />
+                    <View style={[styles.dot, { backgroundColor: store.isOpen ? colors.success : colors.textMuted }]} />
                     <NativeText style={styles.sub}>{store.isOpen ? 'Online' : 'Offline'}</NativeText>
                   </View>
                 </View>
@@ -285,13 +282,11 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  brand: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 56 },
-  logo: { alignItems: 'center', backgroundColor: colors.primary, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 16, borderWidth: 2, height: 52, justifyContent: 'center', width: 52 },
-  logoText: { color: colors.white, fontSize: fs.title, fontWeight: '700' },
-  name: { color: colors.white, fontSize: fs.section, fontWeight: '600' },
+  brand: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 },
+  name: { color: colors.text, fontSize: fs.section, fontWeight: '600' },
   status: { alignItems: 'center', flexDirection: 'row', gap: 6 },
   dot: { borderRadius: 3, height: 6, width: 6 },
-  sub: { color: 'rgba(255,255,255,0.82)', fontSize: fs.label, fontWeight: '600' },
+  sub: { color: colors.textSecondary, fontSize: fs.label, fontWeight: '600' },
   alert: { backgroundColor: colors.white, borderColor: '#F3B1B1', borderRadius: 18, borderWidth: 1, gap: 10, padding: 12 },
   floating: { left: 12, position: 'absolute', right: 12, zIndex: 30, ...shadow },
   alertTop: { alignItems: 'center', flexDirection: 'row', gap: 10 },

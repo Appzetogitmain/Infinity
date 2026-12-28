@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { BeautyPartner } from './modules/beauty'
 import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
 import { PetCarePartner } from './modules/pet-care'
@@ -24,4 +25,5 @@ export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerMo
   'pet-care': PetCarePartner,
   restaurant: Food,
   seller: GroceryPartner,
+  beauty: BeautyPartner,
 }

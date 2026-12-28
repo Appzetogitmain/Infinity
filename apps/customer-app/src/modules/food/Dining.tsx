@@ -14,14 +14,13 @@ import { useFood } from './store'
 
 const shopsSchema = z.array(restaurantSchema)
 
-const showWay = ({ addressLine, location }: Shop) =>
-  void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}`).catch(() =>
-    Alert.alert('Could not open the map', addressLine)
-  )
+export const mapLink = ({ location }: Shop) => `https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}`
+export const showWay = (shop: Shop) =>
+  void Linking.openURL(mapLink(shop)).catch(() => Alert.alert('Could not open the map', shop.addressLine))
 
 /**
- * The page of the bar at the bottom for eating out: where a restaurant is, how to get there and its menu.
- * ponytail: shows every restaurant, because the server does not know yet which ones have tables. Booking a table needs the server too.
+ * The page of the bar at the bottom for eating out: the restaurants, each with the way there and its page for a table.
+ * ponytail: shows every restaurant, because the server does not know yet which ones have tables.
  */
 export function Dining({ isInFront }: { isInFront: boolean }) {
   const { address, back, cart, open, tabSpace } = useFood()
@@ -61,7 +60,7 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
         }
         ListHeaderComponent={
           <View style={styles.lead}>
-            <Words>Eat out today. Find a place, see its menu and get there.</Words>
+            <Words>Eat out today. Find a place, see its photos and pick a table.</Words>
             <SearchBox editable={isInFront} label="Search a restaurant or an area" onChange={setQuery} value={query} />
           </View>
         }
@@ -71,7 +70,7 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl colors={[f.red]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={f.red} />}
-        renderItem={({ item: shop }) => <Place onOpen={() => open({ name: 'restaurant', id: shop.id })} shop={shop} />}
+        renderItem={({ item: shop }) => <Place onOpen={() => open({ name: 'table', id: shop.id })} shop={shop} />}
         showsVerticalScrollIndicator={false}
       />
       <CartBar />
@@ -79,7 +78,7 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
   )
 }
 
-/** One restaurant, plain on the page: a wide photo, what it is and where, and the two things to do. */
+/** One restaurant on a card: a wide photo with its state and rating, what it is and where, and the two things to do. */
 function Place({ shop, onOpen }: { shop: Shop; onOpen: () => void }) {
   const where = [shop.addressLine, shop.area, shop.city].filter(Boolean).join(', ')
   return (
@@ -87,34 +86,33 @@ function Place({ shop, onOpen }: { shop: Shop; onOpen: () => void }) {
       <Press accessibilityLabel={`${shop.name}, ${shop.isOpen ? 'open now' : shop.closedReason}, ${where}`} onPress={onOpen}>
         <Photo icon={icons.store} style={styles.photo} uri={shop.coverImage} />
         <Label style={[styles.state, !shop.isOpen && styles.closed]}>{shop.isOpen ? 'Open now' : 'Closed'}</Label>
-        <View style={styles.nameRow}>
+        <View style={styles.rate}>
+          <Icon size={11} source={icons.star} tint={f.white} />
+          <Label style={styles.rateText}>{ratingOf(shop)}</Label>
+        </View>
+        <View style={styles.words}>
           <Label adjustsFontSizeToFit={false} style={styles.name}>
             {shop.name}
           </Label>
-          <View style={styles.rate}>
-            <Icon size={11} source={icons.star} tint={f.white} />
-            <Label style={styles.rateText}>{ratingOf(shop)}</Label>
-          </View>
-        </View>
-        <Label adjustsFontSizeToFit={false} style={styles.line}>
-          {[...(shop.isPureVeg ? ['Pure Veg'] : []), ...shop.cuisines].join(' • ')}
-        </Label>
-        <View style={styles.where}>
-          <Icon size={13} source={icons.pin} tint={f.red} />
-          <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.line, styles.fill]}>
-            {where}
+          <Label adjustsFontSizeToFit={false} style={styles.line}>
+            {[...(shop.isPureVeg ? ['Pure Veg'] : []), ...shop.cuisines].join(' • ')}
           </Label>
-          {shop.distanceKm !== null && <Label style={styles.km}>{distanceOf(shop.distanceKm)}</Label>}
+          <View style={styles.where}>
+            <Icon size={13} source={icons.pin} tint={f.red} />
+            <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.line, styles.fill]}>
+              {where}
+            </Label>
+            {shop.distanceKm !== null && <Label style={styles.km}>{distanceOf(shop.distanceKm)}</Label>}
+          </View>
         </View>
       </Press>
       <View style={styles.buttons}>
-        <Press accessibilityLabel={`Menu of ${shop.name}`} onPress={onOpen} style={styles.button}>
-          <Icon size={15} source={icons.utensils} tint={f.red} />
-          <Label style={styles.buttonText}>View menu</Label>
+        <Press accessibilityLabel={`Book a table at ${shop.name}`} onPress={onOpen} style={[styles.button, styles.fill]}>
+          <Icon size={15} source={icons.utensils} tint={f.white} />
+          <Label style={styles.buttonText}>Book table</Label>
         </Press>
-        <Press accessibilityLabel={`Directions to ${shop.name}`} onPress={() => showWay(shop)} style={[styles.button, styles.main]}>
-          <Icon size={15} source={icons.locate} tint={f.white} />
-          <Label style={[styles.buttonText, styles.mainText]}>Directions</Label>
+        <Press accessibilityLabel={`Directions to ${shop.name}`} onPress={() => showWay(shop)} style={[styles.button, styles.way]}>
+          <Icon size={18} source={icons.locate} tint={f.red} />
         </Press>
       </View>
     </View>
@@ -125,42 +123,50 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { gap: 18, paddingHorizontal: 16, paddingTop: 4 },
   lead: { gap: 12 },
-  place: { borderBottomColor: f.line, borderBottomWidth: 1, gap: 12, paddingBottom: 18 },
-  photo: { borderRadius: 14, height: 160, width: '100%' },
+  place: { backgroundColor: f.white, borderColor: f.line, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  photo: { height: 180, width: '100%' },
   state: {
     backgroundColor: f.success,
     borderRadius: 8,
     color: f.white,
     fontSize: 11,
     fontWeight: '700',
-    left: 10,
+    left: 12,
     overflow: 'hidden',
     paddingHorizontal: 9,
     paddingVertical: 4,
     position: 'absolute',
-    top: 10,
+    top: 12,
   },
   closed: { backgroundColor: f.danger },
-  nameRow: { alignItems: 'center', flexDirection: 'row', gap: 10, marginTop: 10 },
-  name: { color: f.text, flex: 1, fontSize: 17, fontWeight: '700', lineHeight: 23 },
-  rate: { alignItems: 'center', backgroundColor: f.rate, borderRadius: 7, flexDirection: 'row', gap: 3, height: 23, paddingHorizontal: 7 },
+  rate: {
+    alignItems: 'center',
+    backgroundColor: f.rate,
+    borderRadius: 8,
+    flexDirection: 'row',
+    gap: 3,
+    height: 24,
+    paddingHorizontal: 8,
+    position: 'absolute',
+    right: 12,
+    top: 12,
+  },
   rateText: { color: f.white, fontSize: 11.5, fontWeight: '700' },
+  words: { gap: 2, padding: 14, paddingBottom: 12 },
+  name: { color: f.text, fontSize: 17, fontWeight: '700', lineHeight: 23 },
   line: { color: f.sub, fontSize: 12.5, lineHeight: 18 },
   where: { alignItems: 'center', flexDirection: 'row', gap: 5, marginTop: 4 },
   km: { color: f.text, fontSize: 12.5, fontWeight: '600' },
-  buttons: { flexDirection: 'row', gap: 10 },
+  buttons: { flexDirection: 'row', gap: 10, paddingBottom: 14, paddingHorizontal: 14 },
   button: {
     alignItems: 'center',
-    borderColor: f.red,
-    borderRadius: 12,
-    borderWidth: 1,
-    flex: 1,
+    backgroundColor: f.red,
+    borderRadius: 14,
     flexDirection: 'row',
     gap: 7,
-    height: 42,
+    height: 46,
     justifyContent: 'center',
   },
-  main: { backgroundColor: f.red },
-  buttonText: { color: f.red, fontSize: 13.5, fontWeight: '700' },
-  mainText: { color: f.white },
+  way: { backgroundColor: f.tint, width: 46 },
+  buttonText: { color: f.white, fontSize: 14, fontWeight: '700' },
 })

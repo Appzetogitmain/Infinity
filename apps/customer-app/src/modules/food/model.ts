@@ -175,6 +175,35 @@ export function byShop<Dish extends { shop: Pick<Shop, 'id'> }>(dishes: Dish[]) 
   return [...groups.values()]
 }
 
+/* ---------- Eating out ---------- */
+
+/** `name` is the dish on it, or empty for the restaurant itself. */
+export type TablePhoto = { uri: string; name: string }
+/** The photo of the restaurant, then those of its dishes. Each photo once, at most ten. */
+export function photosOf({ restaurant, categories }: MenuDto): TablePhoto[] {
+  const photos = new Map([[restaurant.coverImage, '']])
+  for (const { image, name } of categories.flatMap(({ items }) => items)) if (!photos.has(image)) photos.set(image, name)
+  return [...photos].flatMap(([uri, name]) => (uri ? [{ name, uri }] : [])).slice(0, 10)
+}
+
+/** The first and the last time for a table, in minutes after midnight. */
+export const meals = { Lunch: [12 * 60, 15 * 60 + 30], Dinner: [19 * 60, 22 * 60 + 30] } as const
+export type Meal = keyof typeof meals
+
+/** Every quarter of an hour of a meal on this day, without the times that are less than half an hour away. */
+export function tableTimes(meal: Meal, day: Date, now: Date) {
+  const [first, last] = meals[meal]
+  const times: Date[] = []
+  for (let at = first; at <= last; at += 15) times.push(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, at))
+  return times.filter((time) => time.getTime() - now.getTime() >= 30 * 60_000)
+}
+
+/** The next seven days that still have a time. Late in the evening today is left out. */
+export const tableDays = (now: Date) =>
+  Array.from({ length: 8 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))
+    .filter((day) => tableTimes('Dinner', day, now).length > 0)
+    .slice(0, 7)
+
 /* ---------- Offers ---------- */
 
 export function describeOffer(offer: OfferDto) {

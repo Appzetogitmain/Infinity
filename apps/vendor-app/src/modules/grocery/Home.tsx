@@ -68,10 +68,10 @@ export function Home({ store, orders, error, onStoreChanged, onMove, onOpen, onS
         yesterday={days?.at(-2)?.salesPaise}
       />
       <Kpis>
-        <Kpi icon={ClipboardList} label="Orders today" tone="blue" note={days?.at(-2) ? `${days.at(-2)!.orders} yesterday` : 'Today so far'} value={day?.ordersToday} />
-        <Kpi icon={CircleCheck} label="Delivered" tone="green" note="Delivered today" value={day?.deliveredToday} />
-        <Kpi icon={Clock} label="Waiting for you" note={waiting.length ? 'Answer them now' : 'All answered'} tone="orange" value={waiting.length} />
-        <Kpi format={rupees} icon={IndianRupee} label="Average order" money tone="violet" note="Today's delivered" value={day ? (day.deliveredToday ? Math.round(day.salesTodayPaise / day.deliveredToday) : 0) : undefined} />
+        <Kpi icon={ClipboardList} label="Orders today" note={days?.at(-2) ? `${days.at(-2)!.orders} yesterday` : 'Today so far'} value={day?.ordersToday} />
+        <Kpi icon={CircleCheck} label="Delivered" note="Delivered today" value={day?.deliveredToday} />
+        <Kpi icon={Clock} label="Waiting for you" note={waiting.length ? 'Answer them now' : 'All answered'} value={waiting.length} />
+        <Kpi format={rupees} icon={IndianRupee} label="Average order" money note="Today's delivered" value={day ? (day.deliveredToday ? Math.round(day.salesTodayPaise / day.deliveredToday) : 0) : undefined} />
       </Kpis>
 
       <TrendCard

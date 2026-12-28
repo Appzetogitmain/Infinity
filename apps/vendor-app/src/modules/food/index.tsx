@@ -4,13 +4,11 @@ import { StyleSheet, View } from 'react-native'
 import { ownedRestaurantSchema, ownerMenuSchema } from '@shared/contracts/food'
 import type { ItemDto, OwnedRestaurantDto } from '@shared/contracts/food'
 import { ApiRequestError } from '@shared/contracts/http'
-import { BarChart3, House, LayoutGrid, ShoppingBag, UtensilsCrossed } from 'lucide-react-native'
+import { House, LayoutGrid, ShoppingBag, UtensilsCrossed, Wallet } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { api } from '../../api'
 import type { PartnerModuleProps } from '../../partners'
-import { colors } from '../../theme'
 import { Box, Button, Choices, Failed, Loading, MenuRow, Page, Shown, Strong, Tabs, Text, Toasts, useNow, useSay } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { useBack } from './back'
@@ -23,6 +21,7 @@ import { mergeOrders } from './model'
 import type { OrderTab } from './model'
 import { moneyScreens } from './money'
 import { moreScreens } from './more'
+import { Earnings } from './more/Earnings'
 import { MoreMenu } from './MoreMenu'
 import type { MoreTarget } from './MoreMenu'
 import { offerScreens } from './offers'
@@ -37,7 +36,7 @@ import { loadHistory, useOrders } from './useOrders'
 
 const listSchema = z.array(ownedRestaurantSchema)
 const fetchMine = () => api('/food/partner/restaurants', listSchema)
-const tabs = [['home', 'Home', House], ['orders', 'Orders', ShoppingBag], ['menu', 'Menu', UtensilsCrossed], ['insights', 'Insights', BarChart3], ['more', 'More', LayoutGrid]] as const
+const tabs = [['home', 'Home', House], ['orders', 'Orders', ShoppingBag], ['menu', 'Menu', UtensilsCrossed], ['earnings', 'Earnings', Wallet], ['more', 'More', LayoutGrid]] as const
 type Tab = (typeof tabs)[number][0]
 
 /** How often the open app reads what changes slowly: the restaurant, the menu and the past orders. */
@@ -57,13 +56,15 @@ type MorePage = { key: string; title: string; subtitle: string; icon: LucideIcon
  * Until then the list shows `PublicOffers`, which only reads.
  */
 const morePages: readonly MorePage[] = [...moreScreens, ...moneyScreens, ...offerScreens.filter(({ key }) => key !== 'coupons')]
+/** Earnings has its own tab once the restaurant is approved. */
+const listedPages = morePages.filter(({ key }) => key !== 'earnings')
 
 /** A page over the tabs. The tabs stay as they were underneath. */
 type Over =
   | { name: 'order'; id: string }
   | { name: 'item'; item?: ItemDto | undefined; categoryId?: string | undefined }
   | { name: 'extra'; key: string }
-  | { name: Exclude<MoreTarget, 'insights'> }
+  | { name: MoreTarget; from?: 'insights' }
 
 /** Food & Dining (M02) for restaurant owners. */
 export function Food(props: PartnerModuleProps) {
@@ -188,7 +189,6 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
 }) {
   const base = `/food/partner/restaurants/${shop.id}`
   const say = useSay()
-  const { bottom } = useSafeAreaInsets()
   const [tab, setTab] = useState<Tab>('home')
   const [orderTab, setOrderTab] = useState<OrderTab>('new')
   const [over, setOver] = useState<Over>()
@@ -210,7 +210,8 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
   // "Waiting 45s" counts seconds, so the clock ticks every second only while an order waits.
   const now = useNow(waiting.length ? 1000 : 15_000)
 
-  const closeOver = useCallback(() => setOver(undefined), [])
+  // Reviews opened from Insights go back to Insights.
+  const closeOver = useCallback(() => setOver((page) => (page && 'from' in page && page.from ? { name: page.from } : undefined)), [])
   const goHome = useCallback(() => setTab('home'), [])
   useBack(over ? closeOver : tab !== 'home' ? goHome : undefined)
 
@@ -220,9 +221,8 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
   const go = (to: Go) => {
     if (to === 'orders') setTab('orders')
     else if (to === 'inventory') setTab('menu')
-    else if (to === 'reports' || to === 'analytics') setTab('insights')
+    else if (to === 'reports' || to === 'analytics') setOver({ name: 'insights' })
     else if (to === 'offers' && morePages.some(({ key }) => key === 'coupons')) setOver({ key: 'coupons', name: 'extra' })
-    else if (to === 'wallet') setOver({ key: 'withdraw', name: 'extra' })
     else setOver({ name: to })
   }
   const goOnline = () =>
@@ -237,14 +237,14 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
       <Orders isComplete={past.data?.isComplete ?? true} live={live} now={now} onOnline={goOnline} onOpen={openOrderPage} onTab={setOrderTab} orders={orders} shop={shop} tab={orderTab} />
     ) : tab === 'menu' ? (
       <Menu error={menu.error} menu={menu.data} onChange={menu.change} onOpen={(item, categoryId) => setOver({ categoryId, item, name: 'item' })} onReload={menu.reload} shopId={shop.id} />
-    ) : tab === 'insights' ? (
-      <Insights error={past.error} history={past.data} now={now} onRefresh={refresh} onReviews={() => setOver({ name: 'reviews' })} orders={orders} shop={shop} />
+    ) : tab === 'earnings' ? (
+      <Earnings shop={shop} />
     ) : (
       <MoreMenu
-        extra={morePages}
+        extra={listedPages}
         now={now}
         onExtra={(key) => setOver({ key, name: 'extra' })}
-        onGo={(to) => (to === 'insights' ? setTab('insights') : setOver({ name: to }))}
+        onGo={(to) => setOver({ name: to })}
         onLogout={onLogout}
         onVibrate={setVibrate}
         shop={shop}
@@ -260,6 +260,8 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
     <ItemForm categoryId={over.categoryId} item={over.item} key={over.item?.id ?? 'new'} menu={menu.data} onBack={closeOver} onSaved={menu.reload} shopId={shop.id} />
   ) : over.name === 'info' ? (
     <Settings now={now} onBack={closeOver} onSave={onSave} shop={shop} />
+  ) : over.name === 'insights' ? (
+    <Insights error={past.error} history={past.data} now={now} onBack={closeOver} onRefresh={refresh} onReviews={() => setOver({ from: 'insights', name: 'reviews' })} orders={orders} shop={shop} />
   ) : over.name === 'reviews' ? (
     <Reviews onBack={closeOver} shop={shop} />
   ) : over.name === 'offers' ? (
@@ -274,9 +276,7 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
       <Shown.Provider value={!overPage}>
         <View style={[styles.fill, overPage ? styles.hidden : null]}>
           <View style={styles.fill}>{page}</View>
-          <View style={[styles.bar, { paddingBottom: Math.max(bottom, 10) }]}>
-            <Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />
-          </View>
+          <Tabs badges={{ orders: waiting.length }} onChange={setTab} tabs={tabs} value={tab} />
         </View>
       </Shown.Provider>
       {overPage}
@@ -298,5 +298,4 @@ function Approved({ shop, user, onSave, onChoose, onReload, onLogout }: {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  bar: { backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: 8 },
 })

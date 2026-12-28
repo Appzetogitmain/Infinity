@@ -1,13 +1,12 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { BellRing, IndianRupee, Store } from 'lucide-react-native'
-import { useEffect, useRef, useState } from 'react'
-import type { ComponentRef } from 'react'
+import { useEffect, useState } from 'react'
 import { AccessibilityInfo, Animated, Image, NativeModules, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import animation from './assets/splash.webp'
 import { FlyingMoney } from './FlyingMoney'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from './theme'
-import { landMoney, useWalletSpot } from './walletSpot'
+import { landMoney } from './walletSpot'
 
 const still = require('./assets/splash-still.png') as number
 const wordmark = require('./assets/splash-name.png') as number
@@ -36,10 +35,8 @@ export function Splash({ onDone }: { onDone: () => void }) {
   const [opacity] = useState(() => new Animated.Value(1))
   const [parts] = useState(() => AT.map(() => new Animated.Value(0)))
   const [isRunning, setIsRunning] = useState(false) // the animation has started
-  // Where the animation is, inside the splash and on the screen.
-  const [drawing, setDrawing] = useState({ x: 0, y: 0, screenX: 0, screenY: 0 })
-  const logo = useRef<ComponentRef<typeof View>>(null)
-  const wallet = useWalletSpot() // of the page behind, once it is there
+  // Where the animation is, inside the splash.
+  const [drawing, setDrawing] = useState({ x: 0, y: 0 })
   const insets = useSafeAreaInsets()
 
   useEffect(() => {
@@ -73,10 +70,8 @@ export function Splash({ onDone }: { onDone: () => void }) {
     opacity: parts[i],
     transform: [{ translateY: parts[i]!.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
   })
-  // Into the wallet, or where one would be in the top bar.
-  const goal = wallet
-    ? { x: wallet.x - drawing.screenX, y: wallet.y - drawing.screenY }
-    : { x: width - 36 - drawing.x, y: insets.top + 30 - drawing.y }
+  // The money flies off to the top right.
+  const goal = { x: width - 36 - drawing.x, y: insets.top + 30 - drawing.y }
   // As wide as the screen, unless the screen is low.
   const stage = Math.min(width, height * 0.62, 460)
 
@@ -90,10 +85,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
       {reduceMotion !== null && (
         <View
           collapsable={false}
-          onLayout={({ nativeEvent: { layout } }) =>
-            logo.current?.measureInWindow((screenX, screenY) => setDrawing({ screenX, screenY, x: layout.x, y: layout.y }))
-          }
-          ref={logo}
+          onLayout={({ nativeEvent: { layout } }) => setDrawing({ x: layout.x, y: layout.y })}
           style={{ height: stage * 0.625, width: stage }}
         >
           <Image

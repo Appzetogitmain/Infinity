@@ -90,10 +90,10 @@ export function Work({ provider, about, more, onChanged }: { provider: OwnedProv
   const isLoading = !bookings.data || !walks.data
   return (
     <Page
-      bar={<Tabs badges={{ bookings: (bookings.data ?? []).filter(({ status }) => status === 'requested').length, walks: offers.data?.length ?? 0 }} onChange={setTab} tabs={tabs} value={tab} />}
       key={tab}
       onRefresh={() => Promise.all([reload(), onChanged()])}
-      tail={tab === 'bookings' ? <Choices dark label="Show" onPress={setFilter} options={bookingFilters} value={filter} /> : undefined}
+      tail={tab === 'bookings' ? <Choices inBar label="Show" onPress={setFilter} options={bookingFilters} value={filter} /> : undefined}
+      tabs={<Tabs badges={{ bookings: (bookings.data ?? []).filter(({ status }) => status === 'requested').length, walks: offers.data?.length ?? 0 }} onChange={setTab} tabs={tabs} value={tab} />}
       title={tab === 'home' ? provider.name : tabs.find(([id]) => id === tab)![1]}
     >
       {ringing.length > 0 && (

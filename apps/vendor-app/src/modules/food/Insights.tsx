@@ -18,7 +18,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  * Insights: orders and sales by day, the dishes that sell best, the busiest hours and how the kitchen did.
  * Every number is counted on the phone from the past orders the server returned, for today, 7 days or 30 days.
  */
-export function Insights({ shop, orders, history, error, now, onRefresh, onReviews }: {
+export function Insights({ shop, orders, history, error, now, onBack, onRefresh, onReviews }: {
   shop: OwnedRestaurantDto
   /** The live orders and those of the last 30 days, newest first. */
   orders: FoodOrderDto[]
@@ -26,6 +26,7 @@ export function Insights({ shop, orders, history, error, now, onRefresh, onRevie
   history: History | undefined
   error: string | undefined
   now: number
+  onBack: () => void
   onRefresh: () => Promise<unknown>
   onReviews: () => void
 }) {
@@ -44,14 +45,14 @@ export function Insights({ shop, orders, history, error, now, onRefresh, onRevie
   // Until the past orders are read, the numbers would count only the latest orders and look too small.
   if (!history && !error) {
     return (
-      <Page flush title="Insights">
+      <Page onBack={onBack} title="Insights">
         <Loading />
       </Page>
     )
   }
 
   return (
-    <Page flush onRefresh={onRefresh} title="Insights">
+    <Page onBack={onBack} onRefresh={onRefresh} title="Insights">
       <Segment onChange={setPeriod} options={periods} value={period} />
       {error && <Text size="caption" tone="danger">{error}</Text>}
       {!history && <Text size="caption" tone="muted">The past orders could not be read. These numbers count only your latest orders.</Text>}

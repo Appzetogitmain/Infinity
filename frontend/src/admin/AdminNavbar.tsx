@@ -1,6 +1,6 @@
 import { Bell, BellOff, ChevronDown, LogOut, Menu, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { Staff } from '@shared/contracts/admin'
 import { adminSession } from '../shell/session'
 import { allPages } from './menu'
@@ -79,11 +79,7 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
           <button type="button" onClick={onMenuClick} aria-label="Toggle navigation menu" className="flex size-9 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 lg:hidden">
             <Menu size={20} />
           </button>
-          <Link to="/admin" className="flex items-center gap-1 max-[375px]:hidden">
-            <span className="flex size-10 items-center justify-center text-3xl text-red-600">∞</span>
-            <span className="hidden text-xl font-extrabold tracking-tight text-red-600 sm:block">Infinity</span>
-          </Link>
-          <div className="flex min-w-0 items-center gap-2 border-neutral-200 sm:border-l sm:pl-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             {look && (
               <span aria-hidden="true" className={`flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-300 ${look.box}`}>
                 <look.icon size={18} />

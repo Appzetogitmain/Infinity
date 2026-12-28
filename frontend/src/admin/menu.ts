@@ -96,6 +96,22 @@ export const pending = allPages.filter(
   ].includes(item.to)
 )
 
+/** Colour of each module's box in the sidebar. */
+export const moduleColours: Record<string, string> = {
+  mobility: 'border-yellow-400 bg-yellow-400 text-black',
+  food: 'border-orange-600 bg-orange-600 text-white',
+  grocery: 'border-green-600 bg-green-600 text-white',
+  'home-services': 'border-blue-600 bg-blue-600 text-white',
+  repairs: 'border-slate-600 bg-slate-600 text-white',
+  healthcare: 'border-teal-600 bg-teal-600 text-white',
+  fitness: 'border-violet-600 bg-violet-600 text-white',
+  'pet-care': 'border-amber-700 bg-amber-700 text-white',
+  warehousing: 'border-cyan-700 bg-cyan-700 text-white',
+  b2b: 'border-indigo-600 bg-indigo-600 text-white',
+  beauty: 'border-pink-600 bg-pink-600 text-white',
+  laundry: 'border-sky-600 bg-sky-600 text-white',
+}
+
 /** Short name of each module, for the header dropdown and the sidebar title. */
 export const moduleNames: Record<string, string> = {
   mobility: 'Rides',

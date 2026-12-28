@@ -1,6 +1,6 @@
 import {
   ArrowUpRight, Boxes, CreditCard, IndianRupee, Receipt,
-  ShoppingBag, Tags, Truck, UserCircle, type LucideIcon,
+  ShoppingBag, Truck, UserCircle, type LucideIcon,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminOverviewSchema } from '@shared/contracts/admin'
@@ -72,13 +72,12 @@ export function Dashboard() {
               </div>
             </Section>
 
-            <Section title="Platform & Operations" note="Captains, customers, catalog and staff. Orders and partners are in each module.">
+            <Section title="Platform & Operations" note="Captains, customers, modules and staff. Orders and partners are in each module.">
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-5">
                 {[
                   metric('Total captains', Truck, indigo, '/admin/captains'),
                   metric('Total customers', UserCircle, cyan, '/admin/customers'),
-                  metric('Categories', Tags, purple, '/admin/categories', data.categories, 'Main and sub'),
-                  metric('Modules on', Boxes, blue, '/admin', data.modules.filter((m) => m.enabled).length, `Of ${data.modules.length}`),
+                  metric('Modules on', Boxes, blue, '/admin/categories', data.modules.filter((m) => m.enabled).length, `Of ${data.modules.length}`),
                   metric('Staff accounts', UserCircle, emerald, '/admin/admin-users', data.staff, 'Active'),
                 ].map((card) => <MetricCard key={card.title} {...card} />)}
               </div>

@@ -1,7 +1,5 @@
 import bpy, json, math, sys, numpy as np
 from mathutils import Vector, Matrix
-import utils.transport
-import utils.session
 args=sys.argv[sys.argv.index('--')+1:]; D,RES,SPP=args[0],int(args[1]),int(args[2]); FR=[int(x) for x in args[3].split(',')] if ',' in args[3] or args[3].isdigit() else list(range(*[int(x) for x in args[3].split(':')]))
 J=json.load(open(D+'/logo.json')); CX,CY=631,656; K=100.
 def w2(p,z=0): return np.array([(p[0]-CX)/K,-(p[1]-CY)/K,z])

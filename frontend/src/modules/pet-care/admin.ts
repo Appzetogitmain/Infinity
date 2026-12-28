@@ -1,7 +1,6 @@
-import { CalendarCheck, HandHeart, IndianRupee, LayoutDashboard, Settings, ShoppingBag, Stethoscope } from 'lucide-react'
+import { CalendarCheck, HandHeart, IndianRupee, LayoutDashboard, ShoppingBag, Stethoscope } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
-import { supportPage } from '../../admin/support'
 import { AdoptionPage } from './admin/Adoption'
 import { IncidentsPage, ReviewsPage } from './admin/Care'
 import { DashboardPage } from './admin/Dashboard'
@@ -73,15 +72,6 @@ export const petCareAdmin: ModuleAdmin = {
       pages: [
         { slug: 'payouts', label: 'Partner Payments', Content: PayoutsPage },
         { slug: 'settings', label: 'Prices & Rules', Content: SettingsPage },
-      ],
-    },
-    {
-      label: 'Support',
-      icon: Settings,
-      pages: [
-        { slug: 'support-tickets', label: 'Support Tickets', Content: supportPage({ module: 'pet-care', kind: 'ticket', title: 'Support Tickets' }) },
-        // Partners who applied before this module was built are in here too.
-        { slug: 'contact-messages', label: 'Contact Messages', Content: supportPage({ module: 'pet-care', kind: 'enquiry', title: 'Contact Messages' }) },
       ],
     },
   ],

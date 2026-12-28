@@ -56,6 +56,9 @@ export const groceryCaptainPages = {
 /** The pages about customers. They are in Global > Customers, because one account orders from every module. */
 export const groceryCustomerPages = { subscribers: SubscribersPage }
 
+/** Shown in Global > Safety & SOS. */
+export const grocerySafetyPage = SafetyPage
+
 export const groceryAdmin: ModuleAdmin = {
   id: 'grocery',
   listGroups: true,
@@ -164,12 +167,9 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Support & Settings',
+      label: 'Settings',
       icon: Settings,
       pages: [
-        { slug: 'support-tickets', label: 'Support Tickets', Content: supportPage({ module: 'grocery', kind: 'ticket', title: 'Support Tickets' }) },
-        { slug: 'contact-messages', label: 'Contact Messages', Content: supportPage({ module: 'grocery', kind: 'enquiry', title: 'Contact Messages' }) },
-        { slug: 'safety-reports', label: 'Safety & Emergency', Content: SafetyPage },
         { slug: 'fee-settings', label: 'Fees & Order Limits', Content: FeeSettingsPage },
         { slug: 'business-setup', label: 'Store Setup & Settings', Content: BusinessSetupPage },
       ],

@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-28, shubhamjamliya: support tickets, contact messages, admin users and roles, and safety left the module menus for Global (`src/admin/sharedPages.tsx`); old addresses redirect. The ticket list shows every module with a filter; ride tickets are a tab of it, being a system of their own. A role can now be given any module. Checked in a browser with stand-in API answers.
 - 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (the logo of the apps, also the favicon; links to the Global dashboard), not in the top bar.
 - 2026-12-28, shubhamjamliya: the admin top bar shows the open module's icon in its colour and has a smaller search bar; dashboards have no heading card.
 - 2026-12-28, rituRajsinghchouhan: the Beauty admin has a page Banners for the pictures on the first page of Beauty in the Customer app.

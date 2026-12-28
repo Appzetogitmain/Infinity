@@ -14,6 +14,7 @@ import { Dashboard } from './Dashboard'
 import { AdminLoginPage } from './LoginPage'
 import { pending } from './menu'
 import { ModulePage } from './ModulePage'
+import { sharedPages } from './sharedPages'
 import { Customers } from './people/Customers'
 
 /** All modules until the server says which are switched off. */
@@ -49,6 +50,17 @@ export function AdminPanel() {
           path={path}
           element={
             <AdminPage key={path} eyebrow="Customers" title={title}>
+              <Content />
+            </AdminPage>
+          }
+        />
+      ))}
+      {sharedPages.map(([path, title, Content]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <AdminPage key={path} eyebrow="Global" title={title}>
               <Content />
             </AdminPage>
           }

@@ -1,6 +1,6 @@
 import {
   BadgeCheck, Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, CreditCard, Files, HandCoins, History,
-  LifeBuoy, Mail, Map as MapIcon, MessageSquareWarning, PiggyBank, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
+  LifeBuoy, Mail, Map as MapIcon, MessageSquare, MessageSquareWarning, PiggyBank, Siren, Trash2, Upload, Star, Headset, LayoutDashboard, MapPin, Newspaper,
   Percent, RotateCcw, Settings, ShieldCheck, Tags, Ticket, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
@@ -54,14 +54,16 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
   {
     heading: 'Staff',
     links: [
-      { ...page('Roles'), icon: ShieldCheck },
+      { to: '/admin/admin-users', label: 'Admin Users & Roles', icon: ShieldCheck },
     ],
   },
   {
     heading: 'Operations',
     links: [
       { ...page('Refunds'), icon: RotateCcw },
-      { ...page('Support'), icon: Headset },
+      { to: '/admin/support-tickets', label: 'Support Tickets', icon: Headset },
+      { to: '/admin/contact-messages', label: 'Contact Messages', icon: MessageSquare },
+      { to: '/admin/safety', label: 'Safety & SOS', icon: Siren },
     ],
   },
   {
@@ -92,7 +94,7 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
   (item) => !/^\/admin\/(captains|customers)/.test(item.to) && ![
-    '/admin', '/admin/categories',
+    '/admin', '/admin/categories', '/admin/admin-users', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety',
   ].includes(item.to)
 )
 

@@ -79,7 +79,7 @@ export function Dashboard() {
                   metric('Total customers', UserCircle, cyan, '/admin/customers'),
                   metric('Categories', Tags, purple, '/admin/categories', data.categories, 'Main and sub'),
                   metric('Modules on', Boxes, blue, '/admin', data.modules.filter((m) => m.enabled).length, `Of ${data.modules.length}`),
-                  metric('Staff accounts', UserCircle, emerald, '/admin/roles', data.staff, 'Active'),
+                  metric('Staff accounts', UserCircle, emerald, '/admin/admin-users', data.staff, 'Active'),
                 ].map((card) => <MetricCard key={card.title} {...card} />)}
               </div>
             </Section>

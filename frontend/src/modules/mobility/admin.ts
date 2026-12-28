@@ -1,5 +1,5 @@
 import {
-  Activity, ChartNoAxesCombined, FileText, Headset, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Wallet,
+  Activity, ChartNoAxesCombined, FileText, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
@@ -25,6 +25,9 @@ export const mobilityCaptainPages = {
 /** The pages about customers who ride. They are in Global > Customers. */
 export const mobilityCustomerPages = { balances: PassengersPage }
 
+/** Shown in Global: emergencies under Safety & SOS, the ride tickets and their topics under Support Tickets. */
+export const mobilitySupportPages = { sos: SosPage, safety: SafetySettingsPage, tickets: TicketsPage, topics: TicketCategoriesPage }
+
 export const mobilityAdmin: ModuleAdmin = {
   id: 'mobility',
   headings: [
@@ -32,7 +35,6 @@ export const mobilityAdmin: ModuleAdmin = {
     ['OPERATIONS', ['Live Operations', 'Trip Management', 'Self-drive Rental']],
     ['PRICING', ['Pricing & Service Areas']],
     ['MONEY', ['Finance & Payments', 'Marketing & Promotions']],
-    ['HELP', ['Support & Safety']],
     ['REPORTS', ['Reports & Analytics']],
     ['SYSTEM', ['Content & Communication', 'Settings & Configuration']],
   ],
@@ -98,16 +100,6 @@ export const mobilityAdmin: ModuleAdmin = {
         { slug: 'marketing/promo-codes', label: 'Promo Codes', Content: PromosPage },
         { slug: 'marketing/banners', label: 'App Banners', Content: BannersPage },
         { slug: 'marketing/referral', label: 'Referral Settings', Content: ReferralSettingsPage },
-      ],
-    },
-    {
-      label: 'Support & Safety',
-      icon: Headset,
-      pages: [
-        { slug: 'support/sos', label: 'Live SOS Dashboard', Content: SosPage },
-        { slug: 'support/tickets', label: 'Support Tickets', Content: TicketsPage },
-        { slug: 'support/ticket-categories', label: 'Ticket Categories', Content: TicketCategoriesPage },
-        { slug: 'support/safety', label: 'Safety Configuration', Content: SafetySettingsPage },
       ],
     },
     {

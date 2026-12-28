@@ -1,7 +1,6 @@
-import { Building2, CalendarDays, LayoutDashboard, Settings, Users, Wallet } from 'lucide-react'
+import { Building2, CalendarDays, LayoutDashboard, Users, Wallet } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
-import { supportPage } from '../../admin/support'
 import { ActivitiesPage } from './admin/Activities'
 import { DashboardPage } from './admin/Dashboard'
 import { PayoutsPage } from './admin/Payouts'
@@ -37,13 +36,5 @@ export const fitnessAdmin: ModuleAdmin = {
     },
     { label: 'Memberships', icon: Users, pages: [{ slug: 'memberships', label: 'All Memberships', Content: MembershipsPage }, { slug: 'packages', label: 'Packages & Batches', Content: PackagesPage }] },
     { label: 'Finance & Settlements', icon: Wallet, pages: [{ slug: 'payouts', label: 'Venue Payouts', Content: PayoutsPage }, { slug: 'coupons', label: 'Coupons', Content: CouponsPage }, { slug: 'reports', label: 'Reports', Content: ReportsPage }] },
-    {
-      label: 'Support',
-      icon: Settings,
-      pages: [
-        { slug: 'support-tickets', label: 'Support Tickets', Content: supportPage({ module: 'fitness', kind: 'ticket', title: 'Support Tickets' }) },
-        { slug: 'contact-messages', label: 'Contact Messages', Content: supportPage({ module: 'fitness', kind: 'enquiry', title: 'Contact Messages' }) },
-      ],
-    },
   ],
 }

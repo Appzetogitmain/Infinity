@@ -1,8 +1,29 @@
 /**
- * Captain and customer pages that left the Food, Grocery and Taxi menus for Global. Links and bookmarks to the old
+ * Captain, customer, help and staff pages that left the Food, Grocery and Taxi menus for Global. Links and bookmarks to the old
  * address open the new one. Key: "<module>/<slug>".
  */
 export const movedPages: Record<string, string> = {
+  'food/support/tickets': '/admin/support-tickets',
+  'food/support/enquiries': '/admin/contact-messages',
+  'food/management/admins': '/admin/admin-users',
+  'grocery/support-tickets': '/admin/support-tickets',
+  'grocery/contact-messages': '/admin/contact-messages',
+  'grocery/safety-reports': '/admin/safety',
+  'fitness/support-tickets': '/admin/support-tickets',
+  'fitness/contact-messages': '/admin/contact-messages',
+  'pet-care/support-tickets': '/admin/support-tickets',
+  'pet-care/contact-messages': '/admin/contact-messages',
+  'beauty/contact-messages': '/admin/contact-messages',
+  'mobility/support/sos': '/admin/safety',
+  'mobility/support/safety': '/admin/safety',
+  'mobility/support/tickets': '/admin/support-tickets',
+  'mobility/support/ticket-categories': '/admin/support-tickets',
+  'home-services/contact-messages': '/admin/contact-messages',
+  'repairs/contact-messages': '/admin/contact-messages',
+  'healthcare/contact-messages': '/admin/contact-messages',
+  'warehousing/contact-messages': '/admin/contact-messages',
+  'b2b/contact-messages': '/admin/contact-messages',
+  'laundry/contact-messages': '/admin/contact-messages',
   'food/customers': '/admin/customers',
   'food/customers/blocked': '/admin/customers/blocked',
   'food/customers/complaints': '/admin/customers/complaints',

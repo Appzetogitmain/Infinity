@@ -2,10 +2,8 @@ import {
   Activity, Bell, ChartNoAxesCombined, CreditCard, FileText, Headset, LayoutDashboard, Map,
   Megaphone, Settings, ShoppingBag, Store, Utensils, Wallet,
 } from 'lucide-react'
-import { createElement } from 'react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
-import { AdminUsersPage, staffModuleOf } from '../../admin/staff'
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
 import { BrandsPage } from './admin/Brands'
@@ -48,11 +46,6 @@ const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']
 })
 const connected = (slug: string, label: string, Content: ModulePageSpec['Content']): ModulePageSpec => ({ slug, label, Content })
 const text = (slug: TextPage, label: string) => connected(`cms/${slug}`, label, textPages[slug])
-
-/** Who may sign in to the panel, and which parts of Food each role may open. */
-function AdminUsers() {
-  return createElement(AdminUsersPage, { modules: [staffModuleOf(foodAdmin, 'Food')] })
-}
 
 /** The pages about captains. They are in Global > Captains, because a captain works for every module. */
 export const foodCaptainPages = {
@@ -200,8 +193,6 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Help & Support',
       icon: Headset,
       pages: [
-        { slug: 'support/tickets', label: 'Support Tickets', Content: supportPage({ module: 'food', kind: 'ticket', title: 'Support Tickets' }) },
-        { slug: 'support/enquiries', label: 'Enquiries & Messages', Content: supportPage({ module: 'food', kind: 'enquiry', title: 'Enquiries & Messages' }) },
         { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
       ],
     },
@@ -234,7 +225,6 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'push-messages', label: 'Push Messages', Content: PushMessagesPage },
         { slug: 'notification-channels', label: 'Notification Templates', Content: NotificationChannelsPage },
         { slug: 'cms/about-us', label: 'Legal & Policy Pages' },
-        { slug: 'management/admins', label: 'Admin Users & Roles', Content: AdminUsers },
       ],
     },
   ],

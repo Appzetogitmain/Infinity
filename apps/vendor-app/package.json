@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "start": "node init && react-native start",
+    "start": "react-native start",
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test \"src/**/*.test.mjs\"",
-    "build:check": "node init && react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets",
+    "build:check": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output build/check.bundle --assets-dest build/check-assets",
     "web": "vite --config web/vite.config.mjs"
   },
   "dependencies": {

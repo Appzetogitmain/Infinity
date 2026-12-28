@@ -181,20 +181,17 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
     >
       <div className="shrink-0 border-b border-neutral-700/60 p-3">
         <div className={`mb-3 flex items-center ${narrow ? 'flex-col gap-2' : 'justify-between'}`}>
-          <div className="flex min-w-0 items-center gap-3">
-            <span className={`flex shrink-0 items-center justify-center rounded-lg text-2xl ${narrow ? 'size-10 bg-white/5 ring-1 ring-white/10' : 'size-12'}`}>
+          <Link to="/admin" onClick={onClose} title="Infinity" className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-white">
+            <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center text-4xl leading-none text-red-600">
               ∞
             </span>
             {!narrow && (
-              <>
-                <span aria-hidden="true" className="h-9 w-px bg-neutral-700" />
-                <span className="min-w-0">
-                  <span className="block truncate text-base leading-tight font-bold">{brand}</span>
-                  <span className="block truncate text-xs text-neutral-400">System admin</span>
-                </span>
-              </>
+              <span className="min-w-0">
+                <span className="block truncate text-xl leading-tight font-extrabold tracking-tight">{brand}</span>
+                <span className="block truncate text-[10px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">System admin</span>
+              </span>
             )}
-          </div>
+          </Link>
           <div className="flex items-center gap-2">
             <button
               type="button"

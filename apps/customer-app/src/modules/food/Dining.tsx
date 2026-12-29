@@ -17,7 +17,7 @@ import { isDue, isOpenTable } from './tables'
 
 const placesSchema = z.array(diningPlaceSchema)
 
-export const mapLink = ({ location }: Shop) => `https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}`
+export const mapLink = ({ location }: Pick<Shop, 'location'>) => `https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}`
 export const showWay = (shop: Shop) =>
   void Linking.openURL(mapLink(shop)).catch(() => Alert.alert('Could not open the map', shop.addressLine))
 

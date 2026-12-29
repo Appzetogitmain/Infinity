@@ -10,6 +10,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - Customer app: ordering with cash on delivery and order tracking.
 - Every admin page except "Application Support Deposit" is connected to the API, in the same design as our other app. Some save things that no app uses yet, see [the spec](../../modules/M02-food.md#what-is-built). Reading was checked; saving was tried in a browser only on Categories.
 - Vendor app: restaurant registration, orders, menu and settings. Accepting a live order is not yet tested there.
+- Takeaway: the customer collects the order and the restaurant marks it as delivered. No delivery partner.
 - Server for delivery partners: a restaurant can ask them again (`resend`), a driver can give an order back before pickup (`release`) and holds one food order at a time. Unit tests only.
 
 ## In progress
@@ -35,6 +36,11 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, ajaypanchal761: Takeaway. The cart has a checkbox below the payment choice (`isTakeaway` in the quote and the order): no address needed, no delivery fee, tip or rider pay, and no distance limit. It goes placed, accepted, preparing, ready, and the restaurant ends it with "Order delivered" (`takeawayFlow`), without a code; an admin can too. It is never offered to a delivery partner. Paid in cash, the restaurant holds all the money, so its balance goes down by what is above its share (`forRestaurant` in `payouts.service.ts`). Every restaurant has it; there is no switch. **Deploy the server before giving out new apps**: until then the live server still offers an accepted takeaway to riders. Tried with the API on `infinity_dev` (orders F4TAXE3L delivered, F2NXRY7U cancelled, at Bhawarkua Chaat Corner), and with the screens of both apps in the browser preview, from the cart to "Order delivered" (FS4VTDER). Then on a phone with both apps, paid online, with the popup for the restaurant (FXDS9JJQ).
+- 2026-12-29, ajaypanchal761: Food, cart: the payment choice stands below "To pay" and has Online (chosen at first), Wallet and Cash on delivery. Online adds the exact total to the wallet with Razorpay and then pays the order from it, so nothing changed on the server and a refused order leaves the money in the wallet. Such an order has `paymentMethod: "wallet"`, also in the admin. Paid on a phone with Razorpay in test mode (order FXDS9JJQ).
+- 2026-12-29, ajaypanchal761: the total of a Food order is no longer rounded to a whole rupee, so it can be ₹272.55, also for cash. `roundOffPaise` stays in the contract for older orders and is 0 in new ones. The live site rounds until the next deploy. The two totals and the share of the platform in `food.int.test.ts` are changed by hand; that test runs on GitHub.
+- 2026-12-29, ajaypanchal761: Food delivers to the place of the home page, like Grocery. A tap on the address, also in the cart, opens "Select a location" of the app. Food's own page "Your addresses" is gone from Food. Addresses saved there stay on the phone, but Food does not show them.
+- 2026-12-29, ajaypanchal761: the header of the first Food page says "Infinity Food" with the delivery address below it. It showed the address twice. The pin has no coloured box any more.
 - 2026-12-29, Ankit: repaired the integration tests of Food, which failed on GitHub since the 28th: they use the shared wallet (`/wallet`, `/admin/wallets`) now, and skip the request limit.
 - 2026-12-28, shubhamjamliya: customers can pay a Food order from their wallet (`paymentMethod: "wallet"`). The money is taken when the order is placed and goes back to the wallet if it is cancelled. The cash limit does not apply to it.
 - 2026-12-28, ajaypanchal761: Dining tried on a phone with the local API on `infinity_dev`: booking, bill, paying online (Razorpay test mode), paying at the restaurant, rating, and the commission and settlement. Paying from the wallet on a phone is not tried yet.

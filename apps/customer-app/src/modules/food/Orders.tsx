@@ -8,8 +8,9 @@ import { api } from '../../api'
 import { Appear, Icon, Label } from '../../ui'
 import { BookingList, useTables } from './Booking'
 import { BillCard } from './Cart'
-import { describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, steps } from './model'
-import { box, Btn, CancelSheet, Chip, Chips, f, Failed, FoodMark, Header, IconButton, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, Tile, Timeline, Words } from './parts'
+import { mapLink } from './Dining'
+import { describePayment, describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, stepsOf } from './model'
+import { box, Btn, CancelSheet, Chip, Chips, f, Failed, FoodMark, Header, IconButton, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, TextLink, Tile, Timeline, Words } from './parts'
 import { Rate } from './Rate'
 import { useFood } from './store'
 import { messageOf, useLoad } from '../../kit/useLoad'
@@ -130,10 +131,10 @@ function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
                 <View style={box.between}>
                   <View style={styles.kind}>
                     <Icon size={12} source={icons.utensils} tint={f.sub} />
-                    <Label style={styles.kindText}>FOOD · {order.number}</Label>
+                    <Label style={styles.kindText}>{order.isTakeaway ? 'TAKEAWAY' : 'FOOD'} · {order.number}</Label>
                   </View>
                   <StatusPill
-                    label={live ? (steps[stepOf(order.status)] ?? 'Active') : isCancelled(order.status) ? 'Cancelled' : 'Delivered'}
+                    label={live ? (stepsOf(order.isTakeaway)[stepOf(order.status, order.isTakeaway)] ?? 'Active') : isCancelled(order.status) ? 'Cancelled' : order.isTakeaway ? 'Collected' : 'Delivered'}
                     tone={live ? 'live' : isCancelled(order.status) ? 'off' : 'done'}
                   />
                 </View>
@@ -209,7 +210,10 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
   const { bottom } = useSafeAreaInsets()
   const [cancelling, setCancelling] = useState(false)
   const [busy, setBusy] = useState(false)
-  const step = stepOf(order.status)
+  const { isTakeaway } = order
+  const steps = stepsOf(isTakeaway)
+  const step = stepOf(order.status, isTakeaway)
+  const payment = describePayment(order)
   const live = isLive(order.status)
   const reason = order.events.at(-1)?.reason
 
@@ -249,7 +253,7 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
           </View>
           <Label style={styles.heroLabel}>Status</Label>
         </View>
-        <Words style={styles.heroTitle}>{describeStatus(order.status)}</Words>
+        <Words style={styles.heroTitle}>{describeStatus(order.status, isTakeaway)}</Words>
         <Words style={styles.heroText}>
           {isCancelled(order.status) && reason ? reason : `${order.restaurant.name} · ${total} ${total === 1 ? 'item' : 'items'}`}
         </Words>
@@ -278,6 +282,20 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
             {order.deliveryOtp}
           </Label>
           <Words style={styles.otpText}>Tell it to the delivery partner only when you have your food.</Words>
+        </View>
+      )}
+
+      {live && isTakeaway && (
+        <View accessible style={styles.otp}>
+          <Label style={styles.otpLabel}>Order number</Label>
+          <Label accessibilityLabel={order.number.split('').join(' ')} style={styles.number}>
+            {order.number}
+          </Label>
+          <Words style={styles.otpText}>
+            {order.paymentStatus === 'paid'
+              ? 'Say it at the restaurant to get your food. It is already paid.'
+              : `Say it at the restaurant to get your food, and pay ${rupees(order.bill.totalPaise)} there.`}
+          </Words>
         </View>
       )}
 
@@ -338,7 +356,7 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
         {order.note !== '' && <Words>Note: {order.note}</Words>}
       </View>
 
-      <SectionTitle title="Delivery address" />
+      <SectionTitle title={isTakeaway ? 'Collect from' : 'Delivery address'} />
       <View style={[styles.card, box.row]}>
         <Tile icon={icons.pin} size={36} />
         <View style={box.fill}>
@@ -347,17 +365,21 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
           </Words>
           <Words style={text.small}>Ordered {showDate(order.createdAt)}</Words>
         </View>
+        {live && isTakeaway && (
+          <TextLink
+            label="Directions"
+            onPress={() => void Linking.openURL(mapLink(order.restaurant)).catch(() => Alert.alert('Could not open the map', order.restaurant.address))}
+          />
+        )}
       </View>
 
       <SectionTitle title="Bill details" />
-      <BillCard bill={order.bill} total={live ? 'To pay' : 'Total'} />
+      <BillCard bill={order.bill} total={live && order.paymentStatus === 'due' ? 'To pay' : 'Total'} />
       <View style={[styles.card, box.row]}>
         <Tile icon={icons.wallet} size={36} />
         <View style={box.fill}>
-          <Label style={styles.strong}>Cash</Label>
-          <Label style={text.small}>
-            {order.paymentStatus === 'paid' ? 'Paid in cash' : live ? 'Pay on delivery' : 'Nothing to pay'}
-          </Label>
+          <Label style={styles.strong}>{payment.way}</Label>
+          <Label style={text.small}>{payment.state}</Label>
         </View>
       </View>
 
@@ -451,6 +473,7 @@ const styles = StyleSheet.create({
   },
   otpLabel: { color: f.sub, fontSize: 12 },
   otpCode: { color: f.text, fontSize: 32, fontWeight: '700', letterSpacing: 8 },
+  number: { color: f.text, fontSize: 26, fontWeight: '700', letterSpacing: 3 },
   otpText: { fontSize: 12, textAlign: 'center' },
 
   initial: {

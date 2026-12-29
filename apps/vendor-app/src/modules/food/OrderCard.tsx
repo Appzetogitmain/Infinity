@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
-import { Bike, ChefHat, ChevronRight, CircleAlert, CircleCheck, PackageCheck, User, XCircle } from 'lucide-react-native'
+import { Bike, ChefHat, ChevronRight, CircleAlert, CircleCheck, PackageCheck, ShoppingBag, User, XCircle } from 'lucide-react-native'
 import { Resend, RiderRow } from '../../Rider'
 import { isUnfinished, needsRider } from '../../riderModel'
 import { colors, fs } from '../../theme'
-import { Box, Button, Choices, Fill, Input, Link, Row, Sheet, Text } from '../../ui'
-import { actions, actionsFor, cancelReason, describe, firstName, itemCount, itemSummary, pickupLine, rupees, showDate, stageOf, stages, waited } from './model'
+import { Box, Button, Choices, Fill, Input, Link, Row, Sheet, Tag, Text } from '../../ui'
+import { actions, actionsFor, cancelReason, describe, firstName, handOverQuestion, itemCount, itemSummary, pickupLine, rupees, showDate, stageOf, stages, waited } from './model'
 import type { LiveOrders } from './useOrders'
 
 export function StageChip({ state }: { state: FoodState }) {
@@ -36,7 +36,14 @@ export function OrderActions({ order, isBusy, onMove, onReject }: { order: FoodO
   const { status } = order
   const next = actionsFor(order)[0]
   if (next) {
-    const Icon = next === 'ready_for_pickup' ? PackageCheck : ChefHat
+    const Icon = next === 'delivered' ? ShoppingBag : next === 'ready_for_pickup' ? PackageCheck : ChefHat
+    const press = () => {
+      if (next !== 'delivered') return onMove(next)
+      Alert.alert(`Order #${order.number} delivered?`, handOverQuestion(order), [
+        { style: 'cancel', text: 'Not yet' },
+        { onPress: () => onMove(next), text: 'Yes, delivered' },
+      ])
+    }
     return (
       <View style={styles.pair}>
         {status === 'created' && (
@@ -50,7 +57,7 @@ export function OrderActions({ order, isBusy, onMove, onReject }: { order: FoodO
           accessibilityRole="button"
           accessibilityState={{ busy: isBusy, disabled: isBusy }}
           disabled={isBusy}
-          onPress={() => onMove(next)}
+          onPress={press}
           style={[styles.button, styles.main, isBusy && styles.dim]}
         >
           {isBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Icon color={colors.white} size={15} />}
@@ -59,7 +66,7 @@ export function OrderActions({ order, isBusy, onMove, onReject }: { order: FoodO
       </View>
     )
   }
-  if (status === 'delivered') return <Note state={status} text="Handed over and delivered." />
+  if (status === 'delivered') return <Note state={status} text={order.isTakeaway ? 'Collected by the customer.' : 'Handed over and delivered.'} />
   if (status.startsWith('cancelled')) return <Note state={status} text={`${describe(status)}${cancelReason(order) ? `: ${cancelReason(order)}` : ''}`} />
   return <Note state={status} text={pickupLine(order)} />
 }
@@ -72,9 +79,8 @@ export function OrderCard({ order, live, now, onOpen, onReject }: { order: FoodO
     <Box alert={isNew}>
       <Pressable accessibilityLabel={`Order ${order.number}, ${stages[stageOf(order.status)].label}. Open details`} accessibilityRole="button" onPress={onOpen} style={styles.body}>
         <Row>
-          <Fill>
-            <StageChip state={order.status} />
-          </Fill>
+          <StageChip state={order.status} />
+          <Fill>{order.isTakeaway && <Tag label="Takeaway" tone="info" />}</Fill>
           <NativeText style={[styles.meta, isNew && styles.waiting]}>
             {isNew ? `Waiting ${waited(now - Date.parse(order.createdAt))}` : showDate(order.createdAt)}
           </NativeText>
@@ -97,7 +103,7 @@ export function OrderCard({ order, live, now, onOpen, onReject }: { order: FoodO
       </Pressable>
       <OrderActions isBusy={live.busy.has(order.id)} onMove={(to) => void live.move(order, to)} onReject={onReject} order={order} />
       {order.driver && isUnfinished(order.status) && <RiderRow driver={order.driver} />}
-      {needsRider(order) && <Resend askedAt={order.askedAt} onResend={() => live.resend(order)} />}
+      {!order.isTakeaway && needsRider(order) && <Resend askedAt={order.askedAt} onResend={() => live.resend(order)} />}
     </Box>
   )
 }

@@ -46,9 +46,9 @@ export async function overview(now = Date.now()): Promise<BulkOverview> {
         COUNT(*) FILTER (WHERE recent AND answered)::int AS "approved",
         COUNT(*) FILTER (WHERE recent AND NOT answered AND status = 'cancelled_by_restaurant')::int AS "rejected",
         COUNT(*) FILTER (WHERE recent AND NOT answered AND timed_out)::int AS "timedOut",
-        COUNT(*) FILTER (WHERE driver_id IS NULL AND status IN (${Prisma.join(waitingForDriver)}))::int AS "noRider"
+        COUNT(*) FILTER (WHERE driver_id IS NULL AND NOT is_takeaway AND status IN (${Prisma.join(waitingForDriver)}))::int AS "noRider"
       FROM (
-        SELECT o.status, b.approval_minutes, f.driver_id, ${answered} AS answered, b.created_at >= ${new Date(now - WEEK)} AS recent,
+        SELECT o.status, b.approval_minutes, f.driver_id, f.is_takeaway, ${answered} AS answered, b.created_at >= ${new Date(now - WEEK)} AS recent,
           -- Nobody's name stands on a cancellation the system made.
           o.status = 'cancelled_by_admin' AND EXISTS (
             SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.to_status = o.status AND e.actor_id IS NULL

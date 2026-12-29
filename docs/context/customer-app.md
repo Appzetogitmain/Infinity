@@ -9,7 +9,7 @@
 - Coupons & offers in the profile (`src/OffersScreen.tsx`): the Food coupons that work at every restaurant and the Mobility promo codes, from the server. A coupon of one restaurant shows only in its cart. Fitness has no list of codes for customers and a Grocery order takes no code yet, so theirs are not there: add them to `sources`
 - Home, profile and offline screens, and pages for services, history, wallet, notifications, about, terms and privacy
 - The street the phone is in is found at each start and shown on the home page. Food and Grocery deliver there until the customer picks another address. Mobility finds its pickup itself. The customer can also pick a place on a map or by search and save addresses (`src/LocationScreen.tsx`, `src/AddAddressScreen.tsx`)
-- Place search and addresses come from Google through our server, and from the phone when the server has no answer (`src/PlaceSearch.tsx`). The new address of Food and Grocery can be searched, and fills in street, city and pincode. Tried in the browser preview, not on a phone yet
+- Place search and addresses come from Google through our server, and from the phone when the server has no answer (`src/PlaceSearch.tsx`). The new address of Beauty and Pet Care (`src/kit/Addresses.tsx`) can be searched, and fills in street, city and pincode. Tried in the browser preview, not on a phone yet
 - Edit profile with a photo from the camera or gallery, email, date of birth and gender
 - 12 themes in the colours of the home cards. A style that uses colours goes in `themed(() => ({ ... }))` of `src/ui.tsx`, or it stays teal
 - 249 languages, in the app itself, so a change is instant and needs no internet
@@ -26,7 +26,7 @@
 ## Next
 
 - Open each other module from its home card when the module is built: add it to `built` in `App.tsx`
-- Use one address book. The location page keeps its addresses with the user, Food and Grocery use `src/kit/addressBook.ts` and Mobility its own list
+- Use one address book. The location page keeps its addresses with the user, and Food and Grocery deliver to the place picked there. Beauty and Pet Care also have the list of `src/kit/addressBook.ts`, and Mobility its own
 - Give `src/kit` and the Food and Grocery modules the languages. They are in English. Food is red and Grocery is green, whatever theme is picked. Mobility follows the theme; its new texts wait for `npm run translate`
 - Have the translations read by speakers. Only Hindi was read and corrected
 
@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, ajaypanchal761: `FoodModule` and `FoodOrdersPage` take `onLocation`, which opens "Select a location" above them. Food no longer uses "Your addresses" (`src/kit/Addresses.tsx`); Beauty and Pet Care still do.
 - 2026-12-28, ajaypanchal761: the profile has "Coupons & offers" next to the wallet, in place of Rewards, and no Payment methods. "Saved addresses" opens the location page (`LocationScreen`) above the profile. On the home page "Hello" is the first line and the location is below it. The new texts wait for `npm run translate`. Seen in the browser preview with stand-in answers, not on a phone yet.
 - 2026-12-28, shubhamjamliya: the Wallet screen is real (balance, history, add money with Razorpay) and every checkout can pay from the wallet: Food, Grocery, salon visits and salon products are new. Needs a new app build; not tried with real Razorpay.
 - 2026-12-28, harsh: Home Service & Repairs has new packages with native code: `react-native-svg`, `react-native-video`, `@react-native-clipboard/clipboard` and `@react-native-community/datetimepicker`. Run `npm install` and rebuild. Its fonts Inter, Outfit and Montserrat (Open Font License, about 4 MB) are in `res/font` and `MainApplication.kt`. The preview needed stand-ins in `web/` for the video and the date picker. iOS was not built.

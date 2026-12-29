@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bannerInputSchema, bannerSchema, foodSettingsSchema, itemFlagsSchema } from '@contracts/food'
 import type { FoodCoupon } from '@/generated/prisma/client'
 import { computeBill } from '../bill'
-import { cancelProblem, nextStates } from '../food.flow'
+import { cancelProblem, mayMove, nextStates } from '../food.flow'
 import { closedReason, isServedNow } from '../hours'
 import { distanceKm, judgeCoupon, pricePackaging, priceTrip } from '../pricing'
 
@@ -23,9 +23,9 @@ const plain = {
 const at = (time: string, date = '2026-12-24') => new Date(`${date}T${time}:00+05:30`)
 
 describe('bill', () => {
-  it('adds up line by line and rounds only the total', () => {
+  it('adds up line by line, to the paisa', () => {
     const { bill } = computeBill(plain)
-    expect(bill).toMatchObject({ gstPaise: 1_075, platformFeeGstPaise: 180, roundOffPaise: 45, totalPaise: 27_300 })
+    expect(bill).toMatchObject({ gstPaise: 1_075, platformFeeGstPaise: 180, roundOffPaise: 0, totalPaise: 27_255 })
   })
 
   it('takes GST out of an inclusive price instead of adding it', () => {
@@ -37,7 +37,7 @@ describe('bill', () => {
   it('never takes more than the food costs with a coupon', () => {
     const { bill } = computeBill({ ...plain, gstBps: 0, couponPaise: 99_999 })
     expect(bill.discountPaise).toBe(21_500)
-    expect(bill.totalPaise).toBe(4_700)
+    expect(bill.totalPaise).toBe(4_680)
   })
 })
 
@@ -151,6 +151,9 @@ describe('who may do what', () => {
       expect(nextStates(actor, 'picked_up')).toEqual([])
     }
     expect(nextStates('driver', 'reached_drop')).toEqual(['delivered'])
+    // Only a takeaway is ended by the restaurant.
+    expect(nextStates('restaurant', 'ready_for_pickup')).toEqual(['cancelled_by_restaurant'])
+    expect(mayMove('restaurant', 'delivered')).toBe(false)
   })
 
   it('applies the cancellation rules saved on the order', () => {

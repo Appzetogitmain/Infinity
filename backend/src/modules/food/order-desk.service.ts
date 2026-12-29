@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { locationSchema } from '@contracts/accounts'
-import type { Bill, FoodState } from '@contracts/food'
+import type { Bill, FoodOrderDto, FoodState } from '@contracts/food'
 import type {
   DashboardQuery, DeskDriver, DeskOrder, FoodDashboard, OrderDeskQuery, OrderGroup,
 } from '@contracts/food/order-desk'
@@ -28,7 +28,7 @@ const groups: Record<OrderGroup, Prisma.Sql> = {
   assigned: Prisma.sql`f.driver_id IS NOT NULL AND ${inStates([...waitingForDriver, 'reached_pickup'])}`,
   bulk: Prisma.sql`b.order_id IS NOT NULL`,
   bulk_waiting: Prisma.sql`b.approval_minutes IS NOT NULL AND ${inStates(['created'])}`,
-  bulk_no_rider: Prisma.sql`b.order_id IS NOT NULL AND f.driver_id IS NULL AND ${inStates(waitingForDriver)}`,
+  bulk_no_rider: Prisma.sql`b.order_id IS NOT NULL AND f.driver_id IS NULL AND NOT f.is_takeaway AND ${inStates(waitingForDriver)}`,
 }
 
 function conditions(q: OrderDeskQuery) {
@@ -49,10 +49,10 @@ function conditions(q: OrderDeskQuery) {
   return Prisma.join(and, ' AND ')
 }
 
-function toBulk(row: FoodBulkOrder | undefined, status: FoodState, hasDriver: boolean): DeskOrder['bulk'] {
+function toBulk(row: FoodBulkOrder | undefined, { status, driver, isTakeaway }: FoodOrderDto): DeskOrder['bulk'] {
   if (!row) return null
   const waitsForRestaurant = status === 'created' && row.approvalMinutes !== null
-  const waitsForDriver = !hasDriver && waitingForDriver.includes(status)
+  const waitsForDriver = !driver && !isTakeaway && waitingForDriver.includes(status)
   return {
     reason: row.reason as 'amount' | 'quantity',
     approvalMinutes: row.approvalMinutes,
@@ -83,7 +83,7 @@ export async function list(scope: Scope, q: OrderDeskQuery) {
   const bulkOf = new Map(bulk.map((row) => [row.orderId, row]))
   return {
     total: found[0]?.total ?? 0,
-    orders: orders.map((order): DeskOrder => ({ ...order, bulk: toBulk(bulkOf.get(order.id), order.status, !!order.driver) })),
+    orders: orders.map((order): DeskOrder => ({ ...order, bulk: toBulk(bulkOf.get(order.id), order) })),
   }
 }
 

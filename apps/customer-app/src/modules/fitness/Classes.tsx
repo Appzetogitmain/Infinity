@@ -32,7 +32,7 @@ export function Classes({ first }: { first?: Category }) {
       <Top onBack={back} title="Classes" />
       <SearchBar
         isFiltered={filter.level !== '' || filter.onlyFree || filter.onlyOpen || filter.sort !== 'time'}
-        label="Search classes or trainers"
+        label="Search classes"
         onChange={(search) => set({ search })}
         onFilter={() => setIsFiltering(true)}
         value={filter.search}
@@ -135,7 +135,7 @@ function SessionCard({ session, showsVenue, onBook }: { session: SessionDto; sho
           <Label adjustsFontSizeToFit={false} style={styles.name}>{session.name}</Label>
           <Label adjustsFontSizeToFit={false} style={styles.sub}>with {session.trainerName}</Label>
           <View style={styles.where}>
-            <Icon size={13} source={showsVenue && !session.isOnline ? icons.pin : icons.star} tint={v.teal} />
+            {showsVenue && !session.isOnline && <Icon size={13} source={icons.pin} tint={v.teal} />}
             <Label adjustsFontSizeToFit={false} style={[styles.sub, styles.shrink]}>{[session.isOnline ? 'Online' : '', showsVenue ? session.venue.name : agesOf(session) || levelNames[session.level]].filter(Boolean).join(' • ')}</Label>
             {showsVenue && !session.isOnline && session.distanceKm !== null && <Label style={styles.sub}>• {session.distanceKm} km</Label>}
           </View>
@@ -286,16 +286,17 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   where: { alignItems: 'center', flexDirection: 'row', gap: 5 },
   rule: { backgroundColor: v.line, height: 1, marginTop: 6 },
-  bottom: { height: 38, justifyContent: 'flex-end' },
+  // The button stands beside this, so the row is never lower than the button.
+  bottom: { justifyContent: 'flex-end', minHeight: 38, paddingTop: 3 },
   price: { ...letters.price, color: v.text },
   few: { ...letters.badge, color: v.dark },
   act: { bottom: 10, position: 'absolute', right: 12 },
-  book: { alignItems: 'center', backgroundColor: v.teal, borderRadius: 11, height: 33, justifyContent: 'center', minWidth: 84, paddingHorizontal: 14 },
+  book: { alignItems: 'center', backgroundColor: v.teal, borderRadius: 11, justifyContent: 'center', minHeight: 33, minWidth: 84, paddingHorizontal: 14, paddingVertical: 5 },
   bookText: { ...letters.smallButton, color: v.white },
   wait: { backgroundColor: v.white, borderColor: v.teal, borderWidth: 1.5 },
   waitText: { color: v.teal },
-  booked: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#DDFB7B', borderRadius: 16, flexDirection: 'row', gap: 6, height: 31, maxWidth: '64%', paddingHorizontal: 12 },
+  booked: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#DDFB7B', borderRadius: 16, flexDirection: 'row', gap: 6, maxWidth: '64%', minHeight: 31, paddingHorizontal: 12, paddingVertical: 4 },
   bookedText: { ...letters.smallButton, color: v.deep, flexShrink: 1 },
-  details: { alignItems: 'center', flexDirection: 'row', gap: 3, height: 31 },
+  details: { alignItems: 'center', flexDirection: 'row', gap: 3, minHeight: 31 },
   right: { transform: [{ rotate: '-90deg' }] },
 })

@@ -10,7 +10,7 @@ export const services = [
   ['mobility', 'Mobility', 'Transport', 'Book Ride', '#5421E0'],
   ['food', 'Food', 'Dining', 'Order Food', '#E2336A'],
   ['grocery', 'Grocery', 'Daily Needs', 'Fresh', '#0FC316'],
-  ['home-services', 'Home Service', 'Help at Home', 'At Home', '#9B26C6'],
+  ['home-services', 'Home Service & Repairs', 'Help at Home', 'At Home', '#9B26C6'],
   ['repairs', 'Repairs', 'Maintenance', 'Fix It', '#2D46EE'],
   ['healthcare', 'Healthcare', 'Medical', 'Care', '#029481'],
   ['fitness', 'Fitness', 'Sports', 'Stay Fit', '#8839EF'],

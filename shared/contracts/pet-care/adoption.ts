@@ -3,7 +3,7 @@ import { addressSchema } from '../addresses'
 import { FILE_PREFIX, imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 import type { SettingField } from './features'
-import { daySchema, sizes, species, temperaments, vaccineSchema } from './index'
+import { coats, daySchema, sizes, species, temperaments, vaccineSchema } from './index'
 
 /** Contracts for adoption (M08-F10). An application is not an order: no money is involved. A listing has no price. */
 
@@ -49,6 +49,8 @@ export const adoptionAnimalInputSchema = z
     /** About when it was born, such as "2024-03". */
     birthMonth: z.string().regex(/^(19[89]\d|20\d\d)-(0[1-9]|1[0-2])$/, 'Enter the month and year, about right is fine.'),
     size: z.enum(sizes, 'Choose the size.'),
+    /** Grooming is priced by it. Missing in what was written before it was asked. */
+    coat: z.enum(coats).optional(),
     photos: z.array(photo).min(1, 'Add at least one photo.').max(8, 'At most 8 photos.').refine(once, 'A photo is there twice.'),
 
     vaccinated: honest,

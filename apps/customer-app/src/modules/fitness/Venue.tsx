@@ -263,7 +263,7 @@ export function PlanSheet({ plan, venueId, from, upgradeFrom, onClose }: { plan:
 }
 
 const styles = StyleSheet.create({
-  photo: { borderRadius: 22, height: 190, width: '100%' },
+  photo: { aspectRatio: 1.9, borderRadius: 22, width: '100%' },
   block: { gap: 4 },
   price: { ...letters.price, color: v.dark },
   old: { ...letters.oldPrice, color: v.muted, textAlign: 'right', textDecorationLine: 'line-through' },

@@ -10,6 +10,7 @@ import type { LucideIcon } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
 import type { Prefill } from '../../signup/model'
+import { PapersProblem } from './Papers'
 import { Box, Button, Choices, Failed, Loading, Page, Strong, Tabs, Text, Toasts, useSay } from '../../ui'
 import { messageOf, useLoad } from '../../useLoad'
 import { BookingPage, Bookings } from './Bookings'
@@ -26,7 +27,7 @@ import { EarningsPage, More, PlansPage, ReviewsPage } from './More'
 import type { MorePage } from './More'
 import { ResourcesPage } from './Resources'
 import { BatchesPage, CouponsPage, OfflinePage, OfflineSale, OffersPage, ReportsPage, StaffPage } from './Sell'
-import { ServicesPage, tabNames, useSetup } from './Services'
+import { liveServices, ManageServices, ServicesPage, tabNames, useSetup } from './Services'
 import { VenueForm } from './VenueForm'
 
 const listSchema = z.array(ownedVenueSchema)
@@ -126,12 +127,15 @@ function Owner({ user, onLogout, onServices, prefill }: Shell) {
   )
 
   if (sheet?.name === 'new-venue') return <VenueForm {...form} onBack={close} />
-  return <Venue account={account} close={close} form={form} key={venue.id} reload={reload} setSheet={setSheet} sheet={sheet} switcher={switcher} venue={venue} />
+  return <Venue account={account} offers={prefill?.offers} onPapers={onServices} close={close} form={form} key={venue.id} reload={reload} setSheet={setSheet} sheet={sheet} switcher={switcher} venue={venue} />
 }
 
 /** One venue: its services decide the tabs, the cards and the menu, and the role takes away what is not allowed. */
-function Venue({ venue, sheet, setSheet, close, switcher, account, form, reload }: {
+function Venue({ venue, offers, onPapers, sheet, setSheet, close, switcher, account, form, reload }: {
   venue: OwnedVenueDto
+  /** What the owner ticked at the sign-up. */
+  offers: readonly string[] | undefined
+  onPapers: () => void
   sheet: Sheet | undefined
   setSheet: (sheet: Sheet) => void
   close: () => void
@@ -160,15 +164,19 @@ function Venue({ venue, sheet, setSheet, close, switcher, account, form, reload 
     setTab('home')
   }
   // The onboarding comes before anything else, and it is finished in one go.
-  if (role === 'owner' && !setup.services.length) return <ServicesPage onSaved={savedServices} setup={setup} venue={venue} />
-  const services = setup.services.filter(({ isOn }) => isOn).map(({ service }) => service)
+  if (role === 'owner' && !setup.services.length) return <ServicesPage offers={offers} onSaved={savedServices} setup={setup} venue={venue} />
+  const services = liveServices(setup)
   const dashboard = dashboardFor(services, role, setup.cards)
   const page = { onBack: close, services, venue }
   if (sheet?.name === 'details') return <VenueForm {...form} onBack={close} venue={venue} />
   if (sheet?.name === 'plans') return <PlansPage onBack={close} venue={venue} />
   if (sheet?.name === 'resources') return <ResourcesPage onBack={close} venue={venue} />
   if (sheet?.name === 'offers' || sheet?.name === 'new-offer') return <OffersPage {...page} key={sheet.name} startNew={sheet.name === 'new-offer'} />
-  if (sheet?.name === 'services') return <ServicesPage onBack={close} onSaved={savedServices} setup={setup} venue={venue} />
+  // While the business waits its choice is one list, answered with it. Later each service has its own switch.
+  if (sheet?.name === 'services' && venue.approvalStatus === 'approved') {
+    return <ManageServices onBack={close} onChanged={reloadSetup} onMore={() => setSheet({ name: 'workplace' })} setup={setup} venue={venue} />
+  }
+  if (sheet?.name === 'services' || sheet?.name === 'workplace') return <ServicesPage onlyPlace={sheet.name === 'workplace'} onBack={close} onSaved={savedServices} setup={setup} venue={venue} />
 
   // Never open yet. One that an admin switched off stays approved, so its members and bookings are still reached.
   if (venue.approvalStatus !== 'approved') {
@@ -181,9 +189,10 @@ function Venue({ venue, sheet, setSheet, close, switcher, account, form, reload 
           <Text tone="muted">
             {isRejected
               ? `${venue.rejectionReason} Change the details to send it again.`
-              : 'We are reviewing your gym. Customers can join and book once an admin approves it.'}
+              : `We are reviewing your papers, your gym and ${services.length === 1 ? 'your service' : `your ${services.length} services`} together. Your dashboard opens once an admin approves them.`}
           </Text>
         </Box>
+        {role === 'owner' && <PapersProblem onOpen={onPapers} />}
         {dashboard.menu.includes('plans') && <Button label="Add your plans while you wait" onPress={() => setSheet({ name: 'plans' })} />}
         {dashboard.menu.includes('resources') && <Button label="Add your courts and trainers" onPress={() => setSheet({ name: 'resources' })} />}
         {dashboard.menu.includes('offers') && <Button label="Add your packages" onPress={() => setSheet({ name: 'offers' })} />}
@@ -248,7 +257,7 @@ function Venue({ venue, sheet, setSheet, close, switcher, account, form, reload 
       case 'bookings': return <Bookings first={wantsRequests ? 'open' : undefined} onOpen={openBooking} venue={venue} />
       case 'clients': return <Clients onOpen={openClient} venue={venue} />
       case 'more': return (
-        <More menu={dashboard.menu} onOpen={(name) => setSheet({ name })} venue={venue}>
+        <More menu={dashboard.menu} services={setup.services} onOpen={(name) => setSheet({ name })} venue={venue}>
           {!tabs.includes('bookings') && !tabs.includes('sessions') && hasDesk && <Button label="All bookings and requests" onPress={() => go('bookings')} tone="soft" />}
           {switcher}
           {account}
@@ -261,7 +270,7 @@ function Venue({ venue, sheet, setSheet, close, switcher, account, form, reload 
       {!venue.isActive && <Text tone="danger">An admin has switched this venue off. Customers cannot see it.</Text>}
       {tab === 'home' && role === 'owner' && waits.length > 0 && (
         <Box alert={waits.some(({ approvalStatus }) => approvalStatus === 'rejected')} onPress={() => setSheet({ name: 'services' })}>
-          <Strong>{waits.length} {waits.length === 1 ? 'service is' : 'services are'} not approved yet</Strong>
+          <Strong>{waits.length} {waits.length === 1 ? 'service is' : 'services are'} {waits.some(({ approvalStatus }) => approvalStatus === 'rejected') ? 'not approved' : 'under verification'}</Strong>
           <Text tone="muted">You can set them up meanwhile. Tap to see each one.</Text>
         </Box>
       )}

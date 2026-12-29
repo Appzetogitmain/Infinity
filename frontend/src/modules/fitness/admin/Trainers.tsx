@@ -34,8 +34,8 @@ export function TrainersPage() {
             <List
               key={tab}
               rows={of(tab)}
-              columns={['Trainer', 'Venue', 'Teaches', 'Certificate', 'Price', 'Children', 'Status', { label: 'Action', className: 'text-right' }]}
-              label="Search by trainer, venue or phone"
+              columns={['Trainer', 'Gym Partner', 'Teaches', 'Certificate', 'Price', 'Children', 'Status', { label: 'Action', className: 'text-right' }]}
+              label="Search by trainer, gym partner or phone"
               note="Check the certificate with whoever issued it. A trainer who changes their name, certificate or skills comes back here."
               empty="No trainers here"
               words={(one) => `${one.name} ${one.venue.name} ${one.venue.phone} ${one.certificate}`}

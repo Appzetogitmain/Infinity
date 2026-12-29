@@ -19,10 +19,10 @@ export function PayoutsPage() {
         <>
           <List
             rows={money.map((row) => ({ ...row, id: row.venue.id }))}
-            columns={['Venue', 'Owner', 'Earned', 'Commission', 'Paid', 'Due', { label: 'Action', className: 'text-right' }]}
-            label="Search by venue, owner or phone"
-            note="Earned is after commission. A membership is earned month by month, so money stays here for refunds if a venue closes."
-            empty="No venues yet"
+            columns={['Gym Partner', 'Owner', 'Earned', 'Commission', 'Paid', 'Due', { label: 'Action', className: 'text-right' }]}
+            label="Search by gym partner, owner or phone"
+            note="Earned is after commission. A membership is earned month by month, so money stays here for refunds if a gym partner closes."
+            empty="No gym partners yet"
             words={({ venue }) => `${venue.name} ${venue.ownerName} ${venue.phone} ${venue.city}`}
             cells={(row) => [
               <Two key="venue" top={row.venue.name} bottom={row.venue.city} />, <Two key="owner" top={row.venue.ownerName} bottom={row.venue.phone} />,

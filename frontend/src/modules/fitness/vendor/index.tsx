@@ -16,7 +16,7 @@ import { ClassesPage } from './Classes'
 import { DetailsPage } from './Details'
 import { HomePage } from './Home'
 import { DayPassesPage, MembersPage } from './People'
-import { BookingsPage, ReportsPage, ServicesPage } from './Services'
+import { BookingsPage, liveServices, ReportsPage, ServicesPage } from './Services'
 
 const base = '/vendor/fitness'
 const page = (path: string, label: string, icon: VendorPage['icon']): VendorPage => ({ to: path ? `${base}/${path}` : base, label, icon })
@@ -46,7 +46,7 @@ export function FitnessVendor({ account }: { account: AccountDto }) {
   const loadSetup = useCallback(async () => (shownId ? vendorApi(`/fitness/partner/venues/${shownId}/setup`, setupSchema) : null), [shownId])
   const setupState = useLoad(loadSetup)
   const setup = setupState.data
-  const dashboard = setup && dashboardFor(setup.services.filter(({ isOn }) => isOn).map(({ service }) => service), setup.role, setup.cards)
+  const dashboard = setup && dashboardFor(liveServices(setup), setup.role, setup.cards)
   const shownPages = !dashboard ? [] : (isApproved ? pages : [pages[0]!, plans, details, pages.at(-1)!]).filter(({ to }) => needs[to.slice(base.length + 1)]?.(dashboard) ?? true)
   const isUnset = setup?.role === 'owner' && !setup.services.length
   const title = isNew || !venue ? 'Your gym or studio' : (pages.find(({ to }) => to === pathname)?.label ?? 'Home')
@@ -117,7 +117,7 @@ function Waiting({ venue, onCheck }: { venue: OwnedVenueDto; onCheck: () => Prom
       action={<button type="button" className={plainButton} onClick={() => void onCheck()}>Check again</button>}
     >
       <p className="text-sm text-slate-600">
-        {isRejected ? `${venue.rejectionReason} Change the details to send it again.` : 'We are reviewing your gym. Customers can join and book once an admin approves it. You can add your plans while you wait.'}
+        {isRejected ? `${venue.rejectionReason} Change the details to send it again.` : 'We are reviewing your papers, your gym and your services together. Your dashboard opens once an admin approves them. You can add your plans while you wait.'}
       </p>
     </Panel>
   )

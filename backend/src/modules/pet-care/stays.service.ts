@@ -21,7 +21,7 @@ import { visible } from './providers.service'
 import { closeStay, tellStay } from './push'
 import { getSettings } from './settings.service'
 import { checkDays, fits, freeIn, missingFor } from './spaces.service'
-import { lateCharge, nightsOf, stayRefund } from './stays.rules'
+import { freeFrom, lateCharge, nightsOf, stayRefund } from './stays.rules'
 import { lacksUpdate, paidFor, stayBill, stayDtos, stayParts, stayStatus, type StayRow } from './stays.view'
 
 /** A stay from the request to the pet being home again. */
@@ -109,6 +109,9 @@ export async function request(customer: Account, providerId: string, input: Requ
   const order = await createOrder({
     module, flow, customerId, totalPaise, idempotencyKey,
     alsoSave: async (tx, { id }) => {
+      // One stay of a pet at a time, so it cannot be asked for in two places at the same moment.
+      await tx.$queryRaw`SELECT id FROM pet_profiles WHERE id = ${pet.id}::uuid FOR UPDATE`
+      await mustBeFree(tx, pet, days)
       // One stay of a provider at a time, so the last place is sold once.
       await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${providerId}::uuid FOR UPDATE`
       if ((await freeIn(tx, space, days)) < 1) throw ApiError.conflict('This space is no longer free on these days. Please choose another one.', 'NOT_FREE')
@@ -131,6 +134,18 @@ export async function request(customer: Account, providerId: string, input: Requ
   })
   void tellStay(order.id)
   return getStay(customerId, order.id)
+}
+
+/** A pet is in one place at a time. The day it is picked up is free again, so one stay can follow another. */
+async function mustBeFree(tx: Tx, pet: { id: string; name: string }, { firstDay, lastDay }: { firstDay: string; lastDay: string }) {
+  const until = freeFrom(firstDay, lastDay)
+  const others = await tx.petStay.findMany({
+    where: { petId: pet.id, returnedAt: null, firstDay: { lt: dateOf(until)! }, lastDay: { gte: dateOf(firstDay)! }, order: { status: { in: [...holdsSpace] } } },
+    select: { firstDay: true, lastDay: true },
+  })
+  if (others.some((other) => freeFrom(dayOf(other.firstDay)!, dayOf(other.lastDay)!) > firstDay)) {
+    throw ApiError.conflict(`${pet.name} already has a stay on these days. Cancel that one first, or choose other days.`, 'PET_BUSY')
+  }
 }
 
 /** The first day in a daycare is a trial. Until it is passed there is no second one. */

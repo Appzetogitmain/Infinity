@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Ban } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { bookingSchema, bookingStates, membershipSchema, membershipStates, type MembershipDto } from '@shared/contracts/fitness'
 import { control, IconButton } from '../../../admin/look'
@@ -19,9 +20,10 @@ const StatusFilter = ({ value, options, onChange }: { value: string; options: re
   </select>
 )
 
-function BookingList({ fixed }: { fixed?: string }) {
-  const [chosen, setChosen] = useState('')
-  const status = fixed ?? chosen
+/** All bookings with one filter. The dashboard opens it on the waitlist. */
+export function BookingsPage() {
+  const [query, setQuery] = useSearchParams()
+  const status = bookingStates.find((one) => one === query.get('status')) ?? ''
   const load = useCallback(() => api(`/bookings${status ? `?status=${status}` : ''}`, bookingsSchema), [status])
   const state = useLoad(load)
   return (
@@ -29,11 +31,11 @@ function BookingList({ fixed }: { fixed?: string }) {
       {(bookings) => (
         <List
           rows={bookings}
-          columns={['Customer', 'What', 'Venue', 'When', 'Places', 'Price', 'Refund', 'Status']}
-          label="Search by customer, phone, class or venue"
-          note="The newest 200, by the time of the class. The venue cancels classes and bookings in the Vendor app."
+          columns={['Customer', 'What', 'Gym Partner', 'When', 'Places', 'Price', 'Refund', 'Status']}
+          label="Search by customer, phone, class or gym partner"
+          note="The newest 200, by the time of the class. The gym partner cancels classes and bookings in the Vendor app."
           empty="No bookings yet"
-          tools={fixed ? undefined : <StatusFilter value={chosen} options={bookingStates} onChange={setChosen} />}
+          tools={<StatusFilter value={status} options={bookingStates} onChange={(value) => setQuery(value ? { status: value } : {}, { replace: true })} />}
           words={(b) => `${b.customer.name} ${b.customer.phone} ${b.session?.name ?? 'Day pass'} ${b.venue.name}`}
           cells={(b) => [
             <Two key="who" top={b.customer.name} bottom={b.customer.phone} />,
@@ -48,8 +50,6 @@ function BookingList({ fixed }: { fixed?: string }) {
     </LoadState>
   )
 }
-export const BookingsPage = () => <BookingList />
-export const WaitlistPage = () => <BookingList fixed="waitlisted" />
 
 export function MembershipsPage() {
   const [status, setStatus] = useState('')
@@ -62,8 +62,8 @@ export function MembershipsPage() {
         <>
           <List
             rows={memberships}
-            columns={['Member', 'Venue', 'Plan', 'Valid', 'Days left', 'Paid', 'Refund', 'Status', { label: 'Action', className: 'text-right' }]}
-            label="Search by member, phone, venue or plan"
+            columns={['Member', 'Gym Partner', 'Plan', 'Valid', 'Days left', 'Paid', 'Refund', 'Status', { label: 'Action', className: 'text-right' }]}
+            label="Search by member, phone, gym partner or plan"
             note="The newest 500. End a membership only for a dispute: the unused days are given back."
             empty="No memberships yet"
             tools={<StatusFilter value={status} options={membershipStates} onChange={setStatus} />}

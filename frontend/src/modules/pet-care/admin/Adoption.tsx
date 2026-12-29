@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
-import { sizeNames, speciesNames } from '@shared/contracts/pet-care'
+import { coatNames, sizeNames, speciesNames } from '@shared/contracts/pet-care'
 import {
   adminApplicationSchema, adminListingSchema, applicationStates, listingReportSchema, listingStates,
   type AdminApplicationDto, type AdminListingDto, type AdoptionAnimal, type ApplicationState, type ListingReportDto, type ListingState, type MarkKind, type ReportReason,
@@ -91,7 +91,7 @@ const temper = { friendly: 'Friendly', calm: 'Calm', playful: 'Playful', nervous
 const sex = { male: 'Male', female: 'Female', unknown: 'Not known' }
 /** Everything a shelter wrote, in the order a customer reads it. */
 const wordsOf = (a: AdoptionAnimal): [string, string][] => [
-  ['Name', a.name], ['Animal', about(a)], ['Sex', sex[a.sex]], ['Born about', a.birthMonth.split('-').reverse().join('/')], ['Size', sizeNames[a.size]],
+  ['Name', a.name], ['Animal', about(a)], ['Sex', sex[a.sex]], ['Born about', a.birthMonth.split('-').reverse().join('/')], ['Size', sizeNames[a.size]], ['Coat', a.coat ? coatNames[a.coat] : ''],
   ['Fee', a.feePaise ? `${rupees(a.feePaise)}: ${a.feeWhy}` : 'None'],
   ['Story', a.story], ['Process', a.process], ['Area', a.area],
   ['Vaccinated', [yes[a.vaccinated], ...a.vaccinations.map((v) => `${v.title}: ${day(v.happenedOn)} to ${day(v.validUntil)}`)].join('\n')],

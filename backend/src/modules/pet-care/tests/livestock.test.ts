@@ -377,9 +377,14 @@ describe('without network', () => {
     expect((await partner(id, 'finish', { at: at('10:00') })).data).toMatchObject({ status: 'completed', completedAt: at('10:00') })
     expect((await partner(id, 'finish', { at: at('11:00') })).data.completedAt).toBe(at('10:00'))
   })
-  it('does not check in before the day', async () => {
+  it('checks in at most an hour before the visit', async () => {
     const id = await paid()
     expect((await partner(id, 'arrive', { at: new Date().toISOString() })).code).toBe('TOO_EARLY')
+    const { startsAt } = table('petFarmVisit')[0]!
+    vi.setSystemTime(plusMinutes(startsAt as Date, -61))
+    expect((await partner(id, 'arrive', { at: new Date().toISOString() })).code).toBe('TOO_EARLY')
+    vi.setSystemTime(plusMinutes(startsAt as Date, -59))
+    expect((await partner(id, 'arrive', { at: new Date().toISOString() })).data.status).toBe('checked_in')
   })
 })
 

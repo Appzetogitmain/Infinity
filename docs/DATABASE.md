@@ -11,7 +11,7 @@ These apply to every developer and every AI assistant.
 
 ## Who may change the server and the data
 
-Rule from Ankit, 2026-12-25, with three more people since 2026-12-28: **the server team may do these without asking Ankit each time.** The server team is Ajay (`ajaypanchal761`), Shubham (`shubhamjamliya`), Rituraj (`rituRajsinghchouhan`), Ratnesh (`ratneshranve`) and Aman (`Amankuril`, commits as `aman kuril`). An AI assistant that works for one of them may do them when that person asks for it.
+Rule from Ankit, 2026-12-25, with three more people since 2026-12-28 and Harsh since 2026-12-29: **the server team may do these without asking Ankit each time.** The server team is Ajay (`ajaypanchal761`), Shubham (`shubhamjamliya`), Rituraj (`rituRajsinghchouhan`), Ratnesh (`ratneshranve`), Aman (`Amankuril`, commits as `aman kuril`) and Harsh (`harshPandey0911`, commits as `harsh`). An AI assistant that works for one of them may do them when that person asks for it.
 
 - Deploy, and change files and settings on our server for Infinity
 - Add, change and delete data in the database, also many rows at once

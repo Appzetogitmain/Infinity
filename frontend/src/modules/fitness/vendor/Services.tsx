@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { z } from 'zod'
 import { bookingSchema, kindNames } from '@shared/contracts/fitness'
 import { cardNames, dashboardFor, groupOf, reportSchema, serviceIds, serviceNames, setupInputSchema, setupSchema, suggestedServices, tabIds, type ServiceId, type SetupDto } from '@shared/contracts/fitness/services'
-import { ActionError, box, button, Field, Panel, Pill, plainButton, smallButton, useAction } from '../../../admin/look'
+import { ActionError, box, button, Field, Panel, Pill, plainButton, smallButton, Switch, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { ReportsPage as Reports } from '../admin/Services'
@@ -14,12 +14,60 @@ const brings: Record<ReturnType<typeof groupOf>, string> = {
 }
 const tabNames: Record<(typeof tabIds)[number], string> = { home: 'Home', classes: 'Classes', calendar: 'Calendar', door: 'Check-in', sessions: 'Sessions', members: 'Members', clients: 'Clients', bookings: 'Bookings', more: 'More' }
 
+const isLive = ({ isOn, approvalStatus }: SetupDto['services'][number]) => isOn && approvalStatus !== 'rejected'
+export const liveServices = (setup: SetupDto) => setup.services.filter(isLive).map(({ service }) => service)
+function State({ saved }: { saved: SetupDto['services'][number] }) {
+  const { approvalStatus, missing, rejectionReason } = saved
+  return (
+    <>
+      <Pill tone={approvalStatus === 'approved' ? (missing ? 'blue' : 'green') : approvalStatus === 'pending' ? 'amber' : 'red'}>{approvalStatus === 'approved' ? (missing ? 'Set it up' : 'Customers can see it') : approvalStatus === 'pending' ? 'Waits for approval' : 'Not approved'}</Pill>
+      {(rejectionReason || missing) && <span className="block text-xs text-slate-500">{rejectionReason || missing}</span>}
+    </>
+  )
+}
+
+/** An approved business has a switch for each service: an approved one is on or off at once, a new one goes to an admin first. */
+function Switches({ venue, setup, onChanged }: VenueProps & { setup: SetupDto; onChanged: () => Promise<unknown> }) {
+  const api = useVenueApi(venue)
+  const { run, busy, error } = useAction()
+  const [asked, setAsked] = useState<ServiceId>()
+  const flip = async (service: ServiceId, isOn: boolean) => {
+    await api(`/services/${service}`, setupSchema, { body: { isOn }, method: 'PUT' })
+    await onChanged()
+  }
+  return (
+    <Panel title="Your services" note="A new service goes to our team for verification. Customers see it once it is approved and set up.">
+      <ActionError error={error} />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {serviceIds.map((id) => {
+          const saved = setup.services.find(({ service }) => service === id)
+          return (
+            <div key={id} className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 p-4">
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-900">{serviceNames[id]}</p>
+                <p className="text-xs text-slate-500">{brings[groupOf(id)]}</p>
+                {saved && (saved.isOn || saved.approvalStatus === 'rejected') && <State saved={saved} />}
+              </div>
+              <Switch on={saved !== undefined && isLive(saved)} label={serviceNames[id]} disabled={busy} onChange={(on) => (on ? void run(() => flip(id, true)) : setAsked(id))} />
+            </div>
+          )
+        })}
+      </div>
+      {asked && (
+        <AskWindow title={`Switch off ${serviceNames[asked]}?`} note="New sales stop at once. Bookings, memberships, money and history stay, and you can switch it on again." submit="Switch Off" onClose={() => setAsked(undefined)} onSend={() => flip(asked, false)} />
+      )}
+    </Panel>
+  )
+}
+
 /** The same choice as in the Vendor app: any of the 16 services, all of them, or a few. */
 export function ServicesPage({ venue, setup, onSaved }: VenueProps & { setup: SetupDto; onSaved: () => Promise<unknown> }) {
   const api = useVenueApi(venue)
   const { run, busy, error } = useAction()
   const isNew = !setup.services.length
-  const [chosen, setChosen] = useState<ServiceId[]>(isNew ? [...suggestedServices[venue.venueType]] : setup.services.filter(({ isOn }) => isOn).map(({ service }) => service))
+  const [picked, setChosen] = useState<ServiceId[]>(isNew ? [...suggestedServices[venue.venueType]] : liveServices(setup))
+  const hasSwitches = !isNew && venue.approvalStatus === 'approved'
+  const chosen = hasSwitches ? liveServices(setup) : picked
   const [workplace, setWorkplace] = useState(setup.workplace)
   const [km, setKm] = useState(String(setup.travelKm || ''))
   const [fee, setFee] = useState(setup.travelFeePaise ? String(setup.travelFeePaise / 100) : '')
@@ -27,7 +75,7 @@ export function ServicesPage({ venue, setup, onSaved }: VenueProps & { setup: Se
   const hasAll = chosen.length === serviceIds.length
   const place = chosen.includes('home_training') && workplace === 'venue' ? 'both' : workplace
   const { tabs, cards } = dashboardFor(chosen, 'owner', setup.cards)
-  const off = setup.services.filter(({ service, isOn }) => isOn && !chosen.includes(service))
+  const off = setup.services.filter((one) => isLive(one) && !chosen.includes(one.service))
   const save = async () => {
     const checked = setupInputSchema.safeParse({ cards: setup.cards, services: chosen, travelFeePaise: paise(fee || '0'), travelKm: place === 'venue' ? 0 : Number(km || 0), workplace: place })
     setProblem(checked.success ? '' : checked.error.issues[0]!.message)
@@ -40,7 +88,7 @@ export function ServicesPage({ venue, setup, onSaved }: VenueProps & { setup: Se
   }
   return (
     <div className="space-y-6">
-      <Panel title="Which services do you provide?" note="Choose as many as you like" action={<button type="button" className={plainButton} onClick={() => setChosen(hasAll ? [] : [...serviceIds])}>{hasAll ? 'Deselect all' : 'Select all'}</button>}>
+      {hasSwitches ? <Switches venue={venue} setup={setup} onChanged={onSaved} /> : <Panel title="Which services do you provide?" note="Choose as many as you like" action={<button type="button" className={plainButton} onClick={() => setChosen(hasAll ? [] : [...serviceIds])}>{hasAll ? 'Deselect all' : 'Select all'}</button>}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {serviceIds.map((id) => {
             const saved = setup.services.find(({ service }) => service === id)
@@ -50,14 +98,13 @@ export function ServicesPage({ venue, setup, onSaved }: VenueProps & { setup: Se
                 <span className="space-y-1">
                   <span className="block font-semibold text-slate-900">{serviceNames[id]}</span>
                   <span className="block text-xs text-slate-500">{brings[groupOf(id)]}</span>
-                  {saved?.isOn && <Pill tone={saved.approvalStatus === 'approved' ? (saved.missing ? 'blue' : 'green') : saved.approvalStatus === 'pending' ? 'amber' : 'red'}>{saved.approvalStatus === 'approved' ? (saved.missing ? 'Set it up' : 'Customers can see it') : saved.approvalStatus === 'pending' ? 'Waits for approval' : 'Changes needed'}</Pill>}
-                  {saved?.isOn && (saved.rejectionReason || saved.missing) && <span className="block text-xs text-slate-500">{saved.rejectionReason || saved.missing}</span>}
+                  {saved?.isOn && <State saved={saved} />}
                 </span>
               </label>
             )
           })}
         </div>
-      </Panel>
+      </Panel>}
       <Panel title="Where do you work?">
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Place">

@@ -274,7 +274,7 @@ export function VenueResources({ venueId, kind }: { venueId: string; kind: Resou
 
 const styles = StyleSheet.create({
   thumb: { borderRadius: 16, height: 76, width: 84 },
-  photo: { borderRadius: 22, height: 180, width: '100%' },
+  photo: { aspectRatio: 1.9, borderRadius: 22, width: '100%' },
   block: { gap: 4 },
   price: { ...letters.price, color: v.dark },
   list: { gap: 10 },

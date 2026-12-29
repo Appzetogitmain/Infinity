@@ -24,6 +24,7 @@ Redis is not shared. Run `docker compose up -d redis` in the project root, or wo
 | Message | Meaning |
 |---|---|
 | `All configured authentication methods failed` | Your access was removed, or `DB_TUNNEL_KEY` was not copied completely |
+| `getaddrinfo ENOTFOUND` | The `DB_TUNNEL` line in `backend/.env` still has the earlier domain. Change only the part between `@` and `:` to `infinitysuperapp.com`. The keys stay the same. If it is already right, check your internet. |
 | `Host denied` | `DB_TUNNEL_HOST_KEY` is wrong. If the server was replaced, ask for new lines. |
 | `Timed out` or `ECONNREFUSED` | No internet, or the server is down |
 

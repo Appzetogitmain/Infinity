@@ -108,9 +108,10 @@ export async function summary(venueId: string): Promise<VenueSummary> {
 export async function adminSummary(): Promise<AdminSummary> {
   const isPaid = { paymentStatus: 'paid' }
   const upcoming = { startsAt: { gt: new Date() } }
-  const [venues, waitingVenues, activeMembers, upcomingClasses, upcomingBookings, waitlisted, sold, bookings, memberships, packages] = await Promise.all([
+  const [venues, waitingVenues, waitingServices, activeMembers, upcomingClasses, upcomingBookings, waitlisted, sold, bookings, memberships, packages] = await Promise.all([
     db.fitnessVenue.count({ where: { isActive: true } }),
     db.fitnessVenue.count({ where: { approvalStatus: 'pending' } }),
+    db.fitnessVenue.count({ where: { approvalStatus: 'approved', services: { some: { isOn: true, approvalStatus: 'pending' } } } }),
     db.fitnessMembership.count({ where: { order: { status: { in: ['active', 'frozen'] } } } }),
     db.fitnessSession.count({ where: { ...upcoming, ...onTimetable, status: 'scheduled' } }),
     db.fitnessBooking.count({ where: { ...upcoming, order: { status: 'confirmed' } } }),
@@ -121,7 +122,7 @@ export async function adminSummary(): Promise<AdminSummary> {
     db.fitnessPackage.aggregate({ where: isPaid, _sum: { refundPaise: true } }),
   ])
   const salesPaise = Number(sold._sum.totalPaise ?? 0) - (bookings._sum.refundPaise ?? 0) - (memberships._sum.refundPaise ?? 0) - (packages._sum.refundPaise ?? 0)
-  return { venues, waitingVenues, activeMembers, upcomingClasses, upcomingBookings, waitlisted, salesPaise }
+  return { venues, waitingVenues, waitingServices, activeMembers, upcomingClasses, upcomingBookings, waitlisted, salesPaise }
 }
 
 const moneyOf = { id: true, name: true, ownerName: true, phone: true, city: true }

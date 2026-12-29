@@ -64,7 +64,7 @@ const dto = (row: FitnessService, missing: string): VenueServiceDto => ({
   service: row.service as ServiceId, isOn: row.isOn, approvalStatus: row.approvalStatus as VenueServiceDto['approvalStatus'], rejectionReason: row.rejectionReason,
   commissionBps: row.commissionBps, missing,
 })
-const inOrder = (a: { service: string }, b: { service: string }) => serviceIds.indexOf(a.service as ServiceId) - serviceIds.indexOf(b.service as ServiceId)
+export const inOrder = (a: { service: string }, b: { service: string }) => serviceIds.indexOf(a.service as ServiceId) - serviceIds.indexOf(b.service as ServiceId)
 
 export async function setup(venueId: string, role: Role): Promise<SetupDto> {
   const [rows, saved, missing] = await Promise.all([
@@ -95,18 +95,44 @@ export async function saveSetup(venueId: string, actorId: string, { services, ..
   return setup(venueId, 'owner')
 }
 
-/** A venue that is approved brings the services it asked for with it. */
+/**
+ * The switch of one service. An approved one is on or off at once. A new one, or one that was rejected, waits for an admin.
+ * Off never deletes anything.
+ */
+export async function flip(venueId: string, actorId: string, service: ServiceId, isOn: boolean): Promise<SetupDto> {
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM fitness_venues WHERE id = ${venueId}::uuid FOR UPDATE`
+    const where = { venueId_service: { venueId, service } }
+    const found = await tx.fitnessService.findUnique({ where })
+    if (!isOn) {
+      if (!found) throw ApiError.notFound('Service')
+      const others = await tx.fitnessService.count({ where: { venueId, service: { not: service }, isOn: true, approvalStatus: { not: 'rejected' } } })
+      if (!others && found.approvalStatus !== 'rejected') throw ApiError.conflict('Keep at least one service on.', 'LAST_SERVICE')
+      await tx.fitnessService.update({ where, data: { isOn } })
+      return
+    }
+    const saved = await tx.fitnessSetup.findUnique({ where: { venueId } })
+    if (service === 'home_training' && (!saved || saved.workplace === 'venue' || !saved.travelKm)) {
+      throw ApiError.conflict('First say under "Where do you work?" that you go to customers, and how far.', 'WORKPLACE_NEEDED')
+    }
+    await tx.fitnessService.upsert({
+      where, create: { venueId, service },
+      update: { isOn, ...(found?.approvalStatus === 'rejected' ? { approvalStatus: 'pending', rejectionReason: '' } : {}) },
+    })
+  })
+  await recordAudit(actorId, isOn ? 'fitness.service.on' : 'fitness.service.off', 'fitness_service', venueId, { service })
+  return setup(venueId, 'owner')
+}
+
+/** A venue that is approved brings the services it asked for with it. One that is switched off again was not asked for. */
 export const approveWaiting = (venueId: string) =>
-  db.fitnessService.updateMany({ where: { venueId, approvalStatus: 'pending' }, data: { approvalStatus: 'approved' } })
+  db.fitnessService.updateMany({ where: { venueId, isOn: true, approvalStatus: 'pending' }, data: { approvalStatus: 'approved' } })
 
 /* ---------- Admin ---------- */
 
 const withVenue = { venue: { select: { id: true, name: true, ownerName: true, phone: true, city: true } } } satisfies Prisma.FitnessServiceInclude
 type Row = Prisma.FitnessServiceGetPayload<{ include: typeof withVenue }>
 const adminDto = (row: Row): AdminServiceDto => ({ ...dto(row, ''), venue: row.venue })
-
-export const listAll = async () =>
-  (await db.fitnessService.findMany({ include: withVenue, orderBy: { updatedAt: 'desc' }, take: 5000 })).map(adminDto)
 
 async function update(venueId: string, service: ServiceId, staffId: string, action: string, data: Prisma.FitnessServiceUpdateManyMutationInput, details: Prisma.InputJsonObject) {
   const { count } = await db.fitnessService.updateMany({ where: { venueId, service }, data })
@@ -118,5 +144,17 @@ export const answer = (venueId: string, service: ServiceId, staffId: string, { i
   update(venueId, service, staffId, isApproved ? 'fitness.service.approve' : 'fitness.service.reject', {
     approvalStatus: isApproved ? 'approved' : 'rejected', rejectionReason: isApproved ? '' : reason,
   }, { reason })
+/** All that the admin saw waiting at an approved venue, in one go. */
+export async function approveSeen(venueId: string, staffId: string, seen: ServiceId[]) {
+  const venue = await db.fitnessVenue.findUnique({ where: { id: venueId }, select: { approvalStatus: true } })
+  if (!venue) throw ApiError.notFound('Venue')
+  if (venue.approvalStatus !== 'approved') throw ApiError.conflict('Approve the gym partner. Its services are approved with it.', 'VENUE_WAITS')
+  const { count } = await db.fitnessService.updateMany({
+    where: { venueId, service: { in: seen }, isOn: true, approvalStatus: 'pending' }, data: { approvalStatus: 'approved', rejectionReason: '' },
+  })
+  if (!count) throw ApiError.conflict('None of these services is waiting any more.', 'NOT_WAITING')
+  await recordAudit(staffId, 'fitness.service.approve_all', 'fitness_service', venueId, { services: seen })
+  return { approved: count }
+}
 export const setCommission = (venueId: string, service: ServiceId, staffId: string, commissionBps: number | null) =>
   update(venueId, service, staffId, 'fitness.service.commission', { commissionBps }, { commissionBps })

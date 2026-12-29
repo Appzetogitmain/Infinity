@@ -25,6 +25,7 @@ import { BeautyModule } from './src/modules/beauty'
 import { FitnessModule } from './src/modules/fitness'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
+import { HomeServicesModule } from './src/modules/home-services'
 import { MobilityModule } from './src/modules/mobility'
 import { PetCareModule } from './src/modules/pet-care'
 import { useNotices } from './src/notices'
@@ -34,7 +35,7 @@ import { applyTheme } from './src/ui'
 type Point = { x: number; y: number }
 
 /** Modules whose card opens. */
-const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care']
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care', 'home-services']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -173,6 +174,7 @@ export default function App() {
           user={user}
         />
       )}
+      {user && module === 'home-services' && <HomeServicesModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} user={user} />
       )}

@@ -11,7 +11,7 @@ import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { billOf, bookingDtos, bookingParts, isLessonRunning, partnerBookingDtos, statusOf, type BookingRow } from './bookings.view'
 import { allow, mayRead } from './consents.service'
-import { dateOf, momentOf, plusMinutes, today } from './days'
+import { dateOf, EARLY_MINUTES, isTooEarly, momentOf, plusMinutes, today } from './days'
 import { choose, slotsOn } from './discover.service'
 import { cancelRefund, heldOf, refundWithoutService, settle } from './money'
 import { bookingFlow as flow, nextBookingStates, payableBooking, type Actor } from './pet-care.flow'
@@ -251,7 +251,8 @@ export async function checkIn(actorId: string, providerId: string, id: string, i
   }
   await move({
     id, to: 'checked_in', actor: 'partner', actorId,
-    save: async (tx, { petId }) => {
+    save: async (tx, { petId, startsAt }) => {
+      if (isTooEarly(startsAt)) throw ApiError.conflict(`You can start from ${EARLY_MINUTES} minutes before the agreed time.`, 'TOO_EARLY')
       if (input.weightGrams) await tx.petProfile.update({ where: { id: petId }, data: { weightGrams: input.weightGrams } })
       return {
         checkedInAt: new Date(), isVaccinationChecked: input.isVaccinationChecked, skinCheck: input.skinCheck, beforePhotos: input.beforePhotos,

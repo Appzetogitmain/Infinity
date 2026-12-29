@@ -209,7 +209,7 @@ export const FaresPage = fares('ride', 'The fare of a zone is used before the fa
 export const ParcelFeesPage = fares('parcel', 'What a customer pays to send a parcel. The price of the weight is added to it.')
 export const OutstationFaresPage = fares('outstation', 'Outstation uses the ride fare of a vehicle with these extra rates. With both prices at 0 the vehicle makes no outstation trips.')
 
-/* ---------- Riders: Commission. It opens in Global > Captain Commission > Ride Commission. ---------- */
+/* ---------- Riders: Commission. It opens in the Taxi menu > Finance & Settlements > Ride Commission. ---------- */
 
 const commissionKinds = ['ride', 'parcel', 'outstation'] as const
 type CommissionKind = (typeof commissionKinds)[number]
@@ -312,7 +312,7 @@ function Commissions(lists: Lists) {
       {(list) => (
         <div className="space-y-8">
           <p className="text-sm text-neutral-500">
-            What the customer pays and what you keep from it. The captain gets the rest. A new fare is added in Rides &gt; Rider Fee Management.
+            What the customer pays and what you keep from it. The captain gets the rest. A new fare is added in Rides &gt; Finance &amp; Settlements.
           </p>
           {commissionKinds.map((kind) => (
             <section key={kind} aria-label={kindNames[kind]}>
@@ -654,9 +654,6 @@ export const TicketCategoriesPage = settingsPage('Topics of support tickets', 'O
 ])
 export const SafetySettingsPage = settingsPage('Safety', 'The emergency button in both apps calls this number and alerts our team', [
   { name: 'emergencyNumber', label: 'Emergency number', kind: 'text' },
-])
-export const CashSettingsPage = settingsPage('Cash and balance', 'A driver who collects cash owes the commission. Above the limit they get no new rides until they pay.', [
-  { name: 'maxDriverDebtPaise', label: 'A driver may owe (₹)', kind: 'money', note: '0 is no limit' },
 ])
 export const ReferralSettingsPage = settingsPage('Invite a friend', 'For customers and drivers. Both people are paid once, into their balance.', [
   { name: 'referral.isEnabled', label: 'Invitations are on', kind: 'check' },

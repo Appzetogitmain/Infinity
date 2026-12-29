@@ -25,6 +25,12 @@ export const builtInWords: Record<MessageState, Words> = {
   cancelled_by_admin: { label: 'Cancelled by support', title: 'Order cancelled', message: 'Your order was cancelled.' },
 }
 
+/** Said instead for a takeaway, also when the admin wrote other words: those speak of a rider. */
+const takeawayWords: Partial<Record<MessageState, Omit<Words, 'label'>>> = {
+  ready_for_pickup: { title: 'Your order is ready', message: 'Your food is packed. Collect it from the restaurant.' },
+  delivered: { title: 'Order collected', message: 'Enjoy your meal!' },
+}
+
 export const orderMessages = (saved: OrderMessagesInput): OrderMessageDto[] =>
   messageStates.map((state) => ({
     state,
@@ -45,10 +51,14 @@ const fill = (words: string, order: { number: string; reason: string }) =>
     .trim()
 
 /** What the customer reads for one step. The built-in title also says which order it is. */
-export const orderWords = (saved: OrderMessagesInput, state: MessageState, order: { number: string; reason: string }) => ({
-  title: fill(saved[state]?.title || `${builtInWords[state].title} (#{orderId})`, order),
-  message: fill(saved[state]?.message || builtInWords[state].message, order),
-})
+export function orderWords(saved: OrderMessagesInput, state: MessageState, order: { number: string; reason: string; isTakeaway?: boolean }) {
+  const own = order.isTakeaway ? takeawayWords[state] : undefined
+  const { title, message } = own ?? builtInWords[state]
+  return {
+    title: fill((!own && saved[state]?.title) || `${title} (#{orderId})`, order),
+    message: fill((!own && saved[state]?.message) || message, order),
+  }
+}
 
 /** The steps that give a message now. */
 export const enabledStates = (saved: OrderMessagesInput) => messageStates.filter((state) => saved[state]?.isEnabled ?? true)

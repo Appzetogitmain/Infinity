@@ -40,7 +40,7 @@ const hints = ['butter chicken', 'biryani', 'pizza', 'paneer tikka', 'momos', 'b
 /** The first page: address, search, banners, categories, then the restaurants that deliver here, or what a search finds. */
 export function Browse({ isInFront }: { isInFront: boolean }) {
   const { top, bottom } = useSafeAreaInsets()
-  const { address, cart, open, onClose, tabSpace } = useFood()
+  const { address, cart, open, onClose, pickLocation, tabSpace } = useFood()
   const scrollY = useAnimatedValue(0)
   const { height, width } = useWindowDimensions()
   const [query, setQuery] = useState('')
@@ -278,22 +278,18 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
           </Press>
           <Press
             accessibilityLabel={`Delivery location: ${address?.line ?? 'no address yet'}. Change`}
-            onPress={() => open({ name: 'addresses' })}
+            onPress={pickLocation}
             style={styles.place}
           >
-            <View style={styles.placeIcon}>
-              <Icon size={18} source={icons.pin} tint={f.red} />
-            </View>
+            <Icon size={22} source={icons.pin} tint={f.red} />
             <View style={styles.fill}>
-              <View style={styles.placeTop}>
-                <Label adjustsFontSizeToFit={false} style={styles.placeName}>
-                  {address ? address.label || 'Deliver to' : 'Add address'}
+              <Label style={styles.title}>Infinity Food</Label>
+              <View style={styles.placeRow}>
+                <Label adjustsFontSizeToFit={false} style={styles.placeLine}>
+                  {address ? `${address.line}, ${address.city}` : 'Add address'}
                 </Label>
-                <Icon size={15} source={icons.chevron} tint={f.text} />
+                <Icon size={13} source={icons.chevron} tint={f.text} />
               </View>
-              <Label adjustsFontSizeToFit={false} style={styles.placeLine}>
-                {address ? `${address.line}, ${address.city}` : 'See who delivers to you'}
-              </Label>
             </View>
           </Press>
         </View>
@@ -408,7 +404,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
               noMatch
             ) : (
               <Notice
-                action={address && { label: 'Change address', onPress: () => open({ name: 'addresses' }) }}
+                action={address && { label: 'Change address', onPress: pickLocation }}
                 body={address ? 'No restaurant delivers to this address yet.' : 'Please check again soon.'}
                 icon={icons.store}
                 title="No restaurants yet"
@@ -592,7 +588,7 @@ function LiveOrder() {
   if (!order) return null
   return (
     <LiveBar
-      body={describeStatus(order.status)}
+      body={describeStatus(order.status, order.isTakeaway)}
       lift={tabSpace}
       onPress={() => open({ name: 'order', id: order.id })}
       raised={cart !== null}
@@ -620,10 +616,9 @@ const styles = StyleSheet.create({
   },
   left: { transform: [{ rotate: '90deg' }] },
   place: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, minHeight: 48 },
-  placeIcon: { alignItems: 'center', backgroundColor: f.tint, borderRadius: 12, height: 36, justifyContent: 'center', width: 36 },
-  placeTop: { alignItems: 'center', flexDirection: 'row', gap: 3 },
-  placeName: { color: f.text, flexShrink: 1, fontSize: 16, fontWeight: '800', lineHeight: 22 },
-  placeLine: { color: f.sub, fontSize: 12, fontWeight: '500', lineHeight: 16 },
+  title: { color: f.text, fontSize: 16, fontWeight: '800', lineHeight: 22 },
+  placeRow: { alignItems: 'center', flexDirection: 'row', gap: 3 },
+  placeLine: { color: f.sub, flexShrink: 1, fontSize: 12, fontWeight: '500', lineHeight: 16 },
 
   shade: { backgroundColor: f.page, boxShadow: '0px 3px 10px #0000001F', inset: 0, position: 'absolute' },
   sticky: { backgroundColor: f.page },

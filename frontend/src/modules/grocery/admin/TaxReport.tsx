@@ -28,7 +28,7 @@ export function TaxReportPage() {
   return (
     <>
       <Filters
-        note="GST collected on delivered orders. No GST is charged on the delivery fee. While the GST in “Fees & Order Limits” is 0%, product prices already include it and it is not shown apart here."
+        note="GST collected on delivered orders. No GST is charged on the delivery fee. While the GST in “Platform Rates & Fees” is 0%, product prices already include it and it is not shown apart here."
         onReset={period.reset}
       >
         {period.select}

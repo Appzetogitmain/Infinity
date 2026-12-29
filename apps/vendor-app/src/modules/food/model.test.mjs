@@ -15,6 +15,17 @@ const order = (status, day, more = {}) => ({
   ...more,
 })
 
+test('a takeaway ends at the counter', () => {
+  const ready = m.moved({ events: [], isTakeaway: true, next: [], status: 'preparing' }, 'ready_for_pickup', undefined, at(24))
+  assert.deepEqual(m.actionsFor(ready), ['delivered'])
+  assert.equal(m.actions.delivered, 'Order delivered')
+  assert.deepEqual(m.actionsFor(m.moved({ ...ready, isTakeaway: false }, 'ready_for_pickup', undefined, at(24))), [])
+  assert.deepEqual(m.timelineOf(true).map(([stage]) => stage), ['new', 'preparing', 'ready', 'delivered'])
+  assert.equal(m.timelineOf(false).length, 5)
+  assert.match(m.handOverQuestion({ bill: { totalPaise: 22180 }, paymentStatus: 'due' }), /₹221.80 in cash/)
+  assert.match(m.handOverQuestion({ bill: { totalPaise: 22180 }, paymentStatus: 'paid' }), /already paid/)
+})
+
 test('prices are read and shown in rupees', () => {
   assert.equal(m.toPaise('120'), 12000)
   assert.equal(m.toPaise(' 19.99 '), 1999)

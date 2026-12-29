@@ -85,6 +85,7 @@ export function ProfileScreen({
   const [painting, setPainting] = useState(false)
   // The page over this one, and the point it opens from.
   const [page, setPage] = useState<{ name: Page; from: { x: number; y: number } }>()
+  const [placing, setPlacing] = useState<{ x: number; y: number }>() // the location page over that of the orders opens from here
 
   const open = (name: Page, event: GestureResponderEvent) => {
     const { pageX = 0, pageY = 0 } = event.nativeEvent
@@ -219,7 +220,8 @@ export function ProfileScreen({
       {page?.name === 'offers' && (
         <OffersScreen from={page.from} onClose={closePage} onModule={onModule} />
       )}
-      {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} user={user} />}
+      {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} onLocation={setPlacing} user={user} />}
+      {placing && <LocationScreen from={placing} onClose={() => setPlacing(undefined)} onSave={onSave} user={user} />}
       {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
       {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
       {page?.name === 'terms' && (

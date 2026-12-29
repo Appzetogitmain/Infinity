@@ -19,6 +19,7 @@ import { parse } from '../../utils/parse'
 import { recordAudit } from '../audit/audit'
 import { accountOf, requireAccount } from '../auth/accounts'
 import { staffOf } from '../auth/auth.routes'
+import { overCashLimit } from '../payments/captain-wallet'
 
 const dayOf = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null
 const toDriverDto = (driver: Driver & { account: Account }): DriverDto => ({
@@ -52,6 +53,9 @@ export async function readyDriver(accountId: string, job?: DriverJob) {
     throw new ApiError(403, 'You switched this service off. Turn it on under "My services" in your profile.', 'SERVICE_NOT_APPROVED')
   }
   if (!driver.isOnline) throw ApiError.conflict('Go online first.', 'DRIVER_OFFLINE')
+  if (job && (await overCashLimit([accountId])).length) {
+    throw ApiError.conflict('Hand in the cash you hold to get new jobs.', 'DRIVER_IN_DEBT')
+  }
   return driver
 }
 

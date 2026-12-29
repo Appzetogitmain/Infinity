@@ -85,7 +85,6 @@ export async function askDrivers(orderId: string) {
   const ids = near.map((driver) => driver.accountId)
   const busy = await db.taxiRide.findMany({ where: { liveDriverId: { in: ids } }, select: { liveDriverId: true } })
   const unavailable = new Set<string | null>([
-    ...(await inDebt(ids, settings)),
     ...busy.map((other) => other.liveDriverId),
     // Someone who refused or gave the ride back is never asked again. Someone who did not answer in time may be.
     ...ride.offers.filter((offer) => offer.status === 'rejected').map((offer) => offer.driverId),
@@ -120,18 +119,6 @@ export async function askDrivers(orderId: string) {
     },
   }))
   return chosen.length
-}
-
-/** Drivers who owe the platform more than allowed. They hand in the cash or add money first. */
-async function inDebt(ids: string[], { maxDriverDebtPaise }: TaxiSettings) {
-  if (!maxDriverDebtPaise || !ids.length) return []
-  const rows = await db.walletEntry.groupBy({
-    by: ['accountId'],
-    where: { accountId: { in: ids } },
-    _sum: { amountPaise: true },
-    having: { amountPaise: { _sum: { lt: -maxDriverDebtPaise } } },
-  })
-  return rows.map((row) => row.accountId)
 }
 
 /** What a driver can ask for: every step up to the maximum of the vehicle. */
@@ -233,9 +220,6 @@ async function assign(driverId: string, orderId: string, actorId: string, from: 
     // The reason is meant for the driver, not for the customer.
     throw isBid && error instanceof ApiError ? taken() : error
   })
-  if ((await inDebt([driverId], await getSettings())).length) {
-    throw isBid ? taken() : ApiError.conflict('Pay what you owe from cash rides first.', 'DRIVER_IN_DEBT')
-  }
   try {
     await changeOrderStatus({
       module, flow, id: orderId, to: 'accepted', actorId,

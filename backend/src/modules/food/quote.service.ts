@@ -106,8 +106,12 @@ export async function priceCart(customerId: string, cart: Cart) {
   const lines = await readLines(cart, settings, restaurant.priceIncludesGst)
   const itemsPaise = lines.reduce((sum, line) => sum + line.totalPaise, 0)
   if (itemsPaise > MAX_ORDER_PAISE) throw new ApiError(400, 'This order is too large. Please order less.', 'ORDER_TOO_LARGE')
-  const km = distanceKm(restaurant, cart.location)
-  const trip = priceTrip(settings.delivery, km)
+  const { isTakeaway, location } = cart
+  if (!isTakeaway && !location) throw ApiError.validation({ address: 'Choose where we should deliver.' })
+  const km = location ? distanceKm(restaurant, location) : 0
+  // Nobody carries a takeaway, so there is no trip to pay and nobody to tip.
+  const trip = isTakeaway ? { feePaise: 0, riderPaise: 0 } : priceTrip(settings.delivery, km)
+  const tipPaise = isTakeaway ? 0 : cart.tipPaise
 
   // Free when every item has free delivery, or when the order is near and big enough.
   const { freeDelivery, riderIncentive } = settings
@@ -132,16 +136,17 @@ export async function priceCart(customerId: string, cart: Cart) {
     deliveryPaise: isFree ? 0 : trip.feePaise,
     waivedDeliveryPaise: isFree ? trip.feePaise : 0,
     platformFeePaise: settings.platformFeePaise,
-    tipPaise: cart.tipPaise,
+    tipPaise,
     gstBps: settings.gstBps,
     platformFeeGstBps: settings.platformFeeGstBps,
   })
 
-  // The one rule of Global > Captain Commission, once it is saved. Until then, Food's own.
-  const captainPaise = captainPay.delivery
+  // The one rule of Global > Captain Commission, once it is saved. Until then, Food's own. A takeaway has no captain.
+  const deliveryPay = captainPay.delivery
     ? deliveryPayOf(captainPay.delivery, km, itemsPaise)
     : trip.riderPaise +
       (riderIncentive.isEnabled && itemsPaise >= riderIncentive.minOrderPaise ? share(itemsPaise, riderIncentive.bps) : 0)
+  const captainPaise = isTakeaway ? 0 : deliveryPay
   const radius = radiusOf(restaurant, settings.maxRadiusKm)
   const isApplied = Boolean(couponAnswer?.discountPaise)
 
@@ -151,7 +156,7 @@ export async function priceCart(customerId: string, cart: Cart) {
     distanceKm: km,
     problem:
       closedReason(restaurant) ||
-      (km > radius ? `This restaurant delivers up to ${radius} km. This address is ${km} km away.` : ''),
+      (!isTakeaway && km > radius ? `This restaurant delivers up to ${radius} km. This address is ${km} km away.` : ''),
     coupon: couponAnswer && { code: cart.couponCode, isApplied, message: couponAnswer.message },
   }
   return {
@@ -161,7 +166,7 @@ export async function priceCart(customerId: string, cart: Cart) {
     coupon: isApplied ? coupon : null,
     itemsPaise,
     /** The tip is all the driver's. The waived delivery fee is paid by the platform, not the driver. */
-    riderPayPaise: captainPaise + cart.tipPaise,
+    riderPayPaise: captainPaise + tipPaise,
     ...priced,
   }
 }

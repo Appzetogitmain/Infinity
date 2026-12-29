@@ -45,6 +45,8 @@ export function AdminPanel() {
       <Route path="categories" element={<ModuleToggles />} />
       {/* Brand & Contact is part of Business Setup now. */}
       <Route path="settings/brand-contact" element={<Navigate to="/admin/settings/business-setup" replace />} />
+      {/* Ride Commission is in the Taxi menu, as only rides use it. */}
+      <Route path="captains/ride-commission" element={<Navigate to="/admin/modules/mobility/pricing/rider-commission" replace />} />
       <Route path="customers" element={<Customers />} />
       <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
       {customerPages.map(([path, title, Content]) => (
@@ -77,12 +79,12 @@ export function AdminPanel() {
           }
         />
       ))}
-      {captainPages.map(([path, title, Content]) => (
+      {captainPages.map(([path, title, Content, eyebrow = 'Captain Management']) => (
         <Route
           key={path}
           path={path}
           element={
-            <AdminPage key={path} eyebrow="Captain Management" title={title}>
+            <AdminPage key={path} eyebrow={eyebrow} title={title}>
               <Content />
             </AdminPage>
           }

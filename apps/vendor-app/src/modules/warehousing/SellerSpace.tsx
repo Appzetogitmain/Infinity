@@ -10,7 +10,7 @@ import { api, photoUrl } from '../../api'
 import { Box, Button, Card, Choices, Empty, Failed, Fill, Input, Link, Loading, Page, Row, SearchBox, Sheet, Strong, Tag, Text, Thumb, useSay } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { Bar, Fact, Figures, Result, RowCard, Section, Stepper, Timeline } from './look'
-import { dayFromNow, maskDay, newId, niceDay, niceTime, rupees, toDay, unitName, unitsOf, WEB } from './model'
+import { binsOf, dayFromNow, maskDay, newId, niceDay, niceTime, rupees, toDay, unitName, unitsOf, WEB } from './model'
 import { sellerPath, StatusTag, useAct, useBack, WordsSheet } from './parts'
 import type { Open } from './Seller'
 import { eventsOf } from './SellerGoods'
@@ -157,7 +157,7 @@ export function ContractPage({ id, onBack, onOpen }: { id: string; onBack: () =>
       {contract.entryReport && <Card title="Condition of the space">{contract.entryReport.map(({ item, condition, note }) => { const end = contract.exitReport?.find((one) => one.item === item); return <Fact key={item} label={note ? `${item} (${note})` : item} value={end ? `${conditionNames[condition]} → ${conditionNames[end.condition]}${end.note ? `, ${end.note}` : ''}` : conditionNames[condition]} /> })}</Card>}
       {usage.length > 0 && (
         <Card title="Bins you use">
-          {usage.slice(0, 7).map((one) => <Row key={one.day}><Fill><Fact label={niceDay(one.day)} value={`${one.binsUsed} bins · ${one.items.toLocaleString('en-IN')} items`} /><Bar label={`${one.binsUsed} bins`} of={Math.max(...usage.map(({ binsUsed }) => binsUsed), 1)} value={one.binsUsed} /></Fill></Row>)}
+          {usage.slice(0, 7).map((one) => <Row key={one.day}><Fill><Fact label={niceDay(one.day)} value={`${binsOf(one.binsUsed)} · ${one.items.toLocaleString('en-IN')} items`} /><Bar label={`${one.binsUsed} bins`} of={Math.max(...usage.map(({ binsUsed }) => binsUsed), 1)} value={one.binsUsed} /></Fill></Row>)}
         </Card>
       )}
       <Section title="What happened" />

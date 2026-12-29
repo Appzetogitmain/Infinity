@@ -182,7 +182,7 @@ export async function supplierPage(id: string): Promise<B2bSupplierPage> {
 
 export async function home(): Promise<B2bHome> {
   const newest = { ...shownProduct, isFeatured: false }
-  const [{ sections }, shownBanners, shownCategories, featured, fresh, verified] = await Promise.all([
+  const [{ sections, texts }, shownBanners, shownCategories, featured, fresh, verified] = await Promise.all([
     getSettings(),
     banners(true),
     categories(true),
@@ -191,6 +191,7 @@ export async function home(): Promise<B2bHome> {
     suppliers({ q: '' }, 10),
   ])
   return {
+    texts,
     sections: sections.filter(({ isShown }) => isShown),
     banners: shownBanners,
     categories: shownCategories,

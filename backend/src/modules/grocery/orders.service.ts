@@ -19,6 +19,7 @@ import { logger } from '@/config/logger'
 import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
+import { postDelivery } from '@/core/payments/captain-wallet'
 import { postEntry } from '@/core/payments/wallet'
 import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Account, Prisma } from '@/generated/prisma/client'
@@ -386,7 +387,11 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
       if (isUnpaid(payment) && !isCancelled(to)) throw ApiError.conflict('The customer has not paid this order yet.', 'NOT_PAID')
       const { couponCode, cashbackPaise } = row.bill as Partial<Bill>
       if (to === 'delivered') {
-        await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'paid' } })
+        const done = await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'paid' } })
+        if (driverId) {
+          const cashPaise = done.paymentMethod === 'cash' ? Number(order.totalPaise) : 0
+          await postDelivery(tx, { driverId, orderId: id, payPaise: done.riderPayPaise, cashPaise })
+        }
         if (cashbackPaise) {
           await postEntry(tx, {
             accountId: order.customerId,

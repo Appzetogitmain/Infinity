@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { CheckCircle2, CreditCard, Eye, XCircle } from 'lucide-react'
+import { Eye } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
-import { EXPORT_ROWS, gatewayStatusSchema, orderReportSchema, type OrderReportRow } from '@shared/contracts/food/finance'
-import { Cell, IconButton, Panel, Pill, PillTabs, SearchBox, TableCard, Toolbar, type Tone } from '../../../admin/look'
+import { EXPORT_ROWS, orderReportSchema, type OrderReportRow } from '@shared/contracts/food/finance'
+import { Cell, IconButton, Pill, PillTabs, SearchBox, TableCard, Toolbar, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
-import { useLoad } from '../../../shell/useLoad'
 import { api, dateTime, Note, rupees, Two, words } from './parts'
 import { BillWindow, ExportMenu, Fresh, PAGE_ROWS, Pages, paymentTypes, useAnswer, usePage, usePeriod, useSearch, withQuery } from './reportParts'
 
@@ -109,52 +108,3 @@ export const OfflinePaymentsPage = () => (
 export const RefundedPaymentsPage = () => (
   <PaymentList title="Refunded Payments" only="refunded" note="Orders whose payment was given back to the customer." />
 )
-
-/* ---------- The payment gateway ---------- */
-
-const fetchGateway = () => api('/payment-gateway', gatewayStatusSchema)
-
-const Saved = ({ label, isSaved }: { label: string; isSaved: boolean }) => (
-  <li className="flex items-center justify-between gap-4 py-4">
-    <span className="font-medium text-slate-700">{label}</span>
-    <Pill tone={isSaved ? 'green' : 'amber'}>
-      {isSaved ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
-      {isSaved ? 'Saved' : 'Not saved'}
-    </Pill>
-  </li>
-)
-
-/** What is set up, read-only. The keys are changed, and seen, in the developer panel only. */
-export function PaymentGatewayPage() {
-  return (
-    <LoadState {...useLoad(fetchGateway)}>
-      {(gateway) => (
-        <div className="space-y-6">
-          <Panel
-            title="Razorpay"
-            note="Keys are kept in the developer panel, on its Keys page. Here you only see whether they are saved."
-            action={<Pill tone={gateway.mode === 'live' ? 'green' : 'blue'}>{gateway.mode === 'live' ? 'Live mode' : 'Test mode'}</Pill>}
-          >
-            {gateway.canRead ? (
-              <ul className="divide-y divide-slate-100 text-sm">
-                <Saved label="Key ID" isSaved={gateway.hasKeyId} />
-                <Saved label="Key secret" isSaved={gateway.hasKeySecret} />
-                <Saved label="Webhook secret" isSaved={gateway.hasWebhookSecret} />
-              </ul>
-            ) : (
-              <p className="text-sm text-rose-700">The server cannot keep keys yet: its encryption key is not set. Ask your developer.</p>
-            )}
-          </Panel>
-          <Panel title="Online payments">
-            <p className="flex items-center gap-3 text-sm text-slate-600">
-              <CreditCard className="size-5 shrink-0 text-slate-400" />
-              {gateway.onlineOrders
-                ? `${gateway.onlineOrders.toLocaleString('en-IN')} Food orders have been paid online.`
-                : 'No Food order has been paid online yet: customers pay in cash on delivery. Saving the keys does not change that by itself.'}
-            </p>
-          </Panel>
-        </div>
-      )}
-    </LoadState>
-  )
-}

@@ -6,6 +6,8 @@ import {
   withdrawMethodSchema,
   type AdminWithdrawalDto,
   type listWithdrawalsSchema,
+  type SellerPayment,
+  type SellerSettlement,
   type SellerWithdrawalSettings,
   type StoreBalance,
   type WithdrawalDto,
@@ -19,7 +21,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { Prisma, type GroceryWithdrawal, type GroceryWithdrawMethod } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { amountProblem, openStatuses, readDetails, statusesBefore, storeBalance } from './withdrawals'
+import { amountProblem, openStatuses, paymentProblem, readDetails, statusesBefore, storeBalance } from './withdrawals'
 
 /**
  * A seller asks to be paid what is due to a store, and an admin answers.
@@ -189,6 +191,9 @@ export async function cancel(storeId: string, accountId: string, id: string) {
 
 /* ---------- Admin ---------- */
 
+/** A payment an admin wrote down: the admin is both who asked for it and who paid it. */
+const isRecorded = (row: GroceryWithdrawal) => row.paidBy === row.requestedBy
+
 async function toAdminDtos(rows: GroceryWithdrawal[]): Promise<AdminWithdrawalDto[]> {
   const storeIds = [...new Set(rows.map((row) => row.storeId))]
   const [stores, staff, balances] = await Promise.all([
@@ -208,12 +213,16 @@ async function toAdminDtos(rows: GroceryWithdrawal[]): Promise<AdminWithdrawalDt
     storePhone: storeOf.get(row.storeId)?.phone ?? '',
     duePaise: balances.get(row.storeId)?.duePaise ?? 0,
     decidedByName: (row.decidedBy && nameOf.get(row.decidedBy)) || '',
+    isRecorded: isRecorded(row),
   }))
 }
 const adminDto = async (id: string) => (await toAdminDtos([await db.groceryWithdrawal.findUniqueOrThrow({ where: { id } })]))[0]!
 
-export const list = async ({ status }: z.infer<typeof listWithdrawalsSchema>) =>
-  toAdminDtos(await db.groceryWithdrawal.findMany({ where: { status }, orderBy: { createdAt: 'desc' }, take: ADMIN_ROWS }))
+/** The requests of sellers. Payments an admin wrote down are in the history of Seller Settlements. */
+export async function list({ status }: z.infer<typeof listWithdrawalsSchema>) {
+  const rows = await db.groceryWithdrawal.findMany({ where: { status }, orderBy: { createdAt: 'desc' }, take: ADMIN_ROWS })
+  return toAdminDtos(rows.filter((row) => !isRecorded(row)))
+}
 
 /** Approves a request, or rejects it with a reason the seller will read. Neither moves money. */
 async function decide(id: string, staffId: string, to: 'approved' | 'rejected', rejectionReason = '') {
@@ -228,6 +237,77 @@ async function decide(id: string, staffId: string, to: 'approved' | 'rejected', 
 }
 export const approve = (id: string, staffId: string) => decide(id, staffId, 'approved')
 export const reject = (id: string, staffId: string, reason: string) => decide(id, staffId, 'rejected', reason)
+
+/* ---------- Settlements: what each store is owed, and payments an admin writes down ---------- */
+
+/** Every store that has delivered an order or has been paid. The most owed comes first. */
+export async function settlements(): Promise<SellerSettlement[]> {
+  const [delivered, paid, open] = await Promise.all([
+    db.$queryRaw<{ id: string; orders: number }[]>`
+      SELECT g.store_id AS "id", COUNT(*)::int AS "orders"
+      FROM grocery_orders g JOIN orders o ON o.id = g.order_id
+      WHERE o.module = 'grocery' AND o.status = 'delivered'
+      GROUP BY g.store_id`,
+    db.groceryWithdrawal.groupBy({ by: ['storeId'], where: { status: 'paid' } }),
+    db.groceryWithdrawal.groupBy({ by: ['storeId'], where: { status: { in: openStatuses } }, _sum: { amountPaise: true } }),
+  ])
+  const ordersOf = new Map(delivered.map((row) => [row.id, row.orders]))
+  const ids = [...new Set([...ordersOf.keys(), ...paid.map((row) => row.storeId)])]
+  const [stores, balances] = await Promise.all([
+    db.groceryStore.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, phone: true } }),
+    balancesOf(db, ids),
+  ])
+  const waitingOf = new Map(open.map((row) => [row.storeId, row._sum.amountPaise ?? 0]))
+  return stores
+    .map((store) => ({ ...store, ...balances.get(store.id)!, orders: ordersOf.get(store.id) ?? 0, waitingPaise: waitingOf.get(store.id) ?? 0 }))
+    .sort((a, b) => b.duePaise - a.duePaise || a.name.localeCompare(b.name))
+}
+
+/** Money paid to a store, by request or written down by an admin, reversed ones too. The newest first. */
+export const paymentsOf = async (storeId: string) =>
+  toAdminDtos(await db.groceryWithdrawal.findMany({ where: { storeId, paidAt: { not: null } }, orderBy: { paidAt: 'desc' }, take: OWN_ROWS }))
+
+const methodNames: Record<SellerPayment['method'], string> = { bank: 'Bank transfer', upi: 'UPI', cash: 'Cash' }
+
+/** A payment made outside the app without a request. It is kept as a paid request, so it counts like any other. */
+export async function recordPayment(storeId: string, staffId: string, { id, amountPaise, method, reference, note }: SellerPayment) {
+  const isNew = await db.$transaction(async (tx) => {
+    // The same lock as asking and paying, so the same money is never paid twice.
+    await lock(tx, storeId)
+    const before = await tx.groceryWithdrawal.findUnique({ where: { id } })
+    if (before) {
+      if (before.storeId !== storeId) throw ApiError.conflict('Close this window and try again.', 'WITHDRAWAL_MOVED')
+      return false
+    }
+    if (!(await tx.groceryStore.count({ where: { id: storeId } }))) throw ApiError.notFound('Seller')
+    if (await countOpen(tx, storeId)) {
+      throw ApiError.conflict('This seller has a request waiting. Answer it in Withdrawal Requests first.', 'WITHDRAWAL_WAITING')
+    }
+    const problem = paymentProblem(amountPaise, (await balanceOf(tx, storeId)).duePaise)
+    if (problem) throw ApiError.validation({ amountPaise: problem })
+    const now = new Date()
+    await tx.groceryWithdrawal.create({
+      data: {
+        id, storeId, amountPaise, note, reference, status: 'paid', payTo: { method: methodNames[method], details: [] },
+        requestedBy: staffId, decidedBy: staffId, decidedAt: now, paidBy: staffId, paidAt: now,
+      },
+    })
+    return true
+  })
+  if (isNew) await recordAudit(staffId, 'grocery.seller_payment.record', entity, id, { storeId, amountPaise, method, reference })
+}
+
+/** Takes back a payment an admin wrote down by mistake. A seller's own request keeps its answer. */
+export async function reversePayment(id: string, staffId: string, reason: string) {
+  const row = await db.groceryWithdrawal.findUnique({ where: { id } })
+  if (!row || !isRecorded(row)) throw ApiError.notFound('Payment')
+  await db.$transaction(async (tx) => {
+    await lock(tx, row.storeId)
+    const { count } = await tx.groceryWithdrawal.updateMany({ where: { id, status: 'paid' }, data: { status: 'rejected', rejectionReason: reason } })
+    if (!count) throw ApiError.conflict('This payment was already reversed.', 'WITHDRAWAL_MOVED')
+  })
+  await recordAudit(staffId, 'grocery.seller_payment.reverse', entity, id, { storeId: row.storeId, amountPaise: row.amountPaise, reason })
+}
 
 /** The admin has paid the seller outside the app. From here on the amount counts as paid to the store. */
 export async function pay(id: string, staffId: string, reference: string) {

@@ -53,6 +53,16 @@ export const withdrawalAdminRoutes = Router()
     '/withdrawal-settings',
     send((req, res) => withdrawals.saveSettings(parse(c.sellerWithdrawalSettingsSchema, req.body), staff(res)))
   )
+  .get('/settlements', send(() => withdrawals.settlements()))
+  .get('/settlements/:storeId', send((req) => withdrawals.paymentsOf(shop(req))))
+  .post(
+    '/settlements/:storeId',
+    send((req, res) => withdrawals.recordPayment(shop(req), staff(res), parse(c.sellerPaymentSchema, req.body)), 201)
+  )
+  .post(
+    '/seller-payments/:id/reverse',
+    send((req, res) => withdrawals.reversePayment(id(req), staff(res), parse(c.rejectWithdrawalSchema, req.body).reason))
+  )
   .get('/withdraw-methods', send(() => withdrawals.methods()))
   .post('/withdraw-methods', send((req, res) => withdrawals.saveMethod(null, staff(res), methodBody(req)), 201))
   .put('/withdraw-methods/:id', send((req, res) => withdrawals.saveMethod(id(req), staff(res), methodBody(req))))

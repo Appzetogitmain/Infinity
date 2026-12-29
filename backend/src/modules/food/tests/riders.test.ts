@@ -3,11 +3,12 @@ import { db } from '@/config/database'
 import { assertTransition } from '@/core/orders/order-flow'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { releaseFlow, waitingForDriver } from '../food.flow'
-import { accept, changeStatus, driverScope, offers, release, resend, restaurantScope } from '../orders.service'
+import { accept, changeStatus, driverScope, follow, offers, release, resend, restaurantScope } from '../orders.service'
 import { askPartners, closePartners } from '../push'
 
 vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeRestaurant: vi.fn(), tellRestaurant: vi.fn() }))
 vi.mock('@/config/logger', () => ({ logger: { info: vi.fn() } }))
+vi.mock('@/core/location/route', () => ({ cityMinutes: () => 7, measureRoute: vi.fn(async () => ({ meters: 1, minutes: 9, polyline: '' })) }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
   readyDriver: async () => ({ vehicleType: 'scooter', latitude: 22.72, longitude: 75.86, locatedAt: new Date() }),
@@ -19,7 +20,7 @@ vi.mock('@/config/database', () => {
   const db = {
     foodOrder: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), updateMany: vi.fn() },
     order: { findUniqueOrThrow: vi.fn() },
-    driver: { findMany: async () => [] },
+    driver: { findMany: async () => [], findUnique: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: (run: (tx: unknown) => unknown) => run(db),
   }
@@ -130,5 +131,35 @@ describe('giving an order back', () => {
       return {} as never
     })
     await expect(changeStatus(driverScope('rider'), 'o7', { to: 'picked_up' })).rejects.toMatchObject({ code: 'NOT_ALLOWED' })
+  })
+})
+
+describe('following an order', () => {
+  const onItsWay = (status: string, driverId: string | null) => ({
+    ...order(`way-${status}`, status, driverId),
+    address: { location: { latitude: 22.7, longitude: 75.8 } },
+    cancelPolicy: {},
+    distanceKm: 5,
+    restaurant: { latitude: 22.72, longitude: 75.86, name: 'Kitchen', prepMinutes: 90 },
+  })
+  const riderAt = (minutesAgo: number) =>
+    vi.mocked(db.driver.findUnique).mockResolvedValue({ latitude: 22.71, longitude: 75.85, locatedAt: new Date(Date.now() - minutesAgo * 60_000) } as never)
+
+  it('tells the customer where the rider is and is going', async () => {
+    riderAt(1)
+    holds(onItsWay('preparing', 'rider'))
+    expect((await follow('asha', 'a')).track).toMatchObject({ leg: 'to_restaurant', minutes: 42, rider: { latitude: 22.71 }, road: '' })
+    holds(onItsWay('picked_up', 'rider'))
+    expect((await follow('asha', 'b')).track).toMatchObject({ leg: 'to_customer', minutes: 7 })
+    // Only their own order is looked for.
+    expect(db.foodOrder.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { AND: [{ order: { customerId: 'asha' } }, { orderId: 'b' }] } }))
+  })
+
+  it('hides an old position, and says nothing once the order is finished', async () => {
+    riderAt(11)
+    holds(onItsWay('preparing', 'rider'))
+    expect((await follow('asha', 'c')).track).toMatchObject({ leg: 'to_restaurant', rider: null, road: '' })
+    holds(onItsWay('delivered', 'rider'))
+    expect((await follow('asha', 'd')).track).toBeNull()
   })
 })

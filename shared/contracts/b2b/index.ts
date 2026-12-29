@@ -194,6 +194,20 @@ const startSections: z.infer<typeof sectionSchema>[] = [
   { key: 'newest', title: 'New Arrivals', isShown: true },
 ]
 
+/** The words of the app's first page that are not the title of a section. An empty one is not shown. */
+export const b2bHomeTextsSchema = z.object({
+  title: words(40).min(1, 'Enter a title for the B2B page.').default('B2B Procurement'),
+  subtitle: words(80).default('Buy in bulk from verified suppliers'),
+  searchHint: words(60).default('Search products, brands and suppliers'),
+  /** Under the search: a shield, a receipt and a coupon. */
+  trust: z.tuple([words(24), words(24), words(24)]).default(['Verified suppliers', 'GST invoice', 'Bulk prices']),
+  bannerButton: words(20).default('Shop now'),
+  rfqText: words(200).default('Tell us what you need. Suppliers send their price, and you compare and negotiate.'),
+  rfqButton: words(30).min(1, 'Enter the name of the quotation button.').default('Request quotations'),
+})
+export type B2bHomeTexts = z.infer<typeof b2bHomeTextsSchema>
+export const b2bStartTexts = b2bHomeTextsSchema.parse({})
+
 export const b2bSettingsSchema = z.object({
   /** Infinity's share of the goods, without GST and freight. */
   commissionPercent: z.number().min(0).max(50).default(5),
@@ -213,6 +227,7 @@ export const b2bSettingsSchema = z.object({
     .array(sectionSchema)
     .refine((list) => new Set(list.map(({ key }) => key)).size === b2bHomeSections.length, 'Every section must be in the list once.')
     .default(startSections),
+  texts: b2bHomeTextsSchema.default(b2bStartTexts),
 })
 export type B2bSettings = z.infer<typeof b2bSettingsSchema>
 
@@ -221,6 +236,7 @@ export const b2bConfigSchema = b2bSettingsSchema.pick({ onlineEnabled: true, ban
 export type B2bConfig = z.infer<typeof b2bConfigSchema>
 
 export const b2bHomeSchema = z.object({
+  texts: b2bHomeTextsSchema.default(b2bStartTexts),
   sections: z.array(sectionSchema),
   banners: z.array(b2bBannerSchema),
   categories: z.array(b2bCategorySchema),

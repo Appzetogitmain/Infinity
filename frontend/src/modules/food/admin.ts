@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
-import { IndianRupee,
-  Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
-  Megaphone, ShoppingBag, Store, Utensils, UtensilsCrossed, Wallet,
+import {
+  Activity, Banknote, Bike, ChartNoAxesCombined, CreditCard, HandCoins, LayoutDashboard, Map,
+  Megaphone, Percent, ReceiptText, ShoppingBag, Store, Undo2, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
@@ -22,8 +22,8 @@ import { DriversPage, DriverRequestsPage } from './admin/Drivers'
 import { AddonsPage, CombosPage, FoodApprovalsPage, ItemsPage, StockPage, Store99Page, VariantsPage } from './admin/Menu'
 import { ExpensesPage, OrderReportPage, TransactionHistoryPage } from './admin/OrderReports'
 import { AllOrdersPage, AssignmentsPage, DeliveredOrdersPage, DeliveryHistoryPage, PendingOrdersPage } from './admin/Orders'
-import { OfflinePaymentsPage, PaymentGatewayPage, PaymentsPage, RefundedPaymentsPage } from './admin/Payments'
-import { CashCollectionPage, CashReconciliationPage, DriverSettlementsPage, RestaurantSettlementsPage } from './admin/Payouts'
+import { OfflinePaymentsPage, PaymentsPage, RefundedPaymentsPage } from './admin/Payments'
+import { CashReconciliationPage, RestaurantSettlementsPage } from './admin/Payouts'
 import {
   BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage,
   PaymentsOverviewPage, RestaurantSalesPage, RevenuePage, TaxPage,
@@ -58,8 +58,6 @@ export const foodCaptainPages = {
   orderHelp: supportPage({ module: 'food', kind: 'order_help', title: 'Order Help Requests' }),
   history: DeliveryHistoryPage,
   performance: PerformancePage,
-  cash: CashCollectionPage,
-  settlements: DriverSettlementsPage,
 }
 
 /** Shown in Global > Notifications: one message can go to everyone in the app. */
@@ -90,9 +88,9 @@ export const foodAdmin: ModuleAdmin = {
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
-    ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
-    ['DELIVERY FEE MANAGEMENT', ['User Side']],
-    ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
+    ['RESTAURANT MANAGEMENT', ['Restaurants', 'Delivery Zones']],
+    ['FINANCE & SETTLEMENTS', ['Restaurant Commissions', 'Platform Rates & Fees', 'User Side Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
+    ['TRANSACTION MANAGEMENT', ['Payments Overview', 'All Payments', 'Offline Payments', 'Refunded Payments', 'Finance Overview', 'Cash Reconciliation']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
   ],
@@ -105,7 +103,18 @@ export const foodAdmin: ModuleAdmin = {
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
-    { slug: 'delivery-fee/user', label: 'User Side', icon: IndianRupee, Content: UserDeliveryFeePage },
+    { slug: 'restaurants/commission', label: 'Restaurant Commissions', icon: Percent, Content: CommissionPage },
+    { slug: 'fee-settings', label: 'Platform Rates & Fees', icon: ReceiptText, Content: FeeSettingsPage },
+    { slug: 'delivery-fee/user', label: 'User Side Delivery Fee', icon: Bike, Content: UserDeliveryFeePage },
+    { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', icon: Wallet, Content: RestaurantSettlementsPage },
+    { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', icon: HandCoins, Content: WithdrawalRequestsPage },
+    { slug: 'zone-setup', label: 'Delivery Zones', icon: Map, Content: DeliveryZonesPage },
+    { slug: 'payments/overview', label: 'Payments Overview', icon: CreditCard, Content: PaymentsOverviewPage },
+    { slug: 'payments/all', label: 'All Payments', icon: ReceiptText, Content: PaymentsPage },
+    { slug: 'payments/offline', label: 'Offline Payments', icon: Banknote, Content: OfflinePaymentsPage },
+    { slug: 'payments/refunded', label: 'Refunded Payments', icon: Undo2, Content: RefundedPaymentsPage },
+    { slug: 'finance', label: 'Finance Overview', icon: Wallet, Content: FinanceOverviewPage },
+    { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', icon: HandCoins, Content: CashReconciliationPage },
   ],
   groups: [
     {
@@ -131,7 +140,6 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'restaurants/joining-request', label: 'Joining Requests', Content: RestaurantRequestsPage },
         { slug: 'restaurants/document-reviews', label: 'Document Reviews', Content: DocumentReviewsPage },
         { slug: 'restaurants/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
-        { slug: 'restaurants/commission', label: 'Commission Rates', Content: CommissionPage },
         { slug: 'support/reviews', label: 'Ratings & Reviews', Content: ReviewsPage },
       ],
     },
@@ -160,30 +168,6 @@ export const foodAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Payments',
-      icon: CreditCard,
-      pages: [
-        connected('payments/overview', 'Overview', PaymentsOverviewPage),
-        connected('payments/all', 'All Payments', PaymentsPage),
-        connected('payments/offline', 'Offline Payments', OfflinePaymentsPage),
-        connected('payments/refunded', 'Refunded Payments', RefundedPaymentsPage),
-        { slug: 'platform-settings/integrations', label: 'Payment Gateway Settings', Content: PaymentGatewayPage },
-      ],
-    },
-    {
-      label: 'Finance & Settlements',
-      icon: Wallet,
-      pages: [
-        connected('finance', 'Overview', FinanceOverviewPage),
-        { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', Content: RestaurantSettlementsPage },
-        { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', Content: WithdrawalRequestsPage },
-        { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', Content: CashReconciliationPage },
-        { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
-        { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },
-        { slug: 'transaction-report', label: 'Transaction History', Content: TransactionHistoryPage },
-      ],
-    },
-    {
       label: 'Marketing & Promotions',
       icon: Megaphone,
       pages: [
@@ -191,14 +175,6 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'coupons', label: 'Coupons & Discounts', Content: CouponsPage },
         { slug: 'cashback', label: 'Cashback Offers', Content: CashbackPage },
         { slug: 'referral-settings', label: 'Refer & Earn', Content: ReferralPage },
-      ],
-    },
-    {
-      label: 'Zones & Pricing',
-      icon: Map,
-      pages: [
-        { slug: 'zone-setup', label: 'Delivery Zones', Content: DeliveryZonesPage },
-        { slug: 'fee-settings', label: 'Platform Fees & Limits', Content: FeeSettingsPage },
       ],
     },
     {
@@ -212,7 +188,9 @@ export const foodAdmin: ModuleAdmin = {
         connected('reports/delivery', 'Delivery Performance', DeliveryReportPage),
         connected('reports/customers', 'Customer Analytics', CustomerReportPage),
         { slug: 'expense-report', label: 'Expense Reports', Content: ExpensesPage },
-        { slug: 'tax-report', label: 'Tax Reports', Content: TaxPage },
+        { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
+        { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },
+        { slug: 'transaction-report', label: 'Transaction History', Content: TransactionHistoryPage },
       ],
     },
   ],

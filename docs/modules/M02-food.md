@@ -54,8 +54,10 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 - Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
 - The restaurant page: the name and details on plain white without the cover photo, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
 - The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.
-- Coupon, note, cutlery and the full bill from the server. The server can take a tip, but the app does not ask for one. Payment is cash on delivery.
-- Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
+- Delivery, or takeaway: the customer collects the food, and the restaurant marks the order as delivered.
+- Coupon, note, cutlery and the full bill from the server. The server can take a tip, but the app does not ask for one. Payment is online (Razorpay, through the wallet), from the wallet or cash on delivery.
+- Order tracking (`Track.tsx`): a grey map with the rider on the road, and a card with the state, the minutes left and the rider. Pulling the card or the page down stretches the map, scrolling down shrinks it, and it settles in one of the two. The map itself is moved and zoomed with the fingers. The page asks the server every 10 seconds. Also the delivery code, calling the restaurant or driver, and cancelling (behind the three dots). A takeaway has no rider: the map shows the restaurant, with a button for directions, the order number to say there and the minutes until the food is ready. A finished order has a page without a map, with the rating and "Order again".
+- `GET /orders/:id` gives the customer `track` while the order is not finished: the last place of the rider (not older than 10 minutes), the leg, the road and the minutes left. The road is asked from Google once per leg, and again only when the rider leaves it, at most six times (`track.ts`).
 - Addresses and the cart are saved on the phone only. The first address is the place on the home page of the app: where the phone is, or what the customer picked there.
 
 **Admin panel** (`frontend/src/modules/food/admin`). All pages work with the API, except "Application Support Deposit", which shows the "Screen only" notice because nobody has said what it is for. These pages save, but what they save has no effect yet:
@@ -76,10 +78,10 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 - "Banners & Sliders", "Item Brands", "Store 99" and "Ratings & Reviews" work. An admin adds banners (a picture from their computer, the words on it and what a tap opens), makes brands and puts dishes under them, marks dishes for the 99 Store or as recommended, and hides a review, which also takes it out of the restaurant's rating. The words on a banner need migration `20261224170000_food_banner_words`. Customers read active brands at `/brands`.
 - Reports count delivered orders and show what was earned. That does not go down when someone is paid: paid and due amounts are on the settlement pages.
-- "Restaurant Settlements", "Delivery Partner Settlements", "Cash Collection" and "Cash Reconciliation" work. They need migration `20261224200000_food_payouts`. The app moves no money: an admin pays a restaurant, or takes a driver's cash, outside it and records that here.
+- "Restaurant Settlements" and "Cash Reconciliation" work. They need migration `20261224200000_food_payouts`. The app moves no money: an admin pays a restaurant outside it and records that here.
   - A restaurant is due what its delivered orders earned (`restaurantPaise`) less the payouts recorded.
-  - A driver takes the customer's cash and keeps the trip pay, with the tip, out of it. Cash in hand is cash collected − trip pay − cash handed in + payouts. When that is below zero the cash did not cover the trip pay, and the difference is due to the driver.
-  - A payout cannot be more than what is due, and a collection not more than the cash in hand, unless the admin allows more and writes a note.
+  - A captain's cash and pay are not here: a delivered order books both into the captain wallet (Global > Captain Wallet).
+  - A payout cannot be more than what is due, unless the admin allows more and writes a note.
   - Entries (`food_payouts`) are never changed or deleted. A wrong one is taken back by a new entry with the same amount below zero, once.
   - Cash Reconciliation shows, for a range of days in Indian time, the orders delivered, cash collected, cash handed in, payouts and the platform's share, day by day, and how everyone stood when the last day ended.
 - Customers can be seen but not blocked here, because the account belongs to the whole app.
@@ -111,7 +113,7 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 - The server reads every price from the menu. The app sends the total the customer saw, and the order is refused if it changed.
 - New items and add-ons wait for an admin. A change to an approved one also waits, and the approved version is sold until then. In stock and out of stock works at once.
 - An approved restaurant cannot change its name, address or licence numbers itself.
-- GST is worked out on the price before the coupon. Commission is charged on the food without GST. Only the total is rounded to a whole rupee.
+- GST is worked out on the price before the coupon. Commission is charged on the food without GST. Nothing is rounded to a whole rupee: the total has its paise.
 - Coupons are made by the admin and paid for by the platform.
 - Commission, driver pay and cancellation rules are copied onto each order, so a later change does not affect it.
 - Distance is an estimate: a straight line × 1.4. Road distance needs `core/location`.
@@ -130,10 +132,10 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 
 **Not built yet**
 
-- Online payment, wallet and refunds. Orders are cash on delivery. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
-- Drivers asking for a payout themselves, and a limit on the cash a driver may hold.
+- A refund to the card or UPI: a cancelled order that was paid goes back to the wallet. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
 - Push notifications. The apps must ask for new orders.
-- Surge fees, live tracking, search by dish filters.
+- Surge fees, search by dish filters.
+- After ordering: chat with the rider, new delivery instructions, another address, and paying a cash order online.
 - Combos in the app, buy one get one, free gifts, scheduled and party orders.
 - Pickup, catering and tiffin plans. Of dining: choosing one table, a deposit, offers on the bill, ordering dishes at the table, and showing the words of the reviews to customers.
 - Taking an accepted order back from a driver.

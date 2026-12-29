@@ -86,7 +86,12 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const NarrowIcon = activeModule ? lookOf(activeModule.id).icon : Settings
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
-    ? [{ heading: '', entries: links }, ...sections.map((section) => ({ heading: section.heading, entries: section.links }))]
+    ? [
+        { heading: '', entries: links },
+        ...sections.map(({ heading, links: pages, closedIcon }) =>
+          closedIcon ? { heading: '', entries: [{ label: heading, icon: closedIcon, items: pages }] } : { heading, entries: pages }
+        ),
+      ]
     : admin
       ? moduleSections(admin, activeModule.name)
       : [{ heading: '', entries: [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }] }]
@@ -263,7 +268,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
           </div>
         )}
         {shown.map(({ heading, entries }, index) => (
-          <div key={heading || 'top'} className={index ? 'mt-4 border-t border-neutral-800/60 pt-4' : ''}>
+          <div key={heading || entries[0]?.label} className={index ? 'mt-4 border-t border-neutral-800/60 pt-4' : ''}>
             {!narrow && heading && <p className="mb-2 px-3 py-2 text-base font-semibold text-neutral-300">{heading}</p>}
             <div className="space-y-0.5">
               {entries.map((entry) => ('items' in entry ? renderGroup(entry) : renderLink(entry)))}

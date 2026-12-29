@@ -67,7 +67,7 @@ const moneyCards = ({ money }: FoodDashboard, period: string): Metric[] => [
   { title: 'Commission earned', value: rupees(money.commissionPaise), helper: `From restaurants: ${period}`, icon: ArrowUpRight, colour: 'indigo', to: `${home}/restaurants/commission` },
   { title: 'Delivery fee (from users)', value: rupees(money.deliveryPaise), helper: `Customer paid delivery: ${period}`, icon: Truck, colour: 'blue', to: `${home}/transaction-report` },
   { title: 'Platform fee', value: rupees(money.platformFeePaise), helper: `Platform service fees: ${period}`, icon: CreditCard, colour: 'purple', to: `${home}/fee-settings` },
-  { title: 'GST', value: rupees(money.gstPaise), helper: `Total tax collected: ${period}`, icon: Receipt, colour: 'orange', to: `${home}/tax-report` },
+  { title: 'GST', value: rupees(money.gstPaise), helper: `Total tax collected: ${period}`, icon: Receipt, colour: 'orange', to: `${home}/finance/tax` },
   { title: 'Delivery net', value: rupees(money.deliveryPaise - money.riderPayPaise), helper: `Delivery fee after rider pay: ${period}`, icon: Truck, colour: 'cyan', to: `${home}/transaction-report` },
   { title: 'Platform Total', value: rupees(money.platformPaise), helper: 'What is left after restaurants and riders, GST included', icon: IndianRupee, colour: 'emerald', to: `${home}/transaction-report` },
 ]

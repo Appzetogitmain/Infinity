@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import {
-  Activity, Bike, ChartNoAxesCombined, CreditCard, HandCoins, LayoutDashboard, Map,
-  Megaphone, Percent, ReceiptText, ShoppingBag, Store, Utensils, UtensilsCrossed, Wallet,
+  Activity, Banknote, Bike, ChartNoAxesCombined, CreditCard, HandCoins, LayoutDashboard, Map,
+  Megaphone, Percent, ReceiptText, ShoppingBag, Store, Undo2, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
@@ -90,7 +90,7 @@ export const foodAdmin: ModuleAdmin = {
     ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Delivery Zones']],
     ['FINANCE MANAGEMENT', ['Restaurant Commissions', 'Platform Rates & Fees', 'User Side Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
-    ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
+    ['TRANSACTION MANAGEMENT', ['Payments Overview', 'All Payments', 'Offline Payments', 'Refunded Payments', 'Finance Overview', 'Cash Reconciliation']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
   ],
@@ -109,6 +109,12 @@ export const foodAdmin: ModuleAdmin = {
     { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', icon: Wallet, Content: RestaurantSettlementsPage },
     { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', icon: HandCoins, Content: WithdrawalRequestsPage },
     { slug: 'zone-setup', label: 'Delivery Zones', icon: Map, Content: DeliveryZonesPage },
+    { slug: 'payments/overview', label: 'Payments Overview', icon: CreditCard, Content: PaymentsOverviewPage },
+    { slug: 'payments/all', label: 'All Payments', icon: ReceiptText, Content: PaymentsPage },
+    { slug: 'payments/offline', label: 'Offline Payments', icon: Banknote, Content: OfflinePaymentsPage },
+    { slug: 'payments/refunded', label: 'Refunded Payments', icon: Undo2, Content: RefundedPaymentsPage },
+    { slug: 'finance', label: 'Finance Overview', icon: Wallet, Content: FinanceOverviewPage },
+    { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', icon: HandCoins, Content: CashReconciliationPage },
   ],
   groups: [
     {
@@ -162,27 +168,6 @@ export const foodAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Payments',
-      icon: CreditCard,
-      pages: [
-        connected('payments/overview', 'Overview', PaymentsOverviewPage),
-        connected('payments/all', 'All Payments', PaymentsPage),
-        connected('payments/offline', 'Offline Payments', OfflinePaymentsPage),
-        connected('payments/refunded', 'Refunded Payments', RefundedPaymentsPage),
-      ],
-    },
-    {
-      label: 'Finance & Settlements',
-      icon: Wallet,
-      pages: [
-        connected('finance', 'Overview', FinanceOverviewPage),
-        { slug: 'finance/cash-reconciliation', label: 'Cash Reconciliation', Content: CashReconciliationPage },
-        { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
-        { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },
-        { slug: 'transaction-report', label: 'Transaction History', Content: TransactionHistoryPage },
-      ],
-    },
-    {
       label: 'Marketing & Promotions',
       icon: Megaphone,
       pages: [
@@ -203,7 +188,9 @@ export const foodAdmin: ModuleAdmin = {
         connected('reports/delivery', 'Delivery Performance', DeliveryReportPage),
         connected('reports/customers', 'Customer Analytics', CustomerReportPage),
         { slug: 'expense-report', label: 'Expense Reports', Content: ExpensesPage },
-        { slug: 'tax-report', label: 'Tax Reports', Content: TaxPage },
+        { slug: 'finance/commissions', label: 'Commission Reports', Content: CommissionReportPage },
+        { slug: 'finance/tax', label: 'Tax & GST', Content: TaxPage },
+        { slug: 'transaction-report', label: 'Transaction History', Content: TransactionHistoryPage },
       ],
     },
   ],

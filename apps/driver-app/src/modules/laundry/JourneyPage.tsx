@@ -7,12 +7,12 @@ import { StreetMap } from '../../StreetMap'
 import type { Marker } from '../../StreetMap'
 import type { DeliveryPageProps } from '../../delivery/DeliveryPage'
 import { failLaundry, moveLaundry } from '../../delivery/api'
+import { icons } from '../../delivery/icons'
 import { bagLabels, canRelease, describeLaundry, directions, goesToCustomer, isCancelled, isOver, laundryDone, laundryParts, laundryStep, phoneLink } from '../../delivery/model'
 import { rupees } from '../../format'
 import { Chip, Chips, Page, Problem, Progress, Sheet, SmallButton, Stop, TextBox, Words, styles as shared } from '../../parts'
 import { Button, Card, Field, Label, color } from '../../ui'
 import { useAction } from '../../useLoad'
-import { icons } from '../mobility/icons'
 
 const reasonNames: Record<(typeof failReasons)[number], string> = {
   cash_refused: 'Will not pay in cash', customer_absent: 'Nobody is there', other: 'Something else', package_damaged: 'A bag is damaged', shop_closed: 'The shop is closed', too_heavy: 'Too heavy or too many bags', vehicle: 'My vehicle broke down', wrong_address: 'The address is wrong',

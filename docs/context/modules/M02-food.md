@@ -19,7 +19,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 - Dining: booking a table, the bill and paying it, in the API, the Customer app, the Vendor app and the admin panel. See [the spec](../../modules/M02-food.md#what-is-built). Unit tests pass, and the screens were tried in a browser with stand-in answers. The migrations `20261229100000_food_dining` and `20261229110000_food_dining_requests` are applied to `infinity_dev`. Not yet done: nothing is deployed, `food.int.test.ts` has not run with the new tests, and no bill was paid with Razorpay.
 
-- Customer app: live order tracking on a map, on the branch `feature/M02-food-live-tracking`. Seen in the browser preview with stand-in answers in every state, not on a phone and not with a real rider. It needs the server of the same version; with an older one the map has no rider, road or minutes.
+- Customer app: live order tracking on a map. The server for it is live since 2026-12-29. Seen in the browser preview with stand-in answers in every state, not on a phone and not with a real rider.
 
 ## Next
 

@@ -140,7 +140,8 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
   if (sheet === 'papers' && papers) return <Papers onBack={close} onSent={refresh} papers={papers} provider={provider} />
 
   const missing = papers ? missingPapers(requiredDocuments(provider.works), papers) : []
-  const warning = provider.approvalStatus === 'approved' ? registrationWarning(provider) : ''
+  const isApproved = provider.approvalStatus === 'approved'
+  const warning = isApproved ? registrationWarning(provider) : ''
   const about = (
     <>
       <Standing provider={provider} />
@@ -167,10 +168,11 @@ function Business({ provider, user, sheet, onSheet, onChanged, children }: {
         </Box>
       )}
       {provider.approvalStatus !== 'pending' && missing.length > 0 && (
-        <Box alert={canPickFile}>
-          <Strong>Papers are missing</Strong>
+        <Box alert={canPickFile && !isApproved}>
+          <Strong>{isApproved ? 'We still need some papers' : 'Papers are missing'}</Strong>
           <Text tone="muted">
-            {canPickFile ? 'We cannot approve you without them: ' : 'Our team will ask you for them: '}
+            {isApproved ? 'You can go on working. ' : ''}
+            {!canPickFile ? 'Our team will ask you for them: ' : isApproved ? 'Please send us: ' : 'We cannot approve you without them: '}
             {missing.map((kind) => documentNames[kind].toLowerCase()).join(' and ')}.
           </Text>
           <Button label={canPickFile ? 'Send papers' : 'See the papers'} onPress={() => onSheet('papers')} tone={canPickFile ? 'primary' : 'soft'} />

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as m from './model.ts'
 
@@ -7,6 +8,15 @@ test('a price is typed in rupees and kept in paise', () => {
   assert.equal(m.toPaise('0'), 0)
   for (const wrong of ['', '-1', '1,200', '12.345']) assert.equal(m.toPaise(wrong), undefined, wrong)
   assert.equal(m.inForm(12_050), '120.5')
+})
+
+test('every offer of the sign-up is a work here, and each work can be offered', () => {
+  const list = readFileSync(new URL('../../../../../shared/contracts/partners.ts', import.meta.url), 'utf8').match(/'pet-care': \[('Veterinary'.*)\]/)[1]
+  const offers = [...list.matchAll(/'([^']+)'/g)].map(([, offer]) => offer)
+  const works = offers.map((offer) => m.worksOf([offer])[0])
+  assert.ok(works.every(Boolean), offers.join(', '))
+  assert.equal(new Set(works).size, 13)
+  assert.deepEqual(m.worksOf(['Walking', 'Something new']), ['walking'])
 })
 
 test('a date is typed as day, month and year', () => {

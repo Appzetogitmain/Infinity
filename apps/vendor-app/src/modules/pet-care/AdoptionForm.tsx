@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiRequestError } from '@shared/contracts/http'
-import { sizeNames, sizes, speciesNames, temperaments, vaccineNames, vaccines } from '@shared/contracts/pet-care'
+import { coatNames, coats, isHairless, sizeNames, sizes, speciesNames, temperaments, vaccineNames, vaccines } from '@shared/contracts/pet-care'
 import type { Vaccine } from '@shared/contracts/pet-care'
 import { adoptionAnimalInputSchema, adoptionSpecies, adoptionVaccinationSchema, ownedListingSchema, yesNo } from '@shared/contracts/pet-care/adoption'
 import type { AdoptionAnimal, AdoptionVaccination, OwnedListingDto } from '@shared/contracts/pet-care/adoption'
@@ -15,6 +15,7 @@ import { whyOf } from './why'
 
 const speciesOptions = adoptionSpecies.map((one) => [one, speciesNames[one]] as const)
 const sizeOptions = sizes.map((one) => [one, sizeNames[one]] as const)
+const coatOptions = coats.map((one) => [one, coatNames[one]] as const)
 const sexOptions = [['male', 'Male'], ['female', 'Female'], ['unknown', 'Not known']] as const
 const honestOptions = yesNo.map((one) => [one, honestWords[one]] as const)
 const temperOptions = temperaments.map((one) => [one, temperWords[one]] as const)
@@ -26,7 +27,7 @@ const maskMonth = (text: string) => {
 }
 const texts = ['name', 'breed', 'illnesses', 'specialNeeds', 'behaviourNote', 'homeNote', 'story', 'process', 'area', 'feeWhy'] as const
 type Words = Record<(typeof texts)[number] | 'birthMonth' | 'fee', string>
-type Picked = Partial<Pick<AdoptionAnimal, 'species' | 'sex' | 'size' | 'vaccinated' | 'neutered' | 'temperament' | 'goodWithChildren' | 'goodWithDogs' | 'goodWithCats'>> &
+type Picked = Partial<Pick<AdoptionAnimal, 'species' | 'sex' | 'size' | 'coat' | 'vaccinated' | 'neutered' | 'temperament' | 'goodWithChildren' | 'goodWithDogs' | 'goodWithCats'>> &
   Pick<AdoptionAnimal, 'photos' | 'vaccinations' | 'flatIsFine' | 'needsGarden' | 'noSmallChildren' | 'needsExperience'>
 
 const wordsOf = (animal: AdoptionAnimal | undefined): Words => ({
@@ -62,8 +63,10 @@ export function ListingForm({ path, listing, onBack, onDone }: { path: string; l
     void run(async () => {
       const { birthMonth, fee, ...rest } = words
       const feePaise = fee.trim() ? toPaise(fee) : 0
-      const body = { ...rest, ...picked, birthMonth: birthMonth.split('/').reverse().join('-'), feePaise }
-      const wrong = { ...wrongIn(adoptionAnimalInputSchema, body), ...(feePaise === undefined ? { feePaise: 'Enter an amount in rupees, such as 500.' } : {}) }
+      const hasCoat = picked.species !== undefined && !isHairless(picked.species)
+      // `picked` starts as the whole animal from before, so the words go over it.
+      const body = { ...picked, ...rest, coat: hasCoat ? picked.coat : undefined, birthMonth: birthMonth.split('/').reverse().join('-'), feePaise }
+      const wrong = { ...wrongIn(adoptionAnimalInputSchema, body), ...(feePaise === undefined ? { feePaise: 'Enter an amount in rupees, such as 500.' } : {}), ...(hasCoat && !picked.coat ? { coat: 'Choose the coat.' } : {}) }
       if (Object.keys(wrong).length) return setErrors({ ...wrong, all: 'Please correct the fields above.' })
       setErrors({})
       try {
@@ -95,6 +98,8 @@ export function ListingForm({ path, listing, onBack, onDone }: { path: string; l
         {field('birthMonth', 'Born about (month and year)', { keyboardType: 'number-pad', maxLength: 7, placeholder: 'MM/YYYY' })}
         <Choices label="Size" onPress={set('size')} options={sizeOptions} value={picked.size} />
         {problem('size')}
+        {picked.species !== undefined && !isHairless(picked.species) && <Choices label="Coat" onPress={set('coat')} options={coatOptions} value={picked.coat} />}
+        {problem('coat')}
       </Box>
       <Heading>Health</Heading>
       <Box>

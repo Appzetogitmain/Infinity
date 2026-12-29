@@ -108,11 +108,17 @@ describe('partner sign-up', () => {
     await call('post', '/partner/signup/services/restaurant/submit', partnerToken).expect(422)
   })
 
-  it('approves it with its papers once it is sent again', async () => {
+  it('approves it once it is sent again and each paper was approved', async () => {
     await sendPaper('pan', 'ABCDE1234F', '', jpg(99)).expect(201)
     await call('post', '/partner/signup/services/restaurant/submit', partnerToken).expect(200)
     const [row] = (await call('get', '/admin/partners/applications?status=pending&service=restaurant&search=Ravi Sweets', adminToken)).body.data
-    const approved = await call('post', `/admin/partners/applications/${row.id}/decision`, adminToken, { decision: 'approve' }).expect(200)
+    const decide = () => call('post', `/admin/partners/applications/${row.id}/decision`, adminToken, { decision: 'approve' })
+    expect((await decide().expect(409)).body.code).toBe('DOCUMENTS_NOT_CHECKED')
+    const { documents } = adminApplicationSchema.parse((await call('get', `/admin/partners/applications/${row.id}`, adminToken).expect(200)).body.data)
+    for (const { document } of documents) {
+      if (document) await call('post', `/admin/partners/documents/${document.id}/decision`, adminToken, { decision: 'approve', uploadedAt: document.uploadedAt }).expect(200)
+    }
+    const approved = await decide().expect(200)
     expect(approved.body.data.status).toBe('approved')
     expect(approved.body.data.documents.filter((line: { document: { status: string } | null }) => line.document).every(
       (line: { document: { status: string } }) => line.document.status === 'approved'

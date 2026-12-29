@@ -103,6 +103,9 @@ Under `/api/v1/pet-care`, contracts in `shared/contracts/pet-care`.
 
 - **Approval.** Everyone needs an identity paper, a vet also the registration paper and a registration that has not ended. A change of the work, the vet or the registration, or a new needed paper, hides an approved partner until an admin approves again. An answer is refused when the partner has sent something newer than the admin sees.
 - **Papers and photos from a phone.** On Android the Vendor app opens the camera or the gallery (`PhotoPickerModule.kt`). It has none on iOS. An admin can still add a paper for a partner, which is written to the audit log.
+- **Starting work.** A visit, lesson, walk, trip, sitting visit, photo session or farm visit can begin at most 60 minutes before the agreed time (`EARLY_MINUTES` in `days.ts`). For a farm visit the time of the arrival counts, because it may be sent later.
+- **One place at a time.** A pet with a boarding or daycare stay on a day cannot get a second one on that day, with any partner. A new stay may start on the day of the pickup.
+- **Coat of an adopted animal.** The shelter writes it, because grooming is priced by it. An animal that was listed before this was asked gets "short", and the adopter is told to look through the profile.
 - **Slots.** The provider's row is locked while a slot is booked, so the last place is sold once.
 - **Vet registration.** A provider whose registration has ended is hidden and cannot be booked. This is checked at each search and booking, not only by a job.
 - **Health data.** A clinic sees it only with the owner's consent, and each look is written to the audit log. Papers are private files. Notes are encrypted with `ENCRYPTION_KEY`. Nothing of it goes to the logs.

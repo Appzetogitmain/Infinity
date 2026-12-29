@@ -46,6 +46,9 @@ export type Size = (typeof sizes)[number]
 export const sizeNames: Record<Size, string> = { small: 'Small', medium: 'Medium', large: 'Large', giant: 'Giant' }
 
 export const coats = ['none', 'short', 'medium', 'long'] as const
+export const coatNames: Record<(typeof coats)[number], string> = { none: 'No hair', short: 'Short', medium: 'Medium', long: 'Long' }
+/** Animals without hair are not asked for their coat. */
+export const isHairless = (kind: Species) => kind === 'bird' || kind === 'fish' || kind === 'turtle'
 export const temperaments = ['friendly', 'calm', 'playful', 'nervous', 'aggressive'] as const
 
 export const petInputSchema = z.object({

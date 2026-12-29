@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
 import type { Address } from '@contracts/addresses'
 import type { Buy, ListSales, PlanInput, SaleDto, SaleKind, SaleState } from '@contracts/beauty'
+import { deliveryPayOf } from '@contracts/captain-pay'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
@@ -8,6 +9,7 @@ import { startOfDate } from '@/core/booking/hours'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
+import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { newNumber } from './number'
@@ -203,14 +205,17 @@ async function wantedOf(input: Buy): Promise<Wanted> {
 }
 
 /** What home delivery costs for this address, or why it is not possible. */
-async function deliveryOf(salonId: string, address: Address) {
+async function deliveryOf(salonId: string, address: Address, goodsPaise: number) {
   const { deliveryFeePaise, deliveryKm, riderPayPaise } = await getSettings()
   if (!deliveryKm) throw refuse('Home delivery is not possible now. You can collect it at the salon.', 'NO_DELIVERY')
   const salon = await db.beautySalon.findUniqueOrThrow({ where: { id: salonId } })
   const meters = metersBetween(salon, address.location)
   if (meters > deliveryKm * 1000) throw refuse(`This address is too far. Delivery is possible up to ${deliveryKm} km from the salon.`, 'TOO_FAR')
+  const distanceKm = Math.round(meters / 100) / 10
+  // The one rule of Global > Captain Commission, once it is saved. Until then, Beauty's own amount.
+  const { delivery } = await getCaptainPay()
   return {
-    address, riderPayPaise, deliveryPaise: deliveryFeePaise, distanceKm: Math.round(meters / 100) / 10,
+    address, riderPayPaise: delivery ? deliveryPayOf(delivery, distanceKm, goodsPaise) : riderPayPaise, deliveryPaise: deliveryFeePaise, distanceKm,
     deliveryOtp: String(randomInt(10_000)).padStart(4, '0'),
   }
 }
@@ -222,8 +227,9 @@ export async function buy(customerId: string, input: Buy, idempotencyKey: string
   if (!(await db.beautySalon.count({ where: { id: input.salonId, status: 'approved', isActive: true } }))) throw ApiError.notFound('Salon')
 
   const { save, lines, ...wanted } = await wantedOf(input)
-  const delivery = input.kind === 'product' && input.address ? await deliveryOf(input.salonId, input.address) : undefined
-  const totalPaise = lines.reduce((sum, { quantity, pricePaise }) => sum + quantity * pricePaise, delivery?.deliveryPaise ?? 0)
+  const goodsPaise = lines.reduce((sum, { quantity, pricePaise }) => sum + quantity * pricePaise, 0)
+  const delivery = input.kind === 'product' && input.address ? await deliveryOf(input.salonId, input.address, goodsPaise) : undefined
+  const totalPaise = goodsPaise + (delivery?.deliveryPaise ?? 0)
   if (totalPaise !== input.expectedTotalPaise) throw refuse('The price has changed. Please check it again.', 'PRICE_CHANGED')
   const payBy = input.kind === 'product' ? input.payBy : 'online'
   const initial = payBy === 'online' && totalPaise > 0 ? 'awaiting_payment' : paidState[input.kind]

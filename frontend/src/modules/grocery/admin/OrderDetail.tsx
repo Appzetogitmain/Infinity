@@ -1,10 +1,11 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { MapPin, Package, Printer, User, X } from 'lucide-react'
 import { groceryOrderSchema, type GroceryOrderDto, type GroceryState } from '@shared/contracts/grocery'
-import { businessSchema } from '@shared/contracts/grocery/admin-desk'
+import { businessSetupSchema } from '@shared/contracts/business'
 import { printTable } from '../../../admin/exports'
 import { plainButton, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
+import { adminSession } from '../../../shell/session'
 import { useLoad } from '../../../shell/useLoad'
 import { isCancelled, mapUrl, methodLabel, PaymentStatus, StatusPill, statusLabel } from './desk'
 import { ActionError, api, button, control, dateTime, rupees, useAction } from './parts'
@@ -24,16 +25,17 @@ const billLines = ({ bill }: Order): [label: string, paise: number][] => [
   ['Delivery Charge', bill.deliveryPaise],
   ['Platform Fee', bill.platformFeePaise],
   ['GST on Platform Fee', bill.platformFeeGstPaise],
+  ['Coupon Discount', -(bill.discountPaise ?? 0)],
   ['Round Off', bill.roundOffPaise],
 ]
 
-/** Opens the print window with the order. The company of "Store Setup & Settings" is at the top, once it is filled in. */
+/** Opens the print window with the order. The company of Global > Settings > Business Setup is at the top, once it is filled in. */
 export async function printOrder(order: Order) {
-  const company = await api('/business', businessSchema.nullable())
+  const company = await adminSession.request('/business-setup', businessSetupSchema)
   const lines = order.lines.map((line) => [`${line.name} (${line.packLabel})`, String(line.quantity), rupees(line.pricePaise), rupees(line.quantity * line.pricePaise)])
   const text = (label: string, value: string) => [label, '', '', value]
   printTable(
-    `${company ? `${company.companyName} · ` : ''}Order ${order.number}`,
+    `${company.companyName ? `${company.companyName} · ` : ''}Order ${order.number}`,
     ['Item', 'Quantity', 'Price', 'Amount'],
     [
       ...lines,
@@ -45,7 +47,7 @@ export async function printOrder(order: Order) {
       text('Seller', `${order.store.name}, ${order.store.phone}`),
       text('Customer', `${order.customer.name}, ${order.customer.phone}`),
       text('Delivery Address', addressText(order.address)),
-      ...(company ? [text('Contact', [company.phone, company.email, company.address, company.state, company.pincode].filter(Boolean).join(', '))] : []),
+      ...(company.companyName ? [text('Contact', [company.phone, company.email, company.address, company.state, company.pincode].filter(Boolean).join(', '))] : []),
     ]
   )
 }

@@ -46,6 +46,15 @@ export function judgeCoupon(coupon: Omit<CouponDto, 'id' | 'code' | 'showInCart'
   return discountPaise ? { discountPaise, message: '' } : no('This coupon does not give a discount on this order.')
 }
 
+/** Cashback follows the same rules as a coupon that has no store and no overall limit. 0 when it does not apply. */
+export function judgeCashback(
+  offer: Omit<CouponDto, 'id' | 'code' | 'showInCart' | 'storeId' | 'usageLimit' | 'usedCount'>,
+  use: CouponUse,
+  now = new Date()
+) {
+  return judgeCoupon({ ...offer, storeId: null, usageLimit: null, usedCount: 0 }, use, now).discountPaise
+}
+
 /* ---------- Campaigns ---------- */
 
 type Period = { isActive: boolean; startDay: string; endDay: string; startTime: string; endTime: string }

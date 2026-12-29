@@ -1,5 +1,5 @@
 import {
-  Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History,
+  Banknote, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -47,6 +47,14 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
     ],
   },
+  // What captains get. Rides: each fare has its commission. Deliveries: one rule for every service.
+  {
+    heading: 'Captain Commission',
+    links: [
+      { to: '/admin/captains/ride-commission', label: 'Ride Commission', icon: IndianRupee },
+      { to: '/admin/captains/delivery-commission', label: 'Delivery Commission', icon: Package },
+    ],
+  },
   {
     heading: 'Staff',
     links: [
@@ -60,13 +68,6 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/support-tickets', label: 'Support Tickets', icon: Headset },
       { to: '/admin/contact-messages', label: 'Contact Messages', icon: MessageSquare },
       { to: '/admin/safety', label: 'Safety & SOS', icon: Siren },
-    ],
-  },
-  {
-    heading: 'Setup',
-    links: [
-      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
-      { ...page('Notifications'), icon: Bell },
     ],
   },
   // These lists are the pages in sharedPages.tsx: the address is made from the label in both.
@@ -91,7 +92,8 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     heading: 'Settings',
     links: [
       { to: '/admin/settings/business-setup', label: 'Business Setup', icon: Building2 },
-      { to: '/admin/settings/brand-contact', label: 'Brand & Contact', icon: BadgeCheck },
+      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
+      { ...page('Notifications'), icon: Bell },
       { to: '/admin/settings/cancellation-rules', label: 'Cancellation Rules', icon: RotateCcw },
       { to: '/admin/settings/push-messages', label: 'Push Messages', icon: Bell },
       { to: '/admin/settings/notification-templates', label: 'Notification Templates', icon: MessageSquare },

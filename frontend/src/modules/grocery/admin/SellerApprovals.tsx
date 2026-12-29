@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { Check, Eye, Filter, X } from 'lucide-react'
 import type { AdminSellerDto } from '@shared/contracts/grocery/sellers'
-import { button, Cell, control, IconButton, PillTabs, plainButton, SearchBox, TableCard, Toolbar, usePager } from '../../../admin/look'
-import { LoadState } from '../../../shell/Page'
-import { useLoad } from '../../../shell/useLoad'
+import { button, Cell, control, IconButton, plainButton, SearchBox, TableCard, Toolbar, usePager } from '../../../admin/look'
 import { dateTime } from './parts'
-import { ApprovalPill, areaOf, changeSeller, ConfirmWindow, DetailButton, fetchSellers, OwnerCell, ReasonWindow, SellerCell, SellerDetails } from './SellerParts'
+import { ApprovalPill, areaOf, changeSeller, ConfirmWindow, DetailButton, OwnerCell, ReasonWindow, SellerCell, SellerDetails } from './SellerParts'
 
 type Tab = 'pending' | 'rejected'
 type Open = { action: 'view' | 'approve' | 'reject'; seller: AdminSellerDto }
@@ -14,29 +12,7 @@ const noFilters = { city: '', from: '', to: '' }
 /** The day in India, such as 2026-12-24. */
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
-export function SellerApprovalsPage() {
-  const state = useLoad(fetchSellers)
-  const [tab, setTab] = useState<Tab>('pending')
-  return (
-    <LoadState {...state}>
-      {(sellers) => {
-        const count = (status: Tab) => sellers.filter((seller) => seller.approvalStatus === status).length
-        const tabs = [
-          { value: 'pending' as const, label: 'Pending Requests', count: count('pending') },
-          { value: 'rejected' as const, label: 'Rejected Requests', count: count('rejected') },
-        ]
-        return (
-          <div className="space-y-6">
-            <PillTabs value={tab} onChange={setTab} tabs={tabs} />
-            <RequestList key={tab} status={tab} sellers={sellers} onDone={state.reload} />
-          </div>
-        )
-      }}
-    </LoadState>
-  )
-}
-
-/** The sellers of one state, with what the admin can answer. Also shown in the tabs of All Sellers. */
+/** The sellers of one state, with what the admin can answer. Shown in the tabs of All Sellers. */
 export function RequestList({ status, sellers, onDone }: { status: Tab; sellers: AdminSellerDto[]; onDone: () => Promise<void> }) {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(noFilters)

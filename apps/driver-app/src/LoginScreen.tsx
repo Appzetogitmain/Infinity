@@ -18,6 +18,7 @@ import {
 import type { TextInputInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiRequestError } from '@shared/contracts/http'
+import { BrandLogo } from './BrandLogo'
 import { VehicleShow } from './Vehicles'
 import { TEST_CODE, checkOtp, sendOtp, showPhone } from './auth'
 import type { Session } from './auth'
@@ -183,6 +184,7 @@ export function LoginScreen({ onLogin }: { onLogin: (session: Session) => void }
               ],
             }}
           >
+            <BrandLogo />
             <Label style={styles.headline}>Drive Your Way.</Label>
             <Label style={styles.headline}>
               Earn <Text style={styles.accent}>Every</Text> Day.

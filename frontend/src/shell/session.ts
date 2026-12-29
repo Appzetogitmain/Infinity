@@ -7,6 +7,9 @@ import { ApiRequestError, createApiClient, errorSchema } from '@shared/contracts
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1'
 const client = createApiClient(API_BASE)
 
+/** For what needs no login. */
+export const publicRequest = client
+
 /** The address of a photo. Photos kept on our server are stored as a path, without the address of the API. */
 export const photoUrl = (image: string) => fileUrl(API_BASE, image)
 

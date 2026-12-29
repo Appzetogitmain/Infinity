@@ -81,7 +81,7 @@ export async function ownStore(ownerId: string, id: string) {
 export const listOwn = async (ownerId: string) =>
   (await db.groceryStore.findMany({ where: { ownerId }, include: counted, orderBy: { createdAt: 'asc' } })).map(toOwnedDto)
 
-/** A new store is hidden and takes no orders until an admin approves it under "Seller Approvals". */
+/** A new store is hidden and takes no orders until an admin approves it under "All Sellers". */
 export async function register(ownerId: string, { location, ...input }: RegisterStore) {
   if ((await db.groceryStore.count({ where: { ownerId } })) >= MAX_STORES) {
     throw ApiError.conflict(`One login can have at most ${MAX_STORES} stores.`, 'TOO_MANY_STORES')

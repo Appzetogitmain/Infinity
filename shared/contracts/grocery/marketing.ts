@@ -123,6 +123,10 @@ export const campaignSchema = z.object({
 })
 export type CampaignDto = z.infer<typeof campaignSchema>
 
+/** A named period as customers see it while it runs. */
+export const liveCampaignSchema = campaignSchema.pick({ id: true, title: true, endDay: true, endTime: true })
+export type LiveCampaignDto = z.infer<typeof liveCampaignSchema>
+
 /* ---------- Cashback ---------- */
 
 export const cashbackInputSchema = z

@@ -991,7 +991,6 @@ export type RestaurantEarnings = z.infer<typeof restaurantEarningsSchema>
 /* ---------- Texts the admin writes. Anyone may read them. ---------- */
 
 const pageSchema = z.object({ title: text(120).default(''), content: text(50_000).default('') })
-const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email.')]).default('')
 
 export const foodContentSchemas = {
   'about-us': pageSchema,
@@ -1006,22 +1005,6 @@ export const foodContentSchemas = {
   'delivery-partner-terms': pageSchema,
   'commission-policy': pageSchema,
   'packaging-policy': pageSchema,
-  'business-setup': z.object({
-    companyName: text(120).default(''),
-    email: optionalEmail,
-    phone: text(20).default(''),
-    region: text(80).default(''),
-    address: text(300).default(''),
-    state: text(80).default(''),
-    pincode: text(10).default(''),
-  }),
-  brand: z.object({
-    brandName: text(80).default(''),
-    logoUrl: imageSchema.default(''),
-    supportEmail: optionalEmail,
-    supportPhone: text(20).default(''),
-    address: text(300).default(''),
-  }),
 }
 export type FoodContentKey = keyof typeof foodContentSchemas
 export const foodContentKeys = Object.keys(foodContentSchemas) as [FoodContentKey, ...FoodContentKey[]]

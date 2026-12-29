@@ -9,7 +9,7 @@ const page = (list: DeskList, file: string, note: string) => () => <OrdersPage l
 export const AssignedOrdersPage = page(
   'with_delivery_partner',
   'orders-with-delivery-partner',
-  'Orders a delivery partner has reached the seller for. The delivery app is not connected to Grocery yet, so today a packed order goes straight to “Out for Delivery” and this list stays empty.'
+  'Orders whose delivery partner has reached the store and has not left with them yet.'
 )
 export const CancellationRequestsPage = page(
   'cancelled_by_customer',
@@ -27,17 +27,17 @@ export const CancelledOrdersPage = page(
 export const AllPaymentsPage = page(
   'all',
   'payments-all',
-  'Every grocery order is cash on delivery today. “Not needed” is a cancelled order: nothing was paid.'
+  'Cash, online and wallet orders. “Not needed” is a cancelled order: nothing was paid.'
 )
-export const PendingPaymentsPage = page('payment_due', 'payments-pending', 'Cash still to be collected.')
-export const SuccessfulPaymentsPage = page('paid', 'payments-successful', 'Cash that was collected: an order is paid when it is delivered.')
-export const OfflinePaymentsPage = page('cash', 'payments-offline', 'Orders paid in cash at the door. Today that is every order.')
+export const PendingPaymentsPage = page('payment_due', 'payments-pending', 'Cash still to be collected, and online orders the customer has not paid yet.')
+export const SuccessfulPaymentsPage = page('paid', 'payments-successful', 'Cash is paid when the order is delivered. Online and wallet orders are paid before the store gets them.')
+export const OfflinePaymentsPage = page('cash', 'payments-offline', 'Orders paid in cash at the door.')
 export const FailedPaymentsPage = page(
   'payment_failed',
   'payments-failed',
-  'A payment cannot fail while every order is cash on delivery. Failed payments appear here once online payment is built.'
+  'An online payment that does not go through leaves the order unpaid until it is cancelled, so this list stays empty.'
 )
 const noRefunds =
-  'Cash is taken only at the door, so a cancelled order was never paid and there is nothing to give back. Refunds appear here once online payment is built.'
+  'A paid order that is cancelled is refunded to the customer’s wallet at once, so nothing waits to be refunded.'
 export const RefundPendingPage = page('refund_pending', 'payments-refund-pending', noRefunds)
-export const RefundedPage = page('refunded', 'payments-refunded', noRefunds)
+export const RefundedPage = page('refunded', 'payments-refunded', 'Paid orders that were cancelled. The money went to the customer’s wallet.')

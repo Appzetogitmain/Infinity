@@ -120,7 +120,9 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
     const rule = fareRuleSchema.parse(saved.rule)
     if (isOutstation) {
       const fare = outstationFare(rule, km, days, airportPaise)
-      return fare ? [{ vehicle, rule, fare }] : []
+      // An outstation trip can have its own commission. The ride keeps the one it was booked with.
+      const commission = rule.outstation?.commission ?? rule.commission
+      return fare ? [{ vehicle, rule: { ...rule, commission }, fare }] : []
     }
     const plain = rideFare(rule, km, route.minutes)
     if (!plain) return []

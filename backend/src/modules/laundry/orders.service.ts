@@ -4,7 +4,7 @@ import { db } from '@/config/database'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { dueFor, make, takeWindow } from './cart.service'
+import { dueFor, freeWindows, make, takeWindow } from './cart.service'
 import { openOffers } from './coupons.service'
 import { closeTasksAndTell, customerMoved } from './dispatch.service'
 import { laundryFlow } from './laundry.flow'
@@ -170,6 +170,12 @@ export async function answerQuote(customerId: string, id: string, version: numbe
   return get(customerId, id)
 }
 
+/** The windows that this order could move to. */
+export async function windows(customerId: string, id: string) {
+  const row = await findOrder(mine(customerId), id)
+  const [shop, { daysAhead }] = await Promise.all([mustSellShop(row.shopId), getSettings()])
+  return freeWindows(db, shop, row.grams, daysAhead, id)
+}
 /** The new time is taken before the old one is given up, in one step. When it fails, the old one stays. */
 export async function move(customerId: string, id: string, start: Window) {
   const row = await findOrder(mine(customerId), id)

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { addressSchema } from '../addresses'
+import { uploadedFileSchema } from '../files'
 import { garmentGroups, places, preferenceIds, serviceIds, units, itemStages } from './catalog'
 import { holders, laundryStates, legs, quoteStates, taskStates } from './states'
 
@@ -18,7 +19,11 @@ export const hourText = (hour: number) => {
   const one = (at: number) => `${at % 12 || 12} ${at < 12 ? 'am' : 'pm'}`
   return `${one(hour)} - ${one(hour + 2)}`
 }
-export const photosSchema = z.array(z.string().max(200)).max(6)
+/** The path of a photo that was sent to our server before, never an address somewhere else. */
+export const photoSchema = uploadedFileSchema.shape.path
+export const photosSchema = z.array(photoSchema).max(6)
+/** One photo, or none. */
+export const onePhotoSchema = z.union([z.literal(''), photoSchema])
 export const paise = z.number().int().min(0).max(100_000_00)
 export const drivers = ['infinity', 'own', 'counter'] as const
 export type DrivenBy = (typeof drivers)[number]
@@ -68,6 +73,11 @@ export const findShopsSchema = z.object({
   only: text(80).default('').transform((value) => value.split(',').filter(Boolean)),
 })
 export type FindShops = z.infer<typeof findShopsSchema>
+export const matchQuerySchema = z.object({ latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180), service: z.enum(serviceIds) })
+export type MatchQuery = z.infer<typeof matchQuerySchema>
+/** The shop that can come and finish first. Null: nobody comes to this place. */
+export const matchSchema = z.object({ shop: shopCardSchema, start: windowSchema }).nullable()
+export type Match = NonNullable<z.infer<typeof matchSchema>>
 
 /* ---------- Cart and booking ---------- */
 
@@ -97,13 +107,14 @@ export type CheckedCart = z.infer<typeof cartSchema>
 export const billSchema = z.object({
   servicePaise: z.number().int(), pickupPaise: z.number().int(), returnPaise: z.number().int(), platformPaise: z.number().int(), discountPaise: z.number().int(), totalPaise: z.number().int(),
 })
+/** The next days, with the windows that still have room. */
+export const daysSchema = z.array(z.object({ day: daySchema, hours: z.array(z.number().int()) }))
 export const previewSchema = z.object({
   lines: z.array(z.object({ rateId: z.uuid(), name: z.string(), quantity: z.number().int(), unit: z.enum(units), linePaise: z.number().int(), covered: z.number().int() })),
   preferencePaise: z.number().int(), bill: billSchema, coveredPaise: z.number().int(),
   /** The return when the chosen window is kept. Null before one is chosen. */
   due: windowSchema.nullable(),
-  /** The next days, with the windows that still have room. */
-  days: z.array(z.object({ day: daySchema, hours: z.array(z.number().int()) })),
+  days: daysSchema,
   tripFeePaise: z.number().int(),
   /** Why it cannot be booked. Empty when it can. */
   problem: z.string(),

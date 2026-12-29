@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { addressSchema } from '../addresses'
 import { locationSchema } from '../accounts'
-import { photosSchema, text } from './index'
+import { onePhotoSchema, photosSchema, text } from './index'
 import { legs, taskStates } from './states'
 
 /** One journey as its rider sees it. A captain and the shop's own rider get the same. No price of the cleaning is in it. */
@@ -24,8 +24,8 @@ export const listTasksSchema = z.object({ group: z.enum(['live', 'done']).defaul
 export const moveTaskSchema = z.discriminatedUnion('to', [
   z.object({ to: z.literal('arrived') }),
   /** Collection: the bags get their labels at the door. Return: the labels that the shop packed. */
-  z.object({ to: z.literal('carrying'), bagCodes: z.array(text(20).toUpperCase().min(1)).min(1, 'Scan every bag.').max(60), code: z.string().regex(/^\d{4}$/, 'Enter the 4-digit code.').optional(), photo: z.string().max(200).default(''), operation: z.uuid() }),
-  z.object({ to: z.literal('done'), code: z.string().regex(/^\d{4}$/, 'Enter the 4-digit code.').optional(), cashPaise: z.number().int().min(0).default(0), photo: z.string().max(200).default(''), operation: z.uuid() }),
+  z.object({ to: z.literal('carrying'), bagCodes: z.array(text(20).toUpperCase().min(1)).min(1, 'Scan every bag.').max(60), code: z.string().regex(/^\d{4}$/, 'Enter the 4-digit code.').optional(), photo: onePhotoSchema.default(''), operation: z.uuid() }),
+  z.object({ to: z.literal('done'), code: z.string().regex(/^\d{4}$/, 'Enter the 4-digit code.').optional(), cashPaise: z.number().int().min(0).default(0), photo: onePhotoSchema.default(''), operation: z.uuid() }),
 ])
 export type MoveTask = z.infer<typeof moveTaskSchema>
 

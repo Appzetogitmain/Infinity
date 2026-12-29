@@ -9,7 +9,7 @@ import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { uploadSingle } from '@/middleware/upload'
 import { parse } from '@/utils/parse'
 import * as admin from './admin.service'
-import { preview } from './cart.service'
+import { match, preview } from './cart.service'
 import * as claims from './claims.service'
 import * as coupons from './coupons.service'
 import * as dispatch from './dispatch.service'
@@ -35,6 +35,7 @@ const customerRoutes = Router()
   .use(requireAccount('customer'))
   .get('/home', send((_req, res) => orders.home(me(res))))
   .get('/shops', send((req, res) => shops.find(me(res), parse(c.findShopsSchema, req.query))))
+  .get('/match', send((req, res) => match(me(res), parse(c.matchQuerySchema, req.query))))
   .get('/shops/:id', send((req, res) => shops.page(me(res), idOf(req), point.safeParse(req.query).data)))
   .put('/shops/:id/favourite', send((req, res) => shops.setFavourite(me(res), idOf(req), parse(isOn, req.body).isOn)))
   .post('/preview', send((req, res) => preview(me(res), parse(c.cartSchema, req.body))))
@@ -44,6 +45,7 @@ const customerRoutes = Router()
   .get('/orders/:id', send((req, res) => orders.get(me(res), idOf(req))))
   .post('/orders/:id/cancel', send((req, res) => orders.cancel(me(res), idOf(req), reason(req))))
   .post('/orders/:id/ask-back', send((req, res) => orders.askBack(me(res), idOf(req), reason(req))))
+  .get('/orders/:id/windows', send((req, res) => orders.windows(me(res), idOf(req))))
   .post('/orders/:id/move', send((req, res) => orders.move(me(res), idOf(req), parse(c.moveOrderSchema, req.body).start)))
   .post('/orders/:id/split', send((req, res) => orders.agreeToSplit(me(res), idOf(req))))
   .post('/orders/:id/quotes/:version', send((req, res) => {

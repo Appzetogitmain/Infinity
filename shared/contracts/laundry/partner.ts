@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { addressSchema } from '../addresses'
 import { locationSchema } from '../accounts'
 import {
-  bookableIds, componentSchema, daySchema, drivers, garmentGroups, hourSchema, itemStages, orderCardSchema, orderSchema, paise, photosSchema, places, planSchema, preferenceIds, rateSchema, serviceIds, text, units,
+  bookableIds, componentSchema, daySchema, drivers, garmentGroups, hourSchema, itemStages, onePhotoSchema, orderCardSchema, orderSchema, paise, photosSchema, places, planSchema, preferenceIds, rateSchema, serviceIds, text, units,
   windowSchema,
 } from './index'
 
@@ -151,7 +151,7 @@ export type Inspect = z.input<typeof inspectSchema>
 export type CheckedInspect = z.infer<typeof inspectSchema>
 
 export const moveItemSchema = z.object({ to: z.enum(itemStages), staffId: z.uuid().nullable().optional(), note: text(300).default('') })
-export const checkItemSchema = z.object({ isGood: z.boolean(), note: text(300).default(''), photo: z.string().max(200).default(''), backTo: z.enum(itemStages).optional() })
+export const checkItemSchema = z.object({ isGood: z.boolean(), note: text(300).default(''), photo: onePhotoSchema.default(''), backTo: z.enum(itemStages).optional() })
   .refine(({ isGood, note }) => isGood || note.length >= 3, { path: ['note'], message: 'Say what is wrong.' })
 export const packSchema = z.object({
   bags: z.array(z.object({ code: text(20).toUpperCase().min(1), rack: text(20).default(''), items: z.array(z.object({ itemId: z.uuid(), packed: z.number().int().min(0), returned: z.number().int().min(0).default(0), missing: z.number().int().min(0).default(0) })) })).min(1).max(30),

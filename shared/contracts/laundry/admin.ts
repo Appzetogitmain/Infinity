@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { imageSchema } from '../files'
 import { applicationStatuses } from '../partners'
 import { claimDecisions, claimSchema, daySchema, orderCardSchema, orderSchema, paise, photosSchema, serviceIds, subscriptionStates, taskSchema, text, type ServiceId } from './index'
 import { offeredSchema, ownShopSchema } from './partner'
@@ -24,7 +25,7 @@ export const settingsSchema = z.object({
   /** Hours after the return in which a problem can be reported, and the money of the shop waits. */
   claimHours: z.number().int().min(0).max(720).default(48), claimUpdateHours: z.number().int().min(1).max(168).default(24),
   offerKm: z.number().int().min(1).max(50).default(10), daysAhead: z.number().int().min(1).max(30).default(7),
-  banners: z.array(z.object({ image: z.string().max(200), title: text(60), text: text(120) })).max(8).default([]),
+  banners: z.array(z.object({ image: imageSchema, title: text(60), text: text(120) })).max(8).default([]),
 })
 export type Settings = z.infer<typeof settingsSchema>
 export type SettingsInput = z.input<typeof settingsSchema>

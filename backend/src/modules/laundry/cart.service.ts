@@ -1,4 +1,4 @@
-import { billOf, conflictIn, services, type Bill, type CheckedCart, type Preview, type ServiceId, type Unit, type Window } from '@contracts/laundry'
+import { billOf, conflictIn, services, type MatchQuery, type Match, type Bill, type CheckedCart, type Preview, type ServiceId, type Unit, type Window } from '@contracts/laundry'
 import type { Settings } from '@contracts/laundry/admin'
 import { db } from '@/config/database'
 import { addDays, dateOf } from '@/core/booking/hours'
@@ -10,7 +10,7 @@ import { leftOf } from './plans.left'
 import { gramsOf, priceLines, quantityProblem } from './pricing'
 import { firstWindow, HOUR, mixedBps, roomProblem, slowest, WINDOW, windowHours, windowsOn, windowStart } from './rules'
 import { commissionOf, getSettings } from './settings.service'
-import { mustSellShop, openStates, preferencesOf, timesOf, type ShopRow } from './shops.service'
+import { find, mustSellShop, openStates, preferencesOf, timesOf, type ShopRow } from './shops.service'
 
 /** What an order costs and when it can be done. The same sum is made for the cart and once more when it is booked. */
 
@@ -152,4 +152,20 @@ export async function preview(customerId: string, cart: CheckedCart): Promise<Pr
     due: cart.start && windowHours.some((hour) => hour === cart.start?.hour) ? dueFor(made.shop, cart.start, made.hours, cart.kind) : null,
     problem: made.problem || (isFull ? 'This shop has no free time in the next days. Try another shop.' : ''),
   }
+}
+
+/** The shop that comes and finishes first. Nothing is booked: the customer sees the shop and its terms before saying yes. */
+export async function match(customerId: string, { service, ...from }: MatchQuery): Promise<Match | null> {
+  const [cards, { daysAhead }] = await Promise.all([find(customerId, { ...from, service, search: '', sort: 'near', only: [] }), getSettings()])
+  const isVisit = services[service].places[0] === 'home'
+  const found = await Promise.all(
+    cards.slice(0, 15).map(async (shop) => {
+      const row = await mustSellShop(shop.id)
+      if (!isVisit && (row.pickupBy === 'counter' || row.returnBy === 'counter')) return []
+      const day = (await freeWindows(db, row, row.guessGrams, daysAhead)).find(({ hours }) => hours.length)
+      return day ? [{ shop, start: { day: day.day, hour: day.hours[0]! } }] : []
+    })
+  )
+  const readyAt = ({ shop, start }: Match) => windowStart(start.day, start.hour) + shop.hours * HOUR
+  return found.flat().sort((a, b) => readyAt(a) - readyAt(b) || b.shop.rating - a.shop.rating || a.shop.distanceKm - b.shop.distanceKm)[0] ?? null
 }

@@ -22,6 +22,9 @@ export const mobilityCaptainPages = {
   commission: RiderCommissionPage,
 }
 
+/** On Global > Settings > Cancellation Rules. */
+export { RideCancellation } from './admin/Pricing'
+
 /* The menu of the Aodo Taxi admin. A page without `Content` has no backend yet and says so. */
 /** The pages about customers who ride. They are in Global > Customers. */
 export const mobilityCustomerPages = { balances: PassengersPage }

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import * as c from '@shared/contracts/mobility'
+import { CancelCard } from '../../../admin/cancelCard'
 import { Window } from '../../../admin/look'
 import { Section } from '../../../admin/ui'
 import { ActionError, button, DataTable, rupees, smallButton, Two, useAction, words } from '../../../admin/kit'
@@ -339,6 +340,94 @@ function Commissions(lists: Lists) {
   )
 }
 export const RiderCommissionPage = withLists(Commissions)
+
+/* ---------- Cancelling a ride or a parcel. It opens in Global > Settings > Cancellation Rules. ---------- */
+
+const cancelFields = fareFields.filter(({ name }) => name.startsWith('rule.cancellation.'))
+const chargedWhen = ({ afterAccept, afterReached }: c.FareRule['cancellation']) =>
+  afterAccept ? 'Driver is on the way' : afterReached ? 'Driver is waiting' : 'Never'
+
+function CancelWindow({ fare, title, note, onClose, onSaved }: {
+  fare: c.FareDto
+  title: string
+  note: string
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const { run, busy, error } = useAction()
+  const content = useRef<HTMLDivElement>(null)
+
+  async function save() {
+    const form = content.current?.closest('form')
+    if (!form) return
+    const body = readForm(form, cancelFields, fare)
+    const isSaved = await run(async () => {
+      await api(`/fares/${fare.id}`, z.unknown(), { method: 'PUT', body })
+      await onSaved()
+    })
+    if (isSaved) onClose()
+  }
+
+  return (
+    <Window title={title} note={note} wide onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : 'Save'} isBlocked={busy}>
+      <div ref={content} className="space-y-4">
+        <Fields fields={cancelFields} start={fare} />
+        <ActionError error={error} />
+      </div>
+    </Window>
+  )
+}
+
+/** The fee of each fare. An outstation trip takes the fee of the ride fare. */
+function Cancellations(lists: Lists) {
+  const state = useLoad(fetchFares)
+  const [open, setOpen] = useState<c.FareDto>()
+  const where = (fare: c.FareDto) => (fare.zoneId ? nameIn(lists.zones, fare.zoneId) : 'Whole city')
+  const kind = (fare: c.FareDto) => (fare.service === 'parcel' ? 'Parcel' : 'Ride')
+
+  return (
+    <CancelCard title="Rides & Parcels" note="A fee for each fare. Self-drive rental has its own rule on each vehicle, in Rides > Self-drive Rental.">
+      <div className="p-5">
+        <LoadState {...state}>
+          {(list) => (
+            <>
+              <DataTable
+                columns={['Vehicle', 'Where', 'For', 'Fee', 'Free for', 'Charged when', 'Action']}
+                rows={list.map((fare) => {
+                  const policy = fare.rule.cancellation
+                  return {
+                    key: fare.id,
+                    search: `${nameIn(lists.vehicles, fare.vehicleTypeId)} ${nameIn(lists.cities, fare.cityId)} ${kind(fare)}`,
+                    cells: [
+                      nameIn(lists.vehicles, fare.vehicleTypeId),
+                      <Two top={nameIn(lists.cities, fare.cityId)} bottom={where(fare)} />,
+                      kind(fare),
+                      policy.isEnabled ? commissionOf(policy.charge) : 'No fee',
+                      policy.isEnabled ? `${policy.freeMinutes} min` : '—',
+                      policy.isEnabled ? chargedWhen(policy) : '—',
+                      <button type="button" className={smallButton} onClick={() => setOpen(fare)}>Change</button>,
+                    ],
+                  }
+                })}
+              />
+              {open && (
+                <CancelWindow
+                  key={open.id}
+                  fare={open}
+                  title={`${kind(open)}: ${nameIn(lists.vehicles, open.vehicleTypeId)}`}
+                  note={`${nameIn(lists.cities, open.cityId)} · ${where(open)}. A change affects new rides only.`}
+                  onClose={() => setOpen(undefined)}
+                  onSaved={state.reload}
+                />
+              )}
+            </>
+          )}
+        </LoadState>
+      </div>
+    </CancelCard>
+  )
+}
+export const RideCancellation = withLists(Cancellations)
 
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const SurgePage = withLists((lists) => (

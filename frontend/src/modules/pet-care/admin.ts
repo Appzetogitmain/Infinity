@@ -18,6 +18,9 @@ import { MissingUpdatesPage, StaysPage } from './admin/Stays'
 import { TrainingPage } from './admin/Training'
 import { TransportPage } from './admin/Transport'
 
+/** On Global > Settings > Cancellation Rules. */
+export { PetCareCancellation } from './admin/Money'
+
 export const petCareAdmin: ModuleAdmin = {
   id: 'pet-care',
   links: [{ slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage }],

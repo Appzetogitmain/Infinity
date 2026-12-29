@@ -54,13 +54,19 @@ async function withoutRider(): Promise<Work[]> {
   return rows.map(({ id }) => async () => askCaptains(id))
 }
 
-/** After the time for complaints the order is complete and the money of the shop is free. Not while something is open. */
+/** After the time for complaints the order is complete and the money of the shop is free. Not before a case is closed: what is done again has to be back first. */
 async function delivered(claimHours: number): Promise<Work[]> {
   const before = new Date(Date.now() - claimHours * HOUR)
   const rows = await db.laundryOrder.findMany({
-    where: { order: { status: 'delivered', updatedAt: { lt: before } }, claims: { none: { status: { in: ['open', 'checking'] } } }, tasks: { none: { status: { in: ['open', 'assigned', 'arrived', 'carrying'] } } }, bagList: { none: { kind: 'out', holder: { not: 'customer' } } } }, take: 200,
+    where: { order: { status: 'delivered', updatedAt: { lt: before } }, claims: { none: { status: { not: 'closed' } } }, tasks: { none: { status: { in: ['open', 'assigned', 'arrived', 'carrying'] } } }, bagList: { none: { kind: 'out', holder: { not: 'customer' } } } }, take: 200,
   })
   return rows.filter((row) => dueOf(row) === 0).map(({ orderId }) => () => changeOrderStatus({ module: MODULE, flow: laundryFlow, id: orderId, to: 'completed' }))
+}
+
+/** The items of a case were done again and are back with the customer, so the case is closed. */
+async function repeated(): Promise<Work[]> {
+  const rows = await db.laundryClaim.findMany({ where: { status: 'decided', decision: 'rewash', order: { rewashes: { some: { order: { status: { in: ['delivered', 'completed'] } } } } } }, select: { id: true }, take: 100 })
+  return rows.map(({ id }) => () => db.laundryClaim.updateMany({ where: { id, status: 'decided' }, data: { status: 'closed' } }))
 }
 
 /** One order for each day of a plan. When it would cost something or does not fit, the customer is asked instead. */
@@ -90,7 +96,7 @@ async function repeating(): Promise<Work[]> {
 export async function sweepLaundry() {
   const settings = await getSettings()
   const work = (await Promise.all([
-    unanswered(settings.answerMinutes), waitingForYes(settings.remindHours, settings.escalateHours), withoutRider(), delivered(settings.claimHours), plans.overdue(), repeating(),
+    unanswered(settings.answerMinutes), waitingForYes(settings.remindHours, settings.escalateHours), withoutRider(), repeated(), delivered(settings.claimHours), plans.overdue(), repeating(),
   ])).flat()
   let failed = 0
   for (const run of work) {

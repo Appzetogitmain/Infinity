@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: removed three Grocery seller pages: "Sign-up Documents" (no app read its list), "Seller Approvals" (the same as the Pending and Rejected tabs of All Sellers) and "Seller Complaints" (no app can send one).
 - 2026-12-29, shubhamjamliya: Global > Settings > Business Setup and Brand & Contact are no longer saved inside Food. Grocery's own "Store Setup & Settings" page is removed, and printed Grocery orders take the company from Global.
 - 2026-12-28, shubhamjamliya: Global > Customers has a new page "Customer Wallets": every customer's wallet amount, with history and Add money. "Ride Balances" is now called "Ride Passengers".
 - 2026-12-28, shubhamjamliya: removed the Global > Customers pages that could never show data: Customer Complaints and Subscribed Users (no app or website sends them), Support Deposits, Deletion Requests and Bulk Upload (no server). The server routes stay.

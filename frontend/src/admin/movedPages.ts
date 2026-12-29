@@ -24,6 +24,7 @@ export const movedPages: Record<string, string> = {
   'food/support/tickets': '/admin/support-tickets',
   'food/support/enquiries': '/admin/contact-messages',
   'food/management/admins': '/admin/admin-users',
+  'grocery/stores/joining-request': '/admin/modules/grocery/stores',
   'grocery/business-setup': '/admin/settings/business-setup',
   'grocery/support-tickets': '/admin/support-tickets',
   'grocery/contact-messages': '/admin/contact-messages',

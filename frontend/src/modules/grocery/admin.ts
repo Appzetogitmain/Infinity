@@ -29,7 +29,7 @@ import {
 import { ExpenseReportPage, OrderReportPage, SellerSalesPage, TaxReportPage, TransactionReportPage } from './admin/Reports'
 import { SafetyPage } from './admin/Safety'
 import { FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
-import { CommissionPage, SellerApprovalsPage, SellerReviewsPage, SignUpDocumentsPage, StoresPage } from './admin/Stores'
+import { CommissionPage, SellerReviewsPage, StoresPage } from './admin/Stores'
 
 /* Pages copied from the Aodo Quick Commerce admin. A page with `Content` is connected to the API. */
 const orders = (slug: string, label: string, Content?: ModulePageSpec['Content']): ModulePageSpec => ({
@@ -91,11 +91,8 @@ export const groceryAdmin: ModuleAdmin = {
         { slug: 'stores', label: 'All Sellers', Content: StoresPage },
         { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('seller') },
         { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('seller') },
-        { slug: 'stores/joining-request', label: 'Seller Approvals', Content: SellerApprovalsPage },
-        { slug: 'stores/sign-up-documents', label: 'Sign-up Documents', Content: SignUpDocumentsPage },
         { slug: 'stores/commission', label: 'Seller Commission', Content: CommissionPage },
         { slug: 'stores/reviews', label: 'Seller Reviews', Content: SellerReviewsPage },
-        { slug: 'stores/complaints', label: 'Seller Complaints', Content: supportPage({ module: 'grocery', kind: 'complaint', title: 'Seller Complaints' }) },
       ],
     },
     {

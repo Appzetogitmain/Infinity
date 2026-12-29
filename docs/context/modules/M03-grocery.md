@@ -38,6 +38,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: removed the admin pages Sign-up Documents, Seller Approvals and Seller Complaints, and `/grocery/admin/sign-up-documents`. Sellers send papers through the shared Vendor App Documents; a new store is approved in All Sellers > Pending. Needs a deploy.
 - 2026-12-29, shubhamjamliya: removed "Store Setup & Settings" and `/grocery/admin/business`: the company details come from Global > Settings > Business Setup.
 - 2026-12-28, shubhamjamliya: the app now offers Wallet at checkout: the order is placed as online and paid from the balance at once. The server is unchanged, so order pages say "Paid online".
 - 2026-12-26, ajaypanchal761: grocery orders can be paid online. `paymentMethod` is `cash` or `online`. An online order starts as `due`; the store, its lists and numbers do not see it until core/payments reports it paid (`onPaid`), and it can only be cancelled until then. Cancelling a paid order puts the money into the customer's wallet (`refunded`). An order nobody pays or accepts is cancelled after the time in Settings, which starts again with the payment. The cash limit and the cash block count only for cash. The keys are read from the developer panel, not from `.env`; it has none yet, so no real payment was made.

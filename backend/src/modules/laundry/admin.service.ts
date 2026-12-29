@@ -1,5 +1,4 @@
 import type { AdminList, AdminOrder, AdminReview, AdminSubscription, AdminTask, FreeDriver, Range, Summary } from '@contracts/laundry/admin'
-import type { ServiceId } from '@contracts/laundry'
 import type { Address } from '@contracts/addresses'
 import { isOver, laundryStates, type LaundryState } from '@contracts/laundry/states'
 import { db } from '@/config/database'
@@ -11,6 +10,7 @@ import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { handOver, wasDone } from './custody'
 import { calls } from './dispatch.service'
+import { figuresOf, notSold } from './figures'
 import { laundryFlow } from './laundry.flow'
 import { settledOf, shopMoney } from './money.service'
 import { HOUR } from './rules'
@@ -22,7 +22,6 @@ import { askCaptains, closeCaptains, FRESH_LOCATION, tellCustomer, tellShop } fr
 
 const open = laundryStates.filter((state) => !isOver(state))
 const working = open.filter((state) => state !== 'delivered')
-const never = ['pending', 'cancelled', 'declined', 'expired', 'returned', 'return_requested', 'returning']
 const lateBefore = () => new Date(Date.now() - 2 * HOUR)
 
 export async function summary({ from, to, city }: Range): Promise<Summary> {
@@ -37,35 +36,21 @@ export async function summary({ from, to, city }: Range): Promise<Summary> {
     at('awaiting_approval'), db.laundrySubscription.count({ where: { shop, order: { status: 'active' } } }), db.laundryClaim.count({ where: { status: { in: ['open', 'checking'] }, order: { shop } } }),
     db.laundryTask.count({ where: { by: 'infinity', status: 'open', windowAt: { lt: new Date() }, order: { shop } } }), count({ rewashOfId: { not: null }, createdAt: span }), count({ createdAt: span, order: { status: { in: ['cancelled', 'declined', 'expired', 'returned'] } } }),
     db.laundryOrder.findMany({
-      where: { shop, createdAt: span, order: { status: { notIn: never } } }, take: 20_000,
+      where: { shop, createdAt: span, order: { status: { notIn: [...notSold] } } }, take: 20_000,
       include: { shop: { select: { id: true, name: true } }, items: { select: { service: true, linePaise: true, unit: true, accepted: true, declared: true } }, couponUse: { select: { isOurs: true } }, tasks: { where: { status: 'done' }, select: { payPaise: true } } },
     }),
     shopMoney(),
   ])
-  const byDay = new Map<string, { orders: number; grossPaise: number }>()
-  const byService = new Map<ServiceId, { orders: number; paise: number }>()
-  const byShop = new Map<string, { id: string; name: string; orders: number; grossPaise: number; late: number }>()
-  let grossPaise = 0
-  let platformPaise = 0
-  let grams = 0
+  const figures = figuresOf(rows)
+  const byShop = new Map<string, Summary['topShops'][number]>()
   for (const row of rows) {
-    const total = totalOf(row)
-    grossPaise += total
-    platformPaise += settledOf(row).platformPaise
-    const day = byDay.get(dateOf(row.createdAt)) ?? { orders: 0, grossPaise: 0 }
-    byDay.set(dateOf(row.createdAt), { orders: day.orders + 1, grossPaise: day.grossPaise + total })
     const one = byShop.get(row.shopId) ?? { ...row.shop, orders: 0, grossPaise: 0, late: 0 }
-    byShop.set(row.shopId, { ...one, orders: one.orders + 1, grossPaise: one.grossPaise + total, late: one.late + (row.dueAt > row.firstDueAt ? 1 : 0) })
-    for (const { unit, accepted, declared } of row.items) if (unit === 'kg') grams += accepted ?? declared
-    for (const service of new Set(row.items.map((item) => item.service as ServiceId))) {
-      const before = byService.get(service) ?? { orders: 0, paise: 0 }
-      byService.set(service, { orders: before.orders + 1, paise: before.paise + row.items.filter((item) => item.service === service).reduce((sum, { linePaise }) => sum + linePaise, 0) })
-    }
+    byShop.set(row.shopId, { ...one, orders: one.orders + 1, grossPaise: one.grossPaise + totalOf(row), late: one.late + (row.dueAt > row.firstDueAt ? 1 : 0) })
   }
   return {
-    shops, waitingShops, waitingServices, ordersToday, pickups, processing, ready, out, late, awaiting, subscribers, openClaims, withoutRider, grams, grossPaise, platformPaise, duePaise: money.reduce((sum, { duePaise }) => sum + Math.max(0, duePaise), 0),
-    averagePaise: rows.length ? Math.round(grossPaise / rows.length) : 0, rewashes, cancelled, days: [...byDay].map(([day, sum]) => ({ day, ...sum })).sort((a, b) => a.day.localeCompare(b.day)),
-    services: [...byService].map(([service, sum]) => ({ service, ...sum })).sort((a, b) => b.paise - a.paise), topShops: [...byShop.values()].sort((a, b) => b.grossPaise - a.grossPaise).slice(0, 20),
+    shops, waitingShops, waitingServices, ordersToday, pickups, processing, ready, out, late, awaiting, subscribers, openClaims, withoutRider, grams: figures.grams, grossPaise: figures.grossPaise,
+    platformPaise: rows.reduce((sum, row) => sum + settledOf(row).platformPaise, 0), duePaise: money.reduce((sum, { duePaise }) => sum + Math.max(0, duePaise), 0),
+    averagePaise: figures.averagePaise, rewashes, cancelled, days: figures.days, services: figures.services, topShops: [...byShop.values()].sort((a, b) => b.grossPaise - a.grossPaise).slice(0, 20),
   }
 }
 
@@ -147,7 +132,7 @@ export async function assignTask(staffId: string, taskId: string, driverId: stri
 export async function askAgain(staffId: string, taskId: string) {
   const task = await db.laundryTask.findUnique({ where: { id: taskId } })
   if (task?.status !== 'open') throw refuse('This journey has a rider already.')
-  calls.resend(taskId, new Date(Math.min(task.windowAt.getTime(), Date.now() - 60_000)))
+  calls.resend(taskId, null)
   askCaptains(taskId)
   await recordAudit(staffId, 'laundry.task.ask', 'laundry_task', taskId)
   return tasks()

@@ -112,9 +112,11 @@ export function cardDto(row: Small | Whole): OrderCard {
 export async function ridersOf(tasks: readonly { driverId: string | null; staffId: string | null }[]) {
   const ids = tasks.flatMap(({ driverId }) => driverId ?? [])
   const staffIds = tasks.flatMap(({ staffId }) => staffId ?? [])
-  const [drivers, staff] = await Promise.all([
+  const [drivers, staff, owners] = await Promise.all([
     ids.length ? db.driver.findMany({ where: { accountId: { in: ids } }, include: { account: { select: { name: true, phone: true } } } }) : [],
     staffIds.length ? db.laundryStaff.findMany({ where: { id: { in: staffIds } }, select: { id: true, name: true, phone: true } }) : [],
+    // An owner who drives has no row among the staff.
+    staffIds.length ? db.account.findMany({ where: { id: { in: staffIds } }, select: { id: true, name: true, phone: true } }) : [],
   ])
   return (task: { driverId: string | null; staffId: string | null; status: string }): TaskDto['rider'] => {
     const driver = drivers.find(({ accountId }) => accountId === task.driverId)
@@ -123,7 +125,7 @@ export async function ridersOf(tasks: readonly { driverId: string | null; staffI
       const isFresh = isMoving && driver.latitude !== null && driver.longitude !== null && driver.locatedAt !== null && Date.now() - driver.locatedAt.getTime() < FRESH
       return { name: driver.account.name, phone: isMoving ? driver.account.phone : '', location: isFresh ? { latitude: driver.latitude!, longitude: driver.longitude! } : null }
     }
-    const own = staff.find(({ id }) => id === task.staffId)
+    const own = [...staff, ...owners].find(({ id }) => id === task.staffId)
     return own ? { name: own.name, phone: isMoving ? own.phone : '', location: null } : null
   }
 }

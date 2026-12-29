@@ -13,7 +13,9 @@ import * as counter from './counter.service'
 import * as coupons from './coupons.service'
 import * as dispatch from './dispatch.service'
 import { earnings } from './money.service'
+import { report } from './figures'
 import { idOf, keyOf, param, savePhoto, send } from './send'
+import * as plans from './plans.service'
 import * as shops from './shops.service'
 import * as work from './work.service'
 
@@ -40,6 +42,10 @@ const shopRoutes = Router({ mergeParams: true })
   .get('/plans', needs('orders', 'manage'), send((req) => shops.listPlans(shop(req))))
   .post('/plans', needs('own'), send((req) => shops.savePlan(shop(req), null, parse(p.savePlanSchema, req.body)), 201))
   .put('/plans/:id', needs('own'), send((req) => shops.savePlan(shop(req), idOf(req), parse(p.savePlanSchema, req.body))))
+  .post('/plans/:id/sell', needs('counter'), send(async (req, res) => {
+    await plans.sell(accessOf(res), idOf(req), parse(p.sellPlanSchema, req.body), keyOf(req))
+    return counter.subscribers(shop(req))
+  }, 201))
   .get('/closures', needs('orders', 'manage'), send((req) => shops.closures(shop(req))))
   .post('/closures', needs('manage'), send((req) => {
     const { day, reason: why } = parse(p.addClosureSchema, req.body)
@@ -57,6 +63,9 @@ const shopRoutes = Router({ mergeParams: true })
   .get('/customers', needs('orders'), send((req) => counter.customers(shop(req), parse(search, req.query).search)))
   .get('/subscribers', needs('orders'), send((req) => counter.subscribers(shop(req))))
   .get('/earnings', needs('money'), send((req) => earnings(shop(req))))
+  .get('/report', needs('money', 'manage'), send((req) => report(shop(req), parse(p.calendarQuerySchema, req.query))))
+  .get('/work', needs('work'), send((_req, res) => work.workboard(accessOf(res))))
+  .get('/calendar', needs('visit', 'orders'), send((req, res) => work.calendar(accessOf(res), parse(p.calendarQuerySchema, req.query))))
   .get('/reviews', needs('orders', 'money'), send((req) => shops.reviewsOf(shop(req), 100)))
   .post('/reviews/:id/reply', needs('manage'), send(async (req) => {
     await admin.replyToReview(shop(req), idOf(req), parse(p.shopAnswerSchema, req.body).answer)
@@ -95,6 +104,7 @@ const shopRoutes = Router({ mergeParams: true })
   .post('/orders/:id/appointments/:appointmentId/close', needs('visit'), send((req, res) => work.closeAppointment(accessOf(res), idOf(req), param(req, 'appointmentId'), parse(p.closeAppointmentSchema, req.body))))
   // Journeys, seen from the shop
   .post('/tasks/:id/give', needs('manage', 'counter'), send((req, res) => work.giveTask(accessOf(res), idOf(req), parse(p.assignSchema, req.body).staffId)))
+  .post('/tasks/:id/ask', needs('manage', 'counter'), send((req, res) => work.askAgain(accessOf(res), idOf(req))))
   .post('/tasks/:id/take-in', needs('counter', 'inspect'), send((req, res) => work.takeIn(accessOf(res), idOf(req), parse(p.scanSchema, req.body))))
   .post('/tasks/:id/hand-out', needs('counter', 'quality'), send((req, res) => work.handOut(accessOf(res), idOf(req), parse(p.scanSchema, req.body))))
   .post('/tasks/:id/release', needs('counter'), send((req, res) => {

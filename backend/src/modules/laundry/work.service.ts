@@ -1,11 +1,13 @@
 import type { z } from 'zod'
-import { billOf, nextStage, services, stagesOf, type ItemStage, type LaundryState, type ServiceId, type Unit, type Window } from '@contracts/laundry'
+import type { Address } from '@contracts/addresses'
+import { billOf, nextStage, services, stagesOf, type ItemStage, type LaundryState, type OrderDto, type ServiceId, type Unit, type Window } from '@contracts/laundry'
 import type {
-  addAppointmentSchema, CheckedInspect, checkItemSchema, closeAppointmentSchema, finishVisitSchema, moveItemSchema, Pack, PartnerOrder, Scan, sendOutSchema, shopListSchema, TakeMoney,
+  addAppointmentSchema, CalendarDto, calendarQuerySchema, CheckedInspect, checkItemSchema, closeAppointmentSchema, finishVisitSchema, moveItemSchema, Pack, PartnerOrder, Scan, sendOutSchema, shopListSchema, TakeMoney, WorkItem,
 } from '@contracts/laundry/partner'
 import { can, seesOnlyOwn } from '@contracts/laundry/partner'
 import { isOver, laundryStates } from '@contracts/laundry/states'
 import { db } from '@/config/database'
+import { addDays, startOfDate } from '@/core/booking/hours'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
@@ -13,7 +15,7 @@ import { staffWho, type Access } from './access'
 import { openForShop } from './claims.open'
 import { worth } from './coupons.service'
 import { addBags, handOver, labels, openTask, wasDone } from './custody'
-import { closeTasksAndTell } from './dispatch.service'
+import { calls, closeTasksAndTell } from './dispatch.service'
 import { laundryFlow } from './laundry.flow'
 import { applyQuote, returnUnprocessed } from './orders.service'
 import { leftOf, lockPlan } from './plans.left'
@@ -21,7 +23,7 @@ import { gramsOf, priceLines, quantityProblem } from './pricing'
 import { compareBags, firstWindow, HOUR, mixedBps, needsApproval, netGrams, unexplained, windowsOn, windowStart } from './rules'
 import { commissionOf, getSettings } from './settings.service'
 import { timesOf, withShop } from './shops.service'
-import { canStart, cardDto, dueOf, findOrder, isRunning, lock, MODULE, orderDto, peopleOf, personOf, refuse, small, totalOf, undoBill, type Tx, type Whole } from './store'
+import { canStart, cardDto, dueOf, findOrder, isRunning, itemDto, lock, MODULE, orderDto, peopleOf, personOf, refuse, small, totalOf, undoBill, type Tx, type Whole } from './store'
 import { askCaptains, moment, tellCustomer } from './tell'
 
 /** What a shop does with its orders, from the first answer to the last bag. */
@@ -29,12 +31,25 @@ import { askCaptains, moment, tellCustomer } from './tell'
 type Move = { access: Access; id: string; to: LaundryState; reason?: string; alsoSave?: (tx: Tx) => Promise<void> }
 const step = ({ access, id, to, reason, alsoSave }: Move) => changeOrderStatus({ module: MODULE, flow: laundryFlow, id, to, actorId: access.accountId, ...(reason ? { reason } : {}), ...(alsoSave ? { alsoSave } : {}) })
 
-/** People who do the work see only what is given to them. */
-const scopeOf = ({ shopId, role, staffId }: Access): Prisma.LaundryOrderWhereInput =>
-  seesOnlyOwn(role) && staffId ? { shopId, OR: [{ assignedStaffId: staffId }, { items: { some: { staffId } } }, { tasks: { some: { staffId } } }, { appointments: { some: { staffId } } }] } : { shopId }
+const inShop: readonly LaundryState[] = ['processing', 'quality_check']
+/** Being worked on. A part of an order that is brought back in two parts can be, while the other part is on its way. */
+const isWorkedOn = { OR: [{ order: { status: { in: [...inShop] } } }, { hasSplitConsent: true, order: { status: { in: ['ready', 'out_for_delivery'] } } }] } satisfies Prisma.LaundryOrderWhereInput
+
+/** People who do the work see only what is given to them, and the washing that nobody has taken yet. */
+function scopeOf({ shopId, role, staffId }: Access): Prisma.LaundryOrderWhereInput {
+  if (!seesOnlyOwn(role) || !staffId) return { shopId }
+  if (role === 'production') return { shopId, OR: [{ items: { some: { staffId } } }, { items: { some: { staffId: null } }, kind: 'collect', AND: [isWorkedOn] }] }
+  return { shopId, OR: [{ assignedStaffId: staffId }, { items: { some: { staffId } } }, { tasks: { some: { staffId } } }, { appointments: { some: { staffId } } }] }
+}
 
 const find = (access: Access, id: string) => findOrder(scopeOf(access), id)
 const statusOf = (row: Whole) => row.order.status as LaundryState
+
+/** Who washes and irons needs the items and the care, not the customer, the address or the money. */
+const withoutPrivate = (dto: OrderDto): OrderDto => ({
+  ...dto, pickupAddress: null, returnAddress: null, totalPaise: 0, duePaise: 0, estimatePaise: 0, paidPaise: 0, refundPaise: 0, coveredPaise: 0, preferencePaise: 0, cancelRefundPaise: 0, spendLimitPaise: 0, spentPaise: 0,
+  bill: { servicePaise: 0, pickupPaise: 0, returnPaise: 0, platformPaise: 0, discountPaise: 0, totalPaise: 0 }, items: dto.items.map((item) => ({ ...item, pricePaise: 0, linePaise: 0 })), quotes: [], claims: [], tasks: [], review: null,
+})
 
 export async function get(access: Access, id: string): Promise<PartnerOrder> {
   const row = await find(access, id)
@@ -44,9 +59,9 @@ export async function get(access: Access, id: string): Promise<PartnerOrder> {
     // Only for tailoring, and only while the customer shares them with this shop.
     isTailor && can(access.role, 'visit') ? db.laundryMeasurement.findMany({ where: { customerId: row.order.customerId, sharedWith: { has: access.shopId } } }) : [],
   ])
-  const isProduction = access.role === 'production'
+  const isPrivate = access.role === 'production'
   return {
-    ...dto, ...(isProduction ? { pickupAddress: null, returnAddress: null } : {}), customer: isProduction ? { name: '', phone: '' } : personOf(row, people), assignedStaffId: row.assignedStaffId, offlinePaise: row.offlinePaise,
+    ...(isPrivate ? withoutPrivate(dto) : dto), customer: isPrivate ? { name: '', phone: '' } : personOf(row, people), assignedStaffId: row.assignedStaffId, offlinePaise: isPrivate ? 0 : row.offlinePaise,
     weighings: weighings.map(({ itemId, grossGrams, tareGrams, createdAt }) => ({ itemId, grossGrams, tareGrams, at: createdAt.toISOString() })),
     workLogs: workLogs.map((log) => ({ itemId: log.itemId, from: log.fromStage as ItemStage, to: log.toStage as ItemStage, isRework: log.isRework, note: log.note, at: log.createdAt.toISOString() })),
     measurements: measurements.map(({ label, unit, values }) => ({ label, unit: unit as 'cm', values: values as Record<string, number> })),
@@ -73,6 +88,38 @@ export async function list(access: Access, { group, search }: z.infer<typeof sho
     include: small, orderBy: group === 'done' || group === 'cancelled' ? { createdAt: 'desc' } : [{ dueAt: 'asc' }], take: 200,
   })
   return rows.map(cardDto)
+}
+
+/** Every item that is being worked on, the earliest promise first. */
+export async function workboard(access: Access): Promise<WorkItem[]> {
+  const { shopId, role, staffId } = access
+  const rows = await db.laundryItem.findMany({
+    where: { isAccepted: true, stage: { not: 'packed' }, order: { shopId, kind: 'collect', ...isWorkedOn }, ...(seesOnlyOwn(role) && staffId ? { OR: [{ staffId }, { staffId: null }] } : {}) },
+    include: { bag: true, order: true }, orderBy: [{ order: { dueAt: 'asc' } }, { createdAt: 'asc' }], take: 500,
+  })
+  return rows.map(({ order, ...item }) => ({
+    orderId: item.orderId, number: order.number, dueAt: order.dueAt.toISOString(), isExpress: order.isExpress, preferences: order.preferences as WorkItem['preferences'], note: order.note, item: { ...itemDto(item), pricePaise: 0, linePaise: 0 },
+  }))
+}
+
+/** Visits, fittings and measuring between two days. A professional sees their own. */
+export async function calendar({ shopId, role, staffId }: Access, { from, to }: z.infer<typeof calendarQuerySchema>): Promise<CalendarDto> {
+  const span = { gte: new Date(startOfDate(from)), lt: new Date(startOfDate(addDays(to, 1))) }
+  const isOwn = seesOnlyOwn(role) && staffId !== null
+  const [visits, appointments] = await Promise.all([
+    db.laundryOrder.findMany({ where: { shopId, kind: 'visit', startAt: span, order: { status: { notIn: ['cancelled', 'declined', 'expired'] } }, ...(isOwn ? { assignedStaffId: staffId } : {}) }, include: small, orderBy: { startAt: 'asc' }, take: 300 }),
+    db.laundryAppointment.findMany({ where: { startAt: span, status: { not: 'cancelled' }, order: { shopId }, ...(isOwn ? { staffId } : {}) }, include: { order: { include: { order: { select: { customerId: true } } } } }, orderBy: { startAt: 'asc' }, take: 300 }),
+  ])
+  const people = await peopleOf([...visits.map(({ order }) => order.customerId), ...appointments.map(({ order }) => order.order.customerId)])
+  return {
+    visits: visits.map((row) => {
+      const address = row.pickupAddress as Address | null
+      return { ...cardDto(row), customerName: personOf(row, people).name, address: address ? [address.line, address.landmark, address.city].filter(Boolean).join(', ') : '', assignedStaffId: row.assignedStaffId }
+    }),
+    appointments: appointments.map((one) => ({
+      id: one.id, kind: one.kind as 'fitting', place: one.place as 'shop', startAt: one.startAt.toISOString(), status: one.status as 'planned', notes: one.notes, orderId: one.orderId, number: one.order.number, customerName: personOf(one.order, people).name, staffId: one.staffId,
+    })),
+  }
 }
 
 /* ---------- The first answer ---------- */
@@ -174,6 +221,15 @@ export async function sendOut(access: Access, id: string, { bagCodes, staffId, w
   if (task.by === 'infinity') askCaptains(task.id)
   tellCustomer(id, row.returnBy === 'counter' ? 'Ready at the shop' : 'Ready for you', row.returnBy === 'counter' ? 'Bring the code that is in your order.' : `We bring it on ${moment(at)}.`)
   return get(access, id)
+}
+/** Asks the captains once more, at most every 30 seconds. */
+export async function askAgain(access: Access, taskId: string) {
+  const task = await db.laundryTask.findFirst({ where: { id: taskId, order: { shopId: access.shopId } } })
+  if (!task) throw ApiError.notFound('Journey')
+  if (task.by !== 'infinity' || task.status !== 'open') throw refuse('This journey has a rider already.')
+  calls.resend(taskId, null)
+  askCaptains(taskId)
+  return get(access, task.orderId)
 }
 export async function giveTask(access: Access, taskId: string, staffId: string | null) {
   if (staffId) await staffWho(access.shopId, staffId, 'ride')
@@ -344,8 +400,7 @@ export async function start(access: Access, id: string) {
   return get(access, id)
 }
 
-const inWork: readonly LaundryState[] = ['processing', 'quality_check']
-const canWork = (row: Whole) => inWork.includes(statusOf(row)) || (row.hasSplitConsent && ['ready', 'out_for_delivery'].includes(statusOf(row)))
+const canWork = (row: Whole) => inShop.includes(statusOf(row)) || (row.hasSplitConsent && ['ready', 'out_for_delivery'].includes(statusOf(row)))
 function itemOf(row: Whole, access: Access, itemId: string) {
   const item = row.items.find(({ id }) => id === itemId)
   if (!item || (seesOnlyOwn(access.role) && item.staffId !== null && item.staffId !== access.staffId)) throw ApiError.notFound('Item')

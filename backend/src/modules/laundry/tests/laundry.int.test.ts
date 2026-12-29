@@ -380,7 +380,7 @@ describe('E: reliability and access', () => {
     await makeShop(stranger)
     await call('get', at(`/orders/${id}`), stranger.auth).expect(404)
     const washer = await person('partner')
-    const staff = (await shop('/staff', { phone: washer.phone, name: 'Washer', role: 'production' }).expect(201)).body.data[0]
+    const staff = (await shop('/staff', { phone: washer.phone, name: 'Washer', role: 'production' }).expect(201)).body.data.find((one: { phone: string }) => one.phone === washer.phone)
     await call('get', at(`/orders/${id}`), washer.auth).expect(404) // invited is not enough
     await call('post', `/partner/invites/${staff.id}/accept`, washer.auth).expect(200)
     await call('get', at(`/orders/${id}`), washer.auth).expect(404) // nothing is given to them

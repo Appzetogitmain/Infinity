@@ -473,6 +473,8 @@ model LaundrySubscription {
   isPaid        Boolean          @default(false) @map("is_paid")
   refundPaise   Int              @default(0) @map("refund_paise")
   commissionBps Int              @default(0) @map("commission_bps")
+  /// "cash" or "upi" when the shop took the money itself. It is never paid out by us.
+  offlineMethod String           @default("") @map("offline_method")
   isRenewal     Boolean          @default(false) @map("is_renewal")
   /// The repeating pickup: 0 is Sunday. Empty: the customer books each one.
   weekdays      Int[]            @default([])

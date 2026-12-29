@@ -350,6 +350,7 @@ CREATE TABLE "laundry_subscriptions" (
     "is_paid" BOOLEAN NOT NULL DEFAULT false,
     "refund_paise" INTEGER NOT NULL DEFAULT 0,
     "commission_bps" INTEGER NOT NULL DEFAULT 0,
+    "offline_method" TEXT NOT NULL DEFAULT '',
     "is_renewal" BOOLEAN NOT NULL DEFAULT false,
     "weekdays" INTEGER[] DEFAULT ARRAY[]::INTEGER[],
     "hour" INTEGER NOT NULL DEFAULT 10,

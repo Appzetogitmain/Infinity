@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { addressSchema } from '../addresses'
 import { locationSchema } from '../accounts'
 import {
-  bookableIds, componentSchema, daySchema, drivers, garmentGroups, hourSchema, itemStages, onePhotoSchema, orderCardSchema, orderSchema, paise, photosSchema, places, planSchema, preferenceIds, rateSchema, serviceIds, text, units,
+  appointmentSchema, bookableIds, componentSchema, daySchema, drivers, garmentGroups, hourSchema, itemSchema, itemStages, onePhotoSchema, orderCardSchema, orderSchema, paise, photosSchema, places, planSchema, preferenceIds, rateSchema, serviceIds, text, units,
   windowSchema,
 } from './index'
 
@@ -166,7 +166,28 @@ export const addAppointmentSchema = z.object({ kind: z.enum(['measure', 'fitting
 export const closeAppointmentSchema = z.object({ status: z.enum(['done', 'missed', 'cancelled']), notes: text(1000).default('') })
 export const newDueSchema = z.object({ due: windowSchema, reason: text(300).min(3, 'Tell the customer why.') })
 
+/** One piece of work in the shop. No customer and no price: the people who wash do not need them. */
+export const workItemSchema = z.object({
+  orderId: z.uuid(), number: z.string(), dueAt: z.iso.datetime(), isExpress: z.boolean(), preferences: z.array(z.enum(preferenceIds)), note: z.string(), item: itemSchema,
+})
+export type WorkItem = z.infer<typeof workItemSchema>
+export const calendarQuerySchema = z.object({ from: daySchema, to: daySchema }).refine(({ from, to }) => from <= to, { path: ['to'], message: 'The last day is before the first.' })
+export const calendarSchema = z.object({
+  visits: z.array(orderCardSchema.extend({ customerName: z.string(), address: z.string(), assignedStaffId: z.uuid().nullable() })),
+  appointments: z.array(appointmentSchema.extend({ orderId: z.uuid(), number: z.string(), customerName: z.string(), staffId: z.uuid().nullable() })),
+})
+export type CalendarDto = z.infer<typeof calendarSchema>
+export const reportSchema = z.object({
+  orders: z.number().int(), grossPaise: z.number().int(), averagePaise: z.number().int(), grams: z.number().int(), counterPaise: z.number().int(), late: z.number().int(), rewashes: z.number().int(), cancelled: z.number().int(),
+  days: z.array(z.object({ day: daySchema, orders: z.number().int(), grossPaise: z.number().int() })), services: z.array(z.object({ service: z.enum(serviceIds), orders: z.number().int(), paise: z.number().int() })),
+})
+export type ReportDto = z.infer<typeof reportSchema>
+
 /* ---------- Counter ---------- */
+
+/** A plan that is paid at the counter. The customer needs the app, because the plan is used there. */
+export const sellPlanSchema = z.object({ phone: z.string().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'), startDay: daySchema, method: z.enum(['cash', 'upi']) })
+export type SellPlan = z.infer<typeof sellPlanSchema>
 
 export const walkInSchema = z.object({
   phone: z.string().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'), name: text(80).min(2, 'Enter the name.'), lines: z.array(z.object({ rateId: z.uuid(), quantity: z.number().int().min(1).max(1_000_000) })).min(1).max(60),

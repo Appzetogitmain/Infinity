@@ -5,12 +5,16 @@ import { db } from '@/config/database'
 import { addDays, dateOf } from '@/core/booking/hours'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
-import type { Prisma } from '@/generated/prisma/client'
+import type { LaundryPlan, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import type { SellPlan } from '@contracts/laundry/partner'
+import { recordAudit } from '@/core/audit/audit'
+import type { Access } from './access'
 import { commissionOf, getSettings } from './settings.service'
 import { dayText, live, mustSellShop, timesOf, toDay } from './shops.service'
 import { isOpenOn } from './rules'
 import { MODULE, refuse, type Tx } from './store'
+import { tellAccount } from './tell'
 
 /** Plans that customers buy. A plan is an order of its own, and each pickup is one more order that takes from it. */
 
@@ -66,25 +70,45 @@ export async function buy(customerId: string, planId: string, input: z.infer<typ
   if (before) return get(customerId, before.id)
   const plan = await db.laundryPlan.findFirst({ where: { id: planId, isActive: true } })
   if (!plan) throw ApiError.notFound('Plan')
-  const [shop, settings, service, earlier] = await Promise.all([
+  const [, settings, service, earlier] = await Promise.all([
     mustSellShop(plan.shopId), getSettings(), db.laundryService.findFirst({ where: { shopId: plan.shopId, service: 'subscription', ...live } }), db.laundrySubscription.count({ where: { customerId, shopId: plan.shopId, isPaid: true } }),
   ])
   if (!service) throw refuse('This shop does not sell plans at the moment.', 'SERVICE_OFF')
   if (plan.pricePaise !== input.expectedPaise) throw refuse('The price has changed. Please look at it again.', 'PRICE_CHANGED')
-  const today = dateOf(Date.now())
-  if (input.startDay < today || input.startDay > addDays(today, 30)) throw ApiError.validation({ startDay: 'Choose a day in the next 30 days.' })
+  checkStart(input.startDay)
+  const commissionBps = earlier > 0 ? settings.renewalBps : commissionOf(settings, 'subscription', service.commissionBps)
   const order = await createOrder({
     module: MODULE, flow: planFlow, customerId, totalPaise: plan.pricePaise, idempotencyKey,
-    alsoSave: async (tx, { id }) => {
-      await tx.laundrySubscription.create({
-        data: {
-          orderId: id, planId, shopId: shop.id, customerId, name: plan.name, grams: plan.grams, pieces: plan.pieces, pickups: plan.pickups, extraKgPaise: plan.extraKgPaise, maxPauseDays: plan.maxPauseDays, startDay: toDay(input.startDay),
-          endDay: toDay(addDays(input.startDay, plan.days - 1)), isRenewal: earlier > 0, commissionBps: earlier > 0 ? settings.renewalBps : commissionOf(settings, 'subscription', service.commissionBps),
-        },
-      })
-    },
+    alsoSave: async (tx, { id }) => void (await tx.laundrySubscription.create({ data: { ...copyOf(plan, input.startDay), orderId: id, customerId, isRenewal: earlier > 0, commissionBps } })),
   })
   return get(customerId, order.id)
+}
+function checkStart(startDay: string) {
+  const today = dateOf(Date.now())
+  if (startDay < today || startDay > addDays(today, 30)) throw ApiError.validation({ startDay: 'Choose a day in the next 30 days.' })
+}
+/** What the plan has today. A later change of the plan does not reach it. */
+const copyOf = ({ id, shopId, name, grams, pieces, pickups, extraKgPaise, maxPauseDays, days }: LaundryPlan, startDay: string) => ({
+  planId: id, shopId, name, grams, pieces, pickups, extraKgPaise, maxPauseDays, startDay: toDay(startDay), endDay: toDay(addDays(startDay, days - 1)),
+})
+
+/** Sold and paid at the counter. The money is with the shop, so there is no commission and nothing for us to pay out. */
+export async function sell(access: Access, planId: string, { phone, startDay, method }: SellPlan, idempotencyKey: string) {
+  const plan = await db.laundryPlan.findFirst({ where: { id: planId, shopId: access.shopId, isActive: true } })
+  if (!plan) throw ApiError.notFound('Plan')
+  if (!(await db.laundryService.count({ where: { shopId: access.shopId, service: 'subscription', ...live } }))) throw refuse('An admin has to approve Subscription Laundry first.', 'SERVICE_OFF')
+  checkStart(startDay)
+  const customer = await db.account.findFirst({ where: { role: 'customer', phone }, select: { id: true } })
+  if (!customer) throw ApiError.validation({ phone: 'Ask the customer to log in once to the Infinity app with this number. The plan is used there.' })
+  const order = await createOrder({
+    module: MODULE, flow: planFlow, customerId: customer.id, totalPaise: plan.pricePaise, idempotencyKey: `counter:${access.shopId}:${idempotencyKey}`,
+    alsoSave: async (tx, { id }) => void (await tx.laundrySubscription.create({ data: { ...copyOf(plan, startDay), orderId: id, customerId: customer.id, offlineMethod: method, commissionBps: 0 } })),
+  })
+  // Repeating the request finds it active already.
+  await db.$transaction((tx) => onPlanPaid(tx, order.id, plan.pricePaise))
+  await recordAudit(access.accountId, 'laundry.plan.sell', 'laundry_subscription', order.id, { method })
+  tellAccount(customer.id, order.id, `Your plan ${plan.name} is active`, 'Book your first pickup in the app.')
+  return order.id
 }
 
 /** Days for repeating pickups. Each one becomes an order the day before, and only when it costs nothing more. */
@@ -135,7 +159,8 @@ export async function cancel(id: string, where: Prisma.LaundrySubscriptionWhereI
     alsoSave: async (tx, order) => {
       await tx.$queryRaw`SELECT order_id FROM laundry_subscriptions WHERE order_id = ${id}::uuid FOR UPDATE`
       if (await tx.laundryPlanUse.count({ where: { subscriptionId: id, status: 'held' } })) throw refuse('An order on this plan is still open. Finish or cancel it first.', 'PLAN_IN_USE')
-      if (!row.isPaid) return
+      // Money that the shop took is given back by the shop.
+      if (!row.isPaid || row.offlineMethod) return
       const { _sum } = await tx.laundryPlanUse.aggregate({ where: { subscriptionId: id, status: 'used' }, _sum: { pickups: true } })
       const refundPaise = planRefund({ totalPaise: Number(order.totalPaise), pickups: row.pickups, used: _sum.pickups ?? 0 })
       await tx.laundrySubscription.update({ where: { orderId: id }, data: { refundPaise } })

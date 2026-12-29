@@ -44,7 +44,8 @@ export const needs =
 const openStates = laundryStates.filter((state) => !isOver(state) && state !== 'delivered')
 
 export async function listStaff(shopId: string): Promise<StaffDto[]> {
-  const [rows, visits, items, tasks] = await Promise.all([
+  const [shop, rows, visits, items, tasks] = await Promise.all([
+    db.laundryShop.findUniqueOrThrow({ where: { id: shopId }, select: { ownerId: true, ownerName: true } }),
     db.laundryStaff.findMany({ where: { shopId, status: { not: 'removed' } }, orderBy: { createdAt: 'asc' } }),
     db.laundryOrder.groupBy({ by: ['assignedStaffId'], where: { shopId, order: { status: { in: openStates } } }, _count: true }),
     db.laundryItem.groupBy({ by: ['staffId'], where: { order: { shopId, order: { status: { in: openStates } } }, staffId: { not: null } }, _count: true }),
@@ -52,7 +53,12 @@ export async function listStaff(shopId: string): Promise<StaffDto[]> {
   ])
   const work = (id: string) =>
     (visits.find((row) => row.assignedStaffId === id)?._count ?? 0) + (items.find((row) => row.staffId === id)?._count ?? 0) + (tasks.find((row) => row.staffId === id)?._count ?? 0)
-  return rows.map(({ id, phone, name, role, status }) => ({ id, phone, name, role: role as Role, status: status as StaffDto['status'], openWork: work(id) }))
+  const owner = await db.account.findUnique({ where: { id: shop.ownerId }, select: { phone: true } })
+  return [
+    // In a small shop the owner drives and visits too, so work can be given to them.
+    { id: shop.ownerId, phone: owner?.phone ?? '', name: shop.ownerName, role: 'owner', status: 'active', openWork: work(shop.ownerId) },
+    ...rows.map(({ id, phone, name, role, status }) => ({ id, phone, name, role: role as Role, status: status as StaffDto['status'], openWork: work(id) })),
+  ]
 }
 
 /** Asks someone to join, or changes their role. They accept it once in the Vendor app. */
@@ -98,9 +104,9 @@ export async function acceptInvite(phone: string, id: string) {
   if (!count) throw ApiError.notFound('Invitation')
 }
 
-/** Someone of this shop who can take this work. */
+/** Refuses someone who does not work here or cannot take this work. The owner can take all of it. */
 export async function staffWho(shopId: string, id: string, permission: Permission) {
+  if (await db.laundryShop.count({ where: { id: shopId, ownerId: id } })) return
   const staff = await db.laundryStaff.findFirst({ where: { id, shopId, status: 'active' } })
   if (!staff || !can(staff.role as Role, permission)) throw ApiError.validation({ staffId: 'Choose someone who can do this.' })
-  return staff
 }

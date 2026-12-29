@@ -42,7 +42,7 @@ async function sumsOf(shopIds: string[], client: Tx = db) {
       where: { shopId: { in: shopIds }, order: { status: { in: ['delivered', 'completed'] } } },
       include: { order: { select: { status: true } }, couponUse: { select: { isOurs: true } }, tasks: { where: { status: 'done' }, select: { payPaise: true } }, claims: { where: { paidBy: 'shop', refundPaise: { gt: 0 }, status: { in: ['decided', 'closed'] } }, select: { refundPaise: true, paidBy: true } } },
     }),
-    client.laundrySubscription.findMany({ where: { shopId: { in: shopIds }, isPaid: true }, include: { order: { select: { status: true, totalPaise: true } } } }),
+    client.laundrySubscription.findMany({ where: { shopId: { in: shopIds }, isPaid: true, offlineMethod: '' }, include: { order: { select: { status: true, totalPaise: true } } } }),
     client.laundryPayout.groupBy({ by: ['shopId'], where: { shopId: { in: shopIds } }, _sum: { amountPaise: true } }),
   ])
   for (const row of orders) {

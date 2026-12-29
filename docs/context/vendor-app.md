@@ -56,6 +56,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: Grocery sellers have Payouts and Send feedback under More ([M03](modules/M03-grocery.md)).
 - 2026-12-28, shubhamjamliya: Food orders paid from the wallet show "Paid from wallet".
 - 2026-12-28, rituRajsinghchouhan: Beauty orders show home deliveries: the address, the captain, "Ask again", and "I deliver it" when no captain takes it. Seen in the browser preview with made-up answers, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: new layout for the salon side of the Vendor app, in the same colours as the rest of the app. Home is a dashboard (switch for bookings, next customer, numbers of today, shortcuts), the calendar has a week strip, and services, team and shop are lists with a floating add button. Save stays at the bottom of every form. The shared parts are in `src/modules/beauty/look.tsx`. Seen in the browser preview, not on a phone.

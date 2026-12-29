@@ -24,7 +24,7 @@ vi.mock('@/config/database', () => ({
 function holds(paymentStatus: string, paymentMethod = 'online') {
   const at = new Date()
   const order = { status: 'created', customerId: 'asha', totalPaise: 25_000n, events: [] }
-  const row = { orderId: 'o1', driverId: null, store: { name: 'Mart' }, items: [], order, createdAt: at, paymentMethod, paymentStatus }
+  const row = { orderId: 'o1', driverId: null, store: { name: 'Mart' }, items: [], bill: {}, order, createdAt: at, paymentMethod, paymentStatus }
   vi.mocked(db.groceryOrder.findFirst).mockResolvedValue(row as never)
   vi.mocked(db.groceryOrder.findUnique).mockResolvedValue(row as never)
   vi.mocked(db.$queryRaw).mockResolvedValue([{ driverId: null, paymentMethod, paymentStatus }] as never)

@@ -25,6 +25,7 @@ const billLines = ({ bill }: Order): [label: string, paise: number][] => [
   ['Delivery Charge', bill.deliveryPaise],
   ['Platform Fee', bill.platformFeePaise],
   ['GST on Platform Fee', bill.platformFeeGstPaise],
+  ['Coupon Discount', -(bill.discountPaise ?? 0)],
   ['Round Off', bill.roundOffPaise],
 ]
 

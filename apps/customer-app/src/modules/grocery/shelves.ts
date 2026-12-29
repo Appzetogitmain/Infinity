@@ -1,4 +1,4 @@
-import { bannerSchema } from '@shared/contracts/grocery/marketing'
+import { bannerSchema, liveCampaignSchema } from '@shared/contracts/grocery/marketing'
 import { categorySchema, favoritesSchema, groceryOrderSchema, shelfSchema, storeSchema } from '@shared/contracts/grocery'
 import type { CategoryDto, ShelfDto, StoreDto } from '@shared/contracts/grocery'
 import type { BannerDto } from '@shared/contracts/grocery/marketing'
@@ -23,6 +23,8 @@ function settled<T>(key: string, value: T) {
 }
 
 const storesSchema = z.array(storeSchema)
+
+export const fetchCampaigns = () => api('/grocery/campaigns', z.array(liveCampaignSchema))
 
 /** The stores that deliver to a place: open ones first, then the nearest. `search` also looks at what they sell. */
 export async function fetchStores(place: Place | undefined, { search = '', categoryId = '' } = {}) {

@@ -15,6 +15,7 @@ import { fetchWallet, pay, payFromBalance, startPayment } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { ProductRow } from './Cards'
+import { Coupons } from './Coupons'
 import { canBuy, countOf, isUnpaid, stepLine, totalOf } from './model'
 import type { Cart } from './model'
 import { Bone, Btn, Header, Photo, Press, Stepper, Tile, Words, box, g, icons, letters, text } from './parts'
@@ -58,10 +59,14 @@ export function CartPage() {
 }
 
 /** Asks the server for the bill whenever something in the order changes. */
-function useQuote(cart: Cart, address: SavedAddress | undefined) {
+function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: string) {
   const body = useMemo(
-    () => ({ lines: cart.lines.map(({ packId, quantity }) => ({ packId, quantity })), storeId: cart.storeId }),
-    [cart]
+    () => ({
+      lines: cart.lines.map(({ packId, quantity }) => ({ packId, quantity })),
+      storeId: cart.storeId,
+      ...(couponCode && { couponCode }),
+    }),
+    [cart, couponCode]
   )
   const [answer, setAnswer] = useState<{ ask: unknown; quote?: Quote; error?: string }>()
 
@@ -138,7 +143,8 @@ function Checkout({ cart }: { cart: Cart }) {
   const [way, setWay] = useState<Way>('cash')
   const wayName = ways.find(({ id }) => id === way)!.name
   const [refused, setRefused] = useState('')
-  const { body, error, isFresh, quote, refresh } = useQuote(cart, address)
+  const [code, setCode] = useState('')
+  const { body, error, isFresh, quote, refresh } = useQuote(cart, address, code)
   const problem = error || (isFresh ? quote?.problem : '') || ''
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
@@ -154,6 +160,8 @@ function Checkout({ cart }: { cart: Cart }) {
       const order = await api('/grocery/orders', groceryOrderSchema, {
         body: {
           ...body,
+          // A code that gives nothing stays out, so it does not stop the order.
+          couponCode: quote.coupon?.isApplied ? quote.coupon.code : undefined,
           address,
           customerName: user.name,
           expectedTotalPaise: quote.bill.totalPaise,
@@ -266,6 +274,20 @@ function Checkout({ cart }: { cart: Cart }) {
           value={note}
         />
       </View>,
+    ],
+    [
+      'coupon',
+      address && (
+        <Coupons
+          answer={isFresh ? quote?.coupon : undefined}
+          code={code}
+          onCode={(next) => {
+            setCode(next)
+            setRefused('')
+          }}
+          storeId={cart.storeId}
+        />
+      ),
     ],
     [
       'bill',
@@ -411,6 +433,7 @@ export function BillCard({ bill, isOld = false }: { bill: Bill; isOld?: boolean 
     ['Platform fee', icons.bag, bill.platformFeePaise, true],
     ['GST', icons.percent, bill.gstPaise + bill.platformFeeGstPaise, true],
     ['Delivery charge', icons.bike, bill.deliveryPaise],
+    [`Coupon ${bill.couponCode}`, icons.percent, -bill.discountPaise],
     ['Round off', icons.tag, bill.roundOffPaise],
   ]
   return (
@@ -442,6 +465,11 @@ export function BillCard({ bill, isOld = false }: { bill: Bill; isOld?: boolean 
           <Label style={styles.total}>Grand total</Label>
           <Label style={[styles.billAmount, styles.total]}>{rupees(bill.totalPaise)}</Label>
         </View>
+        {bill.cashbackPaise > 0 && (
+          <Label adjustsFontSizeToFit={false} style={styles.free}>
+            {rupees(bill.cashbackPaise)} cashback to your wallet after delivery
+          </Label>
+        )}
       </View>
     </View>
   )

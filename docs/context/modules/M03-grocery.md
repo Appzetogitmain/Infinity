@@ -11,6 +11,8 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 - The seller side of the Vendor app
 - Server for delivery partners (`/grocery/driver/...`, resend for the store), unit tests only.
 - Every admin page is connected to the API, in the same design as our other app. Some save things that no app uses yet. Reading was checked; saving was not tried in a browser.
+- Coupons, product campaigns (the price in the app and on the bill), basic campaigns (a strip with the title on the app home while they run) and cashback (to the wallet on delivery) work in the Customer app. The platform bears coupons and cashback; the store bears a campaign price. Unit tests and a read-only query check; not tried on a phone
+- Feedback from the Customer app (Your orders) and the Vendor app (More), and seller payouts in the Vendor app (More > Payouts). The screens pass type check and lint; not clicked through
 
 ## In progress
 
@@ -20,15 +22,10 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 - A record of the cash partners hold and what they are paid (the pay per order is set on Grocery > Delivery Fee Management > Delivery Men)
 - Try the save, approve and delete buttons of the admin pages with a real admin login
-- Connect coupons and campaigns to the Customer app and to checkout
 - Online payment: save the Razorpay keys and the webhook secret in the developer panel, then try a payment, a cancelled payment and a refund on a phone. It was only tested with unit tests
-- Correct the notes of the admin's payment pages (`Lists.tsx`, `MoneySellerWithdrawals.tsx`): they still say that every order is cash. Give "refunded" a label in `desk.tsx` and in `paymentStatuses`
-- Wallet payment in the cart: it shows as "Coming soon"
 - Give "Your orders", "Saved" and the list of all stores a place in the Customer app: no button opens them now
 - Give the categories transparent pictures in the admin; most have a sample circle with the word "CATEGORY". Electronics and Decor have no products yet
 - Correct the note on the admin page Banners: it still says that the Customer app does not read them
-- A Withdraw page and document upload for sellers in the Vendor app
-- Decide how a store pays commission on a cash order, and who pays for a coupon
 - Get the open questions answered
 
 ## Blocked
@@ -38,6 +35,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: connected the seven Grocery admin features that nothing used: coupons, both campaigns, cashback, feedback, seller withdrawals and their methods. The bill has new fields (`discountPaise`, `couponCode`, `cashbackPaise`, `cashbackOfferId`); no migration. The apps call the live server, so they need a deploy.
 - 2026-12-29, shubhamjamliya: removed the admin pages Sign-up Documents, Seller Approvals and Seller Complaints, and `/grocery/admin/sign-up-documents`. Sellers send papers through the shared Vendor App Documents; a new store is approved in All Sellers > Pending. Needs a deploy.
 - 2026-12-29, shubhamjamliya: removed "Store Setup & Settings" and `/grocery/admin/business`: the company details come from Global > Settings > Business Setup.
 - 2026-12-28, shubhamjamliya: the app now offers Wallet at checkout: the order is placed as online and paid from the balance at once. The server is unchanged, so order pages say "Paid online".

@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: `shared/contracts/grocery`: cart takes `couponCode`, the bill has discount and cashback fields, new `/grocery/campaigns`. Wallet entries of kind `cashback` are booked by Grocery on delivery.
 - 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact are now one for the whole platform (`/admin/business-setup`, `/admin/brand-contact`, `shared/contracts/business.ts`), kept in `app_settings`, so they need `ENCRYPTION_KEY`. Nothing had been saved before, so nothing was moved. Needs the head's review; not deployed.
 - 2026-12-28, shubhamjamliya: one wallet for all services: Food can be paid from it (refunded to it on cancel), and admins have a list of all customer wallets (`GET /admin/wallets`). Core and shared changes need the head's review; not deployed.
 - 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.

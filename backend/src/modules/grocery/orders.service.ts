@@ -22,6 +22,7 @@ import { postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { getLimits } from './delivery.service'
+import { applyCoupon, bestCashback, campaignPrices } from './marketing.service'
 import {
   cancelledStates,
   finalStates,
@@ -168,14 +169,15 @@ export async function listPage({ viewer, where }: Scope, page: number, limit: nu
 /* ---------- Pricing and placing ---------- */
 
 /** Everything the customer sees before "Place order", and exactly what the order is made from. */
-export async function priceCart(cart: Cart) {
-  const [settings, store, packs] = await Promise.all([
+export async function priceCart(cart: Cart, customerId?: string) {
+  const [settings, store, packs, special] = await Promise.all([
     getSettings(),
     db.groceryStore.findFirst({ where: { id: cart.storeId, isActive: true } }),
     db.groceryPack.findMany({
       where: { id: { in: cart.lines.map((l) => l.packId) }, product: { storeId: cart.storeId, ...onShelf } },
       include: { product: true },
     }),
+    campaignPrices(cart.lines.map((l) => l.packId)),
   ])
   if (!store) throw ApiError.notFound('Store')
   const byId = new Map(packs.map((pack) => [pack.id, pack]))
@@ -192,8 +194,11 @@ export async function priceCart(cart: Cart) {
       const left = pack.stock ? `Only ${pack.stock} of "${name}" left.` : `"${name}" is out of stock.`
       throw ApiError.conflict(left, 'OUT_OF_STOCK')
     }
-    if (pack.mrpPaise > pack.pricePaise) savedPaise += (pack.mrpPaise - pack.pricePaise) * quantity
-    return { productId: pack.productId, packId, name: pack.product.name, packLabel: pack.label, pricePaise: pack.pricePaise, quantity }
+    // A running campaign sells the pack for less. The normal price then counts as its MRP when it has none.
+    const pricePaise = Math.min(pack.pricePaise, special.get(packId) ?? pack.pricePaise)
+    const mrpPaise = pack.mrpPaise || pack.pricePaise
+    if (mrpPaise > pricePaise) savedPaise += (mrpPaise - pricePaise) * quantity
+    return { productId: pack.productId, packId, name: pack.product.name, packLabel: pack.label, pricePaise, quantity }
   })
   const itemsPaise = lines.reduce((sum, line) => sum + line.pricePaise * line.quantity, 0)
   if (itemsPaise > MAX_ORDER_PAISE) throw new ApiError(400, 'This order is too large. Please order less.', 'ORDER_TOO_LARGE')
@@ -201,9 +206,21 @@ export async function priceCart(cart: Cart) {
   const km = distanceKm(store, cart.location)
   const radius = radiusOf(store, settings.maxRadiusKm)
   const tooSmall = itemsPaise < store.minOrderPaise
+  const extras = { discountPaise: 0, couponCode: '', cashbackPaise: 0, cashbackOfferId: '' }
+  let coupon: Quote['coupon'] = null
+  if (customerId) {
+    const buyer = { customerId, storeId: store.id, itemsPaise }
+    if (cart.couponCode) {
+      const { discountPaise, message } = await applyCoupon(db, cart.couponCode, buyer)
+      coupon = { code: cart.couponCode, isApplied: discountPaise > 0, message }
+      if (discountPaise) Object.assign(extras, { discountPaise, couponCode: cart.couponCode })
+    }
+    Object.assign(extras, await bestCashback(db, buyer))
+  }
   const quote: Quote = {
     lines,
-    bill: computeBill(settings, itemsPaise, savedPaise, km),
+    bill: computeBill(settings, itemsPaise, savedPaise, km, extras),
+    coupon,
     distanceKm: km,
     problem:
       closedReason(store) ||
@@ -234,7 +251,8 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
   if (isCash && (await db.groceryCashBlock.findUnique({ where: { customerId: customer.id } }))) {
     throw ApiError.conflict('Cash on delivery is not available on this account. Please contact support.', 'CASH_BLOCKED')
   }
-  const { quote, settings, store, itemsPaise } = await priceCart({ ...input, location: input.address.location })
+  const { quote, settings, store, itemsPaise } = await priceCart({ ...input, location: input.address.location }, customer.id)
+  if (quote.coupon && !quote.coupon.isApplied) throw ApiError.conflict(quote.coupon.message, 'COUPON_NOT_VALID')
   if (quote.problem) throw ApiError.conflict(quote.problem, 'CANNOT_DELIVER')
   const { totalPaise } = quote.bill
   if (totalPaise !== input.expectedTotalPaise) {
@@ -259,6 +277,24 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
           data: { stock: { decrement: line.quantity } },
         })
         if (!count) throw ApiError.conflict(`"${line.name}" just went out of stock.`, 'OUT_OF_STOCK')
+      }
+      const { couponCode, cashbackOfferId } = quote.bill
+      if (couponCode || cashbackOfferId) {
+        // Two orders of one customer wait for each other, so a limit per customer cannot be passed twice.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grocery_offer|${customer.id}`}))`
+        const buyer = { customerId: customer.id, storeId: store.id, itemsPaise, without: order.id }
+        if (couponCode) {
+          const again = await applyCoupon(tx, couponCode, buyer)
+          if (!again.discountPaise) throw ApiError.conflict(again.message, 'COUPON_NOT_VALID')
+          const { count } = await tx.groceryCoupon.updateMany({
+            where: { code: couponCode, OR: [{ usageLimit: null }, { usageLimit: { gt: tx.groceryCoupon.fields.usedCount } }] },
+            data: { usedCount: { increment: 1 } },
+          })
+          if (!count) throw ApiError.conflict('This coupon has reached its usage limit.', 'COUPON_NOT_VALID')
+        }
+        if (cashbackOfferId && (await bestCashback(tx, buyer)).cashbackPaise !== quote.bill.cashbackPaise) {
+          throw ApiError.conflict('Offers changed since you opened your cart. Please check again.', 'PRICE_CHANGED')
+        }
       }
       await tx.groceryOrder.create({
         data: {
@@ -342,7 +378,18 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
         throw ApiError.conflict('This change is no longer possible.', 'NOT_ALLOWED')
       }
       if (isUnpaid(payment) && !isCancelled(to)) throw ApiError.conflict('The customer has not paid this order yet.', 'NOT_PAID')
-      if (to === 'delivered') await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'paid' } })
+      const { couponCode, cashbackPaise } = row.bill as Partial<Bill>
+      if (to === 'delivered') {
+        await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: 'paid' } })
+        if (cashbackPaise) {
+          await postEntry(tx, {
+            accountId: order.customerId,
+            amountPaise: cashbackPaise,
+            kind: 'cashback',
+            reference: `grocery-cashback:${id}`,
+          })
+        }
+      }
       if (isCancelled(to)) {
         const isPaid = payment.paymentStatus === 'paid'
         await tx.groceryOrder.update({ where: { orderId: id }, data: { paymentStatus: isPaid ? 'refunded' : 'not_needed' } })
@@ -353,6 +400,10 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
             kind: 'refund',
             reference: `grocery-refund:${id}`,
           })
+        }
+        // The coupon can be used again.
+        if (couponCode) {
+          await tx.groceryCoupon.updateMany({ where: { code: couponCode, usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } })
         }
         // Back on the shelf. A pack that is not counted, or was removed, is left alone.
         for (const line of row.items) {

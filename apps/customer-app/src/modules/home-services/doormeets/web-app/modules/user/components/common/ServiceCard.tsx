@@ -72,7 +72,6 @@ const ServiceCard = memo(({ image, title, onClick, gif, youtubeUrl }) => {
           src={mediaUrl}
           alt={title}
           className="w-full h-full object-cover"
-          width={480}
         />
       );
     }

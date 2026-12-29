@@ -27,19 +27,17 @@ import ServiceSectionWithRating from './components/ServiceSectionWithRating';
 import ScrollArrowButton from '../../components/common/ScrollArrowButton';
 
 // Lazy load heavy components for better initial load performance
-import PromoCarousel from './components/PromoCarousel';
 // Lazy load OTHER heavy components
-const NewAndNoteworthy = lazy(() => import('./components/NewAndNoteworthy'));
-const MostBookedServices = lazy(() => import('./components/MostBookedServices'));
-const CuratedServices = lazy(() => import('./components/CuratedServices'));
-const Banner = lazy(() => import('./components/Banner'));
-const ReferEarnSection = lazy(() => import('./components/ReferEarnSection'));
-const CTABanner = lazy(() => import('./components/CTABanner'));
-const TrustSection = lazy(() => import('./components/TrustSection'));
-const HowItWorksSection = lazy(() => import('./components/HowItWorksSection'));
+const NewAndNoteworthy = lazy(async () => require('./components/NewAndNoteworthy'));
+const MostBookedServices = lazy(async () => require('./components/MostBookedServices'));
+const CuratedServices = lazy(async () => require('./components/CuratedServices'));
+const ReferEarnSection = lazy(async () => require('./components/ReferEarnSection'));
+const CTABanner = lazy(async () => require('./components/CTABanner'));
+const TrustSection = lazy(async () => require('./components/TrustSection'));
+const HowItWorksSection = lazy(async () => require('./components/HowItWorksSection'));
 import userBannerService from '../../../../services/userBannerService';
 import { userImageBoxService } from '../../../../services/imageBoxService';
-import LogoLoader from '../../../../components/common/LogoLoader';
+import { HomeSkeleton } from '../../../../components/common/LogoLoader';
 import AddressSelectionModal from '../Checkout/components/AddressSelectionModal';
 import ScrapPromotionCard from './components/ScrapPromotionCard';
 import FeaturedSection from '../../components/premium/FeaturedSection';
@@ -185,7 +183,7 @@ const Home = () => {
 
         // Resolve zone immediately by coordinates
         try {
-          const { zoneService, publicCatalogService } = await import('../../../../services/catalogService');
+          const { zoneService, publicCatalogService } = await (async () => require('../../../../services/catalogService'))();
           const zRes = await zoneService.resolveByCoordinates(locationObj.lat, locationObj.lng);
           publicCatalogService.invalidateCache();
           if (zRes.success && zRes.zone && zRes.zone.id) {
@@ -307,7 +305,7 @@ const Home = () => {
         localStorage.setItem('user_lng', longitude);
 
         try {
-          const { zoneService } = await import('../../../../services/catalogService');
+          const { zoneService } = await (async () => require('../../../../services/catalogService'))();
           const zRes = await zoneService.resolveByCoordinates(latitude, longitude);
           if (zRes.success && zRes.zone && zRes.zone.id) {
             const oldZoneId = localStorage.getItem('user_zone_id');
@@ -377,7 +375,7 @@ const Home = () => {
           localStorage.setItem('user_lng', defaultAddr.lng);
 
           try {
-            const { zoneService, publicCatalogService: pcs } = await import('../../../../services/catalogService');
+            const { zoneService, publicCatalogService: pcs } = await (async () => require('../../../../services/catalogService'))();
             const zRes = await zoneService.resolveByCoordinates(defaultAddr.lat, defaultAddr.lng);
             const oldZoneId = localStorage.getItem('user_zone_id');
             if (zRes.success && zRes.zone && zRes.zone.id) {
@@ -1015,7 +1013,12 @@ const Home = () => {
   };
 
   if (loading) {
-    return <LogoLoader />;
+    return (
+      <>
+        <HomeSkeleton />
+        <BottomNav />
+      </>
+    );
   }
 
   // Full-screen "Not in Zone" UI — handles both Coming Soon poster mode and Original out-of-service UI

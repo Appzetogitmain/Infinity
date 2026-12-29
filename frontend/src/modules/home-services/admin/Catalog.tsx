@@ -88,10 +88,10 @@ function Categories({ categories, reload }: { categories: HsCategory[]; reload: 
           <Field label="Description">
             <textarea className={box} rows={2} maxLength={1000} value={open.form.description} onChange={(e) => change({ description: e.target.value })} />
           </Field>
-          <Field label="Inside the box" note="A box is a tile that opens several categories, such as Electrician / Plumber.">
+          <Field label="Inside the box" note="Make a new box under Category Boxes.">
             <select className={box} value={open.form.parentId ?? ''} onChange={(e) => change({ parentId: e.target.value || null })}>
               <option value="">No box: shown on the first page</option>
-              {categories.filter((c) => !c.parentId && c.id !== open.id).map((c) => (
+              {categories.filter((c) => c.id !== open.id && categories.some((inside) => inside.parentId === c.id)).map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>

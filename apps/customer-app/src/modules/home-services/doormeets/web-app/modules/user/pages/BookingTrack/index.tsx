@@ -1066,9 +1066,13 @@ const BookingTrack = () => {
                 {provider.name || 'Service Partner'}
               </W.h3>
               <W.div className="flex items-center gap-1 text-yellow-500 mt-0.5">
-                <FiStar className="w-2.5 h-2.5 fill-current" />
-                <W.span className="text-[10px] font-bold text-gray-700">4.8</W.span>
-                <W.span className="text-[9px] text-gray-400 font-medium">• Verified</W.span>
+                {Number(provider.rating) > 0 && (
+                  <>
+                    <FiStar className="w-2.5 h-2.5 fill-current" />
+                    <W.span className="text-[10px] font-bold text-gray-700">{Number(provider.rating).toFixed(1)}</W.span>
+                  </>
+                )}
+                <W.span className="text-[9px] text-gray-400 font-medium">Verified</W.span>
               </W.div>
             </W.div>
 

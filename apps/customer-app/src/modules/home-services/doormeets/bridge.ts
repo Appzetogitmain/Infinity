@@ -58,7 +58,11 @@ export async function openSession(who: User) {
     storage.setItem('location_granted', 'true')
   }
   storage.setItem('user_zone_id', ZONE.id)
-  storage.setItem('userData', JSON.stringify(await profile()))
+  // The page opens with what is known on the phone. The balance follows.
+  storage.setItem('userData', JSON.stringify(await profileWith()))
+  void profile().then((me) => {
+    if (user === who) storage.setItem('userData', JSON.stringify(me))
+  })
 }
 
 export const placeOfPhone = async () => ({ ...(await phonePoint()), accuracy: 20, source: 'native' })
@@ -201,12 +205,13 @@ async function saveBook(list: Obj[]) {
 }
 
 const balance = () => keep('wallet', () => api('/wallet', walletSchema), 5)
-async function profile(): Promise<Obj> {
-  const [book, wallet] = await Promise.all([readBook(), balance().catch(() => undefined)])
+const profile = async (): Promise<Obj> => profileWith((await balance().catch(() => undefined))?.balancePaise)
+async function profileWith(balancePaise = 0): Promise<Obj> {
+  const book = await readBook()
   return {
     id: user?.phone, _id: user?.phone, name: user?.name, needsName: false, email: user?.email ?? null, phone: digits(user?.phone ?? ''), isPhoneVerified: true, isEmailVerified: false,
     profilePhoto: user?.photo ?? null, addresses: book.addresses.map((a) => toDoor(a, a.id === book.addressId)), plans: {}, settings: {},
-    wallet: { balance: rs(wallet?.balancePaise ?? 0), penalty: 0 }, loyaltyPoints: 0, hasPasscode: false,
+    wallet: { balance: rs(balancePaise), penalty: 0 }, loyaltyPoints: 0, hasPasscode: false,
   }
 }
 

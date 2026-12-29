@@ -19,7 +19,8 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { GroceryCampaign, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { dayInIndia, isRunning } from './marketing'
+import { cancelledStates } from './grocery.flow'
+import { dayInIndia, isRunning, judgeCashback, judgeCoupon } from './marketing'
 
 /** Coupons, banners, campaigns and cashback offers. An admin makes them; customers get only those of today. */
 
@@ -80,6 +81,43 @@ export async function offers(storeId: string, now = new Date()): Promise<OfferDt
     take: 50,
   })
   return rows.map((row) => offerSchema.parse(row))
+}
+
+/** The customer's earlier grocery orders that were not cancelled. `without` is the order being placed. */
+const earlierOrders = (client: Prisma.TransactionClient, customerId: string, without?: string) =>
+  ({ customerId, module: 'grocery', status: { notIn: cancelledStates }, ...(without ? { id: { not: without } } : {}) }) satisfies Prisma.OrderWhereInput
+
+type Buyer = { customerId: string; storeId: string; itemsPaise: number; without?: string }
+
+/** How much this code takes off for this customer, or why it takes nothing. */
+export async function applyCoupon(client: Prisma.TransactionClient, code: string, buyer: Buyer, now = new Date()) {
+  const where = earlierOrders(client, buyer.customerId, buyer.without)
+  const [coupon, previousOrders, timesUsed] = [
+    await client.groceryCoupon.findUnique({ where: { code } }),
+    await client.order.count({ where }),
+    await client.groceryOrder.count({ where: { order: where, bill: { path: ['couponCode'], equals: code } } }),
+  ]
+  const judged = coupon && { ...coupon, discountType: coupon.discountType as CouponDto['discountType'] }
+  return judgeCoupon(judged, { storeId: buyer.storeId, itemsPaise: buyer.itemsPaise, previousOrders, timesUsed }, now)
+}
+
+/** The running cashback offer that gives this customer the most. */
+export async function bestCashback(client: Prisma.TransactionClient, buyer: Buyer, now = new Date()) {
+  const best = { cashbackPaise: 0, cashbackOfferId: '' }
+  const offers = await client.groceryCashbackOffer.findMany({ where: { isActive: true }, take: 100 })
+  if (!offers.length) return best
+  const where = earlierOrders(client, buyer.customerId, buyer.without)
+  const previousOrders = await client.order.count({ where })
+  for (const offer of offers) {
+    const timesUsed = await client.groceryOrder.count({ where: { order: where, bill: { path: ['cashbackOfferId'], equals: offer.id } } })
+    const paise = judgeCashback(
+      { ...offer, discountType: offer.discountType as CouponDto['discountType'] },
+      { storeId: buyer.storeId, itemsPaise: buyer.itemsPaise, previousOrders, timesUsed },
+      now
+    )
+    if (paise > best.cashbackPaise) Object.assign(best, { cashbackPaise: paise, cashbackOfferId: offer.id })
+  }
+  return best
 }
 
 /* ---------- Banners ---------- */
@@ -186,6 +224,12 @@ export async function campaignPrices(packIds: string[], now = new Date()): Promi
     if (row.packId && isRunning(row, now)) prices.set(row.packId, Math.min(row.pricePaise, prices.get(row.packId) ?? Infinity))
   }
   return prices
+}
+
+/** The named periods that run now, for the customer app to announce. A product campaign shows in the price itself. */
+export async function liveCampaigns(now = new Date()) {
+  const rows = await db.groceryCampaign.findMany({ where: { kind: 'basic', isActive: true }, take: 100 })
+  return rows.filter((row) => isRunning(row, now)).map(({ id, title, endDay, endTime }) => ({ id, title, endDay, endTime }))
 }
 
 /* ---------- Cashback ---------- */

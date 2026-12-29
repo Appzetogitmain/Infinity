@@ -67,6 +67,8 @@ export const salesSumsSchema = z.object({
   platformFeePaise: sum,
   platformFeeGstPaise: sum,
   roundOffPaise: sum,
+  /** Taken off by coupons. Already out of the total. */
+  discountPaise: sum,
   totalPaise: sum,
   commissionPaise: sum,
 })

@@ -50,7 +50,7 @@ const customerRoutes = Router()
     '/orders/:id/review',
     send((req, res) => extras.addReview(accountOf(res).id, id(req), parse(c.reviewInputSchema, req.body)), 201)
   )
-  .post('/quote', send(async (req) => (await orders.priceCart(parse(c.cartSchema, req.body))).quote))
+  .post('/quote', send(async (req, res) => (await orders.priceCart(parse(c.cartSchema, req.body), accountOf(res).id)).quote))
   .post(
     '/orders',
     send((req, res) => {

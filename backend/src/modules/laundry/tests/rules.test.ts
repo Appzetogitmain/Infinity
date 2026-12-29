@@ -7,7 +7,7 @@ import { startOfDate } from '@/core/booking/hours'
 import { assertTransition, defineOrderFlow } from '@/core/orders/order-flow'
 import { laundryFlow } from '../laundry.flow'
 import {
-  cancelRefund, compareBags, firstWindow, HOUR, mixedBps, needsApproval, netGrams, roomProblem, settle, slowest, unexplained, windowsOn, windowStart, type QuoteLine,
+  cancelRefund, compareBags, firstWindow, HOUR, journeyPay, mixedBps, needsApproval, netGrams, roomProblem, settle, slowest, unexplained, windowsOn, windowStart, type QuoteLine,
 } from '../rules'
 
 const rate = (unit: Rate['unit'], rupees: number, more: Partial<Rate> = {}): Rate => ({ unit, pricePaise: rupees * 100, expressPaise: 0, minimum: 0, ...more })
@@ -184,5 +184,16 @@ describe('the way of an order', () => {
     expect(cancelRefund(66_500, 'accepted', 3000, true)).toBe(63_500)
     expect(cancelRefund(66_500, 'accepted', 3000, false)).toBe(66_500)
     expect(cancelRefund(0, 'accepted', 3000, true)).toBe(0)
+  })
+})
+
+describe('pay of a captain', () => {
+  const own = { ridePaise: 2500, rideKmPaise: 500 }
+  it('is the amount of Laundry until the rule for every service is saved', () => {
+    expect([2, 3, 3.2, 5].map((km) => journeyPay(own, null, km))).toEqual([2500, 2500, 3000, 3500])
+  })
+  it('is that rule afterwards, without the extra for a big order', () => {
+    const shared = { basePaise: 4000, includedKm: 4, perKmPaise: 600, incentive: { isEnabled: true, minOrderPaise: 0, bps: 500 } }
+    expect([2, 5.5].map((km) => journeyPay(own, shared, km))).toEqual([4000, 4900])
   })
 })

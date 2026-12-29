@@ -1,9 +1,10 @@
 import type { ComponentType } from 'react'
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import * as c from '@shared/contracts/mobility'
+import { Window } from '../../../admin/look'
 import { Section } from '../../../admin/ui'
-import { ActionError, button, rupees, Two, useAction, words } from '../../../admin/kit'
+import { ActionError, button, DataTable, rupees, smallButton, Two, useAction, words } from '../../../admin/kit'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { api, mapLink, serviceNames } from './api'
@@ -207,33 +208,137 @@ export const FaresPage = fares('ride', 'The fare of a zone is used before the fa
 export const ParcelFeesPage = fares('parcel', 'What a customer pays to send a parcel. The price of the weight is added to it.')
 export const OutstationFaresPage = fares('outstation', 'Outstation uses the ride fare of a vehicle with these extra rates. With both prices at 0 the vehicle makes no outstation trips.')
 
-/* ---------- Rider Fee Management: Riders ---------- */
+/* ---------- Riders: Commission. It opens in Global > Captain Commission > Ride Commission. ---------- */
 
-/** The commission of each ride and parcel fare. Saving keeps the rest of the fare as it is. */
-export const RiderCommissionPage = withLists((lists) => {
+const commissionKinds = ['ride', 'parcel', 'outstation'] as const
+type CommissionKind = (typeof commissionKinds)[number]
+const kindNames: Record<CommissionKind, string> = { ride: 'Ride', parcel: 'Parcel', outstation: 'Outstation' }
+const commissionField = (name: string): FieldSpec => ({ name, label: 'Commission', kind: 'charge', note: 'Kept from the fare. The captain gets the rest.' })
+const priceFields = fareFields.filter(({ name }) => ['rule.basePaise', 'rule.includedKm', 'rule.perKmPaise', 'rule.perMinutePaise'].includes(name))
+const commissionOf = (charge: c.Charge) => (charge.type === 'percent' ? `${charge.bps / 100}%` : rupees(charge.paise))
+const fetchFares = () => api('/fares', z.array(c.fareSchema))
+
+/** The popup that changes one row: what the customer pays, then what is kept from it. */
+function FareWindow({ kind, fare, title, note, onClose, onSaved }: {
+  kind: CommissionKind
+  fare: c.FareDto
+  title: string
+  note: string
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const { run, busy, error } = useAction()
+  const content = useRef<HTMLDivElement>(null)
+  const prices = kind === 'outstation' ? outstationFields : priceFields
+  const share = commissionField(kind === 'outstation' ? 'rule.outstation.commission' : 'rule.commission')
+
+  async function save() {
+    const form = content.current?.closest('form')
+    if (!form) return
+    let body = readForm(form, [...prices, share], fare)
+    if (kind === 'outstation') {
+      const { outstation, commission } = body.rule as c.FareRule
+      // The same as the ride is kept unset, so it goes on following the ride commission.
+      if (outstation?.commission && commissionOf(outstation.commission) === commissionOf(commission)) delete outstation.commission
+      body = withoutEmptyOutstation(body)
+    }
+    const isSaved = await run(async () => {
+      await api(`/fares/${fare.id}`, z.unknown(), { method: 'PUT', body })
+      await onSaved()
+    })
+    if (isSaved) onClose()
+  }
+
+  return (
+    <Window title={title} note={note} wide onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : 'Save'} isBlocked={busy}>
+      <div ref={content} className="space-y-5">
+        <section className="space-y-3">
+          <h3 className="text-sm font-medium text-slate-900">Customer pays</h3>
+          <Fields fields={prices} start={fare} />
+        </section>
+        <section className="space-y-3 border-t border-slate-100 pt-4">
+          <h3 className="text-sm font-medium text-slate-900">You keep</h3>
+          <Fields fields={[share]} start={fare} />
+        </section>
+        <ActionError error={error} />
+      </div>
+    </Window>
+  )
+}
+
+/** Ride, parcel and outstation: what the customer pays and what the platform keeps from it. */
+function Commissions(lists: Lists) {
+  // Loaded once for the three tables: a city ride and its outstation trip are one fare.
+  const state = useLoad(fetchFares)
+  const [open, setOpen] = useState<{ kind: CommissionKind; fare: c.FareDto }>()
   const where = (fare: c.FareDto) => (fare.zoneId ? nameIn(lists.zones, fare.zoneId) : 'Whole city')
   const which = (fare: c.FareDto) => `${nameIn(lists.vehicles, fare.vehicleTypeId)}, ${nameIn(lists.cities, fare.cityId)}, ${where(fare)}`
+
+  const change = (kind: CommissionKind, fare: c.FareDto) => {
+    const { outstation, commission } = fare.rule
+    // An outstation trip without its own commission starts from the ride's.
+    const rule =
+      kind === 'outstation' && outstation ? { ...fare.rule, outstation: { ...outstation, commission: outstation.commission ?? commission } } : fare.rule
+    setOpen({ kind, fare: { ...fare, rule } })
+  }
+
+  const rowsOf = (kind: CommissionKind, list: c.FareDto[]) =>
+    list
+      .filter((fare) => (kind === 'parcel' ? fare.service === 'parcel' : fare.service === 'ride' && (kind === 'ride' || fare.rule.outstation)))
+      .map((fare) => {
+        const { rule } = fare
+        const outstation = kind === 'outstation' ? rule.outstation : null
+        const price = outstation ?? rule
+        const own = outstation ? outstation.commission : rule.commission
+        return {
+          key: fare.id,
+          search: which(fare),
+          cells: [
+            nameIn(lists.vehicles, fare.vehicleTypeId),
+            <Two top={nameIn(lists.cities, fare.cityId)} bottom={where(fare)} />,
+            <Two top={rupees(price.basePaise)} bottom={`${price.includedKm} km included`} />,
+            rupees(price.perKmPaise),
+            rupees(outstation ? outstation.driverPerDayPaise : rule.perMinutePaise),
+            <Two top={commissionOf(own ?? rule.commission)} bottom={own ? '' : 'Same as ride'} />,
+            fare.isActive ? 'On' : 'Off',
+            <button type="button" className={smallButton} onClick={() => change(kind, fare)}>Change</button>,
+          ],
+        }
+      })
+
   return (
-    <Entries
-      path="/fares"
-      schema={c.fareSchema}
-      noun="commission"
-      note="The share the platform keeps from what a rider earns. A fare appears here once it is added under User Side. A change affects new rides only."
-      fields={[{ name: 'rule.commission', label: 'Commission', kind: 'charge', note: 'Kept from what the rider earns' }]}
-      start={{}}
-      onlyChange
-      noteOf={(fare) => `${fare.service === 'parcel' ? 'Parcel' : 'Ride'}: ${which(fare)}`}
-      columns={['Vehicle', 'Where', 'For', 'Commission']}
-      cells={(fare) => [
-        nameIn(lists.vehicles, fare.vehicleTypeId),
-        <Two top={nameIn(lists.cities, fare.cityId)} bottom={where(fare)} />,
-        fare.service === 'parcel' ? 'Parcel' : 'Ride and outstation',
-        fare.rule.commission.type === 'percent' ? `${fare.rule.commission.bps / 100}%` : rupees(fare.rule.commission.paise),
-      ]}
-      searchOf={which}
-    />
+    <LoadState {...state}>
+      {(list) => (
+        <div className="space-y-8">
+          <p className="text-sm text-neutral-500">
+            What the customer pays and what you keep from it. The captain gets the rest. A new fare is added in Rides &gt; Rider Fee Management.
+          </p>
+          {commissionKinds.map((kind) => (
+            <section key={kind} aria-label={kindNames[kind]}>
+              <DataTable
+                tools={<h2 className="self-center text-base font-medium">{kindNames[kind]}</h2>}
+                columns={['Vehicle', 'Where', 'Base fare', 'Per km', kind === 'outstation' ? 'Driver a day' : 'Per minute', 'Commission', 'Status', 'Action']}
+                rows={rowsOf(kind, list)}
+              />
+            </section>
+          ))}
+          {open && (
+            <FareWindow
+              key={`${open.kind}:${open.fare.id}`}
+              kind={open.kind}
+              fare={open.fare}
+              title={`${kindNames[open.kind]}: ${nameIn(lists.vehicles, open.fare.vehicleTypeId)}`}
+              note={`${nameIn(lists.cities, open.fare.cityId)} · ${where(open.fare)}. A change affects new rides only.`}
+              onClose={() => setOpen(undefined)}
+              onSaved={state.reload}
+            />
+          )}
+        </div>
+      )}
+    </LoadState>
   )
-})
+}
+export const RiderCommissionPage = withLists(Commissions)
 
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const SurgePage = withLists((lists) => (

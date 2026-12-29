@@ -10,14 +10,14 @@ import { api } from './api'
 type Name = Exclude<keyof Settings, 'commission' | 'banners'>
 type Line = [name: Name, label: string, note: string, isMoney?: boolean]
 const amounts: Line[] = [
-  ['platformPaise', 'Platform fee (₹)', 'On every order from the app. A pickup that a plan pays for has none.', true], ['ridePaise', 'Pay of a captain for one journey (₹)', 'A pickup and a return are two journeys.', true], ['rideKmPaise', 'More for each km after the first three (₹)', 'Counted in a straight line.', true],
+  ['platformPaise', 'Platform fee (₹)', 'On every order from the app. A pickup that a plan pays for has none.', true],
   ['tripFeePaise', 'Fee when a rider came for nothing (₹)', 'Kept when a customer cancels while a rider is on the way, or says no to the final price. Customers see it before they book. 0: none.', true],
 ]
 const times: Line[] = [
   ['answerMinutes', 'Minutes a shop has to answer', 'After that the customer is told and nothing is charged.'], ['remindHours', 'Remind of a final price after (hours)', 'Silence is never a yes.'], ['escalateHours', 'Ask the shop to call after (hours)', 'The bags stay in the shop.'],
   ['claimHours', 'Time to report a problem (hours)', 'After the return. The money of the shop waits until then. 0: no limit, and the money is free at once.'], ['claimUpdateHours', 'Next answer on a complaint within (hours)', 'A lost bag: four hours at most.'], ['offerKm', 'Ask captains up to (km)', 'From where the bags are.'], ['daysAhead', 'Book ahead (days)', ''],
 ]
-const isMoney = (name: Name) => [...amounts].some(([one]) => one === name) || name === 'renewalBps'
+const isMoney = (name: Name) => amounts.some(([one]) => one === name) || ['renewalBps', 'ridePaise', 'rideKmPaise'].includes(name)
 const priced: ServiceId[] = [...bookableIds, 'subscription']
 
 const fetchSettings = () => api('/settings', settingsSchema)
@@ -48,7 +48,7 @@ function Form({ settings, onSaved }: { settings: Settings; onSaved: (settings: S
   return (
     <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void save() }}>
       <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Until you save this page, the sample fees and commissions of the operating guide are used. Check them before real customers order. A change counts for new orders only.</p>
-      <Panel title="Fees"><div className="grid gap-5 md:grid-cols-2">{amounts.map(field)}</div></Panel>
+      <Panel title="Fees" note="What the captain gets for each journey is set in Global > Captain Commission > Delivery Commission. A pickup and a return are two journeys."><div className="grid gap-5 md:grid-cols-2">{amounts.map(field)}</div></Panel>
       <Panel title="Commission (%)" note="Of the price of the service, without the fees. One shop can have another rate, on the page of the shop. Nothing is taken from counter sales.">
         <div className="grid gap-5 md:grid-cols-3">
           {priced.map((id) => <Field key={id} label={services[id].name}><input type="number" required min={0} max={100} step={0.01} value={commission[id]} onChange={(e) => { setCommission({ ...commission, [id]: e.target.value }); touch() }} className={box} /></Field>)}

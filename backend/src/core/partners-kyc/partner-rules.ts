@@ -107,6 +107,12 @@ export function missingPapers(lists: DocumentLists, service: PartnerService, sen
   return problems
 }
 
+/** The papers of a service that nobody has answered yet, by name. */
+export const uncheckedPapers = (lists: DocumentLists, service: PartnerService, sent: Pick<Sent, 'key' | 'status'>[]) =>
+  rulesFor(lists, service)
+    .filter((rule) => sent.some(({ key, status }) => key === rule.key && status === 'pending'))
+    .map(({ label }) => label)
+
 /** The offers that exist for this service, and whether the partner still has to tick one. */
 export function offersOf(service: PartnerService, ticked: string[]) {
   const known = serviceOffers[service] ?? []

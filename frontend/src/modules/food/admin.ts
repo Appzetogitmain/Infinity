@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { Bike, IndianRupee,
+import { IndianRupee,
   Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
   Megaphone, ShoppingBag, Store, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
@@ -8,7 +8,7 @@ import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/P
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
 import { BrandsPage } from './admin/Brands'
-import { BrandPage, BusinessSetupPage, textPages } from './admin/Content'
+import { textPages } from './admin/Content'
 import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOrders'
 import { CashbackPage } from './admin/Cashback'
 import { CategoriesPage } from './admin/Categories'
@@ -34,7 +34,7 @@ import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
-import { CancellationPage, DeliveryCommissionPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
+import { CancellationPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
@@ -82,8 +82,6 @@ export const foodContentPages: [label: string, Content: ComponentType][] = [
   ['Packaging Policy', textPages['packaging-policy']],
 ]
 export const foodSettingsPages: [label: string, Content: ComponentType][] = [
-  ['Business Setup', BusinessSetupPage],
-  ['Brand & Contact', BrandPage],
   ['Cancellation Rules', CancellationPage],
   ['Push Messages', PushMessagesPage],
   ['Notification Templates', NotificationChannelsPage],
@@ -97,7 +95,7 @@ export const foodAdmin: ModuleAdmin = {
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
-    ['DELIVERY FEE MANAGEMENT', ['User Side', 'Delivery Men']],
+    ['DELIVERY FEE MANAGEMENT', ['User Side']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
@@ -112,7 +110,6 @@ export const foodAdmin: ModuleAdmin = {
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
     { slug: 'delivery-fee/user', label: 'User Side', icon: IndianRupee, Content: UserDeliveryFeePage },
-    { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', icon: Bike, Content: DeliveryCommissionPage },
   ],
   groups: [
     {

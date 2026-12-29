@@ -12,6 +12,7 @@ import { healthRoutes } from './core/health/health.routes'
 import { placeRoutes } from './core/location/places'
 import { fileRoutes } from './core/media/files'
 import { soundRoutes } from './core/media/sounds'
+import { brandRoutes } from './core/settings/business'
 import { driverRoutes } from './core/partners-kyc/drivers'
 import { partnerSignupRoutes } from './core/partners-kyc/partners.routes'
 import { paymentRoutes, paymentWebhook } from './core/payments/payments'
@@ -52,6 +53,7 @@ api.use('/support', supportRoutes)
 api.use('/payments', paymentRoutes)
 api.use('/places', placeRoutes)
 api.use('/sounds', soundRoutes)
+api.use('/brand', brandRoutes)
 api.use('/wallet', walletRoutes)
 // Public: the apps ask which modules to show before anyone signs in.
 api.get('/modules', async (_req, res) => {

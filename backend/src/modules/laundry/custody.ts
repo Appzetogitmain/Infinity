@@ -1,9 +1,10 @@
 import type { Holder, Leg } from '@contracts/laundry/states'
 import type { Address } from '@contracts/addresses'
-import type { Settings } from '@contracts/laundry/admin'
+import type { DeliveryPay } from '@contracts/captain-pay'
 import { db } from '@/config/database'
 import { metersBetween } from '@/core/location/geo'
 import type { LaundryOrder } from '@/generated/prisma/client'
+import { journeyPay, type OwnPay } from './rules'
 import { getSettings } from './settings.service'
 import { newCode, refuse, type Tx } from './store'
 
@@ -45,14 +46,17 @@ export async function addBags(tx: Tx, orderId: string, codes: string[], kind: 'i
 export const labels = (letter: 'B' | 'R', count: number, from = 0) => Array.from({ length: count }, (_, i) => `${letter}${String(from + i + 1).padStart(2, '0')}`)
 
 /** How far a journey is, and what a captain gets for it. */
-export function routeOf(shop: { latitude: number; longitude: number }, address: Address | null, by: string, settings: Pick<Settings, 'ridePaise' | 'rideKmPaise'>) {
+export function routeOf(shop: { latitude: number; longitude: number }, address: Address | null, by: string, own: OwnPay, shared: DeliveryPay | null) {
   const distanceKm = address ? Math.round(metersBetween(shop, address.location) / 100) / 10 : 0
-  return { distanceKm, payPaise: by === 'infinity' ? settings.ridePaise + Math.max(0, Math.ceil(distanceKm - 3)) * settings.rideKmPaise : 0 }
+  return { distanceKm, payPaise: by === 'infinity' ? journeyPay(own, shared, distanceKm) : 0 }
 }
 
 type ForTask = Pick<LaundryOrder, 'orderId' | 'shopId' | 'pickupBy' | 'returnBy' | 'pickupAddress' | 'returnAddress'>
-/** Opens a journey. A second attempt is a new row, so the first one stays as it was. */
-export async function openTask(tx: Tx, order: ForTask, leg: Leg, windowAt: Date, bagCodes: string[] = [], staffId: string | null = null) {
+/**
+ * Opens a journey. A second attempt is a new row, so the first one stays as it was. `shared` is the pay rule of every
+ * service: it is read before the transaction, which must not wait for a second connection.
+ */
+export async function openTask(tx: Tx, shared: DeliveryPay | null, order: ForTask, leg: Leg, windowAt: Date, bagCodes: string[] = [], staffId: string | null = null) {
   const [shop, attempts, settings] = await Promise.all([
     tx.laundryShop.findUniqueOrThrow({ where: { id: order.shopId }, select: { latitude: true, longitude: true } }), tx.laundryTask.count({ where: { orderId: order.orderId, leg } }), getSettings(tx),
   ])
@@ -60,6 +64,6 @@ export async function openTask(tx: Tx, order: ForTask, leg: Leg, windowAt: Date,
   const address = (leg === 'pickup' ? order.pickupAddress : order.returnAddress) as Address | null
   const isGiven = staffId !== null || by === 'counter'
   return tx.laundryTask.create({
-    data: { orderId: order.orderId, leg, attempt: attempts + 1, by, staffId, code: newCode(), windowAt, bagCodes, ...routeOf(shop, address, by, settings), status: isGiven ? 'assigned' : 'open', assignedAt: isGiven ? new Date() : null },
+    data: { orderId: order.orderId, leg, attempt: attempts + 1, by, staffId, code: newCode(), windowAt, bagCodes, ...routeOf(shop, address, by, settings, shared), status: isGiven ? 'assigned' : 'open', assignedAt: isGiven ? new Date() : null },
   })
 }

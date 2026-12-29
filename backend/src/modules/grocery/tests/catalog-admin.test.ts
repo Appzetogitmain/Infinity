@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProductDto } from '@contracts/grocery'
 import { adminProductInputSchema } from '@contracts/grocery/products'
-import { defaultDocuments, documentKey, signUpDocumentsSchema } from '@contracts/grocery/sellers'
 import { stockChangeSchema, stockState } from '@contracts/grocery/stock'
 import { priceScopeSchema } from '@contracts/grocery/price-runs'
 import { adjusted, netOf, revertible, scaled, standingOf, type RunLine } from '../price-runs'
@@ -143,13 +142,5 @@ describe('what the admin saves', () => {
     const product = { storeId: id(2), categoryId: id(3), name: 'Milk', packs: [{ id: id(10), label: '500 ml', pricePaise: 3000 }] }
     expect(adminProductInputSchema.parse(product).packs[0]?.stock).toBeUndefined()
     expect(adminProductInputSchema.safeParse({ ...product, packs: [{ label: 'x', pricePaise: 3000, mrpPaise: 2000 }] }).success).toBe(false)
-  })
-
-  it('keeps the three built-in documents and names of their own', () => {
-    expect(documentKey(' 2nd Shop licence! ')).toBe('d2nd_shop_licence')
-    expect(signUpDocumentsSchema.safeParse(defaultDocuments).success).toBe(true)
-    expect(signUpDocumentsSchema.safeParse(defaultDocuments.slice(1)).success).toBe(false)
-    expect(signUpDocumentsSchema.safeParse([...defaultDocuments, defaultDocuments[0]]).success).toBe(false)
-    expect(signUpDocumentsSchema.parse(defaultDocuments.map((d) => ({ ...d, isActive: false }))).some((d) => d.isRequired)).toBe(false)
   })
 })

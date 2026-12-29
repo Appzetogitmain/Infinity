@@ -9,6 +9,7 @@ import { payOnline } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { BillCard } from './Cart'
+import { FeedbackSheet } from './Feedback'
 import { describeOrder, isCancelled, isLive, isUnpaid, paymentOf, reorder, stepOf, steps } from './model'
 import { Arrow, Bone, Btn, Choice, Failed, Field, Header, Notice, Photo, Press, SectionHead, Sheet, Stars, Tile, Timeline, Words, box, g, icons, text } from './parts'
 import { fetchOrders, fetchShelf, forgetShelves } from './shelves'
@@ -33,6 +34,7 @@ export function Orders() {
   const { data: orders, error, reload } = useLoad(fetchOrders, 30_000, 'grocery:orders')
   const [group, setGroup] = useState<Group>('All')
   const [refreshing, setRefreshing] = useState(false)
+  const [telling, setTelling] = useState(false)
   const shown = (orders ?? []).filter((order) => groups[group](order.status))
   const refresh = async () => {
     setRefreshing(true)
@@ -42,7 +44,16 @@ export function Orders() {
 
   return (
     <View style={box.page}>
-      <Header onBack={back} title="Your orders" />
+      <Header
+        onBack={back}
+        right={
+          <Press accessibilityLabel="Give feedback" onPress={() => setTelling(true)} style={styles.feedback}>
+            <Label style={styles.feedbackText}>Feedback</Label>
+          </Press>
+        }
+        title="Your orders"
+      />
+      {telling && <FeedbackSheet onClose={() => setTelling(false)} />}
       <View style={styles.groups}>
         {(Object.keys(groups) as Group[]).map((name) => (
           <Choice key={name} label={name} on={name === group} onPress={() => setGroup(name)} />
@@ -494,6 +505,8 @@ export function Placed({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
+  feedback: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 8 },
+  feedbackText: { color: g.green, fontSize: 13.5, fontWeight: '700' },
   groups: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   content: { gap: 12, padding: 12, paddingTop: 2 },
   loading: { gap: 12, padding: 12 },

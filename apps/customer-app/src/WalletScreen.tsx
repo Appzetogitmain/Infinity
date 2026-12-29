@@ -11,6 +11,7 @@ import { Icon, Label, art, color, themed, tone } from './ui'
 
 const kinds: Record<string, string> = {
   adjustment: 'Added by Infinity',
+  cashback: 'Cashback',
   payment: 'Paid',
   referral: 'Referral reward',
   refund: 'Refund',

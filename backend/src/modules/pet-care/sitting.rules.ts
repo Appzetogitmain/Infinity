@@ -6,8 +6,6 @@ import { daysBetween } from './stays.rules'
 
 /** The rules of a sitting that need no database. */
 
-/** From this long before a visit the sitter can check in. */
-export const EARLY_MINUTES = 60
 /** The phone of the sitter has to be this near to the address. */
 export const NEAR_METERS = 200
 

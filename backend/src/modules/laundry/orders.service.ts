@@ -3,6 +3,7 @@ import { isOver, laundryStates } from '@contracts/laundry/states'
 import { db } from '@/config/database'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
+import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dueFor, freeWindows, make, takeWindow } from './cart.service'
@@ -207,7 +208,7 @@ export async function move(customerId: string, id: string, start: Window) {
 /** Another door. The fees of a shop do not depend on the distance, so the customer's bill stays the same. */
 export async function changeAddress(customerId: string, id: string, { leg, address }: ChangeAddress) {
   const row = await findOrder(mine(customerId), id)
-  const settings = await getSettings()
+  const [settings, { delivery }] = await Promise.all([getSettings(), getCaptainPay()])
   if (metersBetween(row.shop, address.location) > row.shop.radiusKm * 1000) throw ApiError.validation({ address: `This shop comes only to addresses within ${row.shop.radiusKm} km.` })
   const task = await db.$transaction(async (tx) => {
     await lock(tx, id)
@@ -216,7 +217,7 @@ export async function changeAddress(customerId: string, id: string, { leg, addre
     await tx.laundryOrder.update({ where: { orderId: id }, data: leg === 'pickup' ? { pickupAddress: address } : { returnAddress: address } })
     await tx.orderEvent.create({ data: { orderId: id, fromStatus: now.order.status, toStatus: now.order.status, actorId: customerId, reason: leg === 'return' ? 'New return address' : row.kind === 'visit' ? 'New address for the visit' : 'New pickup address' } })
     const running = now.tasks.find((one) => one.leg === leg && ['open', 'assigned', 'arrived'].includes(one.status))
-    return running && tx.laundryTask.update({ where: { id: running.id }, data: routeOf(row.shop, address, running.by, settings) })
+    return running && tx.laundryTask.update({ where: { id: running.id }, data: routeOf(row.shop, address, running.by, settings, delivery) })
   })
   if (task?.driverId) tellAccount(task.driverId, task.id, 'New address', `The customer changed the address of order ${row.number}. Look at it before you go.`)
   tellShop(row.shopId, id, 'New address', `The customer changed the ${leg === 'return' ? 'return' : row.kind === 'visit' ? 'visit' : 'pickup'} address of order ${row.number}.`)

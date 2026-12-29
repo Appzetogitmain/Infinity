@@ -11,6 +11,7 @@ import {
   useAnimatedValue,
 } from 'react-native'
 import type { ViewInstance } from 'react-native'
+import { useBrandLogo } from './brand'
 import type { LogoPlace } from './Splash'
 import { Label, color } from './ui'
 
@@ -88,6 +89,7 @@ function FlowingLogo({
   onPlace: (place: LogoPlace) => void
 }) {
   const [brought] = useState(arriving) // the splash brings the logo, so it does not form again
+  const uploaded = useBrandLogo()
   const [state, setState] = useState<'waiting' | 'flowing' | 'whole' | 'still'>(
     brought ? 'whole' : 'waiting'
   )
@@ -131,46 +133,53 @@ function FlowingLogo({
       ref={box}
       style={styles.logoImage}
     >
-      <Image
-        fadeDuration={0}
-        source={require('./images/infinity-sign.webp')}
-        style={[
-          styles.sign,
-          (arriving || state === 'waiting' || state === 'flowing') && styles.hidden,
-        ]}
-      />
-      {state === 'flowing' && (
-        <Image
-          fadeDuration={0}
-          onError={() => {
-            name.setValue(1)
-            setState('still')
-          }}
-          onLoad={() => setLoaded(true)}
-          source={require('./images/infinity-flow.webp')}
-          style={styles.sign}
-        />
+      {/* The admin's logo takes the place of ours, once the splash has brought ours there. */}
+      {uploaded && !arriving ? (
+        <Image fadeDuration={0} resizeMode="contain" source={{ uri: uploaded }} style={StyleSheet.absoluteFill} />
+      ) : (
+        <>
+          <Image
+            fadeDuration={0}
+            source={require('./images/infinity-sign.webp')}
+            style={[
+              styles.sign,
+              (arriving || state === 'waiting' || state === 'flowing') && styles.hidden,
+            ]}
+          />
+          {state === 'flowing' && (
+            <Image
+              fadeDuration={0}
+              onError={() => {
+                name.setValue(1)
+                setState('still')
+              }}
+              onLoad={() => setLoaded(true)}
+              source={require('./images/infinity-flow.webp')}
+              style={styles.sign}
+            />
+          )}
+          {state === 'whole' && !arriving && (
+            <Image
+              fadeDuration={0}
+              source={require('./images/infinity-light.webp')}
+              style={styles.sign}
+            />
+          )}
+          <Animated.Image
+            fadeDuration={0}
+            source={require('./images/infinity-name.webp')}
+            style={[
+              styles.name,
+              {
+                opacity: arriving ? 0 : name,
+                transform: [
+                  { translateY: name.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+                ],
+              },
+            ]}
+          />
+        </>
       )}
-      {state === 'whole' && !arriving && (
-        <Image
-          fadeDuration={0}
-          source={require('./images/infinity-light.webp')}
-          style={styles.sign}
-        />
-      )}
-      <Animated.Image
-        fadeDuration={0}
-        source={require('./images/infinity-name.webp')}
-        style={[
-          styles.name,
-          {
-            opacity: arriving ? 0 : name,
-            transform: [
-              { translateY: name.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
-            ],
-          },
-        ]}
-      />
     </View>
   )
 }

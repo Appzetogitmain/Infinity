@@ -17,7 +17,6 @@ const percents: Line[] = [
 ]
 const amounts: Line[] = [
   ['deliveryFeePaise', 'Delivery charge (₹)', 'What the customer pays for one home delivery.', [0, 1000]],
-  ['riderPayPaise', 'Pay of the delivery partner (₹)', 'For one delivery. Applies to new orders only.', [0, 1000]],
 ]
 const distance: Line = ['deliveryKm', 'Deliver up to (km)', 'From the salon to the customer. 0: no home delivery, customers collect products.', [0, 50]]
 const numbers: Line[] = [
@@ -69,7 +68,7 @@ function Form({ settings, onSaved }: { settings: BeautySettings; onSaved: (setti
       }}
     >
       <Panel title="Money"><div className="grid gap-5 md:grid-cols-2">{percents.map(field)}</div></Panel>
-      <Panel title="Home delivery of products"><div className="grid gap-5 md:grid-cols-2">{[distance, ...amounts].map(field)}</div></Panel>
+      <Panel title="Home delivery of products" note="What the captain gets is set in Global > Captain Commission > Delivery Commission."><div className="grid gap-5 md:grid-cols-2">{[distance, ...amounts].map(field)}</div></Panel>
       <Panel title="Booking rules">
         <div className="grid gap-5 md:grid-cols-2">
           {numbers.map(field)}

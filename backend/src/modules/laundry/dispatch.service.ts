@@ -6,6 +6,7 @@ import { riderCalls } from '@/core/dispatch/calls'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
+import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addBags, handOver, openTask, wasDone } from './custody'
@@ -222,12 +223,13 @@ export async function fail(rider: Rider, id: string, { reason, note }: FailTask)
   }
   const shop = await db.laundryShop.findUniqueOrThrow({ where: { id: task.order.shopId }, include: withShop })
   const next = firstWindow(timesOf(shop), Date.now() + HOUR)
+  const { delivery } = await getCaptainPay()
   const again = await db.$transaction(async (tx) => {
     const { count } = await tx.laundryTask.updateMany({ where: { id, ...rider, status: { in: ['assigned', 'arrived'] } }, data: { status: 'failed', failReason, doneAt: new Date() } })
     if (!count) throw refuse('This order was just updated. Please refresh.', 'ORDER_CHANGED')
     const windowAt = next ? new Date(windowStart(next.day, next.hour)) : task.windowAt
     if (task.leg === 'pickup') await tx.laundryOrder.update({ where: { orderId: task.orderId }, data: { startAt: windowAt } })
-    return openTask(tx, task.order, task.leg as 'pickup', windowAt, task.bagCodes)
+    return openTask(tx, delivery, task.order, task.leg as 'pickup', windowAt, task.bagCodes)
   })
   tellCustomer(task.orderId, task.leg === 'pickup' ? 'We could not collect it' : 'Your delivery is later', `New time: ${moment(again.windowAt)}. You can change it in the order.`)
   tellShop(task.order.shopId, task.orderId, 'A journey did not work out', `Order ${task.order.number}: ${failReason}`)

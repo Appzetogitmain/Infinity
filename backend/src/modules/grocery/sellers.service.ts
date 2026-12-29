@@ -1,4 +1,4 @@
-import { signUpDocumentsSchema, defaultDocuments, type SellerReviewDto, type SignUpDocument } from '@contracts/grocery/sellers'
+import type { SellerReviewDto } from '@contracts/grocery/sellers'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { ApiError } from '@/utils/ApiError'
@@ -93,23 +93,4 @@ export async function reviews(): Promise<{ rows: SellerReviewDto[]; total: numbe
     })),
     total,
   }
-}
-
-/* ---------- Sign-up documents ---------- */
-
-const key = 'sign_up_documents'
-
-export async function documents(): Promise<SignUpDocument[]> {
-  const row = await db.grocerySetting.findUnique({ where: { key } })
-  return row ? signUpDocumentsSchema.parse(row.value) : defaultDocuments
-}
-
-export async function saveDocuments(value: SignUpDocument[], staffId: string) {
-  await db.grocerySetting.upsert({
-    where: { key },
-    create: { key, value, updatedBy: staffId },
-    update: { value, updatedBy: staffId },
-  })
-  await recordAudit(staffId, 'grocery.sign_up_documents.update', 'grocery_settings', key, value)
-  return value
 }

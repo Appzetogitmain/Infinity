@@ -7,7 +7,6 @@ import { parse } from '@/utils/parse'
 import * as customers from './customers.service'
 import * as live from './live.service'
 import * as reports from './reports.service'
-import { getBusiness, saveBusiness } from './settings.service'
 import { voiceAdminRoutes } from './voice.routes'
 
 /** Sends what the function returns. */
@@ -39,6 +38,4 @@ export const adminListRoutes = Router()
   .get('/customers', send((req) => customers.find(parse(c.findCustomersSchema, req.query))))
   .get('/customers/:id', send((req) => customers.detail(id(req))))
   .patch('/customers/:id', send((req, res) => customers.change(id(req), staff(res), parse(c.customerChangeSchema, req.body))))
-  .get('/business', send(() => getBusiness()))
-  .put('/business', send((req, res) => saveBusiness(parse(c.businessSchema, req.body), staff(res))))
   .use(voiceAdminRoutes)

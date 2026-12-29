@@ -54,7 +54,8 @@ A to E of page 29 are tests in `backend/src/modules/laundry/tests/scenarios.ts`.
 
 ## To be decided by the business
 
-- Fees and commissions. The sample values of the guide are used until an admin saves Settings.
+- Fees and commissions. The captain's pay follows Global > Captain Commission once that is saved. The other sample values of the guide are used until an admin saves Settings.
 - How long photos, measurements and addresses are kept.
 - What a customer gets when express is late.
+- Whether captains get the extra for a big order (Global > Captain Commission) for laundry too. Now they do not: an order has two journeys.
 - Whether pay and cash of laundry should be part of the captain's balance. Now they are not, as for Food and Grocery.

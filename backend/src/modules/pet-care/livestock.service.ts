@@ -15,7 +15,7 @@ import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, PetFarmService, PetProvider, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { addDays, dateOf, dayOf, momentOf, plusMinutes, today } from './days'
+import { addDays, dateOf, dayOf, EARLY_MINUTES, isTooEarly, momentOf, plusMinutes, today } from './days'
 import { LEAD_MINUTES, ratingOf } from './discover.service'
 import { features } from './features'
 import { between, farmCancelRefund, farmPrice, madeTheWayRefund, MAX_TOTAL, suggestedStart, travelMinutes, waitingUntil } from './livestock.rules'
@@ -373,7 +373,7 @@ export async function arrive(actorId: string, providerId: string, id: string, { 
       id, to: 'checked_in', actor: 'partner', actorId,
       save: async (_tx, { confirmedAt, startsAt }) => {
         const checkedInAt = between(at, confirmedAt!, new Date())
-        if (today(checkedInAt) < today(startsAt!)) throw ApiError.conflict('The day of this visit has not come yet.', 'TOO_EARLY')
+        if (isTooEarly(startsAt!, checkedInAt)) throw ApiError.conflict(`You can start from ${EARLY_MINUTES} minutes before the agreed time.`, 'TOO_EARLY')
         return { checkedInAt, ...(location ? { checkInLatitude: location.latitude, checkInLongitude: location.longitude } : {}) }
       },
     }), isHere)

@@ -140,6 +140,9 @@ function Header({ name, place, unread, pin, locating, onOpen }: HeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.fill}>
+        <Label style={styles.hello}>
+          Hello, <Text style={styles.name}>{name.split(/\s+/)[0]}</Text>
+        </Label>
         <Pressable
           accessibilityHint={t('Opens the page to choose another one')}
           accessibilityRole="button"
@@ -153,9 +156,6 @@ function Header({ name, place, unread, pin, locating, onOpen }: HeaderProps) {
           <Label adjustsFontSizeToFit={false} style={styles.city}>{place ?? 'Set location'}</Label>
           <Icon source={require('./images/chevron.png')} size={18.5} tint={tone('#6FA79C')} />
         </Pressable>
-        <Label style={styles.hello}>
-          Hello, <Text style={styles.name}>{name.split(/\s+/)[0]}</Text>
-        </Label>
         <Label style={styles.tagline}>Find everything you need, all in one app</Label>
       </View>
       <Pressable
@@ -382,12 +382,13 @@ const styles = themed(() => ({
     flexDirection: 'row',
     gap: spacing.xs,
     marginLeft: 2.5,
+    marginTop: 4,
   },
   hidden: { opacity: 0 },
   city: { color: color.navy, flexShrink: 1, fontSize: 13, fontWeight: '700' },
-  hello: { color: '#00002B', fontSize: 24, fontWeight: '800', lineHeight: 28, marginTop: 6.5 },
+  hello: { color: '#00002B', fontSize: 24, fontWeight: '800', lineHeight: 28 },
   name: { color: color.brand },
-  tagline: { color: color.textMuted, fontSize: 13.2, lineHeight: 16, marginTop: 2 },
+  tagline: { color: color.textMuted, fontSize: 13.2, lineHeight: 16, marginTop: 4 },
   round: {
     alignItems: 'center',
     backgroundColor: tone('#D9F5EC'),

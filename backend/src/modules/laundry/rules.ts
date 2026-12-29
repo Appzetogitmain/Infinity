@@ -1,3 +1,4 @@
+import { deliveryPayOf, type DeliveryPay } from '@contracts/captain-pay'
 import type { LaundryState } from '@contracts/laundry/states'
 import { addDays, dateOf, startOfDate } from '@/core/booking/hours'
 
@@ -127,3 +128,13 @@ export function mixedBps(lines: readonly { paise: number; bps: number }[]) {
 /** What a customer gets back when they call it off. The trip fee only when they were told and a rider is on the way. */
 export const cancelRefund = (paidPaise: number, state: LaundryState, tripFeePaise: number, isRiderOnTheWay: boolean) =>
   Math.max(0, paidPaise - (state === 'accepted' && isRiderOnTheWay ? tripFeePaise : 0))
+
+/* ---------- Pay of a captain ---------- */
+
+export type OwnPay = { ridePaise: number; rideKmPaise: number }
+/**
+ * For one journey. The rule of Global > Captain Commission counts once it is saved; until then the amount of Laundry.
+ * The extra for a big order is left out: an order has two journeys, and its value is not known at the first one.
+ */
+export const journeyPay = ({ ridePaise, rideKmPaise }: OwnPay, shared: DeliveryPay | null, km: number) =>
+  shared ? deliveryPayOf(shared, km, 0) : ridePaise + Math.max(0, Math.ceil(km - 3)) * rideKmPaise

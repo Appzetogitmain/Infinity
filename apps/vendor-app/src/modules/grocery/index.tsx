@@ -12,6 +12,8 @@ import { colors, fs, shadow } from '../../theme'
 import { Box, Button, Choices, Failed, Link, Loading, Page, Sheet as BottomSheet, Strong, Tabs, Text, Toasts } from '../../ui'
 import { useRing } from '../../useRing'
 import { EarningsPage } from './Earnings'
+import { FeedbackPage } from './Feedback'
+import { PayoutsPage } from './Payouts'
 import { BulkUploadScreen, StorefrontScreen, StoresScreen } from './extra'
 import { Home } from './Home'
 import { InsightsPage } from './Insights'
@@ -174,6 +176,8 @@ function Shop({ store, stores, sheet, user, start, reload, onChoose, onSheet, on
     if (open.name === 'reviews') return <ReviewsPage onBack={onClose} onStoreChanged={reload} store={store} />
     if (open.name === 'insights') return <InsightsPage onBack={onClose} store={store} />
     if (open.name === 'earnings') return <EarningsPage onBack={onClose} store={store} />
+    if (open.name === 'payouts') return <PayoutsPage onBack={onClose} store={store} />
+    if (open.name === 'feedback') return <FeedbackPage onBack={onClose} />
     if (open.name === 'support') return <SupportPages onBack={onClose} store={store} />
     if (open.name === 'storefront') return <StorefrontScreen onBack={onClose} store={store} />
     if (open.name === 'bulk') return <BulkUploadScreen onBack={onClose} store={store} />

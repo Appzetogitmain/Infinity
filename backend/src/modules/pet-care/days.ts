@@ -16,3 +16,7 @@ export const momentOf = (day: string, clock: string) => {
 /** 0 is Sunday. */
 export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
 export const plusMinutes = (moment: Date, minutes: number) => new Date(moment.getTime() + minutes * MINUTE)
+
+/** From this long before the agreed time a partner can begin. */
+export const EARLY_MINUTES = 60
+export const isTooEarly = (startsAt: Date, now = new Date()) => now < plusMinutes(startsAt, -EARLY_MINUTES)

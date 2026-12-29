@@ -9,6 +9,7 @@ import { isOver, laundryStates } from '@contracts/laundry/states'
 import { db } from '@/config/database'
 import { addDays, startOfDate } from '@/core/booking/hours'
 import { changeOrderStatus } from '@/core/orders/orders.service'
+import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { isBusy, staffWho, type Access } from './access'
@@ -125,12 +126,12 @@ export async function calendar({ shopId, role, staffId }: Access, { from, to }: 
 /* ---------- The first answer ---------- */
 
 export async function accept(access: Access, id: string) {
-  const row = await find(access, id)
+  const [row, { delivery }] = await Promise.all([find(access, id), getCaptainPay()])
   let taskId = ''
   await step({
     access, id, to: 'accepted',
     alsoSave: async (tx) => {
-      if (row.kind === 'collect' && row.pickupBy !== 'counter') taskId = (await openTask(tx, row, 'pickup', row.startAt)).id
+      if (row.kind === 'collect' && row.pickupBy !== 'counter') taskId = (await openTask(tx, delivery, row, 'pickup', row.startAt)).id
     },
   })
   if (taskId) askCaptains(taskId)
@@ -214,9 +215,10 @@ export async function sendOut(access: Access, id: string, { bagCodes, staffId, w
   const codes = bagCodes.length ? bagCodes : inShop
   if (!codes.length || compareBags(inShop, codes).unknown.length) throw refuse('Choose bags that are packed and in the shop.')
   const at = window ? new Date(windowStart(window.day, window.hour)) : new Date(Math.max(row.dueAt.getTime(), Date.now()))
+  const { delivery } = await getCaptainPay()
   const task = await db.$transaction(async (tx) => {
     await lock(tx, id)
-    return openTask(tx, row, 'return', at, codes, staffId)
+    return openTask(tx, delivery, row, 'return', at, codes, staffId)
   })
   if (task.by === 'infinity') askCaptains(task.id)
   tellCustomer(id, row.returnBy === 'counter' ? 'Ready at the shop' : 'Ready for you', row.returnBy === 'counter' ? 'Bring the code that is in your order.' : `We bring it on ${moment(at)}.`)

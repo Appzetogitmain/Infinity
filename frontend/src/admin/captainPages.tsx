@@ -3,6 +3,7 @@ import { foodCaptainPages as food } from '../modules/food/admin'
 import { groceryCaptainPages as grocery } from '../modules/grocery/admin'
 import { mobilityCaptainPages as rides } from '../modules/mobility/admin'
 import { AllCaptains } from './people/AllCaptains'
+import { DeliveryCommissionPage } from './people/CaptainPay'
 import { tabbed } from './tabbed'
 
 /**
@@ -24,4 +25,6 @@ export const captainPages: [path: string, title: string, Content: ComponentType]
     tabbed([['Delivery cash', food.cash], ['Owing on rides', rides.owing], ['Ride cash rules', rides.cashSettings], ['Delivery cash limit', grocery.cashLimit]]),
   ],
   ['captains/settlements', 'Captain Payouts', tabbed([['Food delivery', food.settlements], ['Ride withdrawals', rides.withdrawals]])],
+  ['captains/ride-commission', 'Ride Commission', rides.commission],
+  ['captains/delivery-commission', 'Delivery Commission', DeliveryCommissionPage],
 ]

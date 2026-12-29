@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Route } from 'react-router-dom'
+import { Navigate, Route } from 'react-router-dom'
 import { adminOverviewSchema } from '@shared/contracts/admin'
 import modules from '@shared/contracts/modules.json'
 import { PanelApp } from '../shell/PanelApp'
@@ -43,6 +43,8 @@ export function AdminPanel() {
     >
       <Route index element={<Dashboard />} />
       <Route path="categories" element={<ModuleToggles />} />
+      {/* Brand & Contact is part of Business Setup now. */}
+      <Route path="settings/brand-contact" element={<Navigate to="/admin/settings/business-setup" replace />} />
       <Route path="customers" element={<Customers />} />
       <Route path="customers/blocked" element={<Customers key="blocked" onlyBlocked />} />
       {customerPages.map(([path, title, Content]) => (

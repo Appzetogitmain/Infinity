@@ -21,7 +21,6 @@ import {
   partsDone,
   phoneLink,
   ringKey,
-  toHandIn,
   unavailable,
 } from './model.ts'
 
@@ -152,14 +151,12 @@ test('a cancelled order shows why', () => {
   assert.equal(endedAt(food()), at('10:00'))
 })
 
-test('cash to collect, cash taken and what is handed in', () => {
+test('cash to collect and cash taken', () => {
   assert.equal(cashDue(food()), 45_000)
   assert.equal(cashDue(food({ paymentStatus: 'paid' })), 0)
   assert.equal(cashTaken(food()), 0)
   assert.equal(cashTaken(food({ paymentStatus: 'paid', status: 'delivered' })), 45_000)
   assert.equal(cashTaken(food({ paymentMethod: 'online', status: 'delivered' })), 0)
-  assert.equal(toHandIn(45_000, 5_000), 40_000)
-  assert.equal(toHandIn(0, 5_000), -5_000)
   assert.deepEqual(addSums({ count: 1, paise: 100 }, { count: 2, paise: 50 }), {
     count: 3,
     paise: 150,

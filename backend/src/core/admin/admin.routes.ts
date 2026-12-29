@@ -8,6 +8,7 @@ import { categoryRoutes } from '../catalog/categories.routes'
 import { adminCustomerRoutes } from '../customers/customers.routes'
 import { adminDriverRoutes } from '../partners-kyc/drivers'
 import { adminPartnerRoutes } from '../partners-kyc/partners.routes'
+import { adminCaptainWalletRoutes } from '../payments/captain-wallet'
 import { adminWalletRoutes, adminWithdrawalRoutes } from '../payments/withdrawals'
 import { businessSetupRoutes } from '../settings/business'
 import { captainPayRoutes } from '../settings/captain-pay'
@@ -23,6 +24,7 @@ export const adminRoutes = Router()
   .use('/partners', requireStaff('admin'), adminPartnerRoutes)
   .use('/withdrawals', requireStaff('admin'), adminWithdrawalRoutes)
   .use('/wallets', requireStaff('admin'), adminWalletRoutes)
+  .use('/captain-wallets', requireStaff('admin'), adminCaptainWalletRoutes)
   .use('/business-setup', requireStaff('admin'), businessSetupRoutes)
   .use('/captain-pay', requireStaff('admin'), captainPayRoutes)
   .use('/payment-modes', requireStaff('admin'), adminPaymentModesRoutes)

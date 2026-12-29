@@ -262,9 +262,6 @@ export const addSums = (a: Sum, b: Sum): Sum => ({
   count: a.count + b.count,
   paise: a.paise + b.paise,
 })
-/** The driver keeps their pay out of the cash. Above zero: cash to hand in. Below zero: we owe them. */
-export const toHandIn = (cashPaise: number, payPaise: number) => cashPaise - payPaise
-
 /** Pages of deliveries that open over the tabs. */
 export type DeliveryRoute =
   | { name: 'delivery'; business: Business; id: string }

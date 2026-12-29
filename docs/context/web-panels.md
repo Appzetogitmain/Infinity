@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: Global has the new heading **Captain Wallet** (All Wallets, Withdrawal Requests, Wallet Rules). It replaces **Cash Collection** and **Captain Payouts**; the old Food and Ride money pages and the Grocery cash limit page are removed.
 - 2026-12-29, shubhamjamliya: Global > Settings > **Cancellation Rules** now covers every service: partners on the left, rules on the right (`admin/settings/Cancellation.tsx`, card in `admin/cancelCard.tsx`). Food, Rides, Beauty and Pet Care can be changed; Grocery, Home Services and Fitness have fixed rules and only show them.
 - 2026-12-29, shubhamjamliya: **Push Messages** and **Notification Templates** are gone from Settings: no app showed them. Their server routes stay. Make one notifications page for every service when the apps can show messages.
 - 2026-12-29, shubhamjamliya: new **Settings > Payment Modes** (online, cash, wallet). **Notifications** is now **Broadcast Notifications**, with Partners and Captains. No app reads broadcasts, Push Messages or Notification Templates yet.
@@ -49,4 +50,3 @@
 - 2026-12-28, shubhamjamliya: Global > Customers has a new page "Customer Wallets": every customer's wallet amount, with history and Add money. "Ride Balances" is now called "Ride Passengers".
 - 2026-12-28, shubhamjamliya: removed the Global > Customers pages that could never show data: Customer Complaints and Subscribed Users (no app or website sends them), Support Deposits, Deletion Requests and Bulk Upload (no server). The server routes stay.
 - 2026-12-28, shubhamjamliya: removed **Locations** and **Franchise** from Global > Setup (empty pages with no backend).
-- 2026-12-28, harsh: the Home Service admin has the menu of the Doormeets admin with 15 new pages, and its own small map (`home-services/admin/Map.tsx`, Leaflet), as modules cannot share the one of Rides. Seen in a browser with made-up answers.

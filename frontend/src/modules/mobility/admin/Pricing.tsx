@@ -655,9 +655,6 @@ export const TicketCategoriesPage = settingsPage('Topics of support tickets', 'O
 export const SafetySettingsPage = settingsPage('Safety', 'The emergency button in both apps calls this number and alerts our team', [
   { name: 'emergencyNumber', label: 'Emergency number', kind: 'text' },
 ])
-export const CashSettingsPage = settingsPage('Cash and balance', 'A driver who collects cash owes the commission. Above the limit they get no new rides until they pay.', [
-  { name: 'maxDriverDebtPaise', label: 'A driver may owe (₹)', kind: 'money', note: '0 is no limit' },
-])
 export const ReferralSettingsPage = settingsPage('Invite a friend', 'For customers and drivers. Both people are paid once, into their balance.', [
   { name: 'referral.isEnabled', label: 'Invitations are on', kind: 'check' },
   { name: 'referral.rides', label: 'Paid after this many finished rides', kind: 'number' },

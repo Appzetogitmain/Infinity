@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native'
 import { MIN_WITHDRAWAL_PAISE, payToSchema, walletSchema, withdrawSchema } from '@shared/contracts/payments'
 import type { WalletDto } from '@shared/contracts/payments'
 import { api } from './api'
-import { toHandIn } from './delivery/model'
 import type { DeliveryMoney } from './delivery/useDeliveryMoney'
 import { rupees, showDate, toPaise } from './format'
 import type { Mode } from './mode'
@@ -23,6 +22,10 @@ const kinds: Record<string, string> = {
   refund: 'Money back',
   'ride.cash': 'Our share of a cash trip',
   'ride.online': 'Trip paid online',
+  'delivery.cash': 'Cash order',
+  'delivery.pay': 'Order paid online',
+  'cash.received': 'Cash you handed in',
+  payout: 'Paid to you',
   topup: 'Money added',
   withdrawal: 'Sent to your bank',
   'withdrawal.returned': 'Withdrawal refused',
@@ -48,6 +51,10 @@ export function EarningsScreen({
   const { reload: reloadDeliveries } = deliveries
   useEffect(() => void reloadDeliveries(), [reloadDeliveries])
   const [form, setForm] = useState<'withdraw' | 'add'>()
+  /** Cash of the jobs that the driver holds for us, the most allowed, and the least that can be asked for. */
+  const owed = Math.max(0, -(wallet?.balancePaise ?? 0))
+  const limit = wallet?.captain?.cashLimitPaise ?? 0
+  const least = wallet?.captain?.minWithdrawalPaise ?? MIN_WITHDRAWAL_PAISE
   const done = async () => {
     setForm(undefined)
     await reload()
@@ -67,28 +74,27 @@ export function EarningsScreen({
         )}
       </Card>
       {mode === 'delivery' && <Problem text={deliveries.error} />}
-      {mode === 'delivery' && deliveries.data && deliveries.data.cash.week.paise > 0 && <Cash {...deliveries.data} />}
       {!wallet && <State error={error} onRetry={() => void reload()} />}
       {wallet && (
         <>
           <Card>
             <View>
-              <Label style={shared.muted}>{wallet.balancePaise < 0 ? 'You owe us from cash trips' : 'Your balance'}</Label>
-              <Label style={[shared.big, wallet.balancePaise < 0 && styles.owed]}>{rupees(Math.abs(wallet.balancePaise))}</Label>
+              <Label style={shared.muted}>{owed ? 'Cash you hold for us' : 'Your earnings'}</Label>
+              <Label style={[shared.big, owed ? styles.owed : styles.earned]}>{rupees(Math.abs(wallet.balancePaise))}</Label>
             </View>
-            <Words style={shared.muted}>
-              {mode === 'rides' ? 'Settles the cash and online payments of your trips.' : 'For parcels and rides. Food, grocery and beauty pay and cash are not part of it.'}
-            </Words>
+            <Words style={shared.muted}>One wallet for all your jobs: your pay, less the cash you took.</Words>
+            {limit > 0 && <Label style={shared.muted}>Cash limit {rupees(limit)}</Label>}
+            {limit > 0 && owed > limit && <Problem text="You are over your cash limit, so you get no new jobs. Hand in the cash or pay it here." />}
             {form === undefined && (
               <View style={styles.buttons}>
-                {wallet.balancePaise >= MIN_WITHDRAWAL_PAISE && (
+                {wallet.balancePaise >= least && (
                   <SmallButton icon={icons.money} label="Send to my bank" onPress={() => setForm('withdraw')} />
                 )}
                 <SmallButton icon={icons.plus} label="Add money" onPress={() => setForm('add')} />
               </View>
             )}
-            {wallet.balancePaise >= 0 && wallet.balancePaise < MIN_WITHDRAWAL_PAISE && (
-              <Label style={shared.muted}>You can withdraw from {rupees(MIN_WITHDRAWAL_PAISE)}.</Label>
+            {wallet.balancePaise >= 0 && wallet.balancePaise < least && (
+              <Label style={shared.muted}>You can withdraw from {rupees(least)}.</Label>
             )}
           </Card>
           {form === 'withdraw' && <WithdrawForm onClose={() => setForm(undefined)} onDone={done} wallet={wallet} />}
@@ -136,32 +142,6 @@ function Split({ label, today, week }: { label: string; today: { paise: number }
   )
 }
 
-/** The cash of deliveries stays with the driver until it is handed in. Their pay comes out of it. */
-function Cash({ cash, pay }: NonNullable<DeliveryMoney['data']>) {
-  return (
-    <Card title="Delivery cash">
-      {(['today', 'week'] as const).map((time) => {
-        const due = toHandIn(cash[time].paise, pay[time].paise)
-        return (
-          <View accessible key={time} style={shared.line}>
-            <View style={shared.fill}>
-              <Label style={styles.title}>{time === 'today' ? 'Today' : 'Last 7 days'}</Label>
-              <Label style={shared.muted}>
-                Cash {rupees(cash[time].paise)}, your pay {rupees(pay[time].paise)}
-              </Label>
-            </View>
-            <View style={styles.due}>
-              <Label style={shared.muted}>{due < 0 ? 'We owe you' : 'To hand in'}</Label>
-              <Label style={shared.strong}>{rupees(Math.abs(due))}</Label>
-            </View>
-          </View>
-        )
-      })}
-      <Words style={shared.muted}>Money you already handed in is not taken off here.</Words>
-    </Card>
-  )
-}
-
 function Line({ title, note, date, amountPaise }: { title: string; note: string; date: string; amountPaise: number }) {
   return (
     <View accessible style={shared.line}>
@@ -200,7 +180,7 @@ function WithdrawForm({ wallet, onClose, onDone }: { wallet: WalletDto; onClose:
   }
   return (
     <Card title="Send to my bank">
-      <Field keyboardType="decimal-pad" label="Amount" onChangeText={set('amount')} prefix="₹" valid={amountPaise >= MIN_WITHDRAWAL_PAISE && amountPaise <= wallet.balancePaise} value={amount} />
+      <Field keyboardType="decimal-pad" label="Amount" onChangeText={set('amount')} prefix="₹" valid={amountPaise >= (wallet.captain?.minWithdrawalPaise ?? MIN_WITHDRAWAL_PAISE) && amountPaise <= wallet.balancePaise} value={amount} />
       <Chips>
         <Chip chosen={type === 'upi'} label="UPI" onPress={() => setType('upi')} />
         <Chip chosen={type === 'bank'} label="Bank account" onPress={() => setType('bank')} />
@@ -250,6 +230,6 @@ const styles = StyleSheet.create({
   sum: { color: color.text, fontSize: 22, fontWeight: '700' },
   title: { color: color.text, fontSize: 15, fontWeight: '600' },
   owed: { color: color.error },
-  due: { alignItems: 'flex-end' },
+  earned: { color: color.success },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 })

@@ -22,6 +22,7 @@ import { recordAudit } from '../audit/audit'
 import { accountOf, requireAccount } from '../auth/accounts'
 import { staffOf } from '../auth/auth.routes'
 import { open, seal } from '../settings/secret-box'
+import { getCaptainRules } from './captain-wallet'
 import { balanceOf, lockWallet, postEntry } from './wallet'
 
 function encryptionKey() {
@@ -79,6 +80,10 @@ async function customerWallets(query: unknown): Promise<CustomerWallets> {
 }
 
 async function withdraw(accountId: string, { amountPaise, payTo }: Withdraw) {
+  const { minWithdrawalPaise } = await getCaptainRules()
+  if (amountPaise < minWithdrawalPaise) {
+    throw ApiError.validation({ amountPaise: `The least you can withdraw is Rs ${minWithdrawalPaise / 100}.` })
+  }
   const sealed = seal(JSON.stringify(payTo), encryptionKey())
   await db.$transaction(async (tx) => {
     await lockWallet(tx, accountId)
@@ -88,13 +93,16 @@ async function withdraw(accountId: string, { amountPaise, payTo }: Withdraw) {
     const { id } = await tx.withdrawal.create({ data: { accountId, amountPaise, payTo: sealed } })
     await postEntry(tx, { accountId, amountPaise: -amountPaise, kind: 'withdrawal', reference: `withdrawal:${id}` })
   })
-  return wallet(accountId)
+  return captainWallet(accountId)
 }
+
+const captainWallet = async (accountId: string): Promise<WalletDto> => ({ ...(await wallet(accountId)), captain: await getCaptainRules() })
 
 /** Balance and history. Only a driver can ask for the money: a customer uses it for the next ride. */
 export const walletRoutes = Router()
   .get('/', requireAccount('customer', 'driver'), async (_req, res) => {
-    res.json({ success: true, data: await wallet(accountOf(res).id) })
+    const { id, role } = accountOf(res)
+    res.json({ success: true, data: await (role === 'driver' ? captainWallet(id) : wallet(id)) })
   })
   .post('/withdrawals', requireAccount('driver'), async (req, res) => {
     res.status(201).json({ success: true, data: await withdraw(accountOf(res).id, parse(withdrawSchema, req.body)) })

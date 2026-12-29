@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: a delivered order now books the captain's pay and cash into the captain wallet. The cash limit page of Grocery, which had no effect, is removed.
 - 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved (by distance); until then Grocery's own amount. The page **Delivery Fee Management > Delivery Men** is gone.
 - 2026-12-29, shubhamjamliya: connected the seven Grocery admin features that nothing used: coupons, both campaigns, cashback, feedback, seller withdrawals and their methods. The bill has new fields (`discountPaise`, `couponCode`, `cashbackPaise`, `cashbackOfferId`); no migration. The apps call the live server, so they need a deploy.
 - 2026-12-29, shubhamjamliya: removed the admin pages Sign-up Documents, Seller Approvals and Seller Complaints, and `/grocery/admin/sign-up-documents`. Sellers send papers through the shared Vendor App Documents; a new store is approved in All Sellers > Pending. Needs a deploy.
@@ -54,4 +55,3 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 - 2026-12-24, shubhamjamliya: the sample stores' and products' photos are now in our own file storage, stored as paths (see the core log). Run `npm run files:pull -- <address>` in `backend` to get them on your PC.
 - 2026-12-24, shubhamjamliya: added 11 sample stores, 11 categories and 121 products from our other app to the development database with `npm run db:import` (see the Food log). Photos are links to that app's server. Store owners and phone numbers are made up.
 - 2026-12-24, shubhamjamliya: gave the Customer app's Grocery screens (`apps/customer-app/src/modules/grocery`) a new layout: a first page built on the shelf of the nearest open store (Top Sellers, Top Offers, a row for each category, brands, filters), a store page, Top Sellers and Categories pages, a product sheet, and new cart, orders, tracking and "Order placed!" pages. Grocery uses its own green and grey colours (`parts.tsx`, `g`) instead of the app's purple, at the developer's request; the address pages are shared and stay purple. Typecheck, lint and tests pass; not yet looked at on a phone. The Done and Next lists above do not yet describe the Grocery API and app that are being built.
-- 2026-12-23, Ankit: created this file from the state of the code.

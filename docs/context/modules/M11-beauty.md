@@ -45,6 +45,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: a product delivery now books the captain's pay and cash into the captain wallet.
 - 2026-12-29, shubhamjamliya: the captain's pay for a product delivery comes from Global > Captain Commission once saved; until then the saved amount. The field left Beauty Settings.
 - 2026-12-28, shubhamjamliya: the app now offers the wallet when booking a visit and when buying products. The server is unchanged.
 - 2026-12-28, rituRajsinghchouhan: the Beauty pages of the Customer app no longer slide in, and their cards and banners fit every screen width. Next idea: zones made by an admin.

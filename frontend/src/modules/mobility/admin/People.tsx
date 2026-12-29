@@ -1,18 +1,15 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import type { Decision } from '@shared/contracts/accounts'
-import { passengerSchema, reviewSchema, taxiDriverSchema, type TaxiDriverDto } from '@shared/contracts/mobility'
-import { adminWithdrawalSchema, walletSchema } from '@shared/contracts/payments'
+import { passengerSchema, reviewSchema } from '@shared/contracts/mobility'
+import { walletSchema } from '@shared/contracts/payments'
 import { Section } from '../../../admin/ui'
 import {
-  ActionError, Badge, button, control, DataTable, dateTime, Decide, Field, rupees, smallButton, toPaise, Two, useAction, words,
+  ActionError, button, control, DataTable, dateTime, Field, rupees, smallButton, toPaise, Two, useAction, words,
 } from '../../../admin/kit'
 import { LoadState } from '../../../shell/Page'
 import { adminSession } from '../../../shell/session'
 import { useLoad } from '../../../shell/useLoad'
-import { api, mapLink, serviceNames } from './api'
-
-const rated = (rating: number | null) => (rating === null ? 'None yet' : `${rating.toFixed(1)} of 5`)
+import { api } from './api'
 
 /* ---------- Drivers ---------- */
 
@@ -78,44 +75,6 @@ export function Wallet({
   )
 }
 
-const fetchTaxiDrivers = () => api('/drivers', z.array(taxiDriverSchema))
-const driversPage = (keep: (driver: TaxiDriverDto) => boolean) =>
-  function TaxiDriversPage() {
-    const state = useLoad(fetchTaxiDrivers)
-    const [open, setOpen] = useState<TaxiDriverDto>()
-    return (
-      <LoadState {...state}>
-        {(drivers) => (
-          <>
-            {open && <Wallet key={open.id} person={open} onClose={() => setOpen(undefined)} onChanged={state.reload} />}
-            <DataTable
-              columns={['Driver', 'Vehicle', 'May do', 'Now', 'Trips', 'Earned', 'Rating', 'Balance', 'Action']}
-              rows={drivers.filter(keep).map((driver) => ({
-                key: driver.id,
-                search: `${driver.name} ${driver.phone} ${driver.vehicleNumber}`,
-                cells: [
-                  <Two top={driver.name} bottom={driver.phone} />,
-                  <Two top={words(driver.vehicleType)} bottom={driver.vehicleNumber} />,
-                  driver.services.map((service) => serviceNames[service]).join(', ') || 'Nothing yet',
-                  <Two
-                    top={driver.rideId ? 'On a trip' : driver.isOnline ? 'Online' : 'Offline'}
-                    bottom={driver.location && <a className="underline" href={mapLink(driver.location)} target="_blank" rel="noreferrer">{driver.locatedAt ? dateTime(driver.locatedAt) : 'On map'}</a>}
-                  />,
-                  driver.completed,
-                  rupees(driver.earnedPaise),
-                  rated(driver.rating),
-                  rupees(driver.balancePaise),
-                  <button type="button" className={smallButton} onClick={() => setOpen(driver)}>Balance</button>,
-                ],
-              }))}
-            />
-          </>
-        )}
-      </LoadState>
-    )
-  }
-export const NegativeBalancePage = driversPage((driver) => driver.balancePaise < 0)
-
 const fetchReviews = () => api('/reviews', z.array(reviewSchema))
 export function RatingsPage() {
   return (
@@ -162,40 +121,3 @@ export function PassengersPage() {
 }
 
 /* ---------- Withdrawals ---------- */
-
-const fetchWithdrawals = () => adminSession.request('/withdrawals', z.array(adminWithdrawalSchema))
-export function WithdrawalsPage() {
-  const state = useLoad(fetchWithdrawals)
-  const { run, busy, error } = useAction()
-  const decide = (id: string, body: Decision) =>
-    run(async () => {
-      await adminSession.request(`/withdrawals/${id}/decision`, z.null(), { method: 'POST', body })
-      await state.reload()
-    })
-  return (
-    <LoadState {...state}>
-      {(rows) => (
-        <>
-          <p className="text-xs text-neutral-500">
-            Send the money yourself first, then choose Approve. This page only records it. Every look at it is recorded, because it shows bank details.
-          </p>
-          <ActionError error={error} />
-          <DataTable
-            columns={['Asked', 'Driver', 'Amount', 'Pay to', 'Status', 'Action']}
-            rows={rows.map(({ id, account, payTo, ...row }) => ({
-              key: id, search: `${account.name} ${account.phone}`,
-              cells: [
-                dateTime(row.createdAt),
-                <Two top={account.name} bottom={account.phone} />,
-                rupees(row.amountPaise),
-                payTo.type === 'upi' ? payTo.upiId : <Two top={`${payTo.name}, ${payTo.accountNumber}`} bottom={payTo.ifsc} />,
-                <Two top={<Badge value={row.status} />} bottom={row.rejectionReason} />,
-                row.status === 'pending' && <Decide busy={busy} onDecide={(answer) => void decide(id, answer)} />,
-              ],
-            }))}
-          />
-        </>
-      )}
-    </LoadState>
-  )
-}

@@ -44,8 +44,15 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
       { to: '/admin/captains/history', label: 'Delivery History', icon: History },
       { to: '/admin/captains/order-help', label: 'Order Help', icon: LifeBuoy },
       { to: '/admin/captains/performance', label: 'Performance & Ratings', icon: Star },
-      { to: '/admin/captains/cash-collection', label: 'Cash Collection', icon: Banknote },
-      { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
+    ],
+  },
+  // One wallet for each captain, for every job: the cash they hold and what we owe them.
+  {
+    heading: 'Captain Wallet',
+    links: [
+      { to: '/admin/captains/wallets', label: 'All Wallets', icon: Wallet },
+      { to: '/admin/captains/withdrawals', label: 'Withdrawal Requests', icon: HandCoins },
+      { to: '/admin/captains/wallet-rules', label: 'Wallet Rules', icon: Banknote },
     ],
   },
   // What captains get. Rides: each fare has its commission. Deliveries: one rule for every service.

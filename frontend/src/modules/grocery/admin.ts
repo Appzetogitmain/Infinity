@@ -10,9 +10,6 @@ import {
 } from './admin/Catalog'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  DeliveryCashLimitPage,
-} from './admin/DeliveryMoney'
-import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
   PendingPaymentsPage, RefundedPage, RefundPendingPage, SuccessfulPaymentsPage,
 } from './admin/Lists'
@@ -47,7 +44,6 @@ const payments = (slug: string, label: string, Content: ModulePageSpec['Content'
 
 /** What Grocery adds to Global > Captain Management. */
 export const groceryCaptainPages = {
-  cashLimit: DeliveryCashLimitPage,
   orderHelp: supportPage({ module: 'grocery', kind: 'order_help', title: 'Grocery Order Help' }),
 }
 

@@ -176,16 +176,14 @@ export function FinanceOverviewPage() {
         <Refresh isLoading={state.isLoading} onClick={state.reload} />
       </div>
       <LoadState {...state}>
-        {({ restaurants, riders, requests, differencePaise, ...sums }) => (
+        {({ restaurants, requests, differencePaise, ...sums }) => (
           <Fresh isLoading={state.isLoading}>
             <NumberCards
               cards={[
                 { label: 'Collected from customers', value: rupees(sums.collectedPaise), hint: 'Delivered orders', tone: 'green' },
                 { label: 'Platform', value: rupees(sums.platformPaise), hint: `${rupees(sums.commissionPaise)} commission`, to: 'reports/revenue', tone: 'blue' },
                 { label: 'GST collected', value: rupees(sums.taxPaise), to: 'finance/tax' },
-                { label: 'Cash with partners', value: rupees(riders.holdingPaise), hint: 'Still to be handed in', to: 'cash-limit-settlement', tone: 'amber' },
                 { label: 'Due to restaurants', value: rupees(restaurants.duePaise), hint: `${rupees(restaurants.paidPaise)} of ${rupees(restaurants.earnedPaise)} paid`, to: 'restaurant-withdraws' },
-                { label: 'Due to partners', value: rupees(riders.duePaise), hint: 'Trip pay their cash did not cover', to: 'delivery-withdrawal' },
                 { label: 'Payouts pending', value: rupees(requests.amountPaise), hint: `${number(requests.count)} requests waiting`, to: 'restaurant-withdraw-requests', tone: 'amber' },
               ]}
             />

@@ -23,7 +23,7 @@ import { AddonsPage, CombosPage, FoodApprovalsPage, ItemsPage, StockPage, Store9
 import { ExpensesPage, OrderReportPage, TransactionHistoryPage } from './admin/OrderReports'
 import { AllOrdersPage, AssignmentsPage, DeliveredOrdersPage, DeliveryHistoryPage, PendingOrdersPage } from './admin/Orders'
 import { OfflinePaymentsPage, PaymentGatewayPage, PaymentsPage, RefundedPaymentsPage } from './admin/Payments'
-import { CashCollectionPage, CashReconciliationPage, DriverSettlementsPage, RestaurantSettlementsPage } from './admin/Payouts'
+import { CashReconciliationPage, RestaurantSettlementsPage } from './admin/Payouts'
 import {
   BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage,
   PaymentsOverviewPage, RestaurantSalesPage, RevenuePage, TaxPage,
@@ -58,8 +58,6 @@ export const foodCaptainPages = {
   orderHelp: supportPage({ module: 'food', kind: 'order_help', title: 'Order Help Requests' }),
   history: DeliveryHistoryPage,
   performance: PerformancePage,
-  cash: CashCollectionPage,
-  settlements: DriverSettlementsPage,
 }
 
 /** Shown in Global > Notifications: one message can go to everyone in the app. */

@@ -10,6 +10,7 @@
 - Driver applications with licence and insurance dates, approval for each service, and online status with location (`core/partners-kyc/drivers.ts`). No document upload. The admin driver list returns up to 500 captains, without pages.
 - Online payments with Razorpay, a balance for customers and drivers, and withdrawals (`core/payments`). A module joins with `registerPayable`. See [decision 0004](../decisions/0004-payments-and-balance.md). Not tested with real Razorpay keys.
 - A customer has one wallet for every module (the sum of `wallet_entries`). Admins list all customer wallets with `GET /admin/wallets` and add or take money with `/admin/wallets/:id/adjustments`. Needs the head's review.
+- A captain has one wallet for every job (`core/payments/captain-wallet.ts`): deliveries book into it, `/admin/captain-wallets` lists it and takes cash in, and the cash limit stops new jobs in `readyDriver` and `core/dispatch/nearby.ts`. Needs the head's review. The migration `20270107090000_captain_wallet` only adds rows and runs at the next deploy.
 - Road distance, place search and nearby drivers (`core/location`, `core/dispatch/nearby.ts`). See [decision 0005](../decisions/0005-maps-and-places.md). Place search and addresses work with a real Google key. Road distance is still estimated, see Blocked.
 - Partner sign-up (`core/partners-kyc/partners.*`, contracts in `shared/contracts/partners.ts`): a partner's details, private documents and one application for each service, under `/partner/signup`; admins review them under `/admin/partners`. The list of documents is editable and kept in `partner_settings`. Every view of an application or file is in the audit log.
 - Categories: list, add and edit. The database table is now called `modules`.
@@ -40,6 +41,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: one captain wallet for every job, with a cash limit and a smallest withdrawal that an admin sets. Run the migration `20270107090000_captain_wallet` with the next deploy.
 - 2026-12-29, shubhamjamliya: ways to pay are switched in one place (`core/settings/payment-modes.ts`, public `GET /payment-modes`). A new checkout must call `assertPaymentChoice` or `assertPaymentMode` when it takes an order. Needs the head's review.
 - 2026-12-29, shubhamjamliya: `shared/contracts/mobility`: a fare can have `rule.outstation.commission` (optional). Without it the ride commission is kept. Needs the head's review.
 - 2026-12-29, shubhamjamliya: what a captain earns for a delivery is one rule for every module (`getCaptainPay()` in `core/settings/captain-pay.ts`, `GET`/`PUT /admin/captain-pay`, `shared/contracts/captain-pay.ts`, kept in `app_settings`). A new delivery service must use it. Until it is saved, each module uses its own settings. Needs the head's review.
@@ -59,4 +61,3 @@
 - 2026-12-28, shubhamjamliya: added the admin API for platform customers, `core/customers` (`/admin/customers`: list, detail with orders of all modules, block and unblock), contract `shared/contracts/customers.ts`. No database change. Its database test has run only on GitHub, if at all. Needs the head's review.
 - 2026-12-28, pet care developer: one more table in `pet-care.prisma` for daycare trials. The migration `20261231090000_pet_daycare` only adds, and has not run on any database.
 - 2026-12-28, pet care developer: one relation line for boarding stays on `Order` in `core.prisma`, and 5 new tables in `pet-care.prisma`. The migration `20261230090000_pet_stays` only adds, and has not run on any database. No core code changed.
-- 2026-12-28, pet care developer: a new job `pet-care.time-limits` in `backend/src/jobs/index.ts` runs each minute. It needs the tables of `20261229090000_pet_care`, which has not run on any database. No core code changed.

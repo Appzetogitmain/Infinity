@@ -3,9 +3,9 @@ import {
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
-import { NegativeBalancePage, PassengersPage, RatingsPage, WithdrawalsPage } from './admin/People'
+import { PassengersPage, RatingsPage } from './admin/People'
 import {
-  AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
+  AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
   PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
   VehicleTypesPage, ZonesPage, RiderCommissionPage,
 } from './admin/Pricing'
@@ -16,9 +16,6 @@ import { AllTripsPage, CancelledTripsPage, OngoingTripsPage, OutstationTripsPage
 export const mobilityCaptainPages = {
   fleetMap: FleetMapPage,
   ratings: RatingsPage,
-  owing: NegativeBalancePage,
-  cashSettings: CashSettingsPage,
-  withdrawals: WithdrawalsPage,
   commission: RiderCommissionPage,
 }
 

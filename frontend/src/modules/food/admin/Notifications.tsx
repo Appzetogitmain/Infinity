@@ -14,9 +14,9 @@ const recipientsSchema = z.array(recipientSchema)
 const fetchHistory = () => api('/notifications', listSchema)
 
 const audiences: Record<NotificationAudience, string> = {
-  all: 'All', customers: 'Users', restaurants: 'Restaurants', drivers: 'Delivery Partners', selected: 'Particular Persons',
+  all: 'All', customers: 'Users', restaurants: 'Partners', drivers: 'Captains', selected: 'Particular Persons',
 }
-const kinds = { customer: 'User', restaurant: 'Restaurant', driver: 'Delivery partner' }
+const kinds = { customer: 'User', restaurant: 'Partner', driver: 'Captain' }
 
 /** Sends one message to many people. They read it in the app; nothing is pushed to their phones. */
 export function NotificationsPage() {
@@ -32,7 +32,7 @@ export function NotificationsPage() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     setSentTo(undefined)
-    if (audience === 'all' && !window.confirm('Send this to every customer, restaurant and delivery partner?')) return
+    if (audience === 'all' && !window.confirm('Send this to every customer, partner and captain?')) return
     const accountIds = audience === 'selected' ? chosen.map((one) => one.accountId) : []
     const isSent = await sending.run(async () => {
       const sent = await api('/notifications', notificationSchema, { method: 'POST', body: { title, message, audience, accountIds } })

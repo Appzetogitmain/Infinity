@@ -5,7 +5,7 @@ import type { AppointmentDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { payFromBalance } from '../../kit/pay'
+import { payFromBalance, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { canRepair, cancelNote, dateOf, describe, isLive, isOpen, showDay, showTime, showWhen } from './model'
 import { gap } from './layout'
@@ -86,6 +86,7 @@ export function VisitPage({ id, isInFront, problem }: { id: string; isInFront: b
   const load = useCallback(() => api(path, appointmentSchema), [path])
   const { data: visit, error, reload } = useLoad(load, isInFront ? 10_000 : 0)
   const action = useAction(problem)
+  const modes = usePaymentModes()
   const [sheet, setSheet] = useState<'cancel' | 'review'>()
   const [now] = useState(() => Date.now())
   const today = dateOf(now)
@@ -188,8 +189,8 @@ export function VisitPage({ id, isInFront, problem }: { id: string; isInFront: b
         />
         {visit.duePaise > 0 && (isBeforeVisit || isInSalon) && (
           <View style={gap}>
-            <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(visit.duePaise)} online`} onPress={() => pay(() => payOnline('appointments', id, user.phone))} />
-            <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />
+            {modes.online && <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(visit.duePaise)} online`} onPress={() => pay(() => payOnline('appointments', id, user.phone))} />}
+            {modes.wallet && <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />}
             {isInSalon && <Words style={text.small}>{address ? 'You can also pay the professional.' : 'You can also pay at the salon.'}</Words>}
           </View>
         )}

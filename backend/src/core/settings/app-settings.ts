@@ -29,6 +29,12 @@ export async function getAppSettings() {
   return { canSave: true, keys }
 }
 
+/** One saved value, or undefined. It reads only its own row, so trouble with another setting does not reach it. */
+export async function getAppSetting(name: string) {
+  const row = await db.appSetting.findUnique({ where: { key: name } })
+  return row ? open(row.value, encryptionKey()) : undefined
+}
+
 /** An empty value removes the key. */
 export async function saveAppSettings(changes: Record<string, string>, userId: string) {
   const key = encryptionKey()

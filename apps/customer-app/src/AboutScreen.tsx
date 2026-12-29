@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Animated, Image, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { spacing } from '@shared/tokens'
+import { useBrandLogo } from './brand'
 import { planets } from './LoginHero'
 import { RevealScreen, rise } from './RevealScreen'
 import { services } from './ServiceCard'
@@ -41,6 +42,7 @@ export function AboutScreen({
   onClose: () => void
 }) {
   const insets = useSafeAreaInsets()
+  const uploaded = useBrandLogo()
 
   return (
     <RevealScreen from={from} onClose={onClose} title="About Infinity">
@@ -52,7 +54,7 @@ export function AboutScreen({
           >
             <View style={[styles.card, styles.hero]}>
               <View style={styles.logo}>
-                <Image source={require('./images/logo.png')} style={styles.logoImage} />
+                <Image resizeMode="contain" source={uploaded ? { uri: uploaded } : require('./images/infinity.png')} style={styles.logoImage} />
               </View>
               <Label style={styles.name}>Infinity</Label>
               <Label style={styles.tagline}>All services. All India. One platform.</Label>

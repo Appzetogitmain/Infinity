@@ -4,7 +4,7 @@ import { walletSchema } from '@shared/contracts/payments'
 import { CAUTION } from '@shared/contracts/fitness'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { payFromBalance, payOnline } from '../../kit/pay'
+import { allowedWay, payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { timeLeft } from './model'
@@ -37,7 +37,9 @@ export function PayCard({ id, totalPaise, deadlineAt, onPaid }: { id: string; to
   const { user } = useFitness()
   const left = useTimeLeft(deadlineAt)
   const { data: wallet } = useLoad(fetchWallet)
-  const [way, setWay] = useState<'online' | 'balance'>('online')
+  const modes = usePaymentModes()
+  const [chosen, setWay] = useState<'online' | 'balance'>('online')
+  const way = allowedWay(chosen, ['online', 'balance'] as const, (one) => modes[one === 'balance' ? 'wallet' : 'online'])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const hasBalance = (wallet?.balancePaise ?? 0) >= totalPaise
@@ -60,12 +62,16 @@ export function PayCard({ id, totalPaise, deadlineAt, onPaid }: { id: string; to
   return (
     <View style={styles.pay}>
       <Label style={text.strong}>Pay within {left} to keep it</Label>
-      <Option label="UPI, card or net banking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />
-      {hasBalance && (
+      {modes.online && <Option label="UPI, card or net banking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />}
+      {modes.wallet && hasBalance && (
         <Option label="Infinity balance" on={way === 'balance'} onPress={() => setWay('balance')} price={rupees(wallet!.balancePaise)} role="radio" />
       )}
       {error !== '' && <Words style={text.error}>{error}</Words>}
-      <Btn busy={busy} label={`Pay ${rupees(totalPaise)}`} onPress={() => void pay()} />
+      {modes.online || (modes.wallet && hasBalance) ? (
+        <Btn busy={busy} label={`Pay ${rupees(totalPaise)}`} onPress={() => void pay()} />
+      ) : (
+        <Words style={text.error}>Paying in the app is not possible right now.</Words>
+      )}
     </View>
   )
 }

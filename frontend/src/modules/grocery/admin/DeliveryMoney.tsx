@@ -7,25 +7,6 @@ import { ActionError, api, inForm, Note, toPaise, useAction } from './parts'
 
 const fetchLimits = () => api('/delivery-limits', deliveryLimitsSchema)
 
-/** What a delivery boy earns for a Grocery order. Each module sets its own. */
-export function DeliveryCommissionPage() {
-  const state = useLoad(fetchLimits)
-  return (
-    <LoadState {...state}>
-      {(limits) => (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Limit
-            title="Commission for each order"
-            note="The commission a delivery boy earns for one Grocery order. A change applies to new orders only."
-            value={limits.riderPayPaise}
-            onSave={async (riderPayPaise) => state.setData(await save({ riderPayPaise }))}
-          />
-        </div>
-      )}
-    </LoadState>
-  )
-}
-
 export function DeliveryCashLimitPage() {
   const state = useLoad(fetchLimits)
   return (

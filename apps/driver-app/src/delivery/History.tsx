@@ -120,7 +120,7 @@ export function DeliveryHistory({
   const { data, error, isLoading, reload } = useLoad(load)
   const rows = isLoading || !data ? [] : data.rows
   return (
-    <Page onRefresh={reload} subtitle="Food, grocery, beauty and parcels" title="Orders">
+    <Page onRefresh={reload} subtitle="Food, grocery, beauty, laundry and parcels" title="Orders">
       {now && (
         <Entry
           icon={icons.navigate}
@@ -194,7 +194,7 @@ export function DeliveryDetail({
               {cashTaken(order) > 0 ? (
                 <Money label="Cash collected" value={cashTaken(order)} />
               ) : (
-                <Money label="Paid online" value={order.totalPaise} />
+                !order.task && <Money label="Paid online" value={order.totalPaise} />
               )}
             </Card>
           )}
@@ -220,7 +220,7 @@ export function DeliveryDetail({
             icon={icons.headset}
             label="Get help with this order"
             onPress={() =>
-              onOpen({ about: { business, id, number: order.number }, name: 'deliveryHelp' })
+              onOpen({ about: { business, id: order.task?.orderId ?? id, number: order.number }, name: 'deliveryHelp' })
             }
           />
         </>

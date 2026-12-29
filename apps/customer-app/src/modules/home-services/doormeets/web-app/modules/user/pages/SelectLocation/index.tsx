@@ -86,9 +86,9 @@ const SelectLocationPage = () => {
 
       // 2. Fetch matching Zone via backend Point-in-Polygon check
       try {
-        const { zoneService } = await import('../../../../services/catalogService');
+        const { zoneService } = await (async () => require('../../../../services/catalogService'))();
         const res = await zoneService.resolveByCoordinates(targetLoc.lat, targetLoc.lng);
-        const { apiCache } = await import('../../../../utils/apiCache');
+        const { apiCache } = await (async () => require('../../../../utils/apiCache'))();
         apiCache.invalidatePrefix('public:');
 
         if (res.success && res.zone && res.zone.id) {
@@ -137,7 +137,7 @@ const SelectLocationPage = () => {
     const token = sessionStorage.getItem('accessToken') || localStorage.getItem('accessToken');
     if (!token) return; // Guest browsing — nothing to persist to a profile yet.
     try {
-      const { userAuthService } = await import('../../../../services/authService');
+      const { userAuthService } = await (async () => require('../../../../services/authService'))();
       const current = addressHelper.getCached();
       const EPS = 0.0005; // ~50m — same pin re-confirmed shouldn't create a duplicate entry
       const existingIdx = current.findIndex(

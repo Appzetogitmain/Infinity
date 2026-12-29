@@ -15,7 +15,7 @@ import { ActionError, Decide, rupees, smallButton, Two, useAction, words } from 
 import { Cell, control, Pill, PillTabs, SearchBox, TableCard, Toolbar, usePager } from '../look'
 
 const jobLabels: Record<DriverJob, string> = {
-  ride: 'Rides', parcel: 'Parcel', outstation: 'Outstation', food: 'Food', grocery: 'Grocery', beauty: 'Beauty',
+  ride: 'Rides', parcel: 'Parcel', outstation: 'Outstation', food: 'Food', grocery: 'Grocery', beauty: 'Beauty', laundry: 'Laundry',
 }
 const jobsOf = (driver: DriverDto): DriverJob[] => [...driver.deliveries, ...driver.services]
 

@@ -15,7 +15,7 @@ const bag = require('../images/bag.png') as number
 const pin = require('../images/pin.png') as number
 const pinLine = require('../images/pin-line.png') as number
 
-/** Delivery requests of Food, Grocery and Beauty, the longest waiting first. */
+/** Delivery requests of all businesses, the longest waiting first. */
 export function DeliveryOffers({
   deliveries,
   from,
@@ -60,10 +60,10 @@ function Offer({
         </View>
         <View style={styles.fill}>
           <Label accessibilityRole="header" style={styles.title}>
-            New Delivery Order
+            {offer.task?.leg === 'pickup' ? 'New Laundry Pickup' : 'New Delivery Order'}
           </Label>
           <Label style={styles.muted}>
-            {label} · {cash ? `Collect ${rupees(cash)} cash` : 'Paid online'}
+            {label} · {cash ? `Collect ${rupees(cash)} cash` : offer.task ? 'No cash to take' : 'Paid online'}
           </Label>
         </View>
         <Waiting since={offer.askedAt} />
@@ -101,7 +101,7 @@ function Offer({
       <View>
         <Place address={offer.store.address} away={toStore} hasNext kind="Pickup" name={offer.store.name} />
         {/* The customer's name is told after the order is accepted. */}
-        <Place address={offer.dropAddress} away={toCustomer} kind="Drop" name="Customer" />
+        <Place address={offer.dropAddress} away={toCustomer} kind="Drop" name={offer.task?.leg === 'pickup' ? offer.customer.name : 'Customer'} />
       </View>
 
       <Problem text={error} />

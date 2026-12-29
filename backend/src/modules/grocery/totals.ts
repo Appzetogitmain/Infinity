@@ -28,6 +28,7 @@ const nothing: SalesSums = {
   platformFeePaise: 0,
   platformFeeGstPaise: 0,
   roundOffPaise: 0,
+  discountPaise: 0,
   totalPaise: 0,
   commissionPaise: 0,
 }

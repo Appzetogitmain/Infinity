@@ -161,17 +161,3 @@ export const customerChangeSchema = z
   .object({ isActive: z.boolean().optional(), isCashBlocked: z.boolean().optional() })
   .refine((change) => Object.values(change).some((value) => value !== undefined), 'Say what to change.')
 export type CustomerChange = z.infer<typeof customerChangeSchema>
-
-/* ---------- Store setup ---------- */
-
-/** The company behind Grocery. The admin's printed orders carry it. */
-export const businessSchema = z.object({
-  companyName: z.string().trim().min(2, 'Enter the company name.').max(50),
-  email: z.string().trim().toLowerCase().max(100).pipe(z.email('Enter a valid email.')),
-  region: z.literal('India').default('India'),
-  phone: phoneSchema,
-  address: z.string().trim().max(250).default(''),
-  state: z.string().trim().max(50).default(''),
-  pincode: z.union([z.literal(''), z.string().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.')]).default(''),
-})
-export type Business = z.infer<typeof businessSchema>

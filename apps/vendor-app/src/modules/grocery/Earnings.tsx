@@ -10,7 +10,7 @@ import { useInsights } from './useInsights'
 
 /**
  * What the delivered orders of a period add up to: the products sold, the platform's commission, the store's part
- * and the cash the store took at the door. No balance is shown, because payouts are not recorded for stores.
+ * and the cash the store took at the door. The balance is on the Payouts page.
  */
 export function EarningsPage({ store, onBack }: { store: OwnedStoreDto; onBack: () => void }) {
   const [period, setPeriod] = useState<Period>('week')
@@ -23,9 +23,9 @@ export function EarningsPage({ store, onBack }: { store: OwnedStoreDto; onBack: 
       <View style={styles.notice}>
         <Info color={colors.warning} size={18} />
         <Fill>
-          <NativeText style={styles.noticeTitle}>Payouts are not recorded for stores yet.</NativeText>
+          <NativeText style={styles.noticeTitle}>This page is not your balance.</NativeText>
           <NativeText style={styles.noticeText}>
-            This page adds up your delivered orders. It is not a balance: you deliver your own orders and take the cash yourself.
+            It adds up the delivered orders of a period. What is due to you, and asking to be paid, is in More, under Payouts.
           </NativeText>
         </Fill>
       </View>

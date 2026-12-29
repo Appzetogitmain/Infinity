@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Phone, ShieldCheck } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import { BrandLogo } from '../BrandLogo'
 import { colors, fs, headerColors } from '../theme'
 
 /** The look of the signed-out screens: a picture banner, a white sheet over its bottom edge, and the form on the sheet. */
@@ -68,6 +69,7 @@ export function Hero({ image, title, subtitle, height, overlap = SHEET_OVERLAP, 
       {leaves && <Leaves bottom={overlap - 22} />}
       {leaves && <Leaves bottom={overlap - 22} right />}
       <View style={styles.heroSpace} />
+      <BrandLogo />
       {Icon && <Icon color={colors.white} size={44} strokeWidth={1.8} />}
       <Text accessibilityRole="header" style={[styles.heroTitle, left && styles.heroTitleLeft]}>{title}</Text>
       <Text style={[styles.heroSubtitle, left && styles.heroSubtitleLeft]}>{subtitle}</Text>

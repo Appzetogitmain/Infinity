@@ -9,6 +9,7 @@ import { toast } from '../../../../../web/toast';
 import { themeColors } from '../../../../theme';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import NotificationBell from '../../components/common/NotificationBell';
+import BottomNav from '../../components/layout/BottomNav';
 import { motion } from '../../../../../web/motion';
 import { bookingService } from '../../../../services/bookingService';
 import api from '../../../../services/api';
@@ -118,6 +119,7 @@ const MyBookings = () => {
     const cached = apiCache.get(cacheKey);
     return !cached;
   });
+  const [failed, setFailed] = useState(''); // why the bookings could not be read
   const [filter, setFilter] = useState('all'); // all, confirmed, in-progress, completed, cancelled
   const socketDebounceRef = useRef(null); // debounce rapid socket events
   const filterRef = useRef('all'); // track current filter to cancel stale responses
@@ -164,6 +166,7 @@ const MyBookings = () => {
       );
 
       setBookings(sorted);
+      setFailed('');
 
       // Pre-fetch: top 3 immediately (user most likely to view recent bookings)
       sorted.slice(0, 3).forEach((b) => {
@@ -186,8 +189,9 @@ const MyBookings = () => {
 
     } catch (error) {
       if (cancelled || filterRef.current !== currentFilter) return;
-      toast.error('Failed to load bookings. Please try again.');
+      // The page says why, because an empty list would say there are no bookings.
       setBookings([]);
+      setFailed(error?.response?.data?.message || error?.message || 'Please check your internet and try again.');
     } finally {
       if (!cancelled && filterRef.current === currentFilter) {
         setLoading(false);
@@ -461,6 +465,14 @@ const MyBookings = () => {
                     </W.div>
                   </W.div>
               ))}
+            </W.div>
+          ) : failed && bookings.length === 0 ? (
+            <W.div className="flex flex-col items-center justify-center py-24 text-center px-6">
+              <W.h3 className="text-lg font-bold mb-2" style={{ color: 'var(--text-primary)' }}>Could not load your bookings</W.h3>
+              <W.p className="text-sm max-w-xs leading-relaxed mb-5" style={{ color: 'var(--text-secondary)' }}>{failed}</W.p>
+              <W.button type="button" onClick={loadBookings} className="px-6 py-2.5 rounded-xl text-sm font-bold text-white cursor-pointer" style={{ backgroundColor: 'var(--primary)' }}>
+                Try again
+              </W.button>
             </W.div>
           ) : bookings.length === 0 ? (
             <motion.div
@@ -776,6 +788,7 @@ const MyBookings = () => {
           )}
         </W.main>
       </W.div>
+      <BottomNav />
     </W.div>
   );
 };

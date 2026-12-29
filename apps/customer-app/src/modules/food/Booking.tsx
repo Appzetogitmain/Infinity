@@ -7,7 +7,7 @@ import type { TableBookingDto } from '@shared/contracts/food/dining'
 import { walletSchema } from '@shared/contracts/payments'
 import { z } from 'zod'
 import { api } from '../../api'
-import { addMoney, payFromBalance, payOnline } from '../../kit/pay'
+import { addMoney, allowedWay, payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { rupees, showDate } from './model'
@@ -125,7 +125,9 @@ function Details({ booking, error, onChanged }: { booking: TableBookingDto; erro
   const due = isDue(booking)
   const page = useRef<ComponentRef<typeof ScrollView>>(null)
   const { data: wallet, error: walletError, reload: readWallet } = useLoad(fetchWallet)
-  const [way, setWay] = useState<'online' | 'wallet'>('online')
+  const modes = usePaymentModes()
+  const [chosen, setWay] = useState<'online' | 'wallet'>('online')
+  const way = allowedWay(chosen, ['online', 'wallet'] as const, (one) => modes[one])
   const missing = way === 'wallet' && bill && wallet ? toAdd(bill.totalPaise, wallet.balancePaise) : 0
 
   const act = async (action: () => Promise<unknown>) => {
@@ -201,8 +203,8 @@ function Details({ booking, error, onChanged }: { booking: TableBookingDto; erro
           <>
             <SectionTitle title="Pay with" />
             <View style={styles.card}>
-              <Option label="Online: UPI, card or net banking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />
-              <Option label="Wallet" on={way === 'wallet'} onPress={() => setWay('wallet')} price={wallet && rupees(wallet.balancePaise)} role="radio" />
+              {modes.online && <Option label="Online: UPI, card or net banking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />}
+              {modes.wallet && <Option label="Wallet" on={way === 'wallet'} onPress={() => setWay('wallet')} price={wallet && rupees(wallet.balancePaise)} role="radio" />}
               {missing > 0 && <Words style={text.small}>There is not enough in your wallet. Add {rupees(missing)} first, then pay the bill.</Words>}
               {!wallet && walletError && <Words style={text.error}>{walletError}</Words>}
             </View>
@@ -231,7 +233,7 @@ function Details({ booking, error, onChanged }: { booking: TableBookingDto; erro
       </ScrollView>
       {due && bill && (
         <Footer problem={problem}>
-          <Btn busy={busy} icon={icons.wallet} disabled={way === 'wallet' && !wallet} label={missing ? `Add ${rupees(missing)} to wallet` : `Pay ${rupees(bill.totalPaise)}`} onPress={() => void pay()} />
+          <Btn busy={busy} icon={icons.wallet} disabled={!modes[way] || (way === 'wallet' && !wallet)} label={missing ? `Add ${rupees(missing)} to wallet` : `Pay ${rupees(bill.totalPaise)}`} onPress={() => void pay()} />
         </Footer>
       )}
     </>

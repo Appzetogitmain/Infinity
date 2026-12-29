@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { foodSettingsSchema, type CancelPolicy, type FoodSettings } from '@shared/contracts/food'
-import { ActionError, box, button, card, Field, Panel, plainButton, Switch, Toolbar, useAction } from '../../../admin/look'
+import { ActionError, box, button, Field, Panel, plainButton, Switch, Toolbar, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
+import { CancelCard } from '../../../admin/cancelCard'
 import { api, inForm, toPaise } from './parts'
 
 const fetchSettings = () => api('/settings', foodSettingsSchema)
@@ -125,40 +126,6 @@ export const UserDeliveryFeePage = () => (
   </SettingsForm>
 )
 
-/* ---------- Delivery Fee Management: Delivery Men ---------- */
-
-const readCommission = ({ cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
-  ...now,
-  delivery: { ...now.delivery, rider: { basePaise: cents('rBase'), includedKm: count('rKm'), perKmPaise: cents('rPerKm') } },
-  riderIncentive: { isEnabled: has('bonusOn'), minOrderPaise: cents('bonusMin'), bps: cents('bonus') },
-})
-
-export const DeliveryCommissionPage = () => (
-  <SettingsForm note="The commission a delivery boy earns for a Food order." save="Save Commission" read={readCommission}>
-    {(s) => (
-      <>
-        <Panel title="Commission for each order" note="Set apart from the delivery fee of the customer. A tip goes to the delivery boy on top.">
-          <Grid>
-            <Num label="Base commission (₹)" name="rBase" value={inForm(s.delivery.rider.basePaise)} />
-            <Num label="Kilometres in the base" name="rKm" value={s.delivery.rider.includedKm} max={100} />
-            <Num label="Per km after that (₹)" name="rPerKm" value={inForm(s.delivery.rider.perKmPaise)} />
-          </Grid>
-        </Panel>
-        <Panel
-          title="Extra on big orders"
-          note="When the food reaches the threshold, the delivery boy gets an extra payout: a percentage of the food."
-          action={<Check label="Enable Incentive" name="bonusOn" value={s.riderIncentive.isEnabled} />}
-        >
-          <Grid>
-            <Num label="Order Amount Threshold (₹)" name="bonusMin" value={inForm(s.riderIncentive.minOrderPaise)} />
-            <Num label="Incentive Percentage (%)" name="bonus" value={inForm(s.riderIncentive.bps)} max={100} />
-          </Grid>
-        </Panel>
-      </>
-    )}
-  </SettingsForm>
-)
-
 /* ---------- Platform Fees & Limits ---------- */
 
 const readFees = ({ text, cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
@@ -223,7 +190,7 @@ export const FeeSettingsPage = () => (
 
 const presets = [2, 5, 10, 15]
 
-export function CancellationPage() {
+export function FoodCancellation() {
   const state = useLoad(fetchSettings)
   return (
     <LoadState {...state}>
@@ -270,11 +237,7 @@ function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (setting
     `rounded-full border px-3 py-1.5 text-sm font-medium ${isOn ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <p className="text-sm text-slate-600">
-        How long a customer can still cancel a food order after the restaurant accepts it. An order keeps the rules it was placed with.
-      </p>
-      <section className={`${card} overflow-hidden`}>
+    <CancelCard title="Food" note="How long a customer can still cancel after the restaurant accepts. An order keeps the rules it was placed with.">
         <Row title="Allow cancelling after the restaurant accepts" note="Off: the customer can no longer cancel from the moment the restaurant accepts.">
           <Switch label="Allow cancelling after the restaurant accepts" on={form.allowAfterAccept} onChange={switchAfterAccept} />
         </Row>
@@ -314,7 +277,7 @@ function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (setting
           </>
         )}
         <p className="bg-slate-50 px-5 py-3 text-sm text-slate-700">{summary}</p>
-      </section>
+      <div className="space-y-2 border-t border-slate-100 px-5 py-3">
       <ActionError error={error} />
       <div className="flex justify-end gap-2">
         {isChanged && (
@@ -338,6 +301,7 @@ function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (setting
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>
-    </div>
+      </div>
+    </CancelCard>
   )
 }

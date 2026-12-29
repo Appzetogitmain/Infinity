@@ -584,7 +584,7 @@ const PremiumServiceDetailPage = () => {
           const lng = localStorage.getItem('user_lng');
           if (lat && lng) {
             try {
-              const { zoneService } = await import('../../../../services/catalogService');
+              const { zoneService } = await (async () => require('../../../../services/catalogService'))();
               const zRes = await zoneService.resolveByCoordinates(lat, lng);
               if (zRes.success && zRes.zone?.id) {
                 zoneId = zRes.zone.id;
@@ -733,7 +733,7 @@ const PremiumServiceDetailPage = () => {
   const handleFileUpload = async (fieldName, file) => {
     try {
       setUploadingFiles(prev => ({ ...prev, [fieldName]: true }));
-      const { uploadToCloudinary } = await import('../../../../utils/cloudinaryUpload');
+      const { uploadToCloudinary } = await (async () => require('../../../../utils/cloudinaryUpload'))();
       const url = await uploadToCloudinary(file, 'user_bookings');
       if (url) {
         setDynamicAnswers(prev => ({

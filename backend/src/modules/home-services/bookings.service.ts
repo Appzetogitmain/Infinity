@@ -39,6 +39,7 @@ import { checkPlan, runningPlan } from './plans.service'
 import { payRewards } from './rewards.service'
 import { returnCredits } from './team.service'
 import { mustServe, pricedFor, zoneOf } from './zones.service'
+import { assertPaymentChoice } from '@/core/settings/payment-modes'
 
 const module = 'home-services'
 /** Four digits, for the customer to tell the professional. */
@@ -227,6 +228,7 @@ export async function book(customer: { id: string; phone: string }, input: HsBoo
   if (input.paymentMethod === 'cash' ? !settings.cashEnabled : !settings.onlineEnabled) {
     throw ApiError.conflict('This way to pay is not available. Choose the other one.', 'PAYMENT_METHOD_OFF')
   }
+  await assertPaymentChoice(input.paymentMethod)
   const zone = await mustServe(input.address.location, input.address.city, settings, input.paymentMethod)
   if (!input.isInstant && !isOpenSlot(settings, input.scheduledAt)) {
     throw ApiError.conflict('This time is no longer free. Choose another one.', 'SLOT_GONE')

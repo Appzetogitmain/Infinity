@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { beautySettingsSchema, type BeautySettings } from '@shared/contracts/beauty'
+import { CancelNumbers } from '../../../admin/cancelCard'
 import { inForm, toBps } from '../../../admin/kit'
 import { ActionError, box, button, Field, Panel, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -17,7 +18,6 @@ const percents: Line[] = [
 ]
 const amounts: Line[] = [
   ['deliveryFeePaise', 'Delivery charge (₹)', 'What the customer pays for one home delivery.', [0, 1000]],
-  ['riderPayPaise', 'Pay of the delivery partner (₹)', 'For one delivery. Applies to new orders only.', [0, 1000]],
 ]
 const distance: Line = ['deliveryKm', 'Deliver up to (km)', 'From the salon to the customer. 0: no home delivery, customers collect products.', [0, 50]]
 const numbers: Line[] = [
@@ -33,6 +33,32 @@ const numbers: Line[] = [
 const isHundredths = (name: Name) => [...percents, ...amounts].some(([one]) => one === name)
 
 const fetchSettings = () => api('/settings', beautySettingsSchema)
+
+/** On Global > Settings > Cancellation Rules. */
+export function BeautyCancellation() {
+  const state = useLoad(fetchSettings)
+  return (
+    <LoadState {...state}>
+      {(settings) => (
+        <CancelNumbers
+          title="Beauty & Spa"
+          note="Salon and home visits. A change applies to new bookings only."
+          rules={[
+            { name: 'hours', label: 'Free cancelling until (hours before)', value: settings.freeCancelHours, max: 72 },
+            { name: 'fee', label: 'Kept when cancelled late (%)', value: inForm(settings.lateFeeBps), max: 100, step: 0.01, note: 'Also when the customer does not come.' },
+          ]}
+          onSave={async (typed) =>
+            // Read again first, so what was changed on the Beauty settings page is kept.
+            api('/settings', beautySettingsSchema, {
+              method: 'PUT',
+              body: { ...(await fetchSettings()), freeCancelHours: Number(typed('hours')), lateFeeBps: toBps(typed('fee')) },
+            })
+          }
+        />
+      )}
+    </LoadState>
+  )
+}
 
 export function SettingsPage() {
   const state = useLoad(fetchSettings)
@@ -69,7 +95,7 @@ function Form({ settings, onSaved }: { settings: BeautySettings; onSaved: (setti
       }}
     >
       <Panel title="Money"><div className="grid gap-5 md:grid-cols-2">{percents.map(field)}</div></Panel>
-      <Panel title="Home delivery of products"><div className="grid gap-5 md:grid-cols-2">{[distance, ...amounts].map(field)}</div></Panel>
+      <Panel title="Home delivery of products" note="What the captain gets is set in Global > Captain Commission > Delivery Commission."><div className="grid gap-5 md:grid-cols-2">{[distance, ...amounts].map(field)}</div></Panel>
       <Panel title="Booking rules">
         <div className="grid gap-5 md:grid-cols-2">
           {numbers.map(field)}

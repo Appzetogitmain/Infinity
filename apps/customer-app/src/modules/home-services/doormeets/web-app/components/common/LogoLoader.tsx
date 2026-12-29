@@ -1,91 +1,42 @@
 /* eslint-disable */
-// @ts-nocheck -- a screen file of Doormeets as it is there; its data comes from ../bridge
+// @ts-nocheck -- used by the screen files of Doormeets, which have no types
 import { W } from '../../../web/elements';
 import React from 'react';
-import { motion } from '../../../web/motion';
 
-const LOGO_URL = '/infinity-logo.png';
+const Block = ({ className }) => <W.div className={`animate-pulse ${className}`} style={{ backgroundColor: '#EEF1F4' }} />;
 
-/**
- * LogoLoader Component — Infinity branded loader
- * @param {boolean} fullScreen - If true, shows a full-screen overlay
- * @param {boolean} overlay - If true with fullScreen, uses solid background
- * @param {boolean} inline - For inline use (e.g. buttons)
- * @param {string} size - Size classes for the logo
- */
-const LogoLoader = ({ fullScreen = false, overlay = false, inline = false, size = "w-20 h-20" }) => {
-  const containerClasses = fullScreen
-    ? overlay
-      ? "fixed inset-0 flex items-center justify-center bg-white dark:bg-light-bg z-[9999]"
-      : "fixed inset-0 flex items-center justify-center bg-white/80 dark:bg-light-bg/85 backdrop-blur-sm z-[100]"
-    : inline
-      ? "flex items-center justify-center"
-      : "flex items-center justify-center w-full min-h-[85vh] pb-20";
+/** The first page while its content comes: the search line, a banner and the boxes of the categories. */
+export const HomeSkeleton = () => (
+  <W.div className="w-full min-h-[85vh] px-3 pt-4 pb-24" style={{ backgroundColor: 'var(--background)' }}>
+    <Block className="h-10 w-full rounded-xl mb-4" />
+    <Block className="h-20 w-full rounded-xl mb-6" />
+    <Block className="h-5 w-40 rounded mb-4" />
+    <W.div className="grid grid-cols-3 gap-3">
+      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+        <W.div key={i} className="mb-3">
+          <Block className="h-28 w-full rounded-lg mb-2" />
+          <Block className="h-3 w-full rounded" />
+        </W.div>
+      ))}
+    </W.div>
+  </W.div>
+);
 
-  return (
-    <W.div 
-      className={containerClasses}
-      style={!inline ? { backgroundColor: 'var(--background)' } : {}}
-    >
-      <W.div className="flex flex-col items-center gap-4">
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0.7 }}
-          animate={{
-            scale: [0.9, 1.05, 0.9],
-            opacity: [0.7, 1, 0.7],
-          }}
-          transition={{
-            duration: 1.2,
-            repeat: Infinity,
-            ease: "easeInOut"
-          }}
-          className={`relative ${inline ? 'w-8 h-8' : size} flex items-center justify-center`}
-        >
-          <W.div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center border shadow-xs" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)' }}>
-            <W.img
-              src={LOGO_URL}
-              alt="Infinity"
-              className="w-full h-full object-cover rounded-full"
-            />
-          </W.div>
-          {/* Subtle ripple effect */}
-          {!inline && (
-            <motion.div
-              className="absolute inset-0 rounded-full border-2"
-              style={{ borderColor: 'rgba(37, 99, 235, 0.4)' }}
-              animate={{
-                scale: [1, 1.4],
-                opacity: [0.6, 0]
-              }}
-              transition={{
-                duration: 1,
-                repeat: Infinity,
-                ease: "easeOut"
-              }}
-            />
-          )}
-        </motion.div>
-
-        {!inline && (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0.4, 1, 0.4] }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-            style={{
-              fontFamily: "'Montserrat', sans-serif",
-              fontWeight: 700,
-              fontSize: '13px',
-              color: 'var(--text-primary)',
-              letterSpacing: '0.08em',
-            }}
-          >
-            INFINITY
-          </motion.p>
-        )}
-      </W.div>
+/** A page while its content comes. It keeps the name it has in the screen files, but shows no logo any more. */
+const LogoLoader = ({ fullScreen = false, inline = false }) =>
+  inline ? (
+    <Block className="h-4 w-16 rounded" />
+  ) : (
+    <W.div className={fullScreen ? 'fixed inset-0 z-[100] px-4 pt-4' : 'w-full px-4 pt-4 pb-20'} style={{ backgroundColor: 'var(--background)' }}>
+      <Block className="h-6 w-40 rounded mb-5" />
+      {[1, 2, 3].map((i) => (
+        <W.div key={i} className="mb-6">
+          <Block className="h-28 w-full rounded-xl mb-3" />
+          <Block className="h-4 w-48 rounded mb-2" />
+          <Block className="h-3 w-32 rounded" />
+        </W.div>
+      ))}
     </W.div>
   );
-};
 
 export default LogoLoader;
-

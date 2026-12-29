@@ -45,8 +45,6 @@ export const sellerAdminRoutes = Router()
   )
   .delete('/sellers/:id', send((req, res) => sellers.remove(id(req), staff(res))))
   .get('/seller-reviews', send(() => sellers.reviews()))
-  .get('/sign-up-documents', send(() => sellers.documents()))
-  .put('/sign-up-documents', send((req, res) => sellers.saveDocuments(parse(s.signUpDocumentsSchema, req.body), staff(res))))
 
   .get('/catalog/categories', send(() => products.categories()))
   .delete('/catalog/categories/:id', send((req, res) => products.removeCategory(id(req), staff(res))))

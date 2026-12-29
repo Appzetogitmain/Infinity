@@ -24,22 +24,18 @@ const toDto = (row: FoodNotification): NotificationDto =>
 export const list = async () =>
   (await db.foodNotification.findMany({ orderBy: { createdAt: 'desc' }, take: 200 })).map(toDto)
 
-/** The accounts each audience is made of. A restaurant is reached through its owner. */
-const ownerIds = async (where: Prisma.FoodRestaurantWhereInput = {}) =>
-  (
-    await db.foodRestaurant.findMany({ where: { ...where, status: 'approved' }, distinct: ['ownerId'], select: { ownerId: true } })
-  ).map((row) => row.ownerId)
+/** The accounts each audience is made of. `restaurants` is the saved name of "Partners": every partner of every service. */
 const customers = { role: 'customer', isActive: true } satisfies Prisma.AccountWhereInput
 const drivers = { role: 'driver', isActive: true, driver: { status: 'approved' } } satisfies Prisma.AccountWhereInput
+const partners = { role: 'partner', isActive: true } satisfies Prisma.AccountWhereInput
 
 async function countOf(audience: NotificationAudience, accountIds: string[]) {
   const count = (where: Prisma.AccountWhereInput) => db.account.count({ where })
-  const restaurants = async () => count({ isActive: true, id: { in: await ownerIds() } })
   if (audience === 'selected') return count({ isActive: true, id: { in: accountIds } })
   if (audience === 'customers') return count(customers)
   if (audience === 'drivers') return count(drivers)
-  if (audience === 'restaurants') return restaurants()
-  const counts = await Promise.all([count(customers), count(drivers), restaurants()])
+  if (audience === 'restaurants') return count(partners)
+  const counts = await Promise.all([count(customers), count(drivers), count(partners)])
   return counts.reduce((sum, one) => sum + one, 0)
 }
 
@@ -70,27 +66,15 @@ export async function recipients(search: string): Promise<RecipientDto[]> {
   const has = { contains: search, mode: 'insensitive' } as const
   const named: Prisma.AccountWhereInput = search ? { OR: [{ name: has }, { phone: has }] } : {}
   const newest = { orderBy: { createdAt: 'desc' }, take: 50 } as const
-  const [people, riders, shops] = await Promise.all([
+  const [people, riders, others] = await Promise.all([
     db.account.findMany({ where: { ...customers, ...named }, ...newest }),
     db.account.findMany({ where: { ...drivers, ...named }, ...newest }),
-    db.foodRestaurant.findMany({
-      where: { status: 'approved', ...(search ? { OR: [{ name: has }, { ownerName: has }, { phone: has }] } : {}) },
-      select: { ownerId: true, name: true, phone: true },
-      ...newest,
-    }),
+    db.account.findMany({ where: { ...partners, ...named }, ...newest }),
   ])
-  const owners = await db.account.findMany({
-    where: { isActive: true, id: { in: shops.map((shop) => shop.ownerId) } },
-    select: { id: true },
-  })
   const row = (kind: RecipientDto['kind'], accountId: string, name: string, phone: string) => ({ accountId, kind, name, phone })
   return [
     ...people.map((one) => row('customer', one.id, one.name || one.phone, one.phone)),
-    // An owner of several restaurants is one person with one inbox.
-    ...owners.map(({ id }) => {
-      const own = shops.filter((shop) => shop.ownerId === id)
-      return row('restaurant', id, own.map((shop) => shop.name).join(', '), own[0]?.phone ?? '')
-    }),
+    ...others.map((one) => row('restaurant', one.id, one.name || one.phone, one.phone)),
     ...riders.map((one) => row('driver', one.id, one.name || one.phone, one.phone)),
   ]
 }
@@ -98,7 +82,7 @@ export async function recipients(search: string): Promise<RecipientDto[]> {
 /** The audiences an account belongs to. */
 export async function audiencesOf(role: AccountRole, accountId: string): Promise<NotificationAudience[]> {
   if (role === 'customer') return ['all', 'customers']
-  if (role === 'partner') return (await ownerIds({ ownerId: accountId })).length ? ['all', 'restaurants'] : []
+  if (role === 'partner') return ['all', 'restaurants']
   return (await db.driver.count({ where: { accountId, status: 'approved' } })) ? ['all', 'drivers'] : []
 }
 

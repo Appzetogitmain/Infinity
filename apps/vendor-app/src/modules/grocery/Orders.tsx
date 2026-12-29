@@ -201,6 +201,7 @@ function Details({ order, refuse, onMove, onResend, onChanged }: { order: Grocer
         {bill.gstPaise > 0 && <Money label="GST" paise={bill.gstPaise} />}
         <Money label="Delivery" paise={bill.deliveryPaise} />
         {bill.platformFeePaise + bill.platformFeeGstPaise > 0 && <Money label="Platform fee and taxes" paise={bill.platformFeePaise + bill.platformFeeGstPaise} />}
+        {bill.discountPaise > 0 && <Money label={`Coupon ${bill.couponCode}`} paise={-bill.discountPaise} />}
         {bill.roundOffPaise !== 0 && <Money label="Round off" paise={bill.roundOffPaise} />}
         <Money label="Order amount" paise={bill.totalPaise} strong />
         <Text size="caption" tone="muted">

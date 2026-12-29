@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bannerInputSchema, campaignInputSchema, couponInputSchema } from '@contracts/grocery/marketing'
-import { dayInIndia, isRunning, judgeCoupon } from '../marketing'
+import { dayInIndia, isRunning, judgeCashback, judgeCoupon } from '../marketing'
+import { computeBill } from '../pricing'
+import { grocerySettingsSchema } from '@contracts/grocery'
 
 const store = '01900000-0000-7000-8000-000000000001'
 const now = new Date('2026-12-24T06:30:00Z') // noon in India
@@ -68,5 +70,23 @@ describe('a banner', () => {
     expect(bannerInputSchema.safeParse(banner).success).toBe(true)
     expect(bannerInputSchema.safeParse({ ...banner, image: '' }).success).toBe(false)
     expect(bannerInputSchema.safeParse({ ...banner, linkType: 'store' }).success).toBe(false)
+  })
+})
+
+describe('cashback', () => {
+  const offer = { ...coupon, discountType: 'flat' as const, flatPaise: 30_00 }
+
+  it('follows the minimum order and the limit for each customer', () => {
+    expect(judgeCashback(offer, use, now)).toBe(30_00)
+    expect(judgeCashback(offer, { ...use, itemsPaise: 99_00 }, now)).toBe(0)
+    expect(judgeCashback({ ...offer, perUserLimit: 1 }, { ...use, timesUsed: 1 }, now)).toBe(0)
+  })
+})
+
+describe('a bill with a coupon', () => {
+  it('takes the discount off the total and leaves the items as they were', () => {
+    const extras = { discountPaise: 50_00, couponCode: 'SAVE50', cashbackPaise: 0, cashbackOfferId: '' }
+    const bill = computeBill(grocerySettingsSchema.parse({}), 255_00, 0, 1, extras)
+    expect(bill).toMatchObject({ itemsPaise: 255_00, discountPaise: 50_00, totalPaise: 205_00 })
   })
 })

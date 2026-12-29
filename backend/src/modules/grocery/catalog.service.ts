@@ -4,6 +4,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { GroceryCategory, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { campaignPrices } from './marketing.service'
 import { recordStock } from './stock.service'
 import { onShelf, toStoreDto } from './stores.service'
 
@@ -57,7 +58,18 @@ export async function shelf(storeId: string): Promise<ShelfDto> {
   const sold = products.filter((p) => shown.has(p.categoryId))
   const used = new Set(sold.map((p) => p.categoryId))
   for (const category of categories) if (category.parentId && used.has(category.id)) used.add(category.parentId)
-  return { store: toStoreDto(store), categories: categories.filter((c) => used.has(c.id)), products: sold.map(toProductDto) }
+  // A running campaign shows as the price, with the normal price struck through.
+  const special = await campaignPrices(sold.flatMap((p) => p.packs.map((pack) => pack.id)))
+  const priced = sold.map(toProductDto).map((product) => ({
+    ...product,
+    packs: product.packs.map((pack) => {
+      const pricePaise = special.get(pack.id)
+      return pricePaise !== undefined && pricePaise < pack.pricePaise
+        ? { ...pack, pricePaise, mrpPaise: pack.mrpPaise || pack.pricePaise }
+        : pack
+    }),
+  }))
+  return { store: toStoreDto(store), categories: categories.filter((c) => used.has(c.id)), products: priced }
 }
 
 /* ---------- Admin ---------- */

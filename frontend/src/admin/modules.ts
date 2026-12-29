@@ -1,10 +1,13 @@
+import { b2bAdmin } from '../modules/b2b/admin'
 import { beautyAdmin } from '../modules/beauty/admin'
 import { fitnessAdmin } from '../modules/fitness/admin'
 import { foodAdmin } from '../modules/food/admin'
 import { groceryAdmin } from '../modules/grocery/admin'
 import { homeServicesAdmin } from '../modules/home-services/admin'
+import { laundryAdmin } from '../modules/laundry/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
 import { petCareAdmin } from '../modules/pet-care/admin'
+import { warehousingAdmin } from '../modules/warehousing/admin'
 import { basicAdmins } from './basicModules'
 import type { ModuleAdmin } from './moduleAdmin'
 
@@ -12,13 +15,16 @@ import type { ModuleAdmin } from './moduleAdmin'
 export const moduleAdmins: Record<string, ModuleAdmin> = {
   // A module's own menu comes after these, so it takes their place when it is built.
   ...Object.fromEntries(basicAdmins.map((admin) => [admin.id, admin])),
+  [b2bAdmin.id]: b2bAdmin,
   [beautyAdmin.id]: beautyAdmin,
   [foodAdmin.id]: foodAdmin,
   [fitnessAdmin.id]: fitnessAdmin,
   [groceryAdmin.id]: groceryAdmin,
   [homeServicesAdmin.id]: homeServicesAdmin,
+  [laundryAdmin.id]: laundryAdmin,
   [mobilityAdmin.id]: mobilityAdmin,
   [petCareAdmin.id]: petCareAdmin,
+  [warehousingAdmin.id]: warehousingAdmin,
 }
 
 export const pathOf = (id: string, slug: string) => `/admin/modules/${id}${slug ? `/${slug}` : ''}`

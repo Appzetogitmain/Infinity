@@ -1,8 +1,25 @@
+import { useEffect, useState } from 'react'
 import RazorpayCheckout from 'react-native-razorpay'
 import { z } from 'zod'
+import { paymentModesSchema, type PaymentModes } from '@shared/contracts/payment-modes'
 import { paymentStartSchema, walletSchema } from '@shared/contracts/payments'
 import type { PaymentStart } from '@shared/contracts/payments'
 import { api } from '../api'
+
+const allOn: PaymentModes = { online: true, cash: true, wallet: true }
+
+/** The ways to pay the admin allows. All of them until the server answers: it refuses the others anyway. */
+export function usePaymentModes() {
+  const [modes, setModes] = useState(allOn)
+  useEffect(() => {
+    api('/payment-modes', paymentModesSchema).then(setModes, () => {})
+  }, [])
+  return modes
+}
+
+/** The chosen way, or the first allowed one when the chosen one is switched off. */
+export const allowedWay = <Way extends string>(chosen: Way, ways: readonly Way[], isOn: (way: Way) => boolean): Way =>
+  isOn(chosen) ? chosen : (ways.find(isOn) ?? chosen)
 
 /** Opens the payment screen. The server checks the result; a closed app is covered by Razorpay's own message to it. */
 export async function pay({ keyId, providerOrderId, amountPaise }: PaymentStart, phone: string) {

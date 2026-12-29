@@ -17,6 +17,7 @@
 - The Food and Grocery cards open their modules, and the Mobility card opens rides, parcels and rental ([M01](modules/M01-mobility.md))
 - The Beauty card opens salons and booking ([M11](modules/M11-beauty.md)). Tried only in the browser preview with stand-in answers.
 - The Pet Care card opens vets, clinics, groomers, dog walks, boarding and daycare ([M08](modules/M08-pet-care.md))
+- The B2B card opens products, quotations and purchase orders for businesses ([M10](modules/M10-b2b.md)). Tried only in the browser preview with stand-in answers.
 
 ## In progress
 
@@ -39,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, harsh: the B2B card opens B2B Procurement (branch `B2B`). It needs the backend of the same version and its migration.
 - 2026-12-28, shubhamjamliya: the Wallet screen is real (balance, history, add money with Razorpay) and every checkout can pay from the wallet: Food, Grocery, salon visits and salon products are new. Needs a new app build; not tried with real Razorpay.
 - 2026-12-28, harsh: Home Service & Repairs has new packages with native code: `react-native-svg`, `react-native-video`, `@react-native-clipboard/clipboard` and `@react-native-community/datetimepicker`. Run `npm install` and rebuild. Its fonts Inter, Outfit and Montserrat (Open Font License, about 4 MB) are in `res/font` and `MainApplication.kt`. The preview needed stand-ins in `web/` for the video and the date picker. iOS was not built.
 - 2026-12-28, rituRajsinghchouhan: pages in Beauty open at once, without sliding (`isStill` of `Stack` and `Page` in `src/kit`; the other modules still slide). Its cards and banners fit every width: long names and prices wrap, small phones get smaller photos, tablets 3 or 4 salons in a row. Use `useWide()` in `beauty/parts.tsx` for the width. Checked in the browser from 320 to 600 px and with large text, not on a phone.

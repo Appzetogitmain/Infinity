@@ -1,4 +1,5 @@
 import type { Job } from 'bullmq'
+import { sweep as sweepB2b } from '../modules/b2b/orders.service'
 import { sweepSales } from '../modules/beauty/sales.service'
 import { sweepVisits } from '../modules/beauty/visits.service'
 import { cancelUnanswered } from '../modules/food/orders.service'
@@ -16,6 +17,7 @@ export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
   'grocery.cancel-unanswered': cancelUnansweredGrocery,
   'mobility.sweep': sweep,
   'mobility.release-rentals': releaseUnpaidRentals,
+  'b2b.sweep': sweepB2b,
   'beauty.sweep': sweepVisits,
   'pet-care.time-limits': keepTimeLimits,
   'beauty.sweep-sales': sweepSales,
@@ -28,6 +30,7 @@ export const schedules: Record<string, number> = {
   'grocery.cancel-unanswered': 60_000,
   'mobility.sweep': 3_000,
   'mobility.release-rentals': 60_000,
+  'b2b.sweep': 300_000,
   'beauty.sweep': 60_000,
   'pet-care.time-limits': 60_000,
   'beauty.sweep-sales': 60_000,

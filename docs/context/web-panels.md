@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, harsh: B2B has an admin of its own (`frontend/src/modules/b2b`), so it is no longer in `basicModules.ts`. Partner sign-ups moved from its first page to Suppliers > Verification.
 - 2026-12-28, ratneshranve: Fitness has one page for approvals, **Joining Requests**: new gym partners with their papers and services in one answer, services added later (all at once or one by one), sign-ups without a gym yet, and rejected ones. Service Approvals, Vendor App Sign-ups and Waitlist are gone from its menu: their addresses open the merged pages (`movedPages.ts`). Commission and approval of each service are also under All Gym Partners. Vendor App Documents is now **Papers to Ask For**. Needs the new backend.
 - 2026-12-28, ratneshranve: the Fitness menu of the admin panel has headings as in Food, starting with **Gym Partner Management**, and its pages say "gym partner" in place of "venue". The addresses are the same. The labels of the menu are what a role is allowed to open: no role was saved when they changed.
 - 2026-12-28, shubhamjamliya: Global > Customers has a new page "Customer Wallets": every customer's wallet amount, with history and Add money. "Ride Balances" is now called "Ride Passengers".

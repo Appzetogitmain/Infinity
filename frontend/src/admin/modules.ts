@@ -1,3 +1,4 @@
+import { b2bAdmin } from '../modules/b2b/admin'
 import { beautyAdmin } from '../modules/beauty/admin'
 import { fitnessAdmin } from '../modules/fitness/admin'
 import { foodAdmin } from '../modules/food/admin'
@@ -12,6 +13,7 @@ import type { ModuleAdmin } from './moduleAdmin'
 export const moduleAdmins: Record<string, ModuleAdmin> = {
   // A module's own menu comes after these, so it takes their place when it is built.
   ...Object.fromEntries(basicAdmins.map((admin) => [admin.id, admin])),
+  [b2bAdmin.id]: b2bAdmin,
   [beautyAdmin.id]: beautyAdmin,
   [foodAdmin.id]: foodAdmin,
   [fitnessAdmin.id]: fitnessAdmin,

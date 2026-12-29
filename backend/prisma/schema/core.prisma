@@ -59,6 +59,7 @@ model Order {
   fitnessMember  FitnessMembership?
   fitnessPackage FitnessPackage?
   homeService    HomeServiceBooking?
+  b2b            B2bOrder?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

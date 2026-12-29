@@ -3,9 +3,9 @@ import {
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
-import { NegativeBalancePage, PassengersPage, RatingsPage, WithdrawalsPage } from './admin/People'
+import { RatingsPage } from './admin/People'
 import {
-  AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
+  AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
   PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
   VehicleTypesPage, ZonesPage, RiderCommissionPage,
 } from './admin/Pricing'
@@ -16,9 +16,6 @@ import { AllTripsPage, CancelledTripsPage, OngoingTripsPage, OutstationTripsPage
 export const mobilityCaptainPages = {
   fleetMap: FleetMapPage,
   ratings: RatingsPage,
-  owing: NegativeBalancePage,
-  cashSettings: CashSettingsPage,
-  withdrawals: WithdrawalsPage,
   commission: RiderCommissionPage,
 }
 
@@ -26,9 +23,6 @@ export const mobilityCaptainPages = {
 export { RideCancellation } from './admin/Pricing'
 
 /* The menu of the Aodo Taxi admin. A page without `Content` has no backend yet and says so. */
-/** The pages about customers who ride. They are in Global > Customers. */
-export const mobilityCustomerPages = { balances: PassengersPage }
-
 /** Shown in Global: emergencies under Safety & SOS, the ride tickets and their topics under Support Tickets. */
 export const mobilitySupportPages = { sos: SosPage, safety: SafetySettingsPage, tickets: TicketsPage, topics: TicketCategoriesPage }
 

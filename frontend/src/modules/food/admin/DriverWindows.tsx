@@ -66,21 +66,15 @@ export function PartnerWindow({ partner: p, onClose }: Props) {
           ...(p.rejectionReason ? [['Rejection reason', p.rejectionReason] as [string, string]] : []),
         ]}
       />
-      <Block title="Pocket Details" action={<PageLink slug="delivery-withdrawal">Open settlements</PageLink>}>
+      <Block title="Food Deliveries" action={<PageLink slug="delivery-withdrawal">Open captain wallets</PageLink>}>
         <Facts
           facts={[
-            ['Pocket balance', rupees(p.duePaise)],
-            ['Cash in hand', rupees(p.owesPaise)],
+            ['Delivered food orders', count(p.deliveries)],
             ['Total earning', rupees(p.tripPayPaise)],
             ['Cash collected', rupees(p.cashPaise)],
-            ['Cash handed in', rupees(p.handedInPaise)],
-            ['Total paid out', rupees(p.paidPaise)],
           ]}
         />
-        <p className="text-xs text-slate-500">
-          From {count(p.deliveries)} delivered food orders. A partner keeps the trip pay out of the cash they collect: what is left is cash in hand, and
-          what is missing is the pocket balance.
-        </p>
+        <p className="text-xs text-slate-500">The cash this captain holds and what we owe them, for every job, are in Global &gt; Captain Wallet.</p>
       </Block>
       <LoadState {...state}>
         {({ orders, documents }) => (

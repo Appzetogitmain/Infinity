@@ -21,7 +21,8 @@ export type ModulePageSpec = {
 }
 
 /** `listed`: its own sidebar heading with the pages under it, not a button that opens them. */
-export type ModuleGroup = { label: string; icon: LucideIcon; pages: ModulePageSpec[]; listed?: boolean }
+/** `heading`: with `listGroups`, this group stays a button that opens its pages, under this heading. */
+export type ModuleGroup = { label: string; icon: LucideIcon; pages: ModulePageSpec[]; listed?: boolean; heading?: string }
 
 export type ModuleAdmin = {
   id: string

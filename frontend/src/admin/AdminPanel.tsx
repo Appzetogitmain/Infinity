@@ -77,12 +77,12 @@ export function AdminPanel() {
           }
         />
       ))}
-      {captainPages.map(([path, title, Content]) => (
+      {captainPages.map(([path, title, Content, eyebrow = 'Captain Management']) => (
         <Route
           key={path}
           path={path}
           element={
-            <AdminPage key={path} eyebrow="Captain Management" title={title}>
+            <AdminPage key={path} eyebrow={eyebrow} title={title}>
               <Content />
             </AdminPage>
           }

@@ -96,3 +96,5 @@ export const dayFromNow = (days: number, now = Date.now()) => new Date(now + 19_
 export const niceDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC', year: 'numeric' })
 export const niceTime = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', hour: 'numeric', minute: '2-digit', month: 'short' })
 export const showDay = (iso: string) => iso.split('-').reverse().join('-')
+
+export const binsOf = (count: number) => (count === 1 ? '1 bin' : `${count} bins`)

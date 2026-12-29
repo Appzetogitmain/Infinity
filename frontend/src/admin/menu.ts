@@ -1,5 +1,5 @@
 import {
-  Banknote, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
+  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -30,11 +30,11 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
       { to: '/admin/customers', label: 'All Customers', icon: Users },
       { to: '/admin/customers/blocked', label: 'Blocked Customers', icon: UserX },
       { to: '/admin/customers/wallets', label: 'Customer Wallets', icon: Wallet },
-      { to: '/admin/customers/ride-balances', label: 'Ride Passengers', icon: Car },
     ],
   },
   {
     heading: 'Captain Management',
+    closedIcon: Bike,
     links: [
       { to: '/admin/captains', label: 'All Captains', icon: Bike },
       { to: '/admin/captains/requests', label: 'Joining Requests', icon: UserCheck },
@@ -44,8 +44,15 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
       { to: '/admin/captains/history', label: 'Delivery History', icon: History },
       { to: '/admin/captains/order-help', label: 'Order Help', icon: LifeBuoy },
       { to: '/admin/captains/performance', label: 'Performance & Ratings', icon: Star },
-      { to: '/admin/captains/cash-collection', label: 'Cash Collection', icon: Banknote },
-      { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
+    ],
+  },
+  // One wallet for each captain, for every job: the cash they hold and what we owe them.
+  {
+    heading: 'Captain Wallet',
+    links: [
+      { to: '/admin/captains/wallets', label: 'All Wallets', icon: Wallet },
+      { to: '/admin/captains/withdrawals', label: 'Withdrawal Requests', icon: HandCoins },
+      { to: '/admin/captains/wallet-rules', label: 'Wallet Rules', icon: Banknote },
     ],
   },
   // What captains get. Rides: each fare has its commission. Deliveries: one rule for every service.

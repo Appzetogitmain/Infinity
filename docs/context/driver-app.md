@@ -35,7 +35,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 1. Try a request while the app is closed (swiped away), and the position while another app is in front, on an Android phone. The card and its sound came over the home screen of a Xiaomi with Android 13 on 2026-12-26, also from real bookings, and Accept on it opens the ride. While the app is on screen it ignores pushes on purpose, so press Home before a test. Use a build with `google-services.json` (one file from the Firebase console covers all three apps; in Git since 2026-12-28). The first Captain build with it was made on 2026-12-26. Builds before that never get a push.
 2. Some phones stop background services to save battery. See on real phones whether the app has to ask to be left alone. Xiaomi switches "Autostart" off for a new app, which may stop requests while it is closed.
 3. Try a whole delivery on an Android phone with the real backend. Food and Grocery delivery, the Rides | Delivery switch and the new top bar were tried only in the browser preview with made-up answers, and the Android sound module was not run on a phone.
-4. The server has no rider balance for Food and Grocery yet: the app adds up the last 100 delivered orders of each and cannot take off cash already handed in.
+4. Try the Earnings tab on a phone with the captain wallet: one balance for every job, the cash limit, and Add money.
 5. On an Android phone, tilt the map with two fingers, and go offline and see that the driver stays offline with the app in front and behind.
 6. See on an Android phone what the app says when location is switched off or only approximate. Going online was tried on a phone on 2026-12-26 and works.
 
@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: Earnings shows one wallet for all jobs (red: cash held, green: earnings), the cash limit and the smallest withdrawal. The separate delivery cash card is gone. Type check, lint and tests pass; not tried on a phone.
 - 2026-12-29, ratneshranve: captains can take Laundry (`/laundry/driver`), off until they switch it on. One order has two journeys, a pickup and a return, with bag labels; the shop confirms its side, so the page goes on by itself. `src/delivery` knows it as one more kind of order, and the icons of the delivery page are in `src/delivery/icons.ts`. Earnings call food, grocery, beauty and laundry together "Shop orders". Seen in the browser preview only.
 - 2026-12-29, shubhamjamliya: the login screen shows the **Captain logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: the login screen shows the logo saved in the admin (`src/BrandLogo.tsx`). The splash and the phone icon are still built in. Needs the server deployed and a new build.
@@ -66,5 +67,3 @@ These parts use the backend and work in the browser preview. On an Android phone
 - 2026-12-25, shubhamjamliya: no loader follows the splash. The profile of a logged in driver loads while the splash plays (`App.tsx`); it still shows if the server is slower than the splash. Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: the Delivery home follows a design the developer gave: new top bar, switches, tab bar, rider marker and order sheet. A notification bell replaced the safety button. New pictures come from `design/driver/home.mjs`. Checked in the browser preview with a made-up request, not on a phone.
 - 2026-12-25, shubhamjamliya: Delivery draws its own bike, with a parcel box and "DELIVERY" on the tank (`parcel.webp`, made by `design/driver/parcel.mjs`), on the Home card, the map and the profile. Rides keep the captain's own vehicle. Checked in the browser preview, not on a phone.
-- 2026-12-25, shubhamjamliya: one business that does not answer no longer breaks Delivery. Food and Grocery are asked separately (`fromEach` in `src/delivery/api.ts`) and the screen names the one that failed. The cause seen was Grocery without its migration, now applied; Delivery was then checked in the browser preview against the real backend.
-- 2026-12-25, shubhamjamliya: the map draws Google's pictures when a key is saved, else OpenStreetMap as before. Tried in the browser preview with made-up answers from Google, not with a real key or on a phone. The Customer app's map is unchanged.

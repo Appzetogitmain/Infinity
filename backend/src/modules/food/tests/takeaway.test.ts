@@ -34,7 +34,7 @@ vi.mock('../settings.service', () => ({
 }))
 vi.mock('@/config/database', () => {
   const db = {
-    foodOrder: { findFirst: vi.fn(), findMany: vi.fn(async () => []), count: vi.fn(async () => 0), update: vi.fn(), updateMany: vi.fn(async () => ({ count: 0 })) },
+    foodOrder: { findFirst: vi.fn(), findMany: vi.fn(async () => []), count: vi.fn(async () => 0), update: vi.fn(async () => ({ driverId: null })), updateMany: vi.fn(async () => ({ count: 0 })) },
     foodRestaurant: { findFirst: vi.fn() },
     foodItem: { findMany: vi.fn() },
     driver: { findMany: async () => [] },

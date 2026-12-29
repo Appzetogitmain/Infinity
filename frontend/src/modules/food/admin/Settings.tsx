@@ -85,7 +85,7 @@ function SettingsForm({ note, save, read, children }: {
   )
 }
 
-/* ---------- Delivery Fee Management: User Side ---------- */
+/* ---------- Finance Management: Delivery Fee ---------- */
 
 const readUserFee = ({ cents, centsOrNull, count, has }: Fields, now: FoodSettings): FoodSettings => ({
   ...now,
@@ -99,7 +99,7 @@ const readUserFee = ({ cents, centsOrNull, count, has }: Fields, now: FoodSettin
 })
 
 export const UserDeliveryFeePage = () => (
-  <SettingsForm note="The delivery fee a customer pays for a Food order." save="Save Delivery Fee" read={readUserFee}>
+  <SettingsForm note="User side delivery fee only: what a customer pays for a Food order. What captains earn is set in Global > Captain Commission." save="Save Delivery Fee" read={readUserFee}>
     {(s) => (
       <>
         <Panel title="Delivery Fee by Distance" note="The base covers the first kilometres. After that the customer pays for each kilometre.">
@@ -126,7 +126,7 @@ export const UserDeliveryFeePage = () => (
   </SettingsForm>
 )
 
-/* ---------- Platform Fees & Limits ---------- */
+/* ---------- Finance Management: Platform Rates & Fees ---------- */
 
 const readFees = ({ text, cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
   ...now,
@@ -146,7 +146,7 @@ const readFees = ({ text, cents, count, has }: Fields, now: FoodSettings): FoodS
 })
 
 export const FeeSettingsPage = () => (
-  <SettingsForm note="Platform fee, GST, order limits and packaging. Delivery fees are under Delivery Fee Management." save="Save Settings" read={readFees}>
+  <SettingsForm note="Platform fee, GST, order limits and packaging. The delivery fee has its own page, User Side Delivery Fee." save="Save Settings" read={readFees}>
     {(s) => (
       <>
           <Panel title="Platform Fee, GST and Limits">

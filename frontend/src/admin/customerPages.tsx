@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react'
-import { mobilityCustomerPages as rides } from '../modules/mobility/admin'
 import { Wallets } from './people/Wallets'
 
 /**
@@ -8,5 +7,4 @@ import { Wallets } from './people/Wallets'
  */
 export const customerPages: [path: string, title: string, Content: ComponentType][] = [
   ['customers/wallets', 'Customer Wallets', Wallets],
-  ['customers/ride-balances', 'Ride Passengers', rides.balances],
 ]

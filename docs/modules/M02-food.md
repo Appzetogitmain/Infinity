@@ -77,10 +77,10 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 
 - "Banners & Sliders", "Item Brands", "Store 99" and "Ratings & Reviews" work. An admin adds banners (a picture from their computer, the words on it and what a tap opens), makes brands and puts dishes under them, marks dishes for the 99 Store or as recommended, and hides a review, which also takes it out of the restaurant's rating. The words on a banner need migration `20261224170000_food_banner_words`. Customers read active brands at `/brands`.
 - Reports count delivered orders and show what was earned. That does not go down when someone is paid: paid and due amounts are on the settlement pages.
-- "Restaurant Settlements", "Delivery Partner Settlements", "Cash Collection" and "Cash Reconciliation" work. They need migration `20261224200000_food_payouts`. The app moves no money: an admin pays a restaurant, or takes a driver's cash, outside it and records that here.
+- "Restaurant Settlements" and "Cash Reconciliation" work. They need migration `20261224200000_food_payouts`. The app moves no money: an admin pays a restaurant outside it and records that here.
   - A restaurant is due what its delivered orders earned (`restaurantPaise`) less the payouts recorded.
-  - A driver takes the customer's cash and keeps the trip pay, with the tip, out of it. Cash in hand is cash collected − trip pay − cash handed in + payouts. When that is below zero the cash did not cover the trip pay, and the difference is due to the driver.
-  - A payout cannot be more than what is due, and a collection not more than the cash in hand, unless the admin allows more and writes a note.
+  - A captain's cash and pay are not here: a delivered order books both into the captain wallet (Global > Captain Wallet).
+  - A payout cannot be more than what is due, unless the admin allows more and writes a note.
   - Entries (`food_payouts`) are never changed or deleted. A wrong one is taken back by a new entry with the same amount below zero, once.
   - Cash Reconciliation shows, for a range of days in Indian time, the orders delivered, cash collected, cash handed in, payouts and the platform's share, day by day, and how everyone stood when the last day ended.
 - Customers can be seen but not blocked here, because the account belongs to the whole app.
@@ -132,7 +132,6 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 **Not built yet**
 
 - A refund to the card or UPI: a cancelled order that was paid goes back to the wallet. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
-- Drivers asking for a payout themselves, and a limit on the cash a driver may hold.
 - Push notifications. The apps must ask for new orders.
 - Surge fees, live tracking, search by dish filters.
 - Combos in the app, buy one get one, free gifts, scheduled and party orders.

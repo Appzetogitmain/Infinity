@@ -135,8 +135,7 @@ function Requests({ rows, settings, reload }: { rows: AdminWithdrawalDto[]; sett
       </TableCard>
       {rows.length === MOST_ROWS && <Note>Only the newest {MOST_ROWS} requests are shown.</Note>}
       <Note>
-        “Due now” is the store's share of its delivered orders, less the cash it took at the door and less what was paid. Every Grocery order
-        is cash on delivery today and the store keeps that cash, so nothing is due until customers can pay online.
+        “Due now” is the store's share of its delivered orders, less the cash it took at the door and less what was paid.
       </Note>
       {open?.what === 'view' && <Details row={open.row} onClose={close} />}
       {open?.what === 'reject' && (

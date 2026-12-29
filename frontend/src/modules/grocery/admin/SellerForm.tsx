@@ -92,7 +92,7 @@ export function SellerForm({ seller, onClose, onSaved }: { seller?: AdminSellerD
         {input('Closing time', 'closeTime', { type: 'time' })}
         {number('Estimated delivery time (minutes)', 'minutes', { required: true, min: 5, max: 180 })}
         {number('Minimum order (₹)', 'minOrder', { min: 0, step: 0.01 })}
-        {number('Delivers up to (km)', 'radius', { min: 1, max: 100, step: 0.1 }, 'Empty: the limit in Fees & Order Limits.')}
+        {number('Delivers up to (km)', 'radius', { min: 1, max: 100, step: 0.1 }, 'Empty: the limit in Platform Rates & Fees.')}
         {number('Commission (%)', 'commission', { min: 0, max: 100, step: 0.01 })}
       </div>
       {canShow ? (

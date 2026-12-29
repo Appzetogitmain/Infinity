@@ -1,6 +1,7 @@
 import type { DeliveryService } from '@contracts/accounts'
 import { db } from '../../config/database'
 import { boxAround, metersBetween, type Point } from '../location/geo'
+import { overCashLimit } from '../payments/captain-wallet'
 
 /** An older position no longer says where a driver is. The Driver app sends one at least every 30 seconds. */
 export const FRESH_MS = 90_000
@@ -27,9 +28,11 @@ export async function onlineDriversNear(around: Point, radiusKm: number, job: De
     select: { accountId: true, latitude: true, longitude: true },
     take: 100,
   })
-  return rows
+  const ids = rows
     .filter(({ latitude, longitude }) => metersBetween(around, { latitude: latitude!, longitude: longitude! }) <= radiusKm * 1000)
     .map(({ accountId }) => accountId)
+  const over = new Set(await overCashLimit(ids))
+  return ids.filter((id) => !over.has(id))
 }
 
 /** Approved drivers who are online near a place, nearest first. The module checks who is busy. */
@@ -47,7 +50,9 @@ export async function nearbyDrivers({ service, vehicleTypes, around, radiusKm }:
     select: { accountId: true, vehicleType: true, latitude: true, longitude: true },
     take: 500,
   })
+  const over = new Set(await overCashLimit(rows.map(({ accountId }) => accountId)))
   return rows
+    .filter(({ accountId }) => !over.has(accountId))
     .map(({ accountId, vehicleType, latitude, longitude }) => {
       const place = { latitude: latitude!, longitude: longitude! }
       return { accountId, vehicleType, ...place, meters: Math.round(metersBetween(around, place)) }

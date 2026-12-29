@@ -16,6 +16,7 @@ import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
+import { postDelivery } from '@/core/payments/captain-wallet'
 import { balanceOf, lockWallet, postEntry } from '@/core/payments/wallet'
 import { readyDriver } from '@/core/partners-kyc/drivers'
 import type { Account, FoodRestaurant, Prisma } from '@/generated/prisma/client'
@@ -362,7 +363,11 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
         await tx.foodOrder.update({ where: { orderId: id }, data: { acceptedAt: now } })
       }
       if (to === 'delivered') {
-        await tx.foodOrder.update({ where: { orderId: id }, data: { deliveredAt: now, paymentStatus: 'paid' } })
+        const done = await tx.foodOrder.update({ where: { orderId: id }, data: { deliveredAt: now, paymentStatus: 'paid' } })
+        if (done.driverId) {
+          const cashPaise = done.paymentMethod === 'cash' ? Number(order.totalPaise) : 0
+          await postDelivery(tx, { driverId: done.driverId, orderId: id, payPaise: done.riderPayPaise, cashPaise })
+        }
       }
       if (isCancelled(to)) {
         const isRefund = row.paymentMethod === 'wallet'

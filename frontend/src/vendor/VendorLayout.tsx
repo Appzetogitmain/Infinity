@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LogOut, Menu, X, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-import { useLogo } from '../shell/brand'
+import { builtInLogo, useLogo } from '../shell/brand'
 import { signOut, useVendor } from './session'
 
 export type VendorPage = { to: string; label: string; icon: LucideIcon }
@@ -10,7 +10,7 @@ export type VendorPage = { to: string; label: string; icon: LucideIcon }
 export function VendorLayout({ pages, business, title, top, children }: { pages: VendorPage[]; business: string; title: string; top?: ReactNode; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false) // the menu on a small screen
   const account = useVendor()
-  const logo = useLogo()
+  const logo = useLogo('partnerLogoUrl')
 
   useEffect(() => {
     document.title = 'Infinity Vendor'
@@ -23,7 +23,7 @@ export function VendorLayout({ pages, business, title, top, children }: { pages:
       {isOpen && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setIsOpen(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-slate-900 text-slate-200 transition-transform lg:static lg:translate-x-0 ${isOpen ? '' : 'invisible -translate-x-full lg:visible'}`}>
         <div className="flex items-center justify-between gap-3 px-6 py-5">
-          {logo && <img src={logo} alt="" className="size-10 shrink-0 object-contain" />}
+          <img src={logo || builtInLogo} alt="" className="size-10 shrink-0 object-contain" />
           <div className="min-w-0 flex-1">
             <p className="text-lg font-bold text-white">Infinity Vendor</p>
             <p className="text-xs text-slate-400">{business}</p>

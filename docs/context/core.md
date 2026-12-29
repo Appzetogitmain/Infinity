@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: Business Setup keeps five logos (brand, user app, restaurant & partner, captain, favicon). Public `GET /brand` gives all five, each falling back to the brand logo (`logosToShow` in `shared/contracts/business.ts`). Core and shared changes need the head's review.
 - 2026-12-29, shubhamjamliya: Brand & Contact is merged into Business Setup (`/admin/business-setup`; `/admin/brand-contact` is gone). New public `GET /brand` gives only the saved logo. Core and shared changes need the head's review.
 - 2026-12-29, shubhamjamliya: `shared/contracts/grocery`: cart takes `couponCode`, the bill has discount and cashback fields, new `/grocery/campaigns`. Wallet entries of kind `cashback` are booked by Grocery on delivery.
 - 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact are now one for the whole platform (`/admin/business-setup`, `/admin/brand-contact`, `shared/contracts/business.ts`), kept in `app_settings`, so they need `ENCRYPTION_KEY`. Nothing had been saved before, so nothing was moved. Needs the head's review; not deployed.
@@ -59,4 +60,3 @@
 - 2026-12-26, shubhamjamliya: added partner sign-up with documents (`/partner/signup`, `/admin/partners`). Four new tables (`partner_profiles`, `partner_applications`, `partner_documents`, `partner_settings`), migration `20261228090000_partner_signup`, applied to `infinity_dev`. Pull and run `npx prisma generate`. Only the app asks for an approval: the Food and Grocery APIs do not check it, and a restaurant or store still needs its own approval. Needs the head's review.
 - 2026-12-26, pet care developer: two relation lines for Pet Care on `Order` in `core.prisma`, and 18 new tables in `pet-care.prisma`. The migration `20261229090000_pet_care` has not run on any database. No core code changed.
 - 2026-12-26, rituRajsinghchouhan: added `core/booking` (hours, free times, calendar) with its tables, for every module that sells time. Migration `20261227100000_beauty` is not applied yet.
-- 2026-12-26, ratneshranve: `20261229090000_fitness_release_2` on `feature/M07-fitness-release-2` adds 6 tables for Fitness and changes no other. **Not applied.** Needs Ankit's approval.

@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { businessSetupSchema } from '@contracts/business'
+import { businessSetupSchema, logosToShow } from '@contracts/business'
 import { parse } from '../../utils/parse'
 import { recordAudit } from '../audit/audit'
 import { staffOf } from '../auth/auth.routes'
@@ -24,8 +24,7 @@ export const businessSetupRoutes = Router()
     res.json({ success: true, data })
   })
 
-/** Needs no login: the login screens themselves show the logo. Nothing else of the form is given out. */
+/** Needs no login: the login screens themselves show the logos. Nothing else of the form is given out. */
 export const brandRoutes = Router().get('/', async (_req, res) => {
-  const { logoUrl } = await saved()
-  res.json({ success: true, data: { logoUrl } })
+  res.json({ success: true, data: logosToShow(await saved()) })
 })

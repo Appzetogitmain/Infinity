@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the login screen shows the **Captain logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: the login screen shows the logo saved in the admin (`src/BrandLogo.tsx`). The splash and the phone icon are still built in. Needs the server deployed and a new build.
 - 2026-12-28, rituRajsinghchouhan: captains deliver Beauty products too, with the same requests, steps, cash and code as Food and Grocery (`/beauty/driver`). They switch it on under Profile > My services; captains from before this job have it off. The server does not know a balance for this pay and cash either. Seen in the browser preview with made-up answers, not on a phone. Needs a new build.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
@@ -66,4 +67,3 @@ These parts use the backend and work in the browser preview. On an Android phone
 - 2026-12-25, shubhamjamliya: Delivery draws its own bike, with a parcel box and "DELIVERY" on the tank (`parcel.webp`, made by `design/driver/parcel.mjs`), on the Home card, the map and the profile. Rides keep the captain's own vehicle. Checked in the browser preview, not on a phone.
 - 2026-12-25, shubhamjamliya: one business that does not answer no longer breaks Delivery. Food and Grocery are asked separately (`fromEach` in `src/delivery/api.ts`) and the screen names the one that failed. The cause seen was Grocery without its migration, now applied; Delivery was then checked in the browser preview against the real backend.
 - 2026-12-25, shubhamjamliya: the map draws Google's pictures when a key is saved, else OpenStreetMap as before. Tried in the browser preview with made-up answers from Google, not with a real key or on a phone. The Customer app's map is unchanged.
-- 2026-12-25, shubhamjamliya: a top bar with the duty switch and Rides | Delivery, a full map Home with a slim info card, and plain fonts and weights in the whole app. The slide switch and the bottom panel of Home are gone. Tried in the browser preview with made-up answers.

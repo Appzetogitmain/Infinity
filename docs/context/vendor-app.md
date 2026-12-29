@@ -56,6 +56,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the login screens show the **Restaurant & partner logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: the login screens show the logo saved in the admin (`src/BrandLogo.tsx`). The splash and the phone icon are still built in. Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: Grocery sellers have Payouts and Send feedback under More ([M03](modules/M03-grocery.md)).
 - 2026-12-28, shubhamjamliya: Food orders paid from the wallet show "Paid from wallet".
@@ -75,4 +76,3 @@
 - 2026-12-28, pet care developer: Pet Care has a tab for boarding and daycare, with spaces and a calendar. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, pet care developer: new Android parts: `PhotoPickerModule.kt` (camera and gallery, usable by every module as `NativeModules.PhotoPicker`) and `WalkTrackService.kt` (sends the place during a dog walk, also with the screen off). Google Play asks for a declaration about the location service before the next release. A debug build works; not tried on a phone. iOS has neither.
 - 2026-12-28, rituRajsinghchouhan: the salon side has home visits, advance, packages, products, courses, orders and the clinic licence. Tried only in the browser with stand-in answers.
-- 2026-12-26, pet care developer: Pet Care has its own registration in place of the form of `src/apply`. Older applications stay in the admin panel, under Contact Messages of Pet Care. Seen in the browser preview, not on a phone.

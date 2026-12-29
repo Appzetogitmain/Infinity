@@ -4,7 +4,7 @@ import { grocerySafetyPage } from '../modules/grocery/admin'
 import { mobilitySupportPages as rides } from '../modules/mobility/admin'
 import { moduleNames } from './menu'
 import { moduleAdmins } from './modules'
-import { BrandContactPage, BusinessSetupPage } from './settings/Business'
+import { BusinessSetupPage } from './settings/Business'
 import { AdminUsersPage, staffModuleOf } from './staff'
 import { supportPage } from './support'
 import { tabbed } from './tabbed'
@@ -31,7 +31,7 @@ export const sharedPages: SharedPage[] = [
   ['contact-messages', 'Contact Messages', supportPage({ kind: 'enquiry', title: 'Contact Messages' })],
   ['safety', 'Safety & SOS', tabbed([['Ride SOS', rides.sos], ['Grocery reports', grocerySafetyPage], ['Emergency settings', rides.safety]])],
   ...underHeading('content', 'Content & Policies', foodContentPages),
-  ...underHeading('settings', 'Settings', [['Business Setup', BusinessSetupPage], ['Brand & Contact', BrandContactPage], ...foodSettingsPages]),
+  ...underHeading('settings', 'Settings', [['Business Setup', BusinessSetupPage], ...foodSettingsPages]),
   ['notifications', 'Notifications', foodNotificationsPage],
   ['admin-users', 'Admin Users & Roles', AdminUsers],
 ]

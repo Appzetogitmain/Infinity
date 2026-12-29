@@ -16,7 +16,7 @@ export const movedPages: Record<string, string> = {
   'food/cms/commission-policy': '/admin/content/commission-policy',
   'food/cms/packaging-policy': '/admin/content/packaging-policy',
   'food/business-setup': '/admin/settings/business-setup',
-  'food/platform-settings/brand': '/admin/settings/brand-contact',
+  'food/platform-settings/brand': '/admin/settings/business-setup',
   'food/order-cancellation': '/admin/settings/cancellation-rules',
   'food/push-messages': '/admin/settings/push-messages',
   'food/notification-channels': '/admin/settings/notification-templates',

@@ -6,6 +6,10 @@ const text = (max: number) => z.string().trim().max(max)
 const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email.')]).default('')
 
 export const businessSetupSchema = z.object({
+  brandName: text(80).default(''),
+  logoUrl: imageSchema.default(''),
+  supportEmail: optionalEmail,
+  supportPhone: text(20).default(''),
   companyName: text(120).default(''),
   email: optionalEmail,
   phone: text(20).default(''),
@@ -16,11 +20,5 @@ export const businessSetupSchema = z.object({
 })
 export type BusinessSetup = z.infer<typeof businessSetupSchema>
 
-export const brandContactSchema = z.object({
-  brandName: text(80).default(''),
-  logoUrl: imageSchema.default(''),
-  supportEmail: optionalEmail,
-  supportPhone: text(20).default(''),
-  address: text(300).default(''),
-})
-export type BrandContact = z.infer<typeof brandContactSchema>
+/** What anyone may read before signing in: the logo the panels and the apps show. */
+export const publicBrandSchema = z.object({ logoUrl: imageSchema })

@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import modules from '@shared/contracts/modules.json'
+import { useLogo } from '../shell/brand'
 import { adminSession } from '../shell/session'
 import { useSignIn } from '../shell/useSignIn'
 
@@ -13,6 +14,10 @@ const mark = 'flex size-10 items-center justify-center rounded-lg text-lg font-s
 export function AdminLoginPage() {
   const { email, setEmail, password, setPassword, error, busy, submit } = useSignIn(adminSession)
   const [shown, setShown] = useState(false)
+  const logo = useLogo()
+  /** The saved logo, or the sign of infinity until there is one. */
+  const brandMark = (colours: string) =>
+    logo ? <img src={logo} alt="" className="size-10 rounded-lg bg-white object-contain" /> : <span className={`${mark} ${colours}`}>∞</span>
 
   return (
     <div className="grid min-h-screen bg-white text-neutral-900 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -27,7 +32,7 @@ export function AdminLoginPage() {
 
       <aside className="hidden flex-col justify-between gap-8 bg-[#171717] px-12 py-10 text-[#fafafa] lg:flex">
         <div className="flex items-center gap-3">
-          <span className={`${mark} bg-white text-neutral-900`}>∞</span>
+          {brandMark('bg-white text-neutral-900')}
           <span className="text-base font-medium">{name}</span>
         </div>
 
@@ -56,7 +61,7 @@ export function AdminLoginPage() {
 
       <main className="flex min-h-screen flex-col px-6 py-10 sm:px-12">
         <div className="flex items-center gap-3 lg:hidden">
-          <span className={`${mark} bg-neutral-900 text-white`}>∞</span>
+          {brandMark('bg-neutral-900 text-white')}
           <span className="text-base font-medium">{name}</span>
         </div>
 

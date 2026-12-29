@@ -2,11 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { verifyOtpSchema, requestOtpSchema } from '@shared/contracts/accounts'
 import { ApiRequestError } from '@shared/contracts/http'
 import { ActionError, box, button, Field, useAction } from '../admin/look'
+import { useLogo } from '../shell/brand'
 import { sendCode, signIn } from './session'
 
 /** Sign-in with a phone number and the code from the SMS, as in the Vendor app. */
 export function VendorLoginPage() {
   const { run, busy, error } = useAction()
+  const logo = useLogo()
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState<string>()
@@ -50,6 +52,7 @@ export function VendorLoginPage() {
     <main className="grid min-h-screen place-items-center bg-slate-50 p-4 text-slate-900">
       <form onSubmit={submit} noValidate className="w-full max-w-sm space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div>
+          {logo && <img src={logo} alt="" className="mb-3 size-14 object-contain" />}
           <p className="text-sm font-semibold text-blue-600">Infinity Vendor</p>
           <h1 className="mt-1 text-2xl font-bold">{isSent ? 'Enter the code' : 'Log in or sign up'}</h1>
           <p className="mt-1 text-sm text-slate-500">{isSent ? `We sent 6 digits to ${phone}.` : 'Use the phone number of your business, the same as in the Vendor app.'}</p>

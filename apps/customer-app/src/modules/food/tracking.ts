@@ -197,13 +197,21 @@ export function tell(status: FoodState, restaurant: string, rider: string | unde
   }
 }
 
+/** The same for a takeaway, which the customer collects. */
+export function tellTakeaway(status: FoodState, restaurant: string): [title: string, text: string] {
+  if (status === 'preparing') return ['In the kitchen', 'We tell you when you can collect it']
+  if (status === 'ready_for_pickup') return ['Ready to collect', `Your food waits for you at ${restaurant}`]
+  return tell(status, restaurant, undefined)
+}
+
 /** How the food is paid, for the row below the map. */
-export function tellPayment({ paymentMethod, paymentStatus }: Pick<FoodOrderDto, 'paymentMethod' | 'paymentStatus'>, amount: string): [title: string, text: string] {
+export function tellPayment({ isTakeaway, paymentMethod, paymentStatus }: Pick<FoodOrderDto, 'isTakeaway' | 'paymentMethod' | 'paymentStatus'>, amount: string): [title: string, text: string] {
+  const place = isTakeaway ? 'at the restaurant' : 'at the door'
   if (paymentStatus === 'refunded') return [`${amount} is back in your wallet`, 'This order was paid from it']
   if (paymentStatus === 'not_needed') return ['Nothing to pay', 'No money was taken for this order']
-  if (paymentMethod === 'wallet') return [`${amount} paid from your wallet`, 'Nothing to pay at the door']
-  if (paymentStatus === 'paid') return [`${amount} paid in cash`, 'Paid at the door']
-  return [`Pay ${amount} in cash`, 'At the door, when your food is there']
+  if (paymentMethod === 'wallet') return [`${amount} paid from your wallet`, `Nothing to pay ${place}`]
+  if (paymentStatus === 'paid') return [`${amount} paid in cash`, `Paid ${place}`]
+  return [`Pay ${amount} in cash`, isTakeaway ? 'At the restaurant, when you collect it' : 'At the door, when your food is there']
 }
 
 /** "Seen 4 min ago", or nothing while the position is new. The phone of a rider sends one every 25 seconds. */

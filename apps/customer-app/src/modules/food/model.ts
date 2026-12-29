@@ -195,7 +195,9 @@ export function describeOffer(offer: OfferDto) {
 
 /* ---------- Orders ---------- */
 
-export const steps = ['Order placed', 'Accepted', 'Being prepared', 'On the way', 'Delivered']
+const steps = ['Order placed', 'Accepted', 'Being prepared', 'On the way', 'Delivered']
+const takeawaySteps = ['Order placed', 'Accepted', 'Being prepared', 'Ready to collect', 'Collected']
+export const stepsOf = (isTakeaway: boolean) => (isTakeaway ? takeawaySteps : steps)
 
 const progress: Partial<Record<FoodState, [step: number, text: string]>> = {
   created: [0, 'Waiting for the restaurant to accept'],
@@ -207,6 +209,12 @@ const progress: Partial<Record<FoodState, [step: number, text: string]>> = {
   reached_drop: [3, 'The delivery partner has arrived'],
   delivered: [4, 'Delivered. Enjoy your meal!'],
 }
+/** Where a takeaway differs: the customer comes for the food. */
+const takeawayProgress: typeof progress = {
+  ready_for_pickup: [3, 'Your food is ready. Collect it from the restaurant'],
+  delivered: [4, 'Collected. Enjoy your meal!'],
+}
+const progressOf = (status: FoodState, isTakeaway: boolean) => (isTakeaway ? takeawayProgress[status] : undefined) ?? progress[status]
 const cancelled: Partial<Record<FoodState, string>> = {
   cancelled_by_customer: 'You cancelled this order',
   cancelled_by_restaurant: 'The restaurant cancelled this order',
@@ -216,6 +224,19 @@ const cancelled: Partial<Record<FoodState, string>> = {
 export const isCancelled = (status: FoodState) => status in cancelled
 export const isLive = (status: FoodState) => status !== 'delivered' && !isCancelled(status)
 /** The number of the step it has reached, or -1 for a cancelled order. */
-export const stepOf = (status: FoodState) => progress[status]?.[0] ?? -1
-export const describeStatus = (status: FoodState) =>
-  progress[status]?.[1] ?? cancelled[status] ?? status
+export const stepOf = (status: FoodState, isTakeaway = false) => progressOf(status, isTakeaway)?.[0] ?? -1
+export const describeStatus = (status: FoodState, isTakeaway = false) =>
+  progressOf(status, isTakeaway)?.[1] ?? cancelled[status] ?? status
+
+type Payment = Pick<FoodOrderDto, 'paymentMethod' | 'paymentStatus' | 'isTakeaway'>
+/** How an order is paid: the way, and where that stands. */
+export function describePayment({ paymentMethod, paymentStatus, isTakeaway }: Payment) {
+  const isCash = paymentMethod === 'cash'
+  const state =
+    paymentStatus === 'refunded' ? 'The money is back in your wallet'
+    : paymentStatus === 'not_needed' ? 'Nothing to pay'
+    : paymentStatus === 'paid' ? 'Paid'
+    : isTakeaway ? 'Pay at the restaurant'
+    : 'Pay on delivery'
+  return { state, way: isCash ? 'Cash' : 'Wallet' }
+}

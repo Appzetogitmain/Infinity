@@ -118,13 +118,15 @@ type Times = {
   /** From the restaurant to the customer. */
   distanceKm: number
   hasRider: boolean
+  /** The customer collects it: only the cooking counts. */
+  isTakeaway: boolean
   /** What the rider still needs on this leg, when their place is known. */
   legMinutes: number | null
 }
 
-/** Minutes until the food is at the door, or null when nobody can say. */
-export function minutesLeft({ status, acceptedAt, pickedUpAt, prepMinutes, distanceKm, hasRider, legMinutes }: Times, now = new Date()) {
-  const ride = Math.max(1, Math.ceil((distanceKm / RIDE_KMH) * 60))
+/** Minutes until the food is at the door, or ready for a takeaway, and null when nobody can say. */
+export function minutesLeft({ status, acceptedAt, pickedUpAt, prepMinutes, distanceKm, hasRider, isTakeaway, legMinutes }: Times, now = new Date()) {
+  const ride = isTakeaway ? 0 : Math.max(1, Math.ceil((distanceKm / RIDE_KMH) * 60))
   const since = (from: Date | null) => (from ? (now.getTime() - from.getTime()) / 60_000 : 0)
   switch (status) {
     case 'created':
@@ -133,7 +135,7 @@ export function minutesLeft({ status, acceptedAt, pickedUpAt, prepMinutes, dista
     case 'preparing':
     case 'ready_for_pickup': {
       const cooking = status === 'ready_for_pickup' ? 0 : Math.max(0, Math.ceil(prepMinutes - since(acceptedAt)))
-      // The food is done and nobody brings it yet.
+      // The food is done and nobody brings it yet, or it waits for the customer.
       if (!hasRider && cooking === 0) return null
       return Math.max(cooking, legMinutes ?? 0) + ride
     }

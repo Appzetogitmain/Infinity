@@ -108,7 +108,7 @@ export const starters: Partial<Record<ServiceId, readonly (readonly [name: strin
   sofa_cleaning: [['Sofa', 'seat', 'household']],
   steam_ironing: [['Shirt', 'piece', 'men'], ['T-shirt', 'piece', 'any'], ['Jeans', 'piece', 'any'], ['Saree', 'piece', 'ethnic'], ['Blazer', 'piece', 'men'], ['Suit', 'piece', 'men'], ['Bedsheet', 'piece', 'bedding'], ['Ironing by weight', 'kg', 'any']],
   tailoring: [['Shirt', 'piece', 'men'], ['Trousers', 'piece', 'men'], ['Blouse', 'piece', 'women'], ['Salwar suit', 'piece', 'women'], ['Made to measure', 'quote', 'any']],
-  wash_fold: [['Wash and fold', 'kg', 'any'], ['Wash and iron', 'kg', 'any'], ['Bedsheet', 'piece', 'bedding']],
+  wash_fold: [['Wash and fold', 'kg', 'any'], ['Laundry bag, up to 6 kg', 'bag', 'any'], ['Wash and iron', 'kg', 'any'], ['Bedsheet', 'piece', 'bedding']],
   wedding_dress: [['Wedding lehenga', 'quote', 'ethnic'], ['Sherwani', 'quote', 'ethnic'], ['Wedding gown', 'quote', 'women']],
 }
 

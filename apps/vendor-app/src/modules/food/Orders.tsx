@@ -9,7 +9,7 @@ import { needsRider } from '../../riderModel'
 import { colors, fs } from '../../theme'
 import { Box, Button, Empty, Failed, Fill, Link, Loading, Page, Row, SearchBox, Strong, Tag, Text, VegMark } from '../../ui'
 import {
-  actions, actionsFor, cancelReason, describe, firstName, itemCount, lineTotal, orderTabs, pickupLine, rupees, showDate, showTime, stageOf, stages, tabOf, timeline,
+  actions, actionsFor, cancelReason, describe, firstName, itemCount, lineTotal, orderTabs, pickupLine, rupees, showDate, showTime, stageOf, stages, tabOf, timelineOf,
 } from './model'
 import type { OrderTab } from './model'
 import { OrderActions, OrderCard, StageChip, useReject } from './OrderCard'
@@ -130,6 +130,8 @@ const Money = ({ label, paise, bold = false }: { label: string; paise: number; b
 )
 
 const payWords: Record<string, string> = { cash: 'Cash on delivery', wallet: 'Paid from wallet' }
+const payOf = ({ isTakeaway, paymentMethod }: FoodOrderDto) =>
+  isTakeaway && paymentMethod === 'cash' ? 'Cash at your counter' : (payWords[paymentMethod] ?? paymentMethod)
 
 /**
  * One order in full: its stage and the steps it has been through, the customer, the delivery partner, every dish with its
@@ -145,7 +147,8 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
       </Page>
     )
   }
-  const { status, bill, driver } = order
+  const { status, bill, driver, isTakeaway } = order
+  const timeline = timelineOf(isTakeaway)
   const stage = stageOf(status)
   const isBusy = live.busy.has(order.id)
   const isCancelled = stage === 'cancelled'
@@ -157,7 +160,7 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
   // No printer is connected, so the kitchen slip goes out through the phone's share sheet.
   const share = () => {
     const lines = [
-      `Order #${order.number}`,
+      `${isTakeaway ? 'TAKEAWAY ' : ''}Order #${order.number}`,
       `Customer: ${firstName(order.customer.name)}`,
       '',
       ...order.lines.flatMap((line) => [
@@ -191,14 +194,13 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
     >
       <Box>
         <Row>
-          <Fill>
-            <StageChip state={status} />
-          </Fill>
+          <StageChip state={status} />
+          <Fill>{isTakeaway && <Tag label="Takeaway" tone="info" />}</Fill>
           <NativeText style={styles.sub}>{showDate(order.createdAt)}</NativeText>
         </Row>
         <NativeText style={styles.heroAmount}>{rupees(bill.itemsPaise)}</NativeText>
         <NativeText style={styles.sub}>
-          {count} {count === 1 ? 'item' : 'items'} · {payWords[order.paymentMethod] ?? order.paymentMethod}
+          {count} {count === 1 ? 'item' : 'items'} · {payOf(order)}
         </NativeText>
         {isCancelled ? (
           <View style={styles.cancelBox}>
@@ -237,13 +239,13 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
           </View>
           <Fill>
             <Strong>{firstName(order.customer.name)}</Strong>
-            <NativeText style={styles.sub}>{order.distanceKm.toFixed(1)} km away · {order.sendCutlery ? 'wants cutlery' : 'no cutlery needed'}</NativeText>
+            <NativeText style={styles.sub}>{isTakeaway ? 'Collects it here' : `${order.distanceKm.toFixed(1)} km away`} · {order.sendCutlery ? 'wants cutlery' : 'no cutlery needed'}</NativeText>
           </Fill>
-          {order.paymentStatus === 'paid' ? <Tag label="Paid" tone="success" /> : order.paymentStatus === 'due' ? <Tag label="Pays on delivery" tone="warning" /> : null}
+          {order.paymentStatus === 'paid' ? <Tag label="Paid" tone="success" /> : order.paymentStatus === 'due' ? <Tag label={isTakeaway ? 'Pays you in cash' : 'Pays on delivery'} tone="warning" /> : null}
         </Row>
       </Block>
 
-      {(driver || stage === 'ready' || stage === 'out' || stage === 'preparing') && (
+      {!isTakeaway && (driver || stage === 'ready' || stage === 'out' || stage === 'preparing') && (
         <Block icon={Bike} title="Delivery partner">
           {driver && <RiderRow driver={driver} />}
           <NativeText style={styles.sub}>{pickupLine(order)}</NativeText>
@@ -286,7 +288,7 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
         {bill.gstPaise > 0 && <Money label="GST on food" paise={bill.gstPaise} />}
         {bill.discountPaise > 0 && <Money label="Coupon, paid by Infinity" paise={-bill.discountPaise} />}
         <View style={styles.rule} />
-        <Money bold label="The customer pays, with delivery and fees" paise={bill.totalPaise} />
+        <Money bold label={isTakeaway ? 'The customer pays, with fees' : 'The customer pays, with delivery and fees'} paise={bill.totalPaise} />
         {order.restaurantPaise !== null ? (
           <View style={styles.earn}>
             <NativeText style={styles.earnLabel}>You get, after commission</NativeText>
@@ -294,6 +296,9 @@ export function OrderPage({ order, live, onBack }: { order: FoodOrderDto | undef
           </View>
         ) : (
           !isCancelled && <NativeText style={styles.sub}>What you get after commission shows here once the order is delivered.</NativeText>
+        )}
+        {isTakeaway && !isCancelled && order.paymentMethod === 'cash' && (
+          <NativeText style={styles.sub}>You keep the cash. What it is more than your part is taken off your next payout.</NativeText>
         )}
       </Block>
 

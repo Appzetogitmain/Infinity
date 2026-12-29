@@ -1,0 +1,4 @@
+- `arrow-left.png`, `calendar.png`, `sliders.png`: icons from [Lucide](https://lucide.dev), ISC License
+- `bag_cleaning`, `sofa_cleaning`, `wedding_dress`, `alterations`, `tailoring`, `home_organisation`, `concierge`, `subscription`, `pickup_delivery` and the stars in `premium_care`: recoloured from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT License, see `src/images/LICENSE-fluent-emoji`
+- `hero`, `wash_fold`, `dry_cleaning`, `steam_ironing`, `shoe_cleaning`, `washer`: cut from the design of the Laundry home page of 2026-12-29
+- `carpet_cleaning`, `curtain_cleaning`: drawn for Infinity

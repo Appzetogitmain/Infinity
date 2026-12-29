@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { foodOrderSchema } from '@shared/contracts/food'
 import { api } from '../../api'
 import { Icon, Label } from '../../ui'
-import { rupees } from './model'
+import { describePayment, rupees } from './model'
 import { box, Btn, f, icons, Skeleton, Words } from './parts'
 import { useFood } from './store'
 import { useLoad } from '../../kit/useLoad'
@@ -93,7 +93,7 @@ export function Placed({ id }: { id: string }) {
             {order.lines.length > 4 && <Words>+ {order.lines.length - 4} more</Words>}
             <View style={styles.dashes} />
             <View style={box.between}>
-              <Words>Delivering to</Words>
+              <Words>{order.isTakeaway ? 'Collect from' : 'Delivering to'}</Words>
               <Label adjustsFontSizeToFit={false} style={styles.value}>
                 {order.address.line}
               </Label>
@@ -104,7 +104,7 @@ export function Placed({ id }: { id: string }) {
             </View>
             <View style={box.between}>
               <Words>Payment</Words>
-              <Label style={styles.value}>{order.paymentMethod === 'wallet' ? 'Paid from wallet' : 'Cash on delivery'}</Label>
+              <Label style={styles.value}>{order.paymentMethod === 'wallet' ? 'Paid from wallet' : describePayment(order).state}</Label>
             </View>
             <View style={styles.dashes} />
             <View style={box.between}>
@@ -117,7 +117,7 @@ export function Placed({ id }: { id: string }) {
         )}
       </View>
 
-      <Btn icon={icons.bike} label="Track order" onPress={() => reset({ name: 'order', id })} />
+      <Btn icon={order?.isTakeaway ? icons.bag : icons.bike} label="Track order" onPress={() => reset({ name: 'order', id })} />
       <Pressable accessibilityRole="button" onPress={back} style={({ pressed }) => [styles.home, pressed && styles.pressed]}>
         <Label style={styles.homeText}>Back to food</Label>
       </Pressable>

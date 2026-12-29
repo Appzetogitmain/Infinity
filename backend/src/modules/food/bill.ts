@@ -27,7 +27,7 @@ type BillInput = {
  *   Delivery and the tip are the driver's money and carry no GST.
  * - GST is worked out on the price before the coupon.
  * - GST inside an inclusive price of 200 at 5% is 200 - 200/1.05, not 200 x 5%.
- * - Only the total is rounded to a whole rupee, so the printed lines add up.
+ * - The total is exact, to the paisa. Orders from before 2026-12-29 were rounded to a whole rupee.
  */
 export function computeBill(input: BillInput) {
   const { itemsPaise: items, packagingPaise: packaging, packagingIncludesGst, gstBps } = input
@@ -58,9 +58,8 @@ export function computeBill(input: BillInput) {
   const chargedNet = inclusiveLeft - gstInItems + exclusiveLeft + packagingLeft - gstInPackaging
 
   const platformFeeGstPaise = share(input.platformFeePaise, input.platformFeeGstBps)
-  const exact =
+  const totalPaise =
     chargedNet + gstPaise + input.deliveryPaise + input.platformFeePaise + platformFeeGstPaise + input.tipPaise
-  const totalPaise = Math.round(exact / 100) * 100
 
   const bill: Bill = {
     itemsPaise: netItems,
@@ -72,7 +71,7 @@ export function computeBill(input: BillInput) {
     platformFeePaise: input.platformFeePaise,
     platformFeeGstPaise,
     tipPaise: input.tipPaise,
-    roundOffPaise: totalPaise - exact,
+    roundOffPaise: 0,
     totalPaise,
   }
   return {

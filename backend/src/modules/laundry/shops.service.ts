@@ -1,5 +1,5 @@
 import type { AnswerService, AnswerShop, AdminShop } from '@contracts/laundry/admin'
-import { bookableIds, preferenceIds, serviceIds, services, type FindShops, type PlanDto, type PreferenceId, type RateDto, type ReviewDto, type ServiceId, type ShopCard, type ShopPage } from '@contracts/laundry'
+import { bookableIds, preferenceIds, serviceIds, services, type FindShops, type PlanDto, type PreferenceId, type RateDto, type ReviewDto, type ServiceId, type ShopCard, type ShopPage, type Unit } from '@contracts/laundry'
 import { offeredSchema, type CheckedShop, type OwnShop, type Role, type SavePlan, type SaveRate, type SaveServices } from '@contracts/laundry/partner'
 import { isOver, laundryStates } from '@contracts/laundry/states'
 import { db } from '@/config/database'
@@ -48,10 +48,10 @@ export const planDto = ({ id, name, about, pricePaise, days, grams, pieces, pick
 
 /* ---------- For customers ---------- */
 
-function card(shop: ShopRow, from: { latitude: number; longitude: number }, isFavourite: boolean, service?: ServiceId): ShopCard {
+function card(shop: ShopRow, from: { latitude: number; longitude: number }, isFavourite: boolean, service?: ServiceId, unit?: Unit): ShopCard {
   const sold = shop.services.filter((one) => one.isOn && one.approvalStatus === 'approved').sort(inOrder)
   const names = sold.map((one) => one.service as ServiceId)
-  const wanted = shop.rates.filter((rate) => (service ? rate.service === service : names.includes(rate.service as ServiceId)))
+  const wanted = shop.rates.filter((rate) => (service ? rate.service === service : names.includes(rate.service as ServiceId)) && (!unit || rate.unit === unit))
   const priced = wanted.filter(({ unit }) => unit !== 'quote').sort((a, b) => a.pricePaise - b.pricePaise)[0] ?? wanted[0]
   const now = Date.now()
   const clock = new Date(now + 330 * 60_000).toISOString().slice(11, 16)
@@ -69,7 +69,7 @@ function card(shop: ShopRow, from: { latitude: number; longitude: number }, isFa
 
 const favouritesOf = async (customerId: string) => new Set((await db.laundryFavourite.findMany({ where: { customerId }, select: { shopId: true } })).map(({ shopId }) => shopId))
 
-export async function find(customerId: string, { latitude, longitude, service, search, sort, only }: FindShops) {
+export async function find(customerId: string, { latitude, longitude, service, search, sort, only, unit }: FindShops) {
   const from = { latitude, longitude }
   const word = search.toLowerCase()
   const [rows, favourites] = await Promise.all([
@@ -78,7 +78,8 @@ export async function find(customerId: string, { latitude, longitude, service, s
   ])
   return rows
     .filter((shop) => metersBetween(shop, from) <= shop.radiusKm * 1000)
-    .map((shop) => ({ shop, card: card(shop, from, favourites.has(shop.id), service) }))
+    .map((shop) => ({ shop, card: card(shop, from, favourites.has(shop.id), service, unit) }))
+    .filter(({ card: one }) => !unit || one.from !== null)
     .filter(({ shop, card: one }) => !word || [shop.name, shop.area, ...one.services.map((id) => services[id].name), ...shop.rates.map(({ name }) => name)].some((name) => name.toLowerCase().includes(word)))
     .map(({ card: one }) => one)
     .filter((one) => (!only.includes('open') || one.isOpen) && (!only.includes('express') || one.hasExpress) && (!only.includes('plans') || one.hasPlans) && (!only.includes('eco') || one.isEco) && (!only.includes('fast') || one.hours <= 24))

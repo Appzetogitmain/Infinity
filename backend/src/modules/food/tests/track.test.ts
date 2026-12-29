@@ -74,7 +74,7 @@ describe('what the customer is told', () => {
   it('counts the cooking and the ride', () => {
     const now = new Date('2026-12-29T12:00:00Z')
     const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000)
-    const base = { acceptedAt: ago(10), pickedUpAt: null, prepMinutes: 30, distanceKm: 5, hasRider: true, legMinutes: null }
+    const base = { acceptedAt: ago(10), pickedUpAt: null, prepMinutes: 30, distanceKm: 5, hasRider: true, isTakeaway: false, legMinutes: null }
     expect(minutesLeft({ ...base, status: 'created', acceptedAt: null, hasRider: false }, now)).toBe(42)
     expect(minutesLeft({ ...base, status: 'preparing' }, now)).toBe(32)
     // The rider needs longer than the kitchen.
@@ -85,5 +85,12 @@ describe('what the customer is told', () => {
     expect(minutesLeft({ ...base, status: 'picked_up', pickedUpAt: ago(5) }, now)).toBe(7)
     expect(minutesLeft({ ...base, status: 'picked_up', pickedUpAt: ago(60) }, now)).toBeNull()
     expect(minutesLeft({ ...base, status: 'reached_drop' }, now)).toBeNull()
+  })
+  it('counts only the cooking of a takeaway', () => {
+    const now = new Date('2026-12-29T12:00:00Z')
+    const base = { acceptedAt: new Date('2026-12-29T11:50:00Z'), pickedUpAt: null, prepMinutes: 30, distanceKm: 5, hasRider: false, isTakeaway: true, legMinutes: null }
+    expect(minutesLeft({ ...base, status: 'created', acceptedAt: null }, now)).toBe(30)
+    expect(minutesLeft({ ...base, status: 'preparing' }, now)).toBe(20)
+    expect(minutesLeft({ ...base, status: 'ready_for_pickup' }, now)).toBeNull()
   })
 })

@@ -168,6 +168,9 @@ const partnerTeamRoutes = Router()
 
 const statusFilter = z.object({ status: z.enum(c.homeServiceStates).optional() })
 
+/** A box, with the categories inside it. */
+const boxSchema = c.hsCategoryInputSchema.omit({ parentId: true }).extend({ categoryIds: z.array(z.uuid()).max(50) })
+
 const adminRoutes = Router()
   .use(requireStaff('admin'))
   .get('/dashboard', send(() => bookings.dashboard()))
@@ -183,6 +186,9 @@ const adminRoutes = Router()
   .get('/categories', send(() => catalog.categories()))
   .post('/categories', send((req, res) => catalog.saveCategory(staff(res), parse(c.hsCategoryInputSchema, req.body)), 201))
   .put('/categories/:id', send((req, res) => catalog.saveCategory(staff(res), parse(c.hsCategoryInputSchema, req.body), id(req))))
+  .post('/boxes', send((req, res) => catalog.saveBox(staff(res), parse(boxSchema, req.body)), 201))
+  .put('/boxes/:id', send((req, res) => catalog.saveBox(staff(res), parse(boxSchema, req.body), id(req))))
+  .delete('/boxes/:id', send((req, res) => catalog.removeBox(staff(res), id(req))))
   .get('/groups', send(() => catalog.groups()))
   .post('/groups', send((req, res) => catalog.saveGroup(staff(res), parse(c.hsGroupInputSchema, req.body)), 201))
   .put('/groups/:id', send((req, res) => catalog.saveGroup(staff(res), parse(c.hsGroupInputSchema, req.body), id(req))))

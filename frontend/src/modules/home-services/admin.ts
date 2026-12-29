@@ -6,6 +6,7 @@ import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/P
 import { supportPage } from '../../admin/support'
 import { HeatmapPage, LivePage, ZonesPage } from './admin/Area'
 import { BookingsPage, DashboardPage } from './admin/Bookings'
+import { BoxesPage } from './admin/Boxes'
 import { CategoriesPage, GroupsPage, ServicesPage } from './admin/Catalog'
 import { contentPage, WithdrawalsPage } from './admin/Content'
 import { AlertsPage, CreateBookingPage, NoticesPage, ReassignPage } from './admin/Office'
@@ -65,7 +66,7 @@ export const homeServicesAdmin: ModuleAdmin = {
       ],
     },
     { label: 'Credits & Subscriptions', icon: Tags, pages: [page('credit-packages', 'Credit Packages', packsPage('credits')), page('subscriptions', 'Subscriptions', packsPage('subscription'))] },
-    { label: 'Services', icon: House, pages: [page('categories', 'Categories', CategoriesPage), page('sub-categories', 'Sub-categories', GroupsPage), page('services', 'All Services', ServicesPage)] },
+    { label: 'Services', icon: House, pages: [page('category-boxes', 'Category Boxes', BoxesPage), page('categories', 'Categories', CategoriesPage), page('sub-categories', 'Sub-categories', GroupsPage), page('services', 'All Services', ServicesPage)] },
     {
       label: 'Support',
       icon: LifeBuoy,

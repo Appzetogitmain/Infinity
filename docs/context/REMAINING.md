@@ -50,6 +50,16 @@ Known problem:
 - [ ] An insurance contact shows as ₹0 in the push to the partner
 - [ ] Notes of a farm vet that were not sent are lost when the login ends
 
+## Captain Wallet
+
+- [ ] Laundry captain pay and cash are not booked into the captain wallet, so the cash limit and withdrawals leave them out. The Laundry developer and Shubham decide
+- [ ] Run the migration `20270107090000_captain_wallet` with the next deploy, by the server team
+- [ ] Try the Earnings screen of the Captain app on a real phone
+
+## Grocery (M03)
+
+- [ ] Sellers cannot ask for their money until an admin adds a method on Withdrawal Methods. An admin can record a payout on Seller Settlements meanwhile
+
 ## Shared code and database
 
 - [ ] Withdrawals for partners. A warehouse partner cannot take out what it earned. Ankit decides

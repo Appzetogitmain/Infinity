@@ -46,7 +46,7 @@ export const partsOf = (text: string) =>
 
 const draftOf = (item: PartnerOrder['items'][number]): Draft => ({
   bagCode: item.bagCode, color: item.color, condition: item.condition, gross: '', isAccepted: item.isAccepted, itemId: item.id, key: item.id, material: item.material, name: item.name, parts: item.components.map(({ count, name }) => (count > 1 ? `${name} x${count}` : name)).join(', '),
-  photos: item.photos, pieces: item.received ? String(item.received) : item.unit === 'kg' || item.unit === 'sqft' ? '' : fromQuantity(item.accepted ?? item.declared), price: item.unit === 'quote' && item.accepted !== null ? inForm(item.pricePaise) : '', pricePaise: item.pricePaise,
+  photos: item.photos, pieces: item.received ? String(item.received) : ['kg', 'bag', 'sqft'].includes(item.unit) ? '' : fromQuantity(item.accepted ?? item.declared), price: item.unit === 'quote' && item.accepted !== null ? inForm(item.pricePaise) : '', pricePaise: item.pricePaise,
   quantity: fromQuantity(item.accepted ?? item.declared), rateId: item.rateId, refusal: item.refusal, service: item.service, tag: item.tag, tare: '', unit: item.unit,
 })
 
@@ -116,7 +116,7 @@ export function InspectPage({ shop, order, onDone, onBack }: { shop: Shop; order
             )}
             {one.isAccepted && !isKilos && one.unit !== 'quote' && <Input keyboardType="decimal-pad" label={`How many? (${unitNames[one.unit]})`} maxLength={7} onChangeText={(text) => set(one.key, { quantity: text, ...(one.unit === 'sqft' ? {} : { pieces: text }) })} value={one.quantity} />}
             {one.isAccepted && (one.unit === 'quote' || !one.rateId) && <Input keyboardType="decimal-pad" label="Your price (₹)" maxLength={9} onChangeText={(price) => set(one.key, { price })} value={one.price} />}
-            {!isVisit && (isKilos || one.unit === 'sqft' || !one.isAccepted) && <Input keyboardType="number-pad" label="How many pieces are in it?" maxLength={4} onChangeText={(pieces) => set(one.key, { pieces })} value={one.pieces} />}
+            {!isVisit && (isKilos || one.unit === 'bag' || one.unit === 'sqft' || !one.isAccepted) && <Input keyboardType="number-pad" label="How many pieces are in it?" maxLength={4} onChangeText={(pieces) => set(one.key, { pieces })} value={one.pieces} />}
             {one.isAccepted && one.unit !== 'quote' && one.rateId && !order.isExpress && quantity > 0 && <Text size="caption">{`${rupees(linePrice({ expressPaise: 0, minimum: 0, pricePaise: one.pricePaise, unit: one.unit }, quantity))} at the agreed price`}</Text>}
             {!isVisit && services[one.service].isTagged && <Input autoCapitalize="characters" label="Tag on this item, such as G003" maxLength={20} onChangeText={(tag) => set(one.key, { tag: tag.toUpperCase() })} value={one.tag} />}
             {!isVisit && bags.length > 1 && <Choices label="From which bag?" onPress={(bagCode) => set(one.key, { bagCode })} options={bags} value={one.bagCode} />}

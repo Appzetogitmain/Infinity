@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, ClipboardList, Hourglass, IndianRupee, ListOrdered, Users } from 'lucide-react'
+import { Building2, CalendarDays, ClipboardList, Grid2x2, Hourglass, IndianRupee, ListOrdered, Users } from 'lucide-react'
 import { adminSummarySchema } from '@shared/contracts/fitness/admin'
 import { MetricGrid } from '../../../admin/metrics'
 import { LoadState } from '../../../shell/Page'
@@ -20,11 +20,12 @@ export function DashboardPage() {
           metrics={[
             { title: 'Total sales', value: rupees(s.salesPaise), helper: 'Paid less refunds, since the start', icon: IndianRupee, colour: 'emerald', to: to('payouts') },
             { title: 'Active members', value: s.activeMembers, helper: 'Frozen ones included', icon: Users, colour: 'purple', to: to('memberships') },
-            { title: 'Venues', value: s.venues, helper: 'Customers can see them', icon: Building2, colour: 'blue', to: to('venues') },
-            { title: 'Venue requests', value: s.waitingVenues, helper: 'Waiting for approval', icon: Hourglass, colour: 'amber', to: to('venues/joining-request') },
+            { title: 'Gym partners', value: s.venues, helper: 'Customers can see them', icon: Building2, colour: 'blue', to: to('venues') },
+            { title: 'Joining requests', value: s.waitingVenues, helper: 'Waiting for approval', icon: Hourglass, colour: 'amber', to: to('venues/joining-request') },
+            { title: 'Added services', value: s.waitingServices, helper: 'Gym partners that wait for them', icon: Grid2x2, colour: 'amber', to: to('venues/joining-request?tab=services') },
             { title: 'Upcoming classes', value: s.upcomingClasses, helper: 'On all timetables', icon: CalendarDays, colour: 'blue', to: to('bookings') },
             { title: 'Upcoming bookings', value: s.upcomingBookings, helper: 'Confirmed', icon: ClipboardList, colour: 'emerald', to: to('bookings') },
-            { title: 'Waitlisted', value: s.waitlisted, helper: 'Waiting for a place', icon: ListOrdered, colour: 'amber', to: to('bookings/waitlist') },
+            { title: 'Waitlisted', value: s.waitlisted, helper: 'Waiting for a place', icon: ListOrdered, colour: 'amber', to: to('bookings?status=waitlisted') },
           ]}
         />
       )}

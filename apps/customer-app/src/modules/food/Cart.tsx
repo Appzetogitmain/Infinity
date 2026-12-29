@@ -4,7 +4,9 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
 import { foodOrderSchema, quoteSchema } from '@shared/contracts/food'
 import type { Bill, Quote } from '@shared/contracts/food'
+import { AddMoney } from '../../AddMoney'
 import { api } from '../../api'
+import { fetchWallet } from '../../kit/pay'
 import { Appear, Icon, Label } from '../../ui'
 import { iconOf } from '../../kit/Addresses'
 import { fetchOffers } from './Restaurant'
@@ -119,14 +121,19 @@ function Checkout({ cart }: { cart: Cart }) {
   const [choosingCoupon, setChoosingCoupon] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [refused, setRefused] = useState('')
+  const [method, setMethod] = useState<'cash' | 'wallet'>('cash')
+  const [adding, setAdding] = useState(false)
+  const wallet = useLoad(fetchWallet)
   const { body, error, isFresh, quote, refresh } = useQuote(cart, address, couponCode)
+  const balance = wallet.data?.balancePaise
+  const isShort = method === 'wallet' && balance !== undefined && quote !== undefined && balance < quote.bill.totalPaise
 
   const coupon = isFresh ? quote?.coupon : undefined
   const problem = error || (isFresh ? quote?.problem : '') || ''
   const isReady = isFresh && quote !== undefined && !problem && (!coupon || coupon.isApplied)
 
   const place = async () => {
-    if (!isReady || !body || !address) return
+    if (!isReady || isShort || !body || !address) return
     setPlacing(true)
     setRefused('')
     try {
@@ -137,7 +144,7 @@ function Checkout({ cart }: { cart: Cart }) {
           customerName: user.name,
           expectedTotalPaise: quote.bill.totalPaise,
           note: note.trim(),
-          paymentMethod: 'cash',
+          paymentMethod: method,
           sendCutlery,
         },
         headers: { 'Idempotency-Key': cart.orderKey },
@@ -148,6 +155,7 @@ function Checkout({ cart }: { cart: Cart }) {
     } catch (e) {
       setRefused(messageOf(e))
       setPlacing(false)
+      void wallet.reload()
       if (e instanceof ApiRequestError) void refresh() // a price or the menu may have changed
     }
   }
@@ -240,15 +248,20 @@ function Checkout({ cart }: { cart: Cart }) {
 
     <View key="pay" style={styles.section}>
       <SectionTitle icon={icons.wallet} title="Payment method" />
-      <View style={box.row}>
-        <Tile icon={icons.wallet} />
-        <View style={box.fill}>
-          <Label style={styles.name}>Cash on delivery</Label>
-          <Words style={text.small}>Pay the delivery partner. Online payment is not available yet.</Words>
-        </View>
-        <View style={styles.tick}>
-          <Icon size={14} source={icons.check} tint={f.white} />
-        </View>
+      <View accessibilityRole="radiogroup">
+        <Option label="Cash on delivery" on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />
+        <Option
+          label={balance === undefined ? 'Pay from wallet' : `Pay from wallet (${rupees(balance)})`}
+          on={method === 'wallet'}
+          onPress={() => setMethod('wallet')}
+          role="radio"
+        />
+        {isShort && (
+          <>
+            <Words style={text.error}>Not enough money in your wallet.</Words>
+            <TextLink label="Add money" onPress={() => setAdding(true)} />
+          </>
+        )}
       </View>
     </View>,
 
@@ -277,7 +290,7 @@ function Checkout({ cart }: { cart: Cart }) {
         {address ? (
           <Btn
             busy={placing || (!isFresh && !error)}
-            disabled={!isReady}
+            disabled={!isReady || isShort}
             label={quote ? `Place order · ${rupees(quote.bill.totalPaise)}` : 'Place order'}
             onPress={() => void place()}
           />
@@ -285,6 +298,7 @@ function Checkout({ cart }: { cart: Cart }) {
           <Btn icon={icons.pin} label="Add delivery address" onPress={() => open({ name: 'addresses' })} />
         )}
       </Footer>
+      {adding && <AddMoney onAdded={wallet.reload} onClose={() => setAdding(false)} />}
       {choosingCoupon && (
         <Coupons
           itemsPaise={totalOf(cart.lines)}
@@ -441,14 +455,6 @@ const styles = StyleSheet.create({
 
   remove: { color: f.danger, fontSize: 13, fontWeight: '700' },
   good: { color: f.successText, fontWeight: '600' },
-  tick: {
-    alignItems: 'center',
-    backgroundColor: f.success,
-    borderRadius: 11,
-    height: 22,
-    justifyContent: 'center',
-    width: 22,
-  },
 
   bill: { gap: 8 },
   billCard: { padding: 16 },

@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native'
 import { kinds } from '../auth/kinds'
 import { colors } from '../theme'
 import { Box, Button, Fill, Heading, Link, Page, Row, Sheet, Strong, Tag, Text } from '../ui'
-import { canOpen } from './model'
+import { canOpen, shownState } from './model'
 import type { MyService, ServiceState } from './model'
 
 const states: Record<ServiceState, readonly [string, 'neutral' | 'warning' | 'success' | 'danger']> = {
@@ -30,7 +30,7 @@ export function MyServices({ mine, user, error, onOpen, onFix, onAdd, onRefresh,
   onLogout: () => void
 }) {
   const [isLeaving, setLeaving] = useState(false)
-  const isWaiting = mine.some(({ state }) => state === 'pending')
+  const isWaiting = mine.some((entry) => shownState(entry) === 'pending')
 
   return (
     <Page
@@ -55,7 +55,8 @@ export function MyServices({ mine, user, error, onOpen, onFix, onAdd, onRefresh,
         </Box>
       )}
       {mine.map((entry) => {
-        const { service, state, application } = entry
+        const { service, application } = entry
+        const state = shownState(entry)
         const { Icon } = kinds[service]
         const [label, tone] = states[state]
         return (

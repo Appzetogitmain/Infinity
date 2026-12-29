@@ -1,40 +1,53 @@
-import { Building2, CalendarDays, LayoutDashboard, Users, Wallet } from 'lucide-react'
+import { Building2, CalendarDays, ChartColumn, Dumbbell, Images, LayoutDashboard, TicketPercent, Users, Wallet } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
-import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
+import { partnerDocumentsPage } from '../../admin/partners/PartnerApplications'
 import { ActivitiesPage } from './admin/Activities'
 import { DashboardPage } from './admin/Dashboard'
 import { PayoutsPage } from './admin/Payouts'
-import { BookingsPage, MembershipsPage, WaitlistPage } from './admin/Sales'
+import { BookingsPage, MembershipsPage } from './admin/Sales'
 import { TrainersPage } from './admin/Trainers'
-import { CouponsPage, PackagesPage, ReportsPage, ServicesPage } from './admin/Services'
-import { VenueApprovalsPage, VenuesPage } from './admin/Venues'
+import { CouponsPage, PackagesPage, ReportsPage } from './admin/Services'
+import { JoiningRequestsPage } from './admin/Requests'
+import { VenuesPage } from './admin/Venues'
 
+/** Single pages are links and the others are groups. Both stand under the headings below, as in Food. */
 export const fitnessAdmin: ModuleAdmin = {
   id: 'fitness',
-  links: [{ slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage }],
+  headings: [
+    ['', ['Dashboard']],
+    ['GYM PARTNER MANAGEMENT', ['Gym Partners', 'Trainers & Coaches']],
+    ['BOOKING MANAGEMENT', ['Bookings']],
+    ['MEMBERSHIP MANAGEMENT', ['Memberships']],
+    ['TRANSACTION MANAGEMENT', ['Gym Partner Payouts']],
+    ['PROMOTIONS MANAGEMENT', ['Coupons & Discounts', 'Activities & Pictures']],
+    ['REPORT MANAGEMENT', ['Fitness Reports']],
+  ],
+  links: [
+    { slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage },
+    { slug: 'trainers', label: 'Trainers & Coaches', icon: Dumbbell, Content: TrainersPage },
+    { slug: 'bookings', label: 'Bookings', icon: CalendarDays, Content: BookingsPage },
+    { slug: 'payouts', label: 'Gym Partner Payouts', icon: Wallet, Content: PayoutsPage },
+    { slug: 'coupons', label: 'Coupons & Discounts', icon: TicketPercent, Content: CouponsPage },
+    { slug: 'activities', label: 'Activities & Pictures', icon: Images, Content: ActivitiesPage },
+    { slug: 'reports', label: 'Fitness Reports', icon: ChartColumn, Content: ReportsPage },
+  ],
   groups: [
     {
-      label: 'Gyms & Studios',
+      label: 'Gym Partners',
       icon: Building2,
       pages: [
-        { slug: 'venues', label: 'All Venues', Content: VenuesPage },
-        { slug: 'partner-signups', label: 'Vendor App Sign-ups', Content: partnerSignupsPage('fitness') },
-        { slug: 'partner-documents', label: 'Vendor App Documents', Content: partnerDocumentsPage('fitness') },
-        { slug: 'services', label: 'Services', Content: ServicesPage },
-        { slug: 'venues/joining-request', label: 'Venue Approvals', Content: VenueApprovalsPage },
-        { slug: 'trainers', label: 'Trainers & Coaches', Content: TrainersPage },
+        { slug: 'venues', label: 'All Gym Partners', Content: VenuesPage },
+        { slug: 'venues/joining-request', label: 'Joining Requests', Content: JoiningRequestsPage },
+        { slug: 'partner-documents', label: 'Papers to Ask For', Content: partnerDocumentsPage('fitness') },
       ],
     },
     {
-      label: 'Classes & Day Passes',
-      icon: CalendarDays,
+      label: 'Memberships',
+      icon: Users,
       pages: [
-        { slug: 'bookings', label: 'All Bookings', Content: BookingsPage },
-        { slug: 'bookings/waitlist', label: 'Waitlist', Content: WaitlistPage },
-        { slug: 'activities', label: 'Activities & Pictures', Content: ActivitiesPage },
+        { slug: 'memberships', label: 'All Memberships', Content: MembershipsPage },
+        { slug: 'packages', label: 'Packages & Batches', Content: PackagesPage },
       ],
     },
-    { label: 'Memberships', icon: Users, pages: [{ slug: 'memberships', label: 'All Memberships', Content: MembershipsPage }, { slug: 'packages', label: 'Packages & Batches', Content: PackagesPage }] },
-    { label: 'Finance & Settlements', icon: Wallet, pages: [{ slug: 'payouts', label: 'Venue Payouts', Content: PayoutsPage }, { slug: 'coupons', label: 'Coupons', Content: CouponsPage }, { slug: 'reports', label: 'Reports', Content: ReportsPage }] },
   ],
 }

@@ -41,6 +41,14 @@ export function showDay(date: string, today: string) {
   const year = date > addDays(today, 300) ? ` ${day.getUTCFullYear()}` : ''
   return `${shortDays[day.getUTCDay()]}, ${day.getUTCDate()} ${months[day.getUTCMonth()]}${year}`
 }
+/** The week of a day, from Monday on. */
+export function weekOf(date: string) {
+  const monday = addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7))
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(`${addDays(monday, i)}T00:00:00Z`)
+    return { date: addDays(monday, i), name: shortDays[day.getUTCDay()]!, number: day.getUTCDate() }
+  })
+}
 export function showTime(iso: string) {
   const at = new Date(new Date(iso).getTime() + IST)
   const hour = at.getUTCHours()
@@ -82,6 +90,20 @@ export function statusTone(status: BeautyState) {
 /** The salon has to answer this one. */
 export const isWaiting = ({ status, movedBy }: Pick<AppointmentDto, 'status' | 'movedBy'>) =>
   status === 'requested' || (status === 'rescheduled' && movedBy === 'customer')
+const inHouse: readonly BeautyState[] = ['on_the_way', 'checked_in', 'in_service']
+/** The salon is busy with this one. */
+export const isInHouse = ({ status }: Pick<AppointmentDto, 'status'>) => inHouse.includes(status)
+/** Who is here now, or else who comes next. */
+export function nextUp<T extends Pick<AppointmentDto, 'status' | 'startAt' | 'endAt'>>(visits: readonly T[], now: number) {
+  const sorted = [...visits].sort((a, b) => a.startAt.localeCompare(b.startAt))
+  return sorted.find(isInHouse) ?? sorted.find(({ status, endAt }) => status === 'confirmed' && Date.parse(endAt) > now)
+}
+export const visitSteps = ['Booked', 'Arrived', 'In service', 'Paid'] as const
+/** How many of `visitSteps` are done. Undefined for a visit that will not happen. */
+export function stepOf(status: BeautyState) {
+  if (['cancelled', 'declined', 'expired', 'no_show'].includes(status)) return undefined
+  return status === 'completed' ? 4 : status === 'in_service' ? 3 : status === 'checked_in' ? 2 : status === 'confirmed' || status === 'on_the_way' ? 1 : 0
+}
 /** Belongs to the bill. */
 export const isLive = ({ state }: Pick<AppointmentItemDto, 'state'>) => state !== 'proposed' && state !== 'refused'
 /** Every service is finished, so the bill can be closed. */
@@ -100,8 +122,13 @@ export const saleNames: Record<SaleState, string> = {
   enrolled: 'Seat booked',
   expired: 'Not paid in time',
   placed: 'To pack',
-  ready: 'To collect',
+  ready: 'Ready',
+  reached_pickup: 'Partner is here',
+  picked_up: 'On the way',
+  reached_drop: 'At the customer',
 }
+/** The order has left the salon, so the salon can no longer cancel it. */
+export const isOut = ({ status }: Pick<SaleDto, 'status'>) => status === 'picked_up' || status === 'reached_drop'
 export function saleTone(status: SaleState) {
   if (status === 'cancelled' || status === 'expired') return 'danger' as const
   if (status === 'placed' || status === 'awaiting_payment') return 'warning' as const
@@ -147,6 +174,10 @@ export function maskTime(text: string) {
 }
 
 /* ---------- Small helpers ---------- */
+
+/** Up to two letters for a person without a photo: "Asha Rao" is AR. */
+export const initialsOf = (name: string) =>
+  name.split(/\s+/).map((word) => word.charAt(0).toUpperCase()).filter((letter) => letter && !/[\d()[\].,-]/.test(letter)).slice(0, 2).join('')
 
 export const plural = (count: number, one: string, more = `${one}s`) => `${count} ${count === 1 ? one : more}`
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`

@@ -63,11 +63,6 @@ export const foodCaptainPages = {
   settlements: DriverSettlementsPage,
 }
 
-/** The pages about customers. They are in Global > Customers, because one account orders from every module. */
-export const foodCustomerPages = {
-  complaints: supportPage({ module: 'food', kind: 'complaint', title: 'Customer Complaints' }),
-}
-
 /** Shown in Global > Notifications: one message can go to everyone in the app. */
 export const foodNotificationsPage = NotificationsPage
 

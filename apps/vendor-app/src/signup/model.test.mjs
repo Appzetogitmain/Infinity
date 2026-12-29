@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canChoose, canOpen, firstScreen, maskDay, myServices, paperState, papersNeeded, stillNeeded } from './model.ts'
+import { canChoose, canOpen, firstScreen, maskDay, myServices, paperState, papersNeeded, shownState, stillNeeded } from './model.ts'
 
 const order = ['restaurant', 'seller', 'healthcare', 'laundry']
 const rule = (key, isRequired = true) => ({ key, label: key, hint: '', isRequired })
@@ -17,6 +17,17 @@ test('opens only a business that is built and allowed', () => {
   assert.equal(canOpen({ service: 'seller', state: 'approved' }), true)
   assert.equal(canOpen({ service: 'seller', state: 'pending' }), false)
   assert.equal(canOpen({ service: 'healthcare', state: 'approved' }), false)
+})
+
+test('opens Fitness while its papers are checked, and does not call it running yet', () => {
+  assert.equal(canOpen({ service: 'fitness', state: 'pending' }), true)
+  assert.equal(canOpen({ service: 'fitness', state: 'draft' }), false)
+  assert.equal(canOpen({ service: 'fitness', state: 'rejected' }), false)
+  const [gym] = myServices([application('fitness', 'rejected')], ['fitness'], ['fitness'])
+  assert.equal(canOpen(gym), true)
+  assert.equal(shownState(gym), 'rejected')
+  assert.equal(shownState({ service: 'fitness', state: 'running', application: application('fitness', 'approved') }), 'running')
+  assert.equal(shownState({ service: 'fitness', state: 'running' }), 'running')
 })
 
 test('lets a partner choose what is not sent, waiting or approved already', () => {

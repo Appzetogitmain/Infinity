@@ -11,9 +11,9 @@ import { useLoad } from '../../kit/useLoad'
 import { lineOf, titleOf, upToBuilding } from '../../places'
 import { Banners } from './Banners'
 import { categoryNames, dateOf, describe, isOpen, popularFirst, showWhen } from './model'
-import { Button, Chips, Failed, Header, Icon, Label, NextVisit, Notice, Option, PartHead, Press, Sheet, SkeletonList, Words, box, categoryIcons, color, icons, isCategory, serif, shade, text, useTop } from './parts'
+import { Button, Chips, Failed, Header, Icon, Label, NextVisit, Notice, Option, PartHead, Press, Sheet, SkeletonList, Words, box, categoryIcons, color, icons, isCategory, serif, shade, text, useTop, useWide } from './parts'
 import { SalonCard } from './SalonCard'
-import { SalonTile } from './SalonTile'
+import { SalonTile, columnsOn, shares } from './SalonTile'
 import { useBeauty } from './store'
 
 const listSchema = z.array(salonSchema)
@@ -26,11 +26,22 @@ const noFilters: Filters = { atHome: false, isRated: false }
 /** How many salons the first page shows until "See All". */
 const FEW = 6
 const HERO = 184
+/** The room for the title beside the picture. */
+const WORDS_WIDE = 108
 
 /** The first page: salons near the customer. */
 export function Home({ isInFront, unread, onLocation, onNotifications }: { isInFront: boolean; unread: number; onLocation: (event: GestureResponderEvent) => void; onNotifications: (event: GestureResponderEvent) => void }) {
   const { user, open, onClose } = useBeauty()
   const top = useTop()
+  const wide = useWide()
+  const isSmall = wide < 360
+  // The line under the title takes two lines there.
+  const heroHigh = top + HERO + (isSmall ? 20 : 0)
+  const pictureWide = heroHigh * (472 / 388)
+  // On a small phone her face starts beside the words, and the edge of the picture is cut.
+  const pictureAt = wide - pictureWide < WORDS_WIDE ? { left: WORDS_WIDE } : { right: 0 }
+  /** Keeps the last row of the grid on the left. */
+  const emptyTiles = (count: number) => Array.from({ length: (columnsOn(wide) - (count % columnsOn(wide))) % columnsOn(wide) }, (_, i) => <View key={i} style={{ width: shares[columnsOn(wide)] }} />)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')
@@ -72,8 +83,8 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
         ref={scroll}
         refreshControl={<RefreshControl colors={[color.brand]} onRefresh={() => void Promise.all([reload(), banners.reload()])} refreshing={false} tintColor={color.brand} />}
       >
-        <View style={[styles.hero, { height: top + HERO }]}>
-          <Image accessible={false} source={require('./images/hero.webp')} style={[styles.picture, { height: top + HERO, width: (top + HERO) * (472 / 388) }]} />
+        <View style={[styles.hero, { height: heroHigh }]}>
+          <Image accessible={false} source={require('./images/hero.webp')} style={[styles.picture, pictureAt, { height: heroHigh, width: pictureWide }]} />
           <View style={[styles.topRow, { paddingTop: top + 10 }]}>
             <Press accessibilityLabel="Back to all services" hitSlop={8} onPress={onClose}>
               <View style={styles.back}><Icon size={20} source={icons.chevron} tint={color.navy} /></View>
@@ -83,7 +94,6 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
               <Label adjustsFontSizeToFit={false} style={styles.placeText}>{where ?? 'Set location'}</Label>
               <Icon size={15} source={icons.chevron} tint={color.navy} />
             </Press>
-            <View style={box.fill} />
             <Press accessibilityLabel="Your wishlist" hitSlop={5} onPress={() => open({ name: 'saved' })} style={styles.round}>
               <Icon size={17} source={icons.heart} tint={color.navy} />
             </Press>
@@ -93,7 +103,7 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
             </Press>
           </View>
           <View style={styles.heroWords}>
-            <Words style={styles.title}>{'Beauty &\nSalon'}</Words>
+            <Words style={[styles.title, isSmall && styles.titleSmall]}>{'Beauty &\nSalon'}</Words>
             <Words style={styles.motto}>Be Your Most Beautiful Self ✨</Words>
           </View>
         </View>
@@ -130,7 +140,7 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
           <PartHead
             right={
               !isAsked && !!data?.length && (
-                <Press accessibilityLabel="See all salons" hitSlop={10} onPress={() => open({ name: 'salons', path })}><Label style={styles.all}>See All  →</Label></Press>
+                <Press accessibilityLabel="See all salons" hitSlop={10} onPress={() => open({ name: 'salons', path })}><Label style={styles.all}>See all</Label></Press>
               )
             }
             title={category ? `${categoryNames[category]} Salons` : isAsked ? 'Salons for you' : 'Popular Salons'}
@@ -140,7 +150,7 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
           ) : !salons ? (
             <Failed error={error ?? ''} onRetry={() => void reload()} />
           ) : salons.length ? (
-            <View style={styles.grid}>{salons.map((salon) => <SalonTile key={salon.id} salon={salon} />)}</View>
+            <View style={styles.grid}>{salons.map((salon) => <SalonTile key={salon.id} salon={salon} />)}{emptyTiles(salons.length)}</View>
           ) : (
             <Notice body={place ? 'Try another filter, or pick another place at the top.' : 'Try another search or filter.'} icon={icons.store} title="No salons found nearby" />
           )}
@@ -223,18 +233,19 @@ export function SalonsPage({ path }: { path: string }) {
 
 const styles = StyleSheet.create({
   page: { paddingBottom: 20 },
-  withNext: { paddingBottom: 96 },
+  withNext: { paddingBottom: 130 },
   hero: { overflow: 'hidden', ...shade(`linear-gradient(180deg, #F2F8F7 0%, ${color.mint} 100%)`) },
-  picture: { bottom: 0, position: 'absolute', right: 0 },
+  picture: { bottom: 0, position: 'absolute' },
   topRow: { alignItems: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 14 },
   back: { transform: [{ rotate: '90deg' }] },
-  place: { alignItems: 'center', flexDirection: 'row', gap: 5, maxWidth: 170 },
+  place: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 5 },
   placeText: { color: color.text, flexShrink: 1, fontSize: 14, fontWeight: '700' },
   round: { alignItems: 'center', backgroundColor: color.white, borderRadius: 17, height: 34, justifyContent: 'center', width: 34 },
   dot: { backgroundColor: color.red, borderColor: color.white, borderRadius: 5, borderWidth: 1.5, height: 10, position: 'absolute', right: 3, top: 2, width: 10 },
   heroWords: { gap: 5, paddingLeft: 20, paddingTop: 14 },
   title: { ...serif, color: color.text, fontSize: 27, lineHeight: 33 },
-  motto: { color: color.text, fontSize: 12, lineHeight: 17 },
+  titleSmall: { fontSize: 24, lineHeight: 29 },
+  motto: { color: color.text, fontSize: 12, lineHeight: 17, maxWidth: '42%' },
   search: { alignItems: 'center', backgroundColor: color.white, borderRadius: 24, boxShadow: '0px 6px 16px #12152B1A', flexDirection: 'row', gap: 10, height: 48, marginHorizontal: 16, marginTop: -22, paddingHorizontal: 16 },
   input: { color: color.text, flex: 1, fontSize: 13.5, height: 48, minWidth: 0, padding: 0 },
   bar: { backgroundColor: color.line, height: 20, width: 1 },

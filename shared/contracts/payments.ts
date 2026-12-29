@@ -68,6 +68,20 @@ export const walletSchema = z.object({
 })
 export type WalletDto = z.infer<typeof walletSchema>
 
+/** The admin panel: every customer and what is in their wallet, most money first. */
+export const listCustomerWalletsSchema = z.object({
+  search: z.string().trim().max(80).optional(),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+})
+export const customerWalletsSchema = z.object({
+  rows: z.array(z.object({ id: z.uuid(), name: z.string(), phone: z.string(), balancePaise: z.number().int() })),
+  total: z.number().int(),
+  /** All customers together, whatever the search. */
+  heldPaise: z.number().int(),
+})
+export type CustomerWallets = z.infer<typeof customerWalletsSchema>
+
 /** Cash a driver handed in, or a correction. Above zero is added to the balance. */
 export const adjustWalletSchema = z.object({
   amountPaise: z.number().int().min(-10_000_000).max(10_000_000).refine((paise) => paise !== 0, 'Enter an amount.'),

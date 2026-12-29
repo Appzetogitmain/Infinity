@@ -1,10 +1,10 @@
-import { useCallback, useState } from 'react'
+import { Fragment, useCallback, useState } from 'react'
 import { cardIds, cardNames, dashboardFor, groupOf, serviceIds, serviceNames, setupInputSchema, setupSchema, suggestedServices } from '@shared/contracts/fitness/services'
 import type { CardId, ServiceId, SetupDto, TabId } from '@shared/contracts/fitness/services'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
 import { Square, SquareCheckBig } from 'lucide-react-native'
 import { api } from '../../api'
-import { Box, Button, Choices, Fill, Heading, Input, Link, MenuRow, Page, Row, Strong, Tag, Text } from '../../ui'
+import { Box, Button, Choices, Fill, Heading, Input, Link, MenuRow, Page, Row, Strong, Tag, Text, Toggle, useSay } from '../../ui'
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { inForm, plural, toCount, toPaise } from './model'
 
@@ -21,17 +21,99 @@ const stateOf = ({ isOn, approvalStatus, missing }: SetupDto['services'][number]
       : approvalStatus === 'pending' ? (['Waits for approval', 'warning'] as const)
         : missing ? (['Set it up', 'info'] as const) : (['Customers can see it', 'success'] as const)
 
+/** What the sign-up calls it → the services here. */
+const fromOffers: Record<string, readonly ServiceId[]> = {
+  'Fitness classes': ['group_fitness'], Gym: ['gym_membership'], Nutrition: ['weight_management'], 'Personal training': ['personal_training'], 'Sports coaching': ['sports_coaching'],
+  'Sports ground': ['sports_facility'], Swimming: ['swimming'], Yoga: ['yoga'], Zumba: ['zumba'],
+}
+const isLive = ({ isOn, approvalStatus }: SetupDto['services'][number]) => isOn && approvalStatus !== 'rejected'
+export const liveServices = (setup: SetupDto) => setup.services.filter(isLive).map(({ service }) => service)
+
 export function useSetup(venueId: string | undefined) {
   const load = useCallback(async () => (venueId ? api(`/fitness/partner/venues/${venueId}/setup`, setupSchema) : null), [venueId])
   return useLoad(load, 60_000)
 }
 
-/** Which of the 16 services the business offers. The first time it is the onboarding, later "Manage services". */
-export function ServicesPage({ venue, setup, onBack, onSaved }: { venue: OwnedVenueDto; setup: SetupDto; onBack?: () => void; onSaved: () => Promise<unknown> }) {
+/**
+ * "Manage services" of an approved business: a switch for each of the 16. An approved service is on or off at once. A new
+ * one goes to an admin first.
+ */
+export function ManageServices({ venue, setup, onBack, onChanged, onMore }: {
+  venue: OwnedVenueDto
+  setup: SetupDto
+  onBack: () => void
+  onChanged: () => Promise<unknown>
+  /** Where the owner works, and what stands on Home. */
+  onMore: () => void
+}) {
+  const say = useSay()
+  const [busy, run] = useBusy()
+  const [asked, setAsked] = useState<ServiceId>()
+  const flip = (service: ServiceId, isOn: boolean) =>
+    run(async () => {
+      setAsked(undefined)
+      const before = setup.services.find((one) => one.service === service)
+      try {
+        await api(`/fitness/partner/venues/${venue.id}/services/${service}`, setupSchema, { body: { isOn }, method: 'PUT' })
+        await onChanged()
+        say(!isOn ? `${serviceNames[service]} is off.` : before?.approvalStatus === 'approved' ? `${serviceNames[service]} is on.` : `${serviceNames[service]} was sent for verification.`, 'success')
+      } catch (e) {
+        say(messageOf(e))
+      }
+    })
+  const line = (id: ServiceId) => {
+    const saved = setup.services.find(({ service }) => service === id)
+    const isOn = saved !== undefined && isLive(saved)
+    const isRefused = saved?.approvalStatus === 'rejected'
+    const [label, tone] = saved && (saved.isOn || isRefused) ? stateOf({ ...saved, isOn: true }) : [undefined, undefined]
+    const note = isRefused ? `${saved.rejectionReason} Switch it on to send it again.` : isOn ? saved.missing : saved?.approvalStatus === 'approved' ? 'Off. Approved, so it comes back at once.' : brings[groupOf(id)]
+    return (
+      <Fragment key={id}>
+        <Row>
+          <Fill>
+            <Strong>{serviceNames[id]}</Strong>
+            {note !== '' && <Text size="caption" tone={isRefused ? 'danger' : 'muted'}>{note}</Text>}
+          </Fill>
+          {label && <Tag label={label} tone={tone} />}
+          {/* Off is asked first: customers can no longer book it. */}
+          <Toggle disabled={busy} label={serviceNames[id]} onChange={(next) => (next ? void flip(id, true) : setAsked(id))} value={isOn} />
+        </Row>
+        {isRefused && saved.isOn && <Link label="I do not offer this" onPress={() => void flip(id, false)} />}
+        {asked === id && (
+          <Box alert>
+            <Text>New sales of {serviceNames[id]} stop at once. Bookings, memberships and money stay, and you can switch it on again.</Text>
+            <Button busy={busy} label="Switch off" onPress={() => void flip(id, false)} />
+            <Link label="Keep it on" onPress={() => setAsked(undefined)} />
+          </Box>
+        )}
+      </Fragment>
+    )
+  }
+  return (
+    <Page onBack={onBack} title="Manage services">
+      <Text tone="muted">Switch on what you offer. A new service goes to our team for verification. Customers see it once it is approved and set up.</Text>
+      <Box>{serviceIds.map(line)}</Box>
+      <Button label="Workplace and Home" onPress={onMore} tone="soft" />
+    </Page>
+  )
+}
+
+/** Which of the 16 services the business offers, as the onboarding. Later it also sets where the owner works and what stands on Home. */
+export function ServicesPage({ venue, setup, offers = [], onlyPlace = false, onBack, onSaved }: {
+  venue: OwnedVenueDto
+  setup: SetupDto
+  /** What the owner ticked at the sign-up. */
+  offers?: readonly string[] | undefined
+  /** The services have their own switches by then, so only the place and Home are asked. */
+  onlyPlace?: boolean
+  onBack?: () => void
+  onSaved: () => Promise<unknown>
+}) {
   const isNew = setup.services.length === 0
   const [step, setStep] = useState<'services' | 'preview'>('services')
   // The kind of business only suggests something. Everything can be chosen.
-  const [chosen, setChosen] = useState<ServiceId[]>(isNew ? [...suggestedServices[venue.venueType]] : setup.services.filter(({ isOn }) => isOn).map(({ service }) => service))
+  const ticked = offers.flatMap((offer) => fromOffers[offer] ?? [])
+  const [chosen, setChosen] = useState<ServiceId[]>(isNew ? (ticked.length ? ticked : [...suggestedServices[venue.venueType]]) : liveServices(setup))
   const [workplace, setWorkplace] = useState(setup.workplace)
   const [km, setKm] = useState(String(setup.travelKm || ''))
   const [fee, setFee] = useState(setup.travelFeePaise ? inForm(setup.travelFeePaise) : '')
@@ -105,37 +187,41 @@ export function ServicesPage({ venue, setup, onBack, onSaved }: { venue: OwnedVe
   }
 
   return (
-    <Page onBack={onBack} title={isNew ? 'Which services do you provide?' : 'Manage services'}>
-      <Text tone="muted">Choose as many as you like.{isNew ? ' We ticked what is usual for your kind of business.' : ''}</Text>
-      <Box>
-        <MenuRow
-          icon={hasAll ? SquareCheckBig : Square}
-          onPress={() => setChosen(hasAll ? [] : [...serviceIds])}
-          sub={`${chosen.length} of ${serviceIds.length} chosen`}
-          title={hasAll ? 'Deselect all' : 'Select all'}
-        />
-      </Box>
-      <Box>
-        {serviceIds.map((id) => {
-          const saved = setup.services.find(({ service }) => service === id)
-          const isOn = chosen.includes(id)
-          return (
-            <Fill key={id}>
-              <MenuRow icon={isOn ? SquareCheckBig : Square} onPress={() => flip(id)} sub={brings[groupOf(id)]} title={serviceNames[id]} />
-              {saved && isOn && (
-                <Row>
-                  <Tag label={stateOf(saved)[0]} tone={stateOf(saved)[1]} />
-                  {(saved.rejectionReason || saved.missing) !== '' && (
-                    <Fill>
-                      <Text size="caption" tone={saved.rejectionReason ? 'danger' : 'muted'}>{saved.rejectionReason || saved.missing}</Text>
-                    </Fill>
+    <Page onBack={onBack} title={onlyPlace ? 'Workplace and Home' : isNew ? 'Which services do you provide?' : 'Your services'}>
+      {!onlyPlace && (
+        <>
+          <Text tone="muted">Choose as many as you like.{isNew ? ticked.length ? ' We ticked what you told us at the sign-up.' : ' We ticked what is usual for your kind of business.' : ''}</Text>
+          <Box>
+            <MenuRow
+              icon={hasAll ? SquareCheckBig : Square}
+              onPress={() => setChosen(hasAll ? [] : [...serviceIds])}
+              sub={`${chosen.length} of ${serviceIds.length} chosen`}
+              title={hasAll ? 'Deselect all' : 'Select all'}
+            />
+          </Box>
+          <Box>
+            {serviceIds.map((id) => {
+              const saved = setup.services.find(({ service }) => service === id)
+              const isOn = chosen.includes(id)
+              return (
+                <Fragment key={id}>
+                  <MenuRow icon={isOn ? SquareCheckBig : Square} onPress={() => flip(id)} sub={brings[groupOf(id)]} title={serviceNames[id]} />
+                  {saved && isOn && (
+                    <Row>
+                      <Tag label={stateOf(saved)[0]} tone={stateOf(saved)[1]} />
+                      {(saved.rejectionReason || saved.missing) !== '' && (
+                        <Fill>
+                          <Text size="caption" tone={saved.rejectionReason ? 'danger' : 'muted'}>{saved.rejectionReason || saved.missing}</Text>
+                        </Fill>
+                      )}
+                    </Row>
                   )}
-                </Row>
-              )}
-            </Fill>
-          )
-        })}
-      </Box>
+                </Fragment>
+              )
+            })}
+          </Box>
+        </>
+      )}
       <Choices label="Where do you work?" onPress={setWorkplace} options={[['venue', 'At my place'], ['home', "At the customer's home"], ['both', 'Both']]} value={place} />
       {place !== 'venue' && (
         <>
@@ -143,7 +229,7 @@ export function ServicesPage({ venue, setup, onBack, onSaved }: { venue: OwnedVe
           <Input keyboardType="decimal-pad" label="Travel fee for each visit (₹). 0 is none." maxLength={7} onChangeText={setFee} value={fee} />
         </>
       )}
-      <Text size="caption" tone="muted">A new service is shown to customers once it is set up and an admin approved it.</Text>
+      {!onlyPlace && <Text size="caption" tone="muted">A new service is shown to customers once it is set up and an admin approved it.</Text>}
       {error !== '' && <Text tone="danger">{error}</Text>}
       <Button disabled={!chosen.length} label="See my dashboard" onPress={next} />
     </Page>

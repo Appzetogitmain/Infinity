@@ -5,7 +5,7 @@ import type { PlanDto } from '@shared/contracts/fitness'
 import { earningsSchema } from '@shared/contracts/fitness/partner'
 import type { OwnedVenueDto } from '@shared/contracts/fitness/partner'
 import { classServices, serviceNames } from '@shared/contracts/fitness/services'
-import type { MenuId } from '@shared/contracts/fitness/services'
+import type { MenuId, SetupDto } from '@shared/contracts/fitness/services'
 import { Building2, CalendarClock, CalendarX2, ChartColumn, ChartLine, CreditCard, Dumbbell, Grid2x2, Layers, Package, ReceiptIndianRupee, Star, Ticket, TicketPercent, UsersRound, Wallet } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { z } from 'zod'
@@ -14,7 +14,7 @@ import { Box, Button, Choices, Empty, Failed, Fill, Heading, Input, Loading, Men
 import { messageOf, useBusy, useLoad } from '../../useLoad'
 import { dayOf, inForm, plural, rupees, showDay, toCount, toPaise, toTime } from './model'
 
-export type MorePage = MenuId | 'new-venue'
+export type MorePage = MenuId | 'new-venue' | 'workplace'
 
 const rows: Record<MenuId, [LucideIcon, string, string]> = {
   plans: [CreditCard, 'Membership plans', 'Prices, visits, hours and freeze days'],
@@ -31,22 +31,30 @@ const rows: Record<MenuId, [LucideIcon, string, string]> = {
   reviews: [Star, 'Ratings and reviews', ''],
   closures: [CalendarX2, 'Closed days', 'For repairs or a holiday. Memberships last longer'],
   details: [Building2, 'Business settings', 'Address, timings, day pass and photo'],
-  services: [Grid2x2, 'Manage services', 'Switch services on or off, and order Home'],
+  services: [Grid2x2, 'Manage services', ''],
 }
-const settings: MenuId[] = ['closures', 'details', 'services']
+const settings: MenuId[] = ['closures', 'details']
 
 /** Only what fits the services and the role. */
-export function More({ venue, menu, onOpen, children }: { venue: OwnedVenueDto; menu: readonly MenuId[]; onOpen: (page: MorePage) => void; children: ReactNode }) {
+export function More({ venue, menu, services, onOpen, children }: { venue: OwnedVenueDto; menu: readonly MenuId[]; services: SetupDto['services']; onOpen: (page: MorePage) => void; children: ReactNode }) {
+  const count = (status: string) => services.filter(({ isOn, approvalStatus }) => isOn && approvalStatus === status).length
+  const servicesNow = [`${count('approved')} on`, count('pending') ? `${count('pending')} under verification` : '', count('rejected') ? `${count('rejected')} not approved` : ''].filter(Boolean).join(', ')
   const row = (id: MenuId) => {
     const [icon, title, sub] = rows[id]
-    const words = id === 'reviews' ? (venue.ratingCount ? `${venue.rating.toFixed(1)} from ${plural(venue.ratingCount, 'rating')}` : 'Not rated yet') : sub
+    const words = id === 'services' ? servicesNow : id === 'reviews' ? (venue.ratingCount ? `${venue.rating.toFixed(1)} from ${plural(venue.ratingCount, 'rating')}` : 'Not rated yet') : sub
     return <MenuRow icon={icon} key={id} onPress={() => onOpen(id)} sub={words} title={title} />
   }
   const settingRows = menu.filter((id) => settings.includes(id))
   return (
     <>
+      {menu.includes('services') && (
+        <>
+          <Heading>Your services</Heading>
+          <Box>{row('services')}</Box>
+        </>
+      )}
       <Heading>Your business</Heading>
-      <Box>{menu.filter((id) => !settings.includes(id)).map(row)}</Box>
+      <Box>{menu.filter((id) => id !== 'services' && !settings.includes(id)).map(row)}</Box>
       {settingRows.length > 0 && (
         <>
           <Heading>Settings</Heading>

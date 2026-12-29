@@ -110,9 +110,13 @@ const saleWords: Record<SaleDto['status'], string> = {
   expired: 'Not paid in time',
   placed: 'The salon is packing it',
   ready: 'Ready: collect it at the salon',
+  reached_pickup: 'The delivery partner is at the salon',
+  picked_up: 'On the way to you',
+  reached_drop: 'The delivery partner is at your door',
 }
-export const describeSale = ({ status, kind }: Pick<SaleDto, 'status' | 'kind'>) =>
-  kind === 'product' && status === 'completed' ? 'Collected' : kind === 'plan' && status === 'completed' ? 'Used up or over' : saleWords[status]
+export const describeSale = ({ status, kind, delivery }: Pick<SaleDto, 'status' | 'kind' | 'delivery'>) =>
+  delivery && status === 'ready' ? (delivery.rider ? 'Packed: a delivery partner is coming' : 'Packed: looking for a delivery partner')
+  : kind === 'product' && status === 'completed' ? (delivery ? 'Delivered' : 'Collected') : kind === 'plan' && status === 'completed' ? 'Used up or over' : saleWords[status]
 export const isSaleOpen = ({ status }: Pick<SaleDto, 'status'>) => !['completed', 'cancelled', 'expired'].includes(status)
 
 /** What comes back when a purchase is cancelled now. Empty when it cannot be cancelled. */
@@ -122,6 +126,15 @@ export function saleCancelNote({ cancelRefundPaise, paidPaise, kind }: Pick<Sale
   if (!cancelRefundPaise) return 'It is too late for money back. Your seat goes to someone else if you cancel.'
   return `If you cancel now, ${rupees(cancelRefundPaise)} goes to your wallet${kind === 'plan' && cancelRefundPaise < paidPaise ? ' for the visits you did not use' : ''}.`
 }
+/** Kilometres in a straight line, as the server counts them. */
+export function kmBetween(a: Place, b: Place) {
+  const rad = Math.PI / 180
+  const h =
+    Math.sin(((b.latitude - a.latitude) * rad) / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2
+  return 12_742 * Math.asin(Math.sqrt(h))
+}
+type Place = { latitude: number; longitude: number }
 /** How much a package saves. 0 when it saves nothing. */
 export const savingOf = ({ worthPaise, pricePaise }: Pick<PlanDto, 'worthPaise' | 'pricePaise'>) => Math.max(0, worthPaise - pricePaise)
 export const percent = (bps: number) => `${bps / 100}%`

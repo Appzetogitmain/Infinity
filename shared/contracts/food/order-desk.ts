@@ -54,7 +54,7 @@ export type BulkOverview = z.infer<typeof bulkOverviewSchema>
 
 export const orderGroups = ['all', 'live', 'pending', 'delivered', 'cancelled', 'assigned', 'bulk', 'bulk_waiting', 'bulk_no_rider'] as const
 export type OrderGroup = (typeof orderGroups)[number]
-export const paymentStatuses = ['due', 'paid', 'not_needed'] as const
+export const paymentStatuses = ['due', 'paid', 'not_needed', 'refunded'] as const
 
 export const orderDeskQuerySchema = z
   .object({

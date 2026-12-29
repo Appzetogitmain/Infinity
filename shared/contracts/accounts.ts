@@ -54,7 +54,7 @@ export const driverStatuses = ['pending', 'approved', 'rejected'] as const
  * Rides and deliveries are two fields of the driver, because installed apps refuse a ride service they do not know.
  */
 export const driverServices = ['ride', 'parcel', 'outstation'] as const
-/** A new kind of delivery is added here. "beauty" can be chosen, but the Beauty module sends no requests yet. */
+/** A new kind of delivery is added here. "beauty" are the products of salons. */
 export const deliveryServices = ['food', 'grocery', 'beauty'] as const
 export type DeliveryService = (typeof deliveryServices)[number]
 export const driverJobs = [...driverServices, ...deliveryServices] as const

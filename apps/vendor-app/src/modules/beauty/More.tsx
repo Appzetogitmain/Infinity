@@ -3,11 +3,12 @@ import { affectedVisitsSchema, beautyReviewSchema, ownedSalonSchema, salonDaySch
 import type { OwnedSalonDto } from '@shared/contracts/beauty'
 import { CalendarOff, ChartColumn, Clock, LogOut, PackageOpen, Plus, ShieldCheck, ShoppingBag, Star, Store } from 'lucide-react-native'
 import { z } from 'zod'
-import { api } from '../../api'
-import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Text } from '../../ui'
+import { api, photoUrl } from '../../api'
+import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Text, Thumb } from '../../ui'
 import { colors } from '../../theme'
 import { useLoad } from '../../useLoad'
 import { salonPath } from './data'
+import { SaveBar, WeekStrip } from './look'
 import { dateOf, fromForm, inForm, plural, rupees, showDay, toCount, toForm, toPaise } from './model'
 import { DayStepper, HoursEditor, problemsIn, ToggleRow, useAct, useToday } from './parts'
 import { MAX_PHOTOS, Photos, usePhotos } from './Photos'
@@ -29,6 +30,15 @@ export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
 }) {
   return (
     <>
+      <Box>
+        <Row>
+          <Thumb icon={Store} image={photoUrl(salon.photos[0] ?? '')} size={60} />
+          <Fill>
+            <Strong>{salon.name}</Strong>
+            <Text size="caption" tone="muted">{[salon.addressLine, salon.area, salon.city].filter(Boolean).join(', ')}</Text>
+          </Fill>
+        </Row>
+      </Box>
       <Heading>Your business</Heading>
       <Box>
         <MenuRow icon={ChartColumn} onPress={() => onOpen('sales')} sub="Sales, commission and your balance" title="Sales by day" />
@@ -38,7 +48,7 @@ export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
       <Heading>Your salon</Heading>
       <Box>
         <MenuRow icon={Clock} onPress={() => onOpen('settings')} sub="Bookings, home visits, opening hours and photo" title="Salon settings" />
-        <MenuRow icon={ShoppingBag} onPress={() => onOpen('shop')} sub="What customers can buy besides visits" title="Packages, products and courses" />
+        <MenuRow icon={ShoppingBag} onPress={() => onOpen('shop')} sub="Products, packages and courses" title="My shop" />
         <MenuRow icon={ShieldCheck} onPress={() => onOpen('clinic')} sub={clinicSub[salon.clinicStatus]} title="Clinic licence for laser" />
         <MenuRow icon={CalendarOff} onPress={() => onOpen('closeDay')} sub="A holiday, or when something goes wrong" title="Close a day" />
         <MenuRow icon={Plus} onPress={() => onOpen('addSalon')} sub="Register one more salon" title="Add a branch" />
@@ -51,7 +61,7 @@ export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
       )}
       <Heading>Your login</Heading>
       <Box>
-        <Text tone="muted">{user.name ? `${user.name} · ` : ''}+91 {user.phone}</Text>
+        <Text tone="muted">{user.name ? `${user.name}, ` : ''}+91 {user.phone}</Text>
         <MenuRow danger icon={LogOut} onPress={onLogout} title="Log out" />
       </Box>
     </>
@@ -90,7 +100,7 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
   }
   const closed = exceptions.filter(({ date }) => date >= today)
   return (
-    <Page onBack={onBack} title="Salon settings">
+    <Page bar={<SaveBar busy={busy} disabled={photos.busy} error={errors.all} onPress={() => void send()} />} onBack={onBack} title="Salon settings">
       <Box>
         <ToggleRow note="Off: customers see that you take no bookings now." onChange={setAccepting} title="Take bookings" value={isAcceptingBookings} />
         <ToggleRow note={autoConfirm ? 'A free time is confirmed at once.' : 'You answer every booking yourself. Without an answer it is declined.'} onChange={setAuto} title="Confirm by itself" value={autoConfirm} />
@@ -113,15 +123,13 @@ export function SettingsPage({ salon, onBack, onDone }: { salon: OwnedSalonDto; 
         <Card title="Closed days">
           {closed.map(({ date, reason, slots }) => (
             <Row key={date}>
-              <Fill><Text>{showDay(date, today)}{slots.length ? ' · other hours' : ''}{reason ? ` · ${reason}` : ''}</Text></Fill>
+              <Fill><Text>{showDay(date, today)}{slots.length ? ', other hours' : ''}{reason ? `, ${reason}` : ''}</Text></Fill>
               <Button label="Open again" onPress={() => setExceptions((now) => now.filter((day) => day.date !== date))} tone="soft" />
             </Row>
           ))}
         </Card>
       )}
       <Text size="caption" tone="muted">Name, address and phone of an approved salon are changed by our support.</Text>
-      {errors.all ? <Text tone="danger">{errors.all}</Text> : null}
-      <Button busy={busy} disabled={photos.busy} label="Save" onPress={() => void send()} />
     </Page>
   )
 }
@@ -150,7 +158,7 @@ export function CloseDayPage({ salon, onBack, onDone, onOpen }: { salon: OwnedSa
       <Box>
         <ToggleRow note="Every customer of that day gets the full price back." onChange={setCancel} title="Also cancel the visits" value={cancelVisits} />
       </Box>
-      <Button busy={busy} disabled={reason.trim().length < 3} label={`Close ${showDay(date, today)}`} onPress={() => void send()} tone="danger" />
+      <Button busy={busy} disabled={reason.trim().length < 3} label="Close this day" onPress={() => void send()} tone="danger" />
       {touched && (
         <>
           <Heading>{touched.length ? 'Visits on this day' : 'No visits on this day'}</Heading>
@@ -170,20 +178,21 @@ export function SalesPage({ salon, onBack }: { salon: OwnedSalonDto; onBack: () 
   const load = useCallback(() => api(`${salonPath(salon.id)}/day?date=${date}`, salonDaySchema), [salon.id, date])
   const { data: day, error, reload, isLoading } = useLoad(load)
   const balance = useLoad(fetchBalance)
-  const lines = day && ([['Sales', day.salesPaise], ['Paid in the app', day.onlinePaise], ['Paid at the salon', day.salonPaise], ['Of it, visits of packages', day.planPaise], ['Of it, products and courses', day.shopPaise], ['Commission', -day.commissionPaise]] as const).filter(([name, paise]) => paise !== 0 || !name.startsWith('Of it'))
+  const lines = day && ([['Sales', day.salesPaise], ['Paid to Infinity', day.onlinePaise], ['Paid at the salon', day.salonPaise], ['Of it, visits of packages', day.planPaise], ['Of it, products and courses', day.shopPaise], ['Commission', -day.commissionPaise]] as const).filter(([name, paise]) => paise !== 0 || !name.startsWith('Of it'))
   return (
-    <Page onBack={onBack} title="Sales by day">
+    <Page onBack={onBack} tail={<WeekStrip date={date} onChange={setDate} today={today} />} title="Sales by day">
+      {isLoading ? <Loading /> : error && !day ? <Failed error={error} onRetry={() => void reload()} /> : lines && (
+        <Box>
+          <Text tone="muted">{showDay(date, today)}, {plural(day.visits, 'finished visit')}{day.noShows ? `, ${plural(day.noShows, 'no-show')}` : ''}</Text>
+          {lines.map(([name, paise], i) => (
+            <Row key={name}><Fill><Text tone={i ? 'muted' : 'body'}>{name}</Text></Fill>{i ? <Strong>{rupees(paise)}</Strong> : <Text size="title">{rupees(paise)}</Text>}</Row>
+          ))}
+        </Box>
+      )}
       <Card title="Your balance">
-        <Strong>{balance.data ? rupees(balance.data.balancePaise) : '…'}</Strong>
+        <Text size="title">{balance.data ? rupees(balance.data.balancePaise) : '…'}</Text>
         <Text size="caption" tone="muted">Online payments less commission, for all your salons. Below zero is commission you still owe for visits paid at the salon.</Text>
       </Card>
-      <Box><DayStepper date={date} onChange={setDate} today={today} /></Box>
-      {isLoading ? <Loading /> : error && !day ? <Failed error={error} onRetry={() => void reload()} /> : lines && (
-        <Card title={showDay(date, today)}>
-          {lines.map(([name, paise]) => <Row key={name}><Fill><Text>{name}</Text></Fill><Strong>{rupees(paise)}</Strong></Row>)}
-          <Text tone="muted">{plural(day.visits, 'finished visit')} · {plural(day.noShows, 'no-show')}</Text>
-        </Card>
-      )}
     </Page>
   )
 }
@@ -194,6 +203,11 @@ export function ReviewsPage({ salon, onBack }: { salon: OwnedSalonDto; onBack: (
   const { data, error, reload } = useLoad(load)
   return (
     <Page onBack={onBack} title="Reviews">
+      {data && salon.ratingCount > 0 && (
+        <Box>
+          <Row><Text size="title">{salon.rating.toFixed(1)}</Text><Stars size={18} value={salon.rating} /><Fill><Text tone="muted">{plural(salon.ratingCount, 'rating')}</Text></Fill></Row>
+        </Box>
+      )}
       {!data ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : !data.length ? <Empty icon={Star}>No reviews yet. Customers can rate a visit once it is finished.</Empty> : null}
       {data?.map((review) => (
         <Box key={review.id}>

@@ -2,6 +2,7 @@ import { beautyAdmin } from '../modules/beauty/admin'
 import { fitnessAdmin } from '../modules/fitness/admin'
 import { foodAdmin } from '../modules/food/admin'
 import { groceryAdmin } from '../modules/grocery/admin'
+import { homeServicesAdmin } from '../modules/home-services/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
 import { petCareAdmin } from '../modules/pet-care/admin'
 import { basicAdmins } from './basicModules'
@@ -15,6 +16,7 @@ export const moduleAdmins: Record<string, ModuleAdmin> = {
   [foodAdmin.id]: foodAdmin,
   [fitnessAdmin.id]: fitnessAdmin,
   [groceryAdmin.id]: groceryAdmin,
+  [homeServicesAdmin.id]: homeServicesAdmin,
   [mobilityAdmin.id]: mobilityAdmin,
   [petCareAdmin.id]: petCareAdmin,
 }

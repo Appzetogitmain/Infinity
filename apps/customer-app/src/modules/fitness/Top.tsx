@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   where: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 5, maxWidth: '100%' },
   place: { ...letters.line, color: v.teal, flexShrink: 1 },
   search: { alignItems: 'center', backgroundColor: v.field, borderRadius: 16, flexDirection: 'row', gap: 10, height: 50, marginHorizontal: 16, paddingHorizontal: 14 },
-  input: { ...letters.search, color: v.text, flex: 1, height: 50, padding: 0 },
+  input: { ...letters.search, color: v.text, flex: 1, height: 50, minWidth: 0, padding: 0 },
   rule: { backgroundColor: '#C9CDD3', height: 24, width: 1 },
   dot: { backgroundColor: v.teal, borderRadius: 4, height: 8, position: 'absolute', right: -2, top: -2, width: 8 },
 })

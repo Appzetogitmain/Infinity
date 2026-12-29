@@ -29,6 +29,9 @@ import { themes } from './theme'
 import type { ThemeName } from './theme'
 import { Button, Icon, Label, color, theme, themed, tone } from './ui'
 import { WalletScreen } from './WalletScreen'
+import { rupees } from './kit/format'
+import { fetchWallet } from './kit/pay'
+import { useLoad } from './kit/useLoad'
 
 type Page = 'about' | 'edit' | 'language' | 'location' | 'notifications' | 'offers' | 'orders' | 'privacy' | 'terms' | 'wallet'
 
@@ -88,7 +91,11 @@ export function ProfileScreen({
     if (name === 'notifications') onNotifications(event)
     else setPage({ name, from: { x: pageX, y: pageY } })
   }
-  const closePage = () => setPage(undefined)
+  const wallet = useLoad(fetchWallet)
+  const closePage = () => {
+    setPage(undefined)
+    void wallet.reload() // money may have been added
+  }
 
   return (
     <>
@@ -121,7 +128,7 @@ export function ProfileScreen({
                     icon={require('./images/wallet.png')}
                     label="My Wallet"
                     onPress={(event) => open('wallet', event)}
-                    value="₹0"
+                    value={wallet.data ? rupees(wallet.data.balancePaise) : '…'}
                   />
                   <Tile
                     icon={require('./images/coupon.png')}

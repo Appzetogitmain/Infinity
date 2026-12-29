@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { foodCustomerSchema, foodOrderSchema, foodReportSchema, foodSettingsSchema, menuSchema, quoteSchema } from '@contracts/food'
 import { adminDiningSchema, diningPlaceSchema, tableBookingSchema, tableTimeSchema } from '@contracts/food/dining'
@@ -12,12 +12,20 @@ import { markPaid } from '@/core/payments/payments'
 import { cancelUnanswered } from '../orders.service'
 import { indianDay } from '../withdrawals'
 
+// These tests ask more often than one address may in a minute.
+vi.mock('@/middleware/rateLimiter', () => {
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next()
+  return { apiLimiter: pass, loginLimiter: pass }
+})
+
 type Auth = { Authorization: string }
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
 const call = (method: Method, path: string, auth?: Auth, body?: object) => {
   const sent = request(app)[method](`/api/v1/food${path}`).set(auth ?? {})
   return body ? sent.send(body) : sent
 }
+/** The wallet is one for all modules, so it is not under /food. */
+const wallets = (path: string, auth: Auth) => request(app).get(`/api/v1${path}`).set(auth)
 const expiresAt = new Date(Date.now() + 3_600_000)
 
 async function signIn(role: string): Promise<Auth & { id: string }> {
@@ -170,6 +178,27 @@ describe('food', () => {
     await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(200)
     expect((await quote()).lines[0]!.pricePaise).toBe(30_000)
     await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(409)
+  })
+
+  it('takes the money from the wallet and gives it back when the order is cancelled', async () => {
+    const eater = await signIn('customer')
+    const balance = async () => (await wallets('/wallet', only(eater)).expect(200)).body.data.balancePaise as number
+    const byWallet = () => place(only(eater), { paymentMethod: 'wallet' })
+    expect((await byWallet()).body.code).toBe('BALANCE_TOO_LOW')
+
+    await request(app).post(`/api/v1/admin/wallets/${eater.id}/adjustments`).set(admin).set('Idempotency-Key', randomUUID())
+      .send({ amountPaise: 100_000, note: 'Test money' }).expect(201)
+    const order = foodOrderSchema.parse((await byWallet()).body.data)
+    expect(order).toMatchObject({ paymentMethod: 'wallet', paymentStatus: 'paid' })
+    expect(await balance()).toBe(100_000 - order.bill.totalPaise)
+
+    const cancelled = await call('post', `/orders/${order.id}/cancel`, only(eater), {}).expect(200)
+    expect(cancelled.body.data.paymentStatus).toBe('refunded')
+    expect(await balance()).toBe(100_000)
+
+    const { phone } = await db.account.findUniqueOrThrow({ where: { id: eater.id } })
+    const listed = await wallets(`/admin/wallets?search=${phone}`, admin).expect(200)
+    expect(listed.body.data).toMatchObject({ total: 1, rows: [{ id: eater.id, balancePaise: 100_000 }] })
   })
 
   it('delivers an order from the cart to the door and splits the money', async () => {

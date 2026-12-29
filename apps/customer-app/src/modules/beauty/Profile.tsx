@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { Header, Icon, Label, Press, Words, box, color, icons, text } from './parts'
+import { Header, Icon, Press, Words, box, color, icons, text } from './parts'
 import { useBeauty } from './store'
 
 /** What belongs to this customer in Beauty. The name and phone are changed in the profile of the app. */
@@ -27,10 +27,10 @@ export function ProfilePage() {
             <Press key={title} onPress={onPress} style={styles.row}>
               <View style={styles.icon}><Icon size={18} source={icon} tint={color.brand} /></View>
               <View style={box.fill}>
-                <Label style={text.strong}>{title}</Label>
-                <Label style={text.small}>{note}</Label>
+                <Words style={text.strong}>{title}</Words>
+                <Words style={text.small}>{note}</Words>
               </View>
-              <Label style={styles.arrow}>→</Label>
+              <View style={styles.forward}><Icon size={16} source={icons.chevron} tint={color.sub} /></View>
             </Press>
           ))}
         </View>
@@ -42,7 +42,7 @@ export function ProfilePage() {
 const styles = StyleSheet.create({
   face: { alignItems: 'center', backgroundColor: color.brand, borderRadius: 26, height: 52, justifyContent: 'center', width: 52 },
   list: { gap: 0, paddingVertical: 4 },
-  row: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 60 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 60, paddingVertical: 8 },
   icon: { alignItems: 'center', backgroundColor: color.tint, borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
-  arrow: { color: color.sub, fontSize: 16 },
+  forward: { transform: [{ rotate: '-90deg' }] },
 })

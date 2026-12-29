@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
 import { b2bCategorySchema, b2bHomeSchema } from '@shared/contracts/b2b'
@@ -7,6 +7,7 @@ import type { B2bCategory, B2bHome, B2bHomeSection } from '@shared/contracts/b2b
 import { api } from '../../api'
 import { useLoad } from '../../kit/useLoad'
 import { Arrow, Banners, Btn, Failed, Header, Icon, IconButton, Label, Notice, Photo, Press, ProductCard, ProductGrid, Rail, SectionHead, SkeletonList, Stars, Words, box, color, icons, text } from './parts'
+import { categoryPictures } from './pictures'
 import { useB2b } from './store'
 
 /** Keeps the last card above the bar at the bottom. */
@@ -145,13 +146,21 @@ function Section({ name, title, data }: { name: B2bHomeSection; title: string; d
   }
 }
 
+/** The admin's picture, else the app's own picture for this name, else the first letter. */
+function CategoryPicture({ name, image }: Pick<B2bCategory, 'name' | 'image'>) {
+  const own = categoryPictures[name.trim().toLowerCase()]
+  if (image) return <Photo style={styles.circle} uri={image} />
+  if (own) return <Image source={own} style={styles.circle} />
+  return <View style={[styles.circle, styles.letter]}><Label style={styles.letterText}>{name.slice(0, 1)}</Label></View>
+}
+
 function CategoryGrid({ categories }: { categories: B2bCategory[] }) {
   const { open } = useB2b()
   return (
     <View style={styles.categories}>
       {categories.map(({ id, name, image }) => (
         <Press key={id} onPress={() => open({ category: id, name: 'products', title: name })} style={styles.category}>
-          {image ? <Photo style={styles.circle} uri={image} /> : <View style={[styles.circle, styles.letter]}><Label style={styles.letterText}>{name.slice(0, 1)}</Label></View>}
+          <CategoryPicture image={image} name={name} />
           <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.categoryName}>{name}</Label>
         </Press>
       ))}

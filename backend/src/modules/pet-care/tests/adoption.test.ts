@@ -503,6 +503,13 @@ describe('the handover', () => {
       ['medicine', 'Known illnesses', 'Limps a little on cold days', 'Kind Paws'], ['vaccination', 'Rabies', '', 'Kind Paws'],
     ])
   })
+  it('takes over the coat that the shelter wrote', async () => {
+    const coatOf = async (change: object) => {
+      const { petId } = await mine('asha', await adopted(await listed(change)))
+      return petSchema.array().parse((await call('asha', 'get', '/pets')).data).find(({ id }) => id === petId)!.coat
+    }
+    expect(await coatOf({ coat: 'long' })).toBe('long')
+  })
   it('changes nothing when the adopter has too many pets', async () => {
     const listing = await listed()
     const other = await met(listing, 'ravi')

@@ -130,7 +130,7 @@ function Review({
       </div>
 
       <ActionError error={error} />
-      <Answer status={status} busy={busy} onAnswer={answer} />
+      <Answer status={status} busy={busy} unchecked={documents.filter(({ document }) => document?.status === 'pending').length} onAnswer={answer} />
     </div>
   )
 }
@@ -222,7 +222,18 @@ function Paper({
 }
 
 /** The answer on the whole application. */
-function Answer({ status, busy, onAnswer }: { status: ApplicationStatus; busy: boolean; onAnswer: (answer: Decision) => void }) {
+function Answer({
+  status,
+  busy,
+  unchecked,
+  onAnswer,
+}: {
+  status: ApplicationStatus
+  busy: boolean
+  /** Papers that nobody has answered yet. The partner is approved after them. */
+  unchecked: number
+  onAnswer: (answer: Decision) => void
+}) {
   const [reason, setReason] = useState<string>()
 
   if (status !== 'pending' && status !== 'approved') {
@@ -230,10 +241,15 @@ function Answer({ status, busy, onAnswer }: { status: ApplicationStatus; busy: b
   }
   return (
     <div className="space-y-3 border-t border-slate-200 pt-4">
+      {status === 'pending' && unchecked > 0 && (
+        <p className="text-sm text-slate-500">
+          Look at each document and approve it first. {unchecked} {unchecked === 1 ? 'is' : 'are'} still waiting.
+        </p>
+      )}
       {reason === undefined ? (
         <div className="flex flex-wrap gap-3">
           {status === 'pending' && (
-            <button type="button" disabled={busy} className={`${rowButton} bg-emerald-600`} onClick={() => onAnswer({ decision: 'approve' })}>
+            <button type="button" disabled={busy || unchecked > 0} className={`${rowButton} bg-emerald-600`} onClick={() => onAnswer({ decision: 'approve' })}>
               Approve partner
             </button>
           )}

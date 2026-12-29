@@ -11,7 +11,7 @@ import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { addDays, plusMinutes, today } from './days'
+import { addDays, EARLY_MINUTES, isTooEarly, plusMinutes, today } from './days'
 import { cancelRefund, heldOf, walkTotal } from './money'
 import { stepNotice } from './notices'
 import { isLive, nextWalkStates, payableWalk, walkFlow as flow, type Actor } from './pet-care.flow'
@@ -250,6 +250,7 @@ const mustBe = (row: WalkRow, ...allowed: WalkState[]) => {
 export async function receive(actorId: string, providerId: string, id: string, { code, photo }: z.infer<typeof receivePetSchema>) {
   const row = await find(id, { providerId })
   mustBe(row, 'assigned')
+  if (isTooEarly(row.startsAt)) throw ApiError.conflict(`You can start from ${EARLY_MINUTES} minutes before the agreed time.`, 'TOO_EARLY')
   await checkCode(row, 'start', code)
   await move({ id, to: 'pet_received', actor: 'partner', actorId, save: async () => ({ receivedAt: new Date(), startPhoto: photo }) })
   return getForWalker(providerId, id)

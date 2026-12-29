@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanNumber, defaultDocumentLists, documentListsSchema, numberProblem, partnerServices, rulesFor } from '@contracts/partners'
-import { askedOf, isLocked, missingPapers, offersOf, partsOf, storedPath, uploadProblems } from './partner-rules'
+import { askedOf, isLocked, missingPapers, offersOf, partsOf, storedPath, uncheckedPapers, uploadProblems } from './partner-rules'
 
 const now = new Date('2026-12-26T06:00:00Z')
 const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2])
@@ -36,6 +36,13 @@ describe('what must be there before it is sent', () => {
     expect(missingPapers(defaultDocumentLists, 'restaurant', papers, now)).toHaveProperty('fssai')
     const refused = [...common.slice(1), sent('pan', { status: 'rejected' }), sent('fssai')]
     expect(missingPapers(defaultDocumentLists, 'restaurant', refused, now)).toHaveProperty('pan')
+  })
+
+  it('names the papers that nobody has looked at, and only those of this service', () => {
+    const papers = [sent('pan'), sent('aadhaar', { status: 'approved' }), sent('bank_proof', { status: 'rejected' }), sent('fssai')]
+    expect(uncheckedPapers(defaultDocumentLists, 'restaurant', papers)).toHaveLength(2)
+    expect(uncheckedPapers(defaultDocumentLists, 'laundry', papers)).toHaveLength(1)
+    expect(uncheckedPapers(defaultDocumentLists, 'laundry', [sent('pan', { status: 'approved' })])).toEqual([])
   })
 })
 

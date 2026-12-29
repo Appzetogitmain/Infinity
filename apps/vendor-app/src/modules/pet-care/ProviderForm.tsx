@@ -12,7 +12,7 @@ import { locate } from '../../location'
 import type { Prefill } from '../../signup/model'
 import { Box, Button, Choices, Fill, Input, Page, Row, Strong, Text, Thumb, Toggle } from '../../ui'
 import { messageOf, useBusy } from '../../useLoad'
-import { dayInForm, inForm, maskDate, toCount, toDay, toList, toPaise } from './model'
+import { dayInForm, inForm, maskDate, toCount, toDay, toList, toPaise, worksOf } from './model'
 import { canPickFile, pickFile, sendFile } from './upload'
 
 const workOptions = works.map((work) => [work, workNames[work]] as const)
@@ -60,7 +60,7 @@ export function ProviderForm({ phone, ownerName, prefill, provider, onDone, onBa
     vetName: provider?.vetName ?? '',
     visitFeePaise: inForm(provider?.visitFeePaise ?? 0),
   })
-  const [does, setDoes] = useState<Work[]>(provider?.works ?? [])
+  const [does, setDoes] = useState<Work[]>(provider?.works ?? worksOf(prefill?.offers ?? []))
   const [animals, setAnimals] = useState<Species[]>(provider?.species ?? ['dog'])
   const [helpsWith, setHelpsWith] = useState<Concern[]>(provider?.concerns ?? [])
   const [takesAggressive, setTakesAggressive] = useState(provider?.takesAggressive ?? false)

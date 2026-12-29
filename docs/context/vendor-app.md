@@ -56,6 +56,7 @@
 
 ## Log
 
+- 2026-12-29, pet care testing: Pet Care uses the offers of the sign-up (`prefill.offers`) to choose the works. A new offer in `serviceOffers` needs its line in `worksOf`; a test fails without it.
 - 2026-12-28, ratneshranve: Fitness opens while its sign-up is under review (`opensEarly` in `src/signup/model.ts`), so the partner waits once. "My services" shows papers that were sent back also for a business that is filled in already (`shownState`), and `prefill` has the ticked `offers`. Other services work as before.
 - 2026-12-28, shubhamjamliya: Food orders paid from the wallet show "Paid from wallet".
 - 2026-12-28, harsh: Home Service has credits and subscription, a training test, helpers, time away, messages and an emergency button. Compiled and tested in parts; not seen on a phone.

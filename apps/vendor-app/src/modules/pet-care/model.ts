@@ -1,4 +1,4 @@
-import type { BookingState, PetDto, Place, RefusalReason, WalkState, incidentKinds, walkEventKinds } from '@shared/contracts/pet-care'
+import type { BookingState, PetDto, Place, RefusalReason, WalkState, Work, incidentKinds, walkEventKinds } from '@shared/contracts/pet-care'
 import type { Appetite, Energy, StayKind, StayState } from '@shared/contracts/pet-care/stays'
 import type { DocumentKind, OwnedProviderDto } from '@shared/contracts/pet-care/partner'
 
@@ -7,6 +7,13 @@ export const toPaise = (text: string) => (/^\d{1,5}(\.\d{1,2})?$/.test(text.trim
 export const inForm = (paise: number) => String(paise / 100)
 /** Digits only. Undefined when it is not a whole number. */
 export const toCount = (text: string) => (/^\d{1,3}$/.test(text.trim()) ? Number(text) : undefined)
+
+/** The words of the sign-up (`serviceOffers`) and the work each one means here. */
+const workOfOffer: Record<string, Work> = {
+  Adoption: 'adoption', Boarding: 'boarding', Daycare: 'daycare', 'Food and accessories': 'shop', Grooming: 'grooming', Insurance: 'insurance', Livestock: 'livestock',
+  'Pet photography': 'photography', 'Pet sitting': 'sitting', 'Pet transport': 'transport', Training: 'training', Veterinary: 'veterinary', Walking: 'walking',
+}
+export const worksOf = (offers: readonly string[]) => offers.flatMap((offer) => workOfOffer[offer] ?? [])
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** A day is "2026-12-24", always a day in India, which is 5:30 ahead of UTC all year. */

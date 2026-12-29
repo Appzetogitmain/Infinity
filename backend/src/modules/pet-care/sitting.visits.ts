@@ -4,11 +4,11 @@ import { recordAudit } from '@/core/audit/audit'
 import { metersBetween } from '@/core/location/geo'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { plusMinutes } from './days'
+import { EARLY_MINUTES, isTooEarly, plusMinutes } from './days'
 import { tellCustomer } from './notices'
 import { readSealed } from './pets.service'
 import { getSettings } from './settings.service'
-import { EARLY_MINUTES, NEAR_METERS } from './sitting.rules'
+import { NEAR_METERS } from './sitting.rules'
 import { find, findOwn, getForPartner, getSitting, lock, move, mustBe, newCode, startCare, stillMine, type Tx } from './sitting.service'
 import { needsCode, sittingStatus, ticksOf, type SittingRow } from './sitting.view'
 
@@ -28,7 +28,7 @@ type Visit = SittingRow['visits'][number]
 function mustBeTime({ startsAt, endsAt, state }: Visit) {
   const now = new Date()
   if (state !== 'planned') throw ApiError.conflict('This visit was already begun or ended.', 'INVALID_TRANSITION')
-  if (now < plusMinutes(startsAt, -EARLY_MINUTES)) throw ApiError.conflict(`You can check in from ${EARLY_MINUTES} minutes before the visit.`, 'TOO_EARLY')
+  if (isTooEarly(startsAt, now)) throw ApiError.conflict(`You can check in from ${EARLY_MINUTES} minutes before the visit.`, 'TOO_EARLY')
   if (now >= endsAt) throw ApiError.conflict('The time of this visit is over.', 'OVER')
 }
 

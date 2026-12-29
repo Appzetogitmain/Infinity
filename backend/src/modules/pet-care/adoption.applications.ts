@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
-import type { AdminApplicationDto, AnswerMeeting, ApplicationDto, ApplicationState, ApplyToAdopt, PlanMeeting, SignAgreement } from '@contracts/pet-care/adoption'
+import { isHairless } from '@contracts/pet-care'
+import type { AdminApplicationDto, AdoptionAnimal, AnswerMeeting, ApplicationDto, ApplicationState, ApplyToAdopt, PlanMeeting, SignAgreement } from '@contracts/pet-care/adoption'
 import { MAX_QUESTIONS, openApplicationStates } from '@contracts/pet-care/adoption'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -235,20 +236,22 @@ export async function handOver(providerId: string, actorId: string, id: string, 
     if (row.listing.nextId) await tx.petAdoptionVersion.update({ where: { id: row.listing.nextId }, data: { state: 'replaced' } })
     await tx.petAdoptionListing.update({ where: { id: row.listingId }, data: { status: 'adopted', isReserved: false, nextId: null } })
     await noteListing(tx, row.listingId, { ...by, from: 'open', to: 'adopted' })
-  }, ['Welcome home', 'Your new pet is in the app now, with its papers.'])
+  }, ['Welcome home', 'Your new pet is in the app now, with its papers. Please look through its profile.'])
   tellEnded(ended)
   return done
 }
+
+/** Animals that were listed before shelters were asked get "short", like every new profile, and the adopter is told to look. */
+const coatOf = (kind: AdoptionAnimal['species'], coat: AdoptionAnimal['coat']) => (isHairless(kind) ? 'none' : (coat ?? 'short'))
 
 /** The profile the adopter goes on with, as pets.service.ts would save it, with what the shelter knows about its health. */
 async function createPet(tx: Tx, { customerId, providerId, listing }: ApplicationRow) {
   if ((await tx.petProfile.count({ where: { ownerId: customerId, isArchived: false } })) >= MAX_PETS) {
     throw ApiError.conflict(`The applicant has ${MAX_PETS} pets in the app already. One has to be removed there first.`, 'TOO_MANY_PETS')
   }
-  const { name, species, breed, sex, birthMonth, size, temperament, behaviourNote, photos, vaccinations, illnesses, specialNeeds } = animalOf(listing.live!)
-  const coat = ['bird', 'fish'].includes(species) ? 'none' : 'short'
+  const { name, species, breed, sex, birthMonth, size, coat, temperament, behaviourNote, photos, vaccinations, illnesses, specialNeeds } = animalOf(listing.live!)
   const pet = await tx.petProfile.create({
-    data: { ownerId: customerId, name, species, breed, sex, birthDate: dateOf(`${birthMonth}-01`), size, coat, temperament, behaviourNote, photo: photos[0] ?? '' },
+    data: { ownerId: customerId, name, species, breed, sex, birthDate: dateOf(`${birthMonth}-01`), size, coat: coatOf(species, coat), temperament, behaviourNote, photo: photos[0] ?? '' },
   })
   const from = { petId: pet.id, providerId }
   const notes = [['Known illnesses', illnesses], ['Special needs', specialNeeds]] as const

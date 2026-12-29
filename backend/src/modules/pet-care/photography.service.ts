@@ -13,7 +13,7 @@ import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { addDays, dateOf, plusMinutes, today } from './days'
+import { addDays, dateOf, EARLY_MINUTES, isTooEarly, plusMinutes, today } from './days'
 import { moment, stepNotice, tellCustomer } from './notices'
 import { bookingFlow as flow, type Actor } from './pet-care.flow'
 import { agreed, freeStarts, openPackage, type NewTime } from './photography.catalog'
@@ -276,11 +276,11 @@ export async function start(actorId: string, providerId: string, id: string, { c
   const found = await find(id, { providerId })
   if (!isWaiting(statusOf(found), found)) throw notNow()
   if (dueNow(found)) throw ApiError.conflict('The owner has not paid the advance yet.', 'NOT_PAID')
-  if (today(found.startsAt) > today()) throw ApiError.conflict('This session is on another day.', 'TOO_EARLY')
+  if (isTooEarly(found.startsAt)) throw ApiError.conflict(`You can start from ${EARLY_MINUTES} minutes before the agreed time.`, 'TOO_EARLY')
   await checkCode(id, code)
   const arrive = async (row: ShootRow): Promise<Data> => {
     // The owner may have moved the date or cancelled while the code was typed.
-    if (!isWaiting(statusOf(row), row) || dueNow(row) || today(row.startsAt) > today()) throw notNow()
+    if (!isWaiting(statusOf(row), row) || dueNow(row) || isTooEarly(row.startsAt)) throw notNow()
     return { arrivedAt: new Date(), deliverBy: dateOf(addDays(today(), termsOf(row).deliveryDays)) }
   }
   if (found.isRepeat) {

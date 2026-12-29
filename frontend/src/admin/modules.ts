@@ -5,6 +5,7 @@ import { groceryAdmin } from '../modules/grocery/admin'
 import { homeServicesAdmin } from '../modules/home-services/admin'
 import { mobilityAdmin } from '../modules/mobility/admin'
 import { petCareAdmin } from '../modules/pet-care/admin'
+import { warehousingAdmin } from '../modules/warehousing/admin'
 import { basicAdmins } from './basicModules'
 import type { ModuleAdmin } from './moduleAdmin'
 
@@ -19,6 +20,7 @@ export const moduleAdmins: Record<string, ModuleAdmin> = {
   [homeServicesAdmin.id]: homeServicesAdmin,
   [mobilityAdmin.id]: mobilityAdmin,
   [petCareAdmin.id]: petCareAdmin,
+  [warehousingAdmin.id]: warehousingAdmin,
 }
 
 export const pathOf = (id: string, slug: string) => `/admin/modules/${id}${slug ? `/${slug}` : ''}`

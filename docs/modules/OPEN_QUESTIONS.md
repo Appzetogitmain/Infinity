@@ -114,8 +114,11 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M09: Warehousing & Fulfilment
 
-- [ ] Is WMS functionality needed in MVP or only order-level tracking?
-- [ ] Warehouse operator (our own staff vs partner warehouses) affects roles and permissions.
+- [x] Is WMS functionality needed in MVP or only order-level tracking?
+  - 2026-12-29, the developer: a full warehouse system, with receiving, bins, stock, picking, packing and dispatch. **The PM still has to approve this.**
+- [x] Warehouse operator (our own staff vs partner warehouses) affects roles and permissions.
+  - 2026-12-29, the developer: both. A partner warehouse has an owner. A warehouse of Infinity has none and is run by its managers. **The PM still has to approve this.**
+- [ ] Partners cannot withdraw their Infinity balance. How does a seller get a returned deposit to the bank? Today it can only pay the next deposit.
 
 ## M10: B2B Procurement
 

@@ -7,6 +7,7 @@ import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
 import { HomeServicesPartner } from './modules/home-services'
 import { PetCarePartner } from './modules/pet-care'
+import { WarehousePartner } from './modules/warehousing'
 import type { Prefill } from './signup/model'
 
 /** Every kind of partner: the services of the shared contract, so the server and the app have one list. */
@@ -35,4 +36,5 @@ export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerMo
   seller: GroceryPartner,
   beauty: BeautyPartner,
   'home-services': HomeServicesPartner,
+  warehousing: WarehousePartner,
 }

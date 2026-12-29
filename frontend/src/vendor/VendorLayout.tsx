@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { LogOut, Menu, X, type LucideIcon } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { LayoutGrid, LogOut, Menu, X, type LucideIcon } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
 import { signOut, useVendor } from './session'
 
 export type VendorPage = { to: string; label: string; icon: LucideIcon }
@@ -45,6 +45,9 @@ export function VendorLayout({ pages, business, title, top, children }: { pages:
         <div className="border-t border-white/10 p-4 text-sm">
           <p className="truncate font-medium text-white">{account?.name || 'Partner'}</p>
           <p className="text-xs text-slate-400">+91 {account?.phone}</p>
+          <Link to="/vendor/businesses" className="mt-3 flex items-center gap-2 text-slate-300 hover:text-white">
+            <LayoutGrid className="size-4" /> All businesses
+          </Link>
           <button type="button" onClick={() => void signOut()} className="mt-3 flex items-center gap-2 text-slate-300 hover:text-white">
             <LogOut className="size-4" /> Log out
           </button>

@@ -7,6 +7,7 @@ import { cancelUnanswered as cancelUnansweredGrocery } from '../modules/grocery/
 import { sweep } from '../modules/mobility/dispatch.service'
 import { releaseUnpaidRentals } from '../modules/mobility/rental.service'
 import { keepTimeLimits } from '../modules/pet-care/time-limits'
+import { sweep as sweepWarehousing } from '../modules/warehousing/sweep'
 
 /** Background jobs by name. Core and modules add theirs here in Milestone 1. */
 export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
@@ -19,6 +20,7 @@ export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
   'beauty.sweep': sweepVisits,
   'pet-care.time-limits': keepTimeLimits,
   'beauty.sweep-sales': sweepSales,
+  'warehousing.sweep': sweepWarehousing,
 }
 
 /** Jobs that repeat, with the time between two runs in milliseconds. */
@@ -31,6 +33,7 @@ export const schedules: Record<string, number> = {
   'beauty.sweep': 60_000,
   'pet-care.time-limits': 60_000,
   'beauty.sweep-sales': 60_000,
+  'warehousing.sweep': 60_000,
 }
 
 export const JOB_QUEUE = 'infinity-jobs'

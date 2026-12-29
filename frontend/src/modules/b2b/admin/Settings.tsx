@@ -35,6 +35,25 @@ function Form({ settings }: { settings: B2bSettings }) {
     change({ sections })
   }
   const edit = (index: number, patch: Partial<B2bSettings['sections'][number]>) => change({ sections: form.sections.map((s, i) => (i === index ? { ...s, ...patch } : s)) })
+  const word = (label: string, key: 'title' | 'subtitle' | 'searchHint' | 'bannerButton' | 'rfqText' | 'rfqButton', max: number, note?: string) => (
+    <Field label={label} note={note}>
+      <input className={box} maxLength={max} value={form.texts[key]} onChange={(e) => change({ texts: { ...form.texts, [key]: e.target.value } })} />
+    </Field>
+  )
+  const trust = (label: string, at: 0 | 1 | 2) => (
+    <Field label={label}>
+      <input
+        className={box}
+        maxLength={24}
+        value={form.texts.trust[at]}
+        onChange={(e) => {
+          const next: B2bSettings['texts']['trust'] = [...form.texts.trust]
+          next[at] = e.target.value
+          change({ texts: { ...form.texts, trust: next } })
+        }}
+      />
+    </Field>
+  )
   const store = () =>
     void run(async () => {
       setForm(await api('/settings', b2bSettingsSchema, { method: 'PUT', body: form }))
@@ -52,6 +71,21 @@ function Form({ settings }: { settings: B2bSettings }) {
               <Switch on={section.isShown} label={`${section.title} is shown`} onChange={(isShown) => edit(i, { isShown })} />
             </div>
           ))}
+        </div>
+      </Panel>
+      <Panel title="Words on the home page" note="Leave one empty to hide it. The title and the quotation button need a text.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {word('Title', 'title', 40)}
+          {word('Line under the title', 'subtitle', 80)}
+          {word('Hint in the search box', 'searchHint', 60)}
+          {word('Button on banners', 'bannerButton', 20, 'Shown on banners that open a category.')}
+          {word('Text about quotations', 'rfqText', 200)}
+          {word('Quotation button', 'rfqButton', 30)}
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {trust('Label with the shield', 0)}
+          {trust('Label with the receipt', 1)}
+          {trust('Label with the coupon', 2)}
         </div>
       </Panel>
       <Panel title="Approval">

@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { b2bAdminOrderSchema, b2bDashboardSchema, b2bEarningsSchema, b2bHomeSchema, b2bOrderSchema, b2bProductPageSchema, b2bRfqSchema, b2bSettingsSchema, b2bSupplierMeSchema, b2bSupplierRfqSchema } from '@contracts/b2b'
+import { b2bAdminOrderSchema, b2bDashboardSchema, b2bEarningsSchema, b2bHomeSchema, b2bOrderSchema, b2bProductPageSchema, b2bRfqSchema, b2bSettingsSchema, b2bStartTexts, b2bSupplierMeSchema, b2bSupplierRfqSchema } from '@contracts/b2b'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -71,7 +71,7 @@ beforeAll(async () => {
   buyer = await login('customer')
   supplier = await newSupplier('Test Mills')
   other = await newSupplier('Other Mills')
-  await call('put', '/admin/settings', admin, { ...b2bSettingsSchema.parse({}), bankTransferEnabled: true, bankDetails: 'Test Bank, account 000' }).expect(200)
+  await call('put', '/admin/settings', admin, { ...b2bSettingsSchema.parse({}), bankTransferEnabled: true, bankDetails: 'Test Bank, account 000', texts: { ...b2bStartTexts, title: 'Bulk Market' } }).expect(200)
   categoryId = (await call('post', '/admin/categories', admin, { name: `Grain ${randomUUID().slice(0, 8)}` }).expect(201)).body.data.id
   productId = (await call('post', '/partner/products', supplier, product()).expect(201)).body.data.id
 })
@@ -89,7 +89,9 @@ describe('B2B Procurement', () => {
     await call('get', `/products/${productId}`).expect(200)
     const { body } = await call('get', `/products?q=rice&category=${categoryId}`).expect(200)
     expect(b2bProductPageSchema.parse(body.data).products).toHaveLength(1)
-    expect(b2bHomeSchema.parse((await call('get', '/home').expect(200)).body.data).sections.length).toBeGreaterThan(0)
+    const home = b2bHomeSchema.parse((await call('get', '/home').expect(200)).body.data)
+    expect(home.sections.length).toBeGreaterThan(0)
+    expect(home.texts.title).toBe('Bulk Market')
     // A new price is shown at once, a new name waits again.
     const saved = await call('put', `/partner/products/${productId}`, supplier, product({ pricePaise: 5100 })).expect(200)
     expect(saved.body.data.status).toBe('approved')

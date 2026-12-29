@@ -40,6 +40,8 @@
 
 ## Log
 
+- 2026-12-29, warehousing developer: 13 more tables in `warehousing.prisma`, with the migration `20270108090000_warehousing_release_2`. It only adds, and has not run on `infinity_dev`. Money for storage invoices goes to the partner with `postEntry` (`warehousing.invoice`). Needs the head's review.
+- 2026-12-29, warehousing developer: partners can pay for an order (`/payments`, `/payments/wallet`, `/payments/confirm`) and read their balance (`GET /wallet`), for the deposit of a storage contract. They still cannot withdraw. 21 new tables in `warehousing.prisma` and three relation lines on `Order`. The migration `20270107090000_warehousing` only adds, and has not run on any database. New job `warehousing.sweep`. Needs the head's review.
 - 2026-12-29, shubhamjamliya: ways to pay are switched in one place (`core/settings/payment-modes.ts`, public `GET /payment-modes`). A new checkout must call `assertPaymentChoice` or `assertPaymentMode` when it takes an order. Needs the head's review.
 - 2026-12-29, ratneshranve: Laundry (`feature/M12-laundry`): new `laundry.prisma` with 26 tables, two relation lines on `Order` (`laundry`, `laundryPlan`), `laundry` in `deliveryServices` (captains switch it on themselves), and the job `laundry.sweep`. The migration `20270107090000_laundry` only creates tables and is **not applied to any database**. Needs the head's review.
 - 2026-12-29, shubhamjamliya: `shared/contracts/mobility`: a fare can have `rule.outstation.commission` (optional). Without it the ride commission is kept. Needs the head's review.

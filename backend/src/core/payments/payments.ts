@@ -82,16 +82,16 @@ async function payFromWallet(accountId: string, orderId: string) {
   })
 }
 
-/** Paying an order is for customers. Adding money is also for drivers, who pay what they owe from cash rides. */
+/** Customers pay their orders, and partners what they order from another business, such as storage. Adding money is also for drivers, who pay what they owe from cash rides. */
 export const paymentRoutes = Router()
-  .post('/', requireAccount('customer'), async (req, res) => {
+  .post('/', requireAccount('customer', 'partner'), async (req, res) => {
     const { orderId } = parse(payOrderSchema, req.body)
     const { id } = accountOf(res)
     const { module, status } = await ownOrder(id, orderId)
     await mustTake('online', status)
     res.status(201).json({ success: true, data: await start(id, await payableOf(module).amountDue(db, orderId), orderId) })
   })
-  .post('/wallet', requireAccount('customer'), async (req, res) => {
+  .post('/wallet', requireAccount('customer', 'partner'), async (req, res) => {
     await payFromWallet(accountOf(res).id, parse(payOrderSchema, req.body).orderId)
     res.json({ success: true, data: null })
   })
@@ -99,7 +99,7 @@ export const paymentRoutes = Router()
     const { amountPaise } = parse(topUpSchema, req.body)
     res.status(201).json({ success: true, data: await start(accountOf(res).id, amountPaise) })
   })
-  .post('/confirm', requireAccount('customer', 'driver'), async (req, res) => {
+  .post('/confirm', requireAccount('customer', 'driver', 'partner'), async (req, res) => {
     const { providerOrderId, providerPaymentId, signature } = parse(confirmPaymentSchema, req.body)
     const mine = await db.payment.findFirst({ where: { providerOrderId, accountId: accountOf(res).id } })
     if (!mine) throw ApiError.notFound('Payment')

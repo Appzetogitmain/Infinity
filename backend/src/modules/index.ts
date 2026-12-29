@@ -9,6 +9,7 @@ import { homeServicesModule } from './home-services/home-services.module'
 import { laundryModule } from './laundry/laundry.module'
 import { mobilityModule } from './mobility/mobility.module'
 import { petCareModule } from './pet-care/pet-care.module'
+import { warehousingModule } from './warehousing/warehousing.module'
 
 /** Add each new module here. Its routes appear under /api/v1/<id>. */
 export const modules: ModuleDefinition[] = [
@@ -20,6 +21,7 @@ export const modules: ModuleDefinition[] = [
   mobilityModule,
   beautyModule,
   petCareModule,
+  warehousingModule,
   // The template has no login check, so it never runs in production.
   ...(isProduction ? [] : [templateModule]),
 ]

@@ -25,6 +25,9 @@ const businesses: readonly (readonly [PartnerService, string])[] = [
   ['beauty', '/beauty/partner/salons'],
   ['laundry', '/laundry/partner/shops'],
   ['laundry', '/laundry/partner/invites'],
+  ['warehousing', '/warehousing/partner/warehouses'],
+  // Invited to work there, as in Fitness.
+  ['warehousing', '/warehousing/partner/invites'],
 ]
 
 /** Everything that decides what the partner sees: their sign-up and the businesses that already run. */

@@ -91,9 +91,9 @@ async function withdraw(accountId: string, { amountPaise, payTo }: Withdraw) {
   return wallet(accountId)
 }
 
-/** Balance and history. Only a driver can ask for the money: a customer uses it for the next ride. */
+/** Balance and history. Only a driver can ask for the money here: a customer uses it for the next ride, and a partner reads it to pay with it. */
 export const walletRoutes = Router()
-  .get('/', requireAccount('customer', 'driver'), async (_req, res) => {
+  .get('/', requireAccount('customer', 'driver', 'partner'), async (_req, res) => {
     res.json({ success: true, data: await wallet(accountOf(res).id) })
   })
   .post('/withdrawals', requireAccount('driver'), async (req, res) => {

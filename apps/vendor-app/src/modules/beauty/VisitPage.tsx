@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Linking } from 'react-native'
+import { Linking, View } from 'react-native'
 import { appointmentSchema, clientNoteSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { AppointmentDto, AppointmentItemDto, SalonStep, VisitItem } from '@shared/contracts/beauty'
 import { CalendarClock, CircleX, MapPin, NotebookPen, Phone, UserX } from 'lucide-react-native'
@@ -13,6 +13,7 @@ import { Avatar, Steps, Tile, Tiles } from './look'
 import { addDays, canBill, canPropose, dateOf, isLive, isWaiting, rupees, showDay, showTime, statusNames, statusTone, stepOf, toList, visitSteps } from './model'
 import { DayStepper, ReasonSheet, ToggleRow, useAct, useToday } from './parts'
 import { ItemPicker } from './Picker'
+import { SlideToAccept } from './Slide'
 
 type Open =
   | { name: 'decline' | 'cancel' | 'move' | 'add' | 'bill' | 'note' }
@@ -55,6 +56,7 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
     })
     // It may have changed in the meantime, for example because the customer cancelled.
     if (!worked) void reload()
+    return worked
   }
   const step = (body: SalonStep) => void send('/status', body)
   const { status } = visit
@@ -68,10 +70,10 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
 
   /** The next thing to do, always at the bottom of the screen. */
   const bar = isWaiting(visit) ? (
-    <Row>
-      <Fill><Button disabled={busy} label={status === 'requested' ? 'Decline' : 'Cancel visit'} onPress={() => setOpen({ name: status === 'requested' ? 'decline' : 'cancel' })} tone="danger" /></Fill>
-      <Fill><Button busy={busy} label={status === 'requested' ? 'Accept' : 'Accept time'} onPress={() => step({ to: 'confirmed' })} /></Fill>
-    </Row>
+    <View style={{ gap: 10 }}>
+      <SlideToAccept busy={busy} label={status === 'requested' ? 'Slide to accept' : 'Slide to accept the time'} onDone={() => send('/status', { to: 'confirmed' })} />
+      <Button disabled={busy} label={status === 'requested' ? 'Reject' : 'Cancel visit'} onPress={() => setOpen({ name: status === 'requested' ? 'decline' : 'cancel' })} tone="danger" />
+    </View>
   ) : status === 'confirmed' && isToday ? (
     <Button busy={busy} label={address ? 'I am on the way' : 'Customer has arrived'} onPress={() => step({ to: address ? 'on_the_way' : 'checked_in' })} />
   ) : status === 'on_the_way' ? (
@@ -87,7 +89,7 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
     if (!open) return undefined
     switch (open.name) {
       case 'decline':
-        return <ReasonSheet action="Decline" busy={busy} note="Anything already paid goes back to the customer." onClose={close} onSend={(reason) => step({ reason, to: 'declined' })} title="Decline this booking?" />
+        return <ReasonSheet action="Reject" busy={busy} note="Anything already paid goes back to the customer." onClose={close} onSend={(reason) => step({ reason, to: 'declined' })} title="Reject this booking?" />
       case 'cancel':
         return <ReasonSheet action="Cancel the visit" busy={busy} note="Anything already paid goes back to the customer." onClose={close} onSend={(reason) => step({ reason, to: 'cancelled' })} title="Cancel this visit?" />
       case 'drop':

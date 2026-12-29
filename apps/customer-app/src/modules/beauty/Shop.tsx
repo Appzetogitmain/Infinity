@@ -7,10 +7,11 @@ import type { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
-import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
+import { fetchWallet } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, kmBetween, percent, savingOf, showDay } from './model'
 import { BillCard, Button, Chip, Chips, Failed, Footer, Header, Label, Notice, Option, Photo, Press, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed, useWide } from './parts'
+import { payFirstTime } from './pay'
 import { useAction, useBeauty } from './store'
 
 const tabs = [['plans', 'Packages'], ['products', 'Products'], ['courses', 'Courses']] as const
@@ -63,12 +64,10 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
       if (sent.current.body !== asText) sent.current = { body: asText, key: newId() }
       const sale = await api('/beauty/sales', saleSchema, { body, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
       // It is kept for some minutes. A payment that is not finished can be tried again on the next page.
-      if (sale.status === 'awaiting_payment') {
-        // Packages and courses have no choice of their own: only a product order can pick the wallet.
-        const fromWallet = payBy === 'wallet' && order.kind === 'product'
-        await (fromWallet ? payFromBalance(sale.id) : payOnline(sale.id, user.phone)).catch(() => {})
-      }
-      reset({ id: sale.id, name: 'purchase' })
+      // Packages and courses have no choice of their own: only a product order can pick the wallet.
+      const way = payBy === 'wallet' && order.kind === 'product' ? 'wallet' : 'online'
+      const problem = sale.status === 'awaiting_payment' ? await payFirstTime('sales', sale.id, user.phone, way) : undefined
+      reset({ id: sale.id, name: 'purchase', problem })
     })
     if (!worked) await reload() // the price, stock or seats may have changed
   }

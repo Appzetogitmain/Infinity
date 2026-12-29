@@ -56,11 +56,14 @@
 
 ## Log
 
+- 2026-12-29, for shubhamjamliya: the browser preview (`npm run web`) asks the live server. To try routes that are not deployed, start it with `API_TARGET=http://localhost:5000`.
 - 2026-12-29, pet care testing: Pet Care uses the offers of the sign-up (`prefill.offers`) to choose the works. A new offer in `serviceOffers` needs its line in `worksOf`; a test fails without it.
 - 2026-12-28, ratneshranve: Fitness opens while its sign-up is under review (`opensEarly` in `src/signup/model.ts`), so the partner waits once. "My services" shows papers that were sent back also for a business that is filled in already (`shownState`), and `prefill` has the ticked `offers`. Other services work as before.
 - 2026-12-28, shubhamjamliya: Food orders paid from the wallet show "Paid from wallet".
 - 2026-12-28, harsh: Home Service has credits and subscription, a training test, helpers, time away, messages and an emergency button. Compiled and tested in parts; not seen on a phone.
 - 2026-12-28, harsh: the Home Service sign-up now opens a module (`src/modules/home-services`, in `partners.tsx`) once an admin approves it ([M04](modules/M04-home-services.md)). No new package. Seen in the browser preview with made-up answers, not with a real job.
+- 2026-12-29, rituRajsinghchouhan: a module can give the parts of `src/ui.tsx` its own colours and title letters with `makeSkin` and `SkinProvider`. Only Beauty does; the others look as before. `Page` has `backdrop`. A photo that cannot be loaded shows its icon (`Thumb`).
+- 2026-12-29, rituRajsinghchouhan: the Android card over other apps has "Slide to accept" and "Reject" for Beauty (`SlideToAccept.kt`, `RequestOverlay.kt`). "Reject" opens the app, which asks for the reason (`takeReject` in `src/requestCard.tsx`). A card with nothing to accept shows "View". The app needs a new build.
 - 2026-12-28, rituRajsinghchouhan: Beauty orders show home deliveries: the address, the captain, "Ask again", and "I deliver it" when no captain takes it. Seen in the browser preview with made-up answers, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: new layout for the salon side of the Vendor app, in the same colours as the rest of the app. Home is a dashboard (switch for bookings, next customer, numbers of today, shortcuts), the calendar has a week strip, and services, team and shop are lists with a floating add button. Save stays at the bottom of every form. The shared parts are in `src/modules/beauty/look.tsx`. Seen in the browser preview, not on a phone.
 - 2026-12-28, ajaypanchal761: restaurant, Dining: a paid bill says whether it was paid online, from the wallet or at the restaurant.

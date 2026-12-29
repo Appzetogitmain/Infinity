@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
+import { StyleSheet, Text as NativeText, View } from 'react-native'
 import { affectedVisitsSchema, beautyReviewSchema, ownedSalonSchema, salonDaySchema, salonUpdateSchema } from '@shared/contracts/beauty'
 import type { OwnedSalonDto } from '@shared/contracts/beauty'
 import { CalendarOff, ChartColumn, Clock, LogOut, PackageOpen, Plus, ShieldCheck, ShoppingBag, Star, Store } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Text, Thumb } from '../../ui'
-import { colors } from '../../theme'
+import { colors, fs, serif } from './skin'
 import { useLoad } from '../../useLoad'
 import { salonPath } from './data'
 import { SaveBar, WeekStrip } from './look'
@@ -30,15 +31,17 @@ export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
 }) {
   return (
     <>
-      <Box>
-        <Row>
-          <Thumb icon={Store} image={photoUrl(salon.photos[0] ?? '')} size={60} />
-          <Fill>
-            <Strong>{salon.name}</Strong>
-            <Text size="caption" tone="muted">{[salon.addressLine, salon.area, salon.city].filter(Boolean).join(', ')}</Text>
-          </Fill>
-        </Row>
-      </Box>
+      <View style={styles.salon}>
+        <View style={styles.photo}><Thumb icon={Store} image={photoUrl(salon.photos[0] ?? '')} radius={18} size={66} /></View>
+        <View style={styles.words}>
+          <NativeText numberOfLines={2} style={styles.name}>{salon.name}</NativeText>
+          <NativeText numberOfLines={2} style={styles.place}>{[salon.addressLine, salon.area, salon.city].filter(Boolean).join(', ')}</NativeText>
+          <View style={styles.rating}>
+            <Star color={colors.goldOn} fill={colors.goldOn} size={13} />
+            <NativeText style={styles.ratingText}>{salon.ratingCount ? `${salon.rating.toFixed(1)} from ${plural(salon.ratingCount, 'rating')}` : 'Not rated yet'}</NativeText>
+          </View>
+        </View>
+      </View>
       <Heading>Your business</Heading>
       <Box>
         <MenuRow icon={ChartColumn} onPress={() => onOpen('sales')} sub="Sales, commission and your balance" title="Sales by day" />
@@ -219,3 +222,13 @@ export function ReviewsPage({ salon, onBack }: { salon: OwnedSalonDto; onBack: (
     </Page>
   )
 }
+
+const styles = StyleSheet.create({
+  salon: { alignItems: 'center', backgroundColor: colors.deep, borderRadius: 24, flexDirection: 'row', gap: 14, padding: 16 },
+  photo: { borderColor: colors.goldOn, borderRadius: 21, borderWidth: 1.5, padding: 2 },
+  words: { flex: 1, gap: 4 },
+  name: { ...serif, color: colors.white, fontSize: 19 },
+  place: { color: 'rgba(255,255,255,0.78)', fontSize: fs.secondary, lineHeight: 17 },
+  rating: { alignItems: 'center', flexDirection: 'row', gap: 5 },
+  ratingText: { color: colors.goldOn, fontSize: fs.secondary, fontWeight: '700' },
+})

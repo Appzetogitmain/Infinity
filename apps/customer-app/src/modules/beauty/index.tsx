@@ -58,7 +58,7 @@ function showPage(page: Exclude<Route, { name: 'addresses' }>, isInFront: boolea
     case 'book':
       return <BookPage picks={page.picks} salon={page.salon} />
     case 'visit':
-      return <VisitPage id={page.id} isInFront={isInFront} />
+      return <VisitPage id={page.id} isInFront={isInFront} problem={page.problem} />
     case 'move':
       return <MovePage id={page.id} isLong={page.isLong} />
     case 'repair':
@@ -66,7 +66,7 @@ function showPage(page: Exclude<Route, { name: 'addresses' }>, isInFront: boolea
     case 'shop':
       return <ShopPage pick={page.pick} salon={page.salon} start={page.tab} />
     case 'purchase':
-      return <PurchasePage id={page.id} isInFront={isInFront} />
+      return <PurchasePage id={page.id} isInFront={isInFront} problem={page.problem} />
     case 'purchases':
       return <PurchasesPage isInFront={isInFront} />
     case 'market':

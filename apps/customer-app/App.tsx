@@ -193,6 +193,10 @@ export default function App() {
           from={page.from}
           onClose={() => setPage(undefined)}
           onLogout={() => void logout()}
+          onModule={(id) => {
+            setPage(undefined)
+            setModule(id)
+          }}
           onNotifications={(event) => open('notifications', event)}
           onSave={save}
           user={user}

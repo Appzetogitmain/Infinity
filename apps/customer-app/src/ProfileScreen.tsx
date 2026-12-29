@@ -19,15 +19,18 @@ import { languages } from './languages'
 import { LanguageScreen } from './LanguageScreen'
 import { privacy, terms } from './legal'
 import { LegalScreen } from './LegalScreen'
+import { LocationScreen } from './LocationScreen'
 import { FoodOrdersPage } from './modules/food'
+import { OffersScreen } from './OffersScreen'
 import { Popup } from './Popup'
 import { RevealScreen, Under, rise } from './RevealScreen'
+import type { ModuleId } from './ServiceCard'
 import { themes } from './theme'
 import type { ThemeName } from './theme'
 import { Button, Icon, Label, color, theme, themed, tone } from './ui'
 import { WalletScreen } from './WalletScreen'
 
-type Page = 'about' | 'edit' | 'language' | 'notifications' | 'orders' | 'privacy' | 'terms' | 'wallet'
+type Page = 'about' | 'edit' | 'language' | 'location' | 'notifications' | 'offers' | 'orders' | 'privacy' | 'terms' | 'wallet'
 
 type Row = {
   icon: number
@@ -43,9 +46,7 @@ const soon = (label: string) => Alert.alert(t(label), t('Coming soon.'))
 
 const activity: Row[] = [
   { icon: require('./images/orders.png'), label: 'Orders & bookings', page: 'orders' },
-  { icon: require('./images/pin.png'), label: 'Saved addresses' },
-  { icon: require('./images/card.png'), label: 'Payment methods' },
-  { icon: require('./images/coupon.png'), label: 'Coupons & offers' },
+  { icon: require('./images/pin.png'), label: 'Saved addresses', page: 'location' },
 ]
 
 const preferences: Row[] = [
@@ -64,6 +65,7 @@ export function ProfileScreen({
   from,
   onClose,
   onLogout,
+  onModule,
   onNotifications,
   onSave,
 }: {
@@ -71,6 +73,7 @@ export function ProfileScreen({
   from: { x: number; y: number }
   onClose: () => void
   onLogout: () => void
+  onModule: (id: ModuleId) => void
   onNotifications: (event: GestureResponderEvent) => void
   onSave: (user: User) => void
 }) {
@@ -121,10 +124,10 @@ export function ProfileScreen({
                     value="₹0"
                   />
                   <Tile
-                    icon={require('./images/gift.png')}
-                    label="Rewards"
-                    onPress={() => soon('Rewards')}
-                    value="Coming soon"
+                    icon={require('./images/coupon.png')}
+                    label="Coupons & offers"
+                    onPress={(event) => open('offers', event)}
+                    value="View all"
                   />
                 </View>
                 <Group onOpen={open} rows={activity} title="Your activity" />
@@ -203,6 +206,12 @@ export function ProfileScreen({
           onPick={(code) => onSave({ ...user, language: code })}
         />
       )}
+      {page?.name === 'location' && (
+        <LocationScreen from={page.from} onClose={closePage} onSave={onSave} user={user} />
+      )}
+      {page?.name === 'offers' && (
+        <OffersScreen from={page.from} onClose={closePage} onModule={onModule} />
+      )}
       {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} user={user} />}
       {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
       {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
@@ -255,7 +264,7 @@ function Tile({
         <Icon source={icon} size={20} tint={color.brand} />
       </View>
       <View style={styles.fill}>
-        <Label style={styles.tileLabel}>{label}</Label>
+        <Label numberOfLines={2} style={styles.tileLabel}>{label}</Label>
         <Label style={styles.tileValue}>{value}</Label>
       </View>
     </Pressable>
@@ -343,7 +352,6 @@ const styles = themed(() => ({
     alignItems: 'center',
     backgroundColor: color.white,
     borderRadius: 22,
-    boxShadow: `0px 6px 18px ${tone('#04403A1F')}`,
     flexDirection: 'row',
     gap: 16,
     padding: 16,

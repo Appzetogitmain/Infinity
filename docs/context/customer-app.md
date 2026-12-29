@@ -6,6 +6,7 @@
 
 - Splash with sound
 - Login by phone code, connected to the backend
+- Coupons & offers in the profile (`src/OffersScreen.tsx`): the Food coupons that work at every restaurant and the Mobility promo codes, from the server. A coupon of one restaurant shows only in its cart. Fitness has no list of codes for customers and a Grocery order takes no code yet, so theirs are not there: add them to `sources`
 - Home, profile and offline screens, and pages for services, history, wallet, notifications, about, terms and privacy
 - The street the phone is in is found at each start and shown on the home page. Food and Grocery deliver there until the customer picks another address. Mobility finds its pickup itself. The customer can also pick a place on a map or by search and save addresses (`src/LocationScreen.tsx`, `src/AddAddressScreen.tsx`)
 - Place search and addresses come from Google through our server, and from the phone when the server has no answer (`src/PlaceSearch.tsx`). The new address of Food and Grocery can be searched, and fills in street, city and pincode. Tried in the browser preview, not on a phone yet
@@ -38,6 +39,7 @@
 
 ## Log
 
+- 2026-12-28, ajaypanchal761: the profile has "Coupons & offers" next to the wallet, in place of Rewards, and no Payment methods. "Saved addresses" opens the location page (`LocationScreen`) above the profile. On the home page "Hello" is the first line and the location is below it. The new texts wait for `npm run translate`. Seen in the browser preview with stand-in answers, not on a phone yet.
 - 2026-12-28, ajaypanchal761: the clock of Food has its red on Android 12 and newer too: a theme item must be in both `values/styles.xml` and `values-v31/styles.xml`.
 - 2026-12-28, ajaypanchal761: Food, Bookings: "Pay bill" opens the booking, where the customer pays online or from the wallet and can add what is missing. My Wallet in the profile is still a placeholder that shows ₹0.00: it does not read `/wallet` yet.
 - 2026-12-28, ajaypanchal761: "Orders & bookings" in the profile opens a page (`FoodOrdersPage` of Food) with the tabs Orders and Bookings. It has only Food and Dining; other modules can add theirs. The History tab of the home page is still empty.

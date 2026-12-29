@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { beautySettingsSchema, type BeautySettings } from '@shared/contracts/beauty'
+import { CancelNumbers } from '../../../admin/cancelCard'
 import { inForm, toBps } from '../../../admin/kit'
 import { ActionError, box, button, Field, Panel, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -32,6 +33,32 @@ const numbers: Line[] = [
 const isHundredths = (name: Name) => [...percents, ...amounts].some(([one]) => one === name)
 
 const fetchSettings = () => api('/settings', beautySettingsSchema)
+
+/** On Global > Settings > Cancellation Rules. */
+export function BeautyCancellation() {
+  const state = useLoad(fetchSettings)
+  return (
+    <LoadState {...state}>
+      {(settings) => (
+        <CancelNumbers
+          title="Beauty & Spa"
+          note="Salon and home visits. A change applies to new bookings only."
+          rules={[
+            { name: 'hours', label: 'Free cancelling until (hours before)', value: settings.freeCancelHours, max: 72 },
+            { name: 'fee', label: 'Kept when cancelled late (%)', value: inForm(settings.lateFeeBps), max: 100, step: 0.01, note: 'Also when the customer does not come.' },
+          ]}
+          onSave={async (typed) =>
+            // Read again first, so what was changed on the Beauty settings page is kept.
+            api('/settings', beautySettingsSchema, {
+              method: 'PUT',
+              body: { ...(await fetchSettings()), freeCancelHours: Number(typed('hours')), lateFeeBps: toBps(typed('fee')) },
+            })
+          }
+        />
+      )}
+    </LoadState>
+  )
+}
 
 export function SettingsPage() {
   const state = useLoad(fetchSettings)

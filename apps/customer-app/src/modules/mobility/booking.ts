@@ -11,6 +11,7 @@ import type { Point } from './map'
 import type { PayWay } from './model'
 import { newKey, useTaxi } from './store'
 import { messageOf, useAction, useLoad } from './useLoad'
+import { usePaymentModes } from '../../kit/pay'
 
 /** What every booking page needs: the pickup, the prices, how to pay and the booking itself. */
 export type Trip = {
@@ -95,8 +96,10 @@ export const useBalance = () => useLoad(fetchWallet).data?.balancePaise
 /** Cash, the balance or online, as far as the vehicle takes it. */
 export function usePayWay(methods: Offered['paymentMethods'] | undefined, totalPaise: number, isCashOnly = false) {
   const balancePaise = useBalance()
+  const modes = usePaymentModes()
   const [chosen, setChosen] = useState<PayWay>('cash')
   const ways = (['cash', 'wallet', 'online'] as const).filter((way) => {
+    if (!modes[way]) return false
     if (way === 'cash') return methods?.includes('cash')
     return !isCashOnly && methods?.includes('online') && (way === 'online' || balancePaise !== undefined)
   })

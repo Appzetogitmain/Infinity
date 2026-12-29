@@ -9,7 +9,7 @@ import { ActionError, box, button, card, Field, Panel, Pill, PillTabs, plainButt
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { AskWindow, dateTime, day, History, Line, List, pickFields, placeFields, rupees, Shots, StatusPill, TextFields, today, Two, unitName, unitsOf } from '../parts'
-import { fetchBalance, partnerApi, payFromBalance, payOnline, post, sellerApi } from './api'
+import { fetchBalance, fetchModes, partnerApi, payFromBalance, payOnline, post, sellerApi } from './api'
 import { read } from './forms'
 
 /** A seller's business, finding space, and the storage contracts. */
@@ -196,6 +196,8 @@ export function ContractsPage({ account }: { account: AccountDto }) {
 export function PayDue({ account, contract, onPaid }: { account: AccountDto; contract: ContractDto; onPaid: () => Promise<unknown> }) {
   const { run, busy, error } = useAction()
   const balance = useLoad(fetchBalance)
+  const modes = useLoad(fetchModes).data
+  const canUseBalance = modes?.wallet !== false && (balance.data ?? 0) >= contract.duePaise
   if (!contract.duePaise) return null
   const pay = (work: () => Promise<unknown>) => void run(async () => {
     await work()
@@ -207,8 +209,9 @@ export function PayDue({ account, contract, onPaid }: { account: AccountDto; con
     <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
       <p className="font-semibold text-slate-900">{contract.status === 'quoted' ? `Pay the deposit of ${rupees(contract.duePaise)} to start.` : `${rupees(contract.duePaise)} is open for the storage at ${contract.warehouse.name}.`}</p>
       <div className="flex flex-wrap gap-3">
-        <button type="button" disabled={busy} className={button} onClick={() => pay(() => payOnline(contract.id, account.phone))}>{busy ? 'Please wait…' : 'Pay online'}</button>
-        {(balance.data ?? 0) >= contract.duePaise && <button type="button" disabled={busy} className={plainButton} onClick={() => pay(() => payFromBalance(contract.id))}>Pay from my balance ({rupees(balance.data ?? 0)})</button>}
+        {modes?.online !== false && <button type="button" disabled={busy} className={button} onClick={() => pay(() => payOnline(contract.id, account.phone))}>{busy ? 'Please wait…' : 'Pay online'}</button>}
+        {canUseBalance && <button type="button" disabled={busy} className={plainButton} onClick={() => pay(() => payFromBalance(contract.id))}>Pay from my balance ({rupees(balance.data ?? 0)})</button>}
+        {modes?.online === false && !canUseBalance && <p className="text-slate-600">Paying is switched off for now. Please try again later.</p>}
       </div>
       <ActionError error={error} />
     </div>

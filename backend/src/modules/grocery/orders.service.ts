@@ -39,6 +39,7 @@ import { askPartners, closeStore, closePartners, tellStore } from './push'
 import { closedReason, computeBill, distanceKm, share } from './pricing'
 import { getSettings } from './settings.service'
 import { onShelf, radiusOf } from './stores.service'
+import { assertPaymentChoice } from '@/core/settings/payment-modes'
 
 const module = 'grocery'
 const OTP_TRIES = 5
@@ -249,6 +250,7 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
     return get(customerScope(customer.id), earlier.id)
   }
 
+  await assertPaymentChoice(input.paymentMethod)
   const isCash = input.paymentMethod === 'cash'
   if (isCash && (await db.groceryCashBlock.findUnique({ where: { customerId: customer.id } }))) {
     throw ApiError.conflict('Cash on delivery is not available on this account. Please contact support.', 'CASH_BLOCKED')

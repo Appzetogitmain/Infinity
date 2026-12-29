@@ -18,6 +18,7 @@ import { advanceOf } from './rules'
 import { applyPlan, holdSessions, planEnd } from './sales.service'
 import { getSettings } from './settings.service'
 import { customerScope, getVisit, ownerScope } from './visits.view'
+import { assertPaymentChoice } from '@/core/settings/payment-modes'
 
 const module = 'beauty'
 const MINUTE = 60_000
@@ -274,6 +275,8 @@ export async function book(customerId: string, input: BookVisit, idempotencyKey:
   const startAt = new Date(input.startAt)
   checkMoment(startAt, lines, settings)
   if (until && startAt >= until) throw ApiError.validation({ startAt: 'Your package ends before this day.' })
+  // A visit of a package is paid already.
+  if (!until) await assertPaymentChoice(input.payBy === 'salon' ? 'cash' : 'online')
 
   // Nothing to pay means nothing to wait for.
   const next = salon.autoConfirm ? 'confirmed' : 'requested'

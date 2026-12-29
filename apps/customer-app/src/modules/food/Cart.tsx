@@ -6,7 +6,7 @@ import { foodOrderSchema, quoteSchema } from '@shared/contracts/food'
 import type { Bill, Quote } from '@shared/contracts/food'
 import { AddMoney } from '../../AddMoney'
 import { api } from '../../api'
-import { fetchWallet } from '../../kit/pay'
+import { allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
 import { Appear, Icon, Label } from '../../ui'
 import { iconOf } from '../../kit/Addresses'
 import { fetchOffers } from './Restaurant'
@@ -121,7 +121,9 @@ function Checkout({ cart }: { cart: Cart }) {
   const [choosingCoupon, setChoosingCoupon] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [refused, setRefused] = useState('')
-  const [method, setMethod] = useState<'cash' | 'wallet'>('cash')
+  const modes = usePaymentModes()
+  const [chosen, setMethod] = useState<'cash' | 'wallet'>('cash')
+  const method = allowedWay(chosen, ['cash', 'wallet'] as const, (way) => modes[way])
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
   const { body, error, isFresh, quote, refresh } = useQuote(cart, address, couponCode)
@@ -130,7 +132,7 @@ function Checkout({ cart }: { cart: Cart }) {
 
   const coupon = isFresh ? quote?.coupon : undefined
   const problem = error || (isFresh ? quote?.problem : '') || ''
-  const isReady = isFresh && quote !== undefined && !problem && (!coupon || coupon.isApplied)
+  const isReady = isFresh && quote !== undefined && !problem && modes[method] && (!coupon || coupon.isApplied)
 
   const place = async () => {
     if (!isReady || isShort || !body || !address) return
@@ -249,13 +251,16 @@ function Checkout({ cart }: { cart: Cart }) {
     <View key="pay" style={styles.section}>
       <SectionTitle icon={icons.wallet} title="Payment method" />
       <View accessibilityRole="radiogroup">
-        <Option label="Cash on delivery" on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />
-        <Option
-          label={balance === undefined ? 'Pay from wallet' : `Pay from wallet (${rupees(balance)})`}
-          on={method === 'wallet'}
-          onPress={() => setMethod('wallet')}
-          role="radio"
-        />
+        {modes.cash && <Option label="Cash on delivery" on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />}
+        {modes.wallet && (
+          <Option
+            label={balance === undefined ? 'Pay from wallet' : `Pay from wallet (${rupees(balance)})`}
+            on={method === 'wallet'}
+            onPress={() => setMethod('wallet')}
+            role="radio"
+          />
+        )}
+        {!modes.cash && !modes.wallet && <Words style={text.error}>There is no way to pay for food right now.</Words>}
         {isShort && (
           <>
             <Words style={text.error}>Not enough money in your wallet.</Words>

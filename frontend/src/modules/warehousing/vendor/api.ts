@@ -1,3 +1,4 @@
+import { paymentModesSchema } from '@shared/contracts/payment-modes'
 import { useCallback, useState } from 'react'
 import type { z } from 'zod'
 import { paymentStartSchema, walletSchema } from '@shared/contracts/payments'
@@ -60,4 +61,6 @@ export async function payOnline(orderId: string, phone: string) {
   await vendorApi('/payments/confirm', zod.null(), post({ providerOrderId: paid.razorpay_order_id, providerPaymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature }))
 }
 export const payFromBalance = (orderId: string) => vendorApi('/payments/wallet', zod.null(), post({ orderId }))
+/** The ways to pay that an admin left on. */
+export const fetchModes = () => vendorApi('/payment-modes', paymentModesSchema)
 export const fetchBalance = async () => (await vendorApi('/wallet', walletSchema)).balancePaise

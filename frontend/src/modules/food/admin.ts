@@ -28,13 +28,12 @@ import {
   BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage,
   PaymentsOverviewPage, RestaurantSalesPage, RevenuePage, TaxPage,
 } from './admin/Reports'
-import { NotificationChannelsPage, PushMessagesPage } from './admin/MessageSettings'
 import { NotificationsPage } from './admin/Notifications'
 import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
-import { CancellationPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
+import { FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
@@ -81,11 +80,8 @@ export const foodContentPages: [label: string, Content: ComponentType][] = [
   ['Commission Policy', textPages['commission-policy']],
   ['Packaging Policy', textPages['packaging-policy']],
 ]
-export const foodSettingsPages: [label: string, Content: ComponentType][] = [
-  ['Cancellation Rules', CancellationPage],
-  ['Push Messages', PushMessagesPage],
-  ['Notification Templates', NotificationChannelsPage],
-]
+/** On Global > Settings > Cancellation Rules. */
+export { FoodCancellation } from './admin/Settings'
 
 export const foodAdmin: ModuleAdmin = {
   id: 'food',

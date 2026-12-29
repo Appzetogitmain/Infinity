@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { foodSettingsSchema, type CancelPolicy, type FoodSettings } from '@shared/contracts/food'
-import { ActionError, box, button, card, Field, Panel, plainButton, Switch, Toolbar, useAction } from '../../../admin/look'
+import { ActionError, box, button, Field, Panel, plainButton, Switch, Toolbar, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
+import { CancelCard } from '../../../admin/cancelCard'
 import { api, inForm, toPaise } from './parts'
 
 const fetchSettings = () => api('/settings', foodSettingsSchema)
@@ -189,7 +190,7 @@ export const FeeSettingsPage = () => (
 
 const presets = [2, 5, 10, 15]
 
-export function CancellationPage() {
+export function FoodCancellation() {
   const state = useLoad(fetchSettings)
   return (
     <LoadState {...state}>
@@ -236,11 +237,7 @@ function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (setting
     `rounded-full border px-3 py-1.5 text-sm font-medium ${isOn ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <p className="text-sm text-slate-600">
-        How long a customer can still cancel a food order after the restaurant accepts it. An order keeps the rules it was placed with.
-      </p>
-      <section className={`${card} overflow-hidden`}>
+    <CancelCard title="Food" note="How long a customer can still cancel after the restaurant accepts. An order keeps the rules it was placed with.">
         <Row title="Allow cancelling after the restaurant accepts" note="Off: the customer can no longer cancel from the moment the restaurant accepts.">
           <Switch label="Allow cancelling after the restaurant accepts" on={form.allowAfterAccept} onChange={switchAfterAccept} />
         </Row>
@@ -280,7 +277,7 @@ function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (setting
           </>
         )}
         <p className="bg-slate-50 px-5 py-3 text-sm text-slate-700">{summary}</p>
-      </section>
+      <div className="space-y-2 border-t border-slate-100 px-5 py-3">
       <ActionError error={error} />
       <div className="flex justify-end gap-2">
         {isChanged && (
@@ -304,6 +301,7 @@ function CancelForm({ saved, onSaved }: { saved: CancelPolicy; onSaved: (setting
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>
-    </div>
+      </div>
+    </CancelCard>
   )
 }

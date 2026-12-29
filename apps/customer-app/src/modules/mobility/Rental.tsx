@@ -21,6 +21,7 @@ import { Chip, Choice, Failed, Field, Footer, Header, Notice, Row, Skeleton, Wor
 import { payFromBalance, payOnline } from './pay'
 import { newKey, useTaxi } from './store'
 import { messageOf, useAction, useLoad } from './useLoad'
+import { allowedWay, usePaymentModes } from '../../kit/pay'
 
 type Choices = z.infer<typeof rentalChoicesSchema>
 const rentalsSchema = z.array(rentalSchema)
@@ -159,7 +160,9 @@ function BookRental({ vehicle, stores, at, onBack }: { vehicle: RentalVehicleDto
   const returnAt = packageEnd && wantedReturn && wantedReturn > packageEnd ? wantedReturn : packageEnd
   const totalPaise = chosen && pickupAt && returnAt ? rentalPrice(chosen, pickupAt, returnAt) : (chosen?.pricePaise ?? 0)
   const advancePaise = Math.round(((chosen?.pricePaise ?? 0) * vehicle.advanceBps) / 10_000)
-  const way = chosenWay === 'wallet' && balancePaise < advancePaise ? 'online' : (chosenWay ?? 'online')
+  const modes = usePaymentModes()
+  const wanted = chosenWay === 'wallet' && balancePaise < advancePaise ? 'online' : (chosenWay ?? 'online')
+  const way = allowedWay<PayWay>(wanted, ['online', 'wallet', 'cash'], (one) => modes[one])
   const missing = !chosen ? 'Choose a package.' : !store ? 'Choose a store.' : !pickupAt ? 'Choose the pickup time.' : ''
   // The days that are left for the return, when the package takes extra hours.
   const moreDays = chosen?.extraHourPaise ? Math.floor(MAX_DAYS - chosen.hours / 24) : 0
@@ -262,21 +265,25 @@ function BookRental({ vehicle, stores, at, onBack }: { vehicle: RentalVehicleDto
           {advancePaise > 0 ? (
             <>
               <Words>{rupees(advancePaise)} now. You pay the rest when you bring the vehicle back.</Words>
-              <Choice icon={payIcons.online} on={way === 'online'} onPress={() => setWay('online')} title="UPI / Card" />
-              <Choice
-                disabled={balancePaise < advancePaise}
-                icon={payIcons.wallet}
-                on={way === 'wallet'}
-                onPress={() => setWay('wallet')}
-                title={`Wallet ${rupees(balancePaise)}${balancePaise < advancePaise ? ' (not enough)' : ''}`}
-              />
-              <Choice
-                body="Pay within 30 minutes. After that the vehicle is free for others again."
-                icon={payIcons.cash}
-                on={way === 'cash'}
-                onPress={() => setWay('cash')}
-                title="At the store"
-              />
+              {modes.online && <Choice icon={payIcons.online} on={way === 'online'} onPress={() => setWay('online')} title="UPI / Card" />}
+              {modes.wallet && (
+                <Choice
+                  disabled={balancePaise < advancePaise}
+                  icon={payIcons.wallet}
+                  on={way === 'wallet'}
+                  onPress={() => setWay('wallet')}
+                  title={`Wallet ${rupees(balancePaise)}${balancePaise < advancePaise ? ' (not enough)' : ''}`}
+                />
+              )}
+              {modes.cash && (
+                <Choice
+                  body="Pay within 30 minutes. After that the vehicle is free for others again."
+                  icon={payIcons.cash}
+                  on={way === 'cash'}
+                  onPress={() => setWay('cash')}
+                  title="At the store"
+                />
+              )}
             </>
           ) : (
             <Words>No advance is needed. You pay when you bring the vehicle back.</Words>

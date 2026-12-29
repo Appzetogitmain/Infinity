@@ -54,7 +54,8 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 - Search finds restaurants and, from the menus already read, dishes. "View All" shows every dish of a row. Placing an order shows an "Order placed!" page before tracking.
 - The restaurant page: the name and details on plain white without the cover photo, a search row with "Veg Only" and category chips that stays in view, categories that fold, and a "Menu" button that lists them. Tapping a dish shows it with its sizes and add-ons. One cart holds dishes from one restaurant.
 - The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.
-- Coupon, note, cutlery and the full bill from the server. The server can take a tip, but the app does not ask for one. Payment is cash on delivery.
+- Delivery, or takeaway: the customer collects the food, and the restaurant marks the order as delivered.
+- Coupon, note, cutlery and the full bill from the server. The server can take a tip, but the app does not ask for one. Payment is online (Razorpay, through the wallet), from the wallet or cash on delivery.
 - Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
 - Addresses and the cart are saved on the phone only. The first address is the place on the home page of the app: where the phone is, or what the customer picked there.
 
@@ -111,7 +112,7 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 - The server reads every price from the menu. The app sends the total the customer saw, and the order is refused if it changed.
 - New items and add-ons wait for an admin. A change to an approved one also waits, and the approved version is sold until then. In stock and out of stock works at once.
 - An approved restaurant cannot change its name, address or licence numbers itself.
-- GST is worked out on the price before the coupon. Commission is charged on the food without GST. Only the total is rounded to a whole rupee.
+- GST is worked out on the price before the coupon. Commission is charged on the food without GST. Nothing is rounded to a whole rupee: the total has its paise.
 - Coupons are made by the admin and paid for by the platform.
 - Commission, driver pay and cancellation rules are copied onto each order, so a later change does not affect it.
 - Distance is an estimate: a straight line × 1.4. Road distance needs `core/location`.
@@ -130,7 +131,7 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 
 **Not built yet**
 
-- Online payment, wallet and refunds. Orders are cash on delivery. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
+- A refund to the card or UPI: a cancelled order that was paid goes back to the wallet. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
 - Push notifications. The apps must ask for new orders.
 - Surge fees, live tracking, search by dish filters.
 - Combos in the app, buy one get one, free gifts, scheduled and party orders.

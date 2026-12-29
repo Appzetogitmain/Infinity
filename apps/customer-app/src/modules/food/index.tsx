@@ -1,6 +1,5 @@
 import { View } from 'react-native'
-import type { User } from '../../auth'
-import { Addresses, NewAddress } from '../../kit/Addresses'
+import type { ComponentProps } from 'react'
 import { Stack } from '../../kit/pages'
 import { BookingPage } from './Booking'
 import { Browse } from './Browse'
@@ -19,10 +18,12 @@ import { Loading, TabBar, box, icons } from './parts'
 import { FoodProvider, useFood, useFoodLoading } from './store'
 import type { Route } from './store'
 
+type Props = Omit<ComponentProps<typeof FoodProvider>, 'children'>
+
 /** Food & Dining (M02) for customers. Opens from the Food card on the home page. */
-export function FoodModule({ user, onClose }: { user: User; onClose: () => void }) {
+export function FoodModule(props: Props) {
   return (
-    <FoodProvider onClose={onClose} user={user}>
+    <FoodProvider {...props}>
       <Page>
         <Ready />
       </Page>
@@ -31,9 +32,9 @@ export function FoodModule({ user, onClose }: { user: User; onClose: () => void 
 }
 
 /** "Orders & bookings" of the profile: the same lists, without the rest of Food around them. */
-export function FoodOrdersPage({ user, onClose }: { user: User; onClose: () => void }) {
+export function FoodOrdersPage(props: Props) {
   return (
-    <FoodProvider onClose={onClose} user={user}>
+    <FoodProvider {...props}>
       <Page>
         <Ready isOrders />
       </Page>
@@ -51,7 +52,7 @@ const tabs: Tab[] = [
 ]
 
 function Pages({ isOrders }: { isOrders: boolean }) {
-  const { pages, back, open, book, onClose, home, reset, tab } = useFood()
+  const { pages, back, onClose, home, reset, tab } = useFood()
   const go = (key: string) => {
     if (key === 'home') home()
     else if (key === 'orders' || key === 'dining' || key === 'under150') reset({ name: key })
@@ -64,10 +65,6 @@ function Pages({ isOrders }: { isOrders: boolean }) {
         return <TablePage id={page.id} isInFront={isInFront} />
       case 'cart':
         return <CartPage />
-      case 'addresses':
-        return <Addresses back={back} book={book} onNew={() => open({ name: 'new-address' })} />
-      case 'new-address':
-        return <NewAddress back={back} book={book} />
       case 'orders':
         return <Orders onBack={back} onOrder={home} />
       case 'dining':

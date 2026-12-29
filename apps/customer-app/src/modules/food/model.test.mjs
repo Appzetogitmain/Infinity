@@ -68,6 +68,19 @@ test('offers and orders are put in words', () => {
   assert.ok(m.isLive('created') && !m.isLive('delivered') && !m.isLive('cancelled_by_customer'))
 })
 
+test('a takeaway is collected, not delivered', () => {
+  assert.equal(m.stepsOf(true)[m.stepOf('ready_for_pickup', true)], 'Ready to collect')
+  assert.equal(m.stepsOf(true)[m.stepOf('delivered', true)], 'Collected')
+  assert.equal(m.stepsOf(false)[m.stepOf('ready_for_pickup')], 'Being prepared')
+  assert.match(m.describeStatus('ready_for_pickup', true), /Collect it from the restaurant/)
+  assert.match(m.describeStatus('preparing', true), /being prepared/)
+  assert.equal(m.describeStatus('cancelled_by_restaurant', true), 'The restaurant cancelled this order')
+  const pay = (paymentMethod, paymentStatus, isTakeaway) => m.describePayment({ isTakeaway, paymentMethod, paymentStatus })
+  assert.deepEqual(pay('cash', 'due', true), { state: 'Pay at the restaurant', way: 'Cash' })
+  assert.deepEqual(pay('cash', 'due', false), { state: 'Pay on delivery', way: 'Cash' })
+  assert.deepEqual(pay('wallet', 'paid', false), { state: 'Paid', way: 'Wallet' })
+})
+
 test('ratings and big numbers are short', () => {
   assert.deepEqual([4.5, 4, 0].map((rating) => m.ratingOf({ rating })), ['4.5', '4.0', 'New'])
   assert.deepEqual([0, 999, 1000, 2141].map(m.shortCount), ['0', '999', '1K', '2.1K'])

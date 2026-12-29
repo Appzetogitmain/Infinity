@@ -249,6 +249,8 @@ model FoodOrder {
   distanceKm      Float           @map("distance_km")
   note            String          @default("")
   sendCutlery     Boolean         @default(true) @map("send_cutlery")
+  /// The customer collects it. No delivery partner, and `address` is the restaurant's own.
+  isTakeaway      Boolean         @default(false) @map("is_takeaway")
   /// Every line of the bill, as the customer saw it.
   bill            Json
   couponId        String?         @map("coupon_id") @db.Uuid

@@ -180,7 +180,7 @@ export default function App() {
       {user && module === 'laundry' && <LaundryModule onClose={closeModule} user={user} />}
       {user && module === 'b2b' && <B2bModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
-        <FoodModule onClose={closeModule} user={user} />
+        <FoodModule onClose={closeModule} onLocation={(from) => setPage({ name: 'location', from })} user={user} />
       )}
       {user && module === 'grocery' && (
         <GroceryModule covered={(page ?? notifications) !== undefined} onClose={closeModule} onLocation={(event) => open('location', event)} user={user} />

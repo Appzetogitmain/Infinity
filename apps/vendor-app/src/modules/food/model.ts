@@ -106,6 +106,8 @@ export const actions: Partial<Record<FoodState, string>> = {
   confirmed: 'Accept',
   preparing: 'Start preparing',
   ready_for_pickup: 'Mark ready',
+  // Only a takeaway can go there from the kitchen: the server offers it for no other order.
+  delivered: 'Order delivered',
 }
 export const actionsFor = ({ next }: Pick<FoodOrderDto, 'next'>) =>
   (Object.keys(actions) as FoodState[]).filter((state) => next.includes(state))
@@ -131,10 +133,12 @@ const kitchenNext: Partial<Record<FoodState, FoodState[]>> = {
   preparing: ['ready_for_pickup', 'cancelled_by_restaurant'],
   ready_for_pickup: ['cancelled_by_restaurant'],
 }
+const nextOf = (to: FoodState, isTakeaway: boolean): FoodState[] =>
+  isTakeaway && to === 'ready_for_pickup' ? ['delivered', 'cancelled_by_restaurant'] : (kitchenNext[to] ?? [])
 
 /** The order as it will be once the server agrees, to show it at once. */
-export function moved<T extends Pick<FoodOrderDto, 'status' | 'next' | 'events'>>(order: T, to: FoodState, reason: string | undefined, at: string): T {
-  return { ...order, events: [...order.events, { at, reason: reason ?? null, status: to }], next: kitchenNext[to] ?? [], status: to }
+export function moved<T extends Pick<FoodOrderDto, 'status' | 'next' | 'events' | 'isTakeaway'>>(order: T, to: FoodState, reason: string | undefined, at: string): T {
+  return { ...order, events: [...order.events, { at, reason: reason ?? null, status: to }], next: nextOf(to, order.isTakeaway), status: to }
 }
 
 type Line = FoodOrderDto['lines'][number]
@@ -189,10 +193,18 @@ export function tabOf(state: FoodState): OrderTab {
   return stage === 'new' || stage === 'preparing' || stage === 'ready' ? stage : 'past'
 }
 
-/** The five steps on the page of an order. A cancelled order shows its reason instead. */
-export const timeline: readonly (readonly [Stage, string])[] = [
+/** The steps on the page of an order. A cancelled order shows its reason instead. */
+const timeline: readonly (readonly [Stage, string])[] = [
   ['new', 'Placed'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['out', 'On the way'], ['delivered', 'Delivered'],
 ]
+/** Nobody carries a takeaway, so it is never on the way. */
+export const timelineOf = (isTakeaway: boolean) => (isTakeaway ? timeline.filter(([stage]) => stage !== 'out') : timeline)
+
+/** What the restaurant is asked before it ends a takeaway, because that cannot be taken back. */
+export const handOverQuestion = ({ bill, paymentStatus }: Pick<FoodOrderDto, 'bill' | 'paymentStatus'>) =>
+  paymentStatus === 'paid'
+    ? 'It is already paid. Has the customer taken the food?'
+    : `Take ${rupees(bill.totalPaise)} in cash from the customer first. Has the customer paid and taken the food?`
 
 /** Newest first, each order once. `fresh` wins, because it was read later. */
 export function mergeOrders<T extends { id: string; createdAt: string }>(fresh: T[], older: T[]) {

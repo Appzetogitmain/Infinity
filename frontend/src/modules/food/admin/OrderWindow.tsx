@@ -13,6 +13,7 @@ export const actionLabels: Partial<Record<FoodState, string>> = {
   confirmed: 'Accept',
   preparing: 'Start preparing',
   ready_for_pickup: 'Ready for pickup',
+  delivered: 'Handed over to the customer',
   cancelled_by_restaurant: 'Cancel for the restaurant',
   cancelled_by_admin: 'Cancel order',
 }
@@ -56,13 +57,15 @@ export const printOrder = (order: FoodOrderDto) =>
       ['Order Date', '', dateTime(order.createdAt)],
       ['Restaurant', '', order.restaurant.name],
       ['Customer', '', [order.customer.name, order.customer.phone].filter(Boolean).join(', ')],
-      ['Delivery Address', '', addressOf(order)],
+      [order.isTakeaway ? 'Takeaway, collected at' : 'Delivery Address', '', addressOf(order)],
       ...order.lines.map((line) => [[lineName(line), addonsOf(line)].filter(Boolean).join(' + '), String(line.quantity), rupees(linePaise(line))]),
       ...billLines(order).map(([label, paise]) => [label, '', rupees(paise)]),
       ['Total Amount', '', rupees(order.bill.totalPaise)],
       ['Payment', '', `${words(order.paymentMethod)}, ${words(order.paymentStatus).toLowerCase()}`],
     ]
   )
+
+export const TakeawayPill = ({ order }: { order: FoodOrderDto }) => order.isTakeaway && <Pill tone="violet">Takeaway</Pill>
 
 /** Marks a bulk order, and what it waits for. */
 export const BulkPill = ({ bulk }: { bulk: DeskOrder['bulk'] }) =>
@@ -100,6 +103,7 @@ export function OrderWindow({ order, onClose, onChanged }: { order: DeskOrder; o
     <Window title={`Order ${order.number}`} note={`Placed on ${dateTime(order.createdAt)}`} onClose={onClose} wide>
       <div className="flex flex-wrap items-center gap-2">
         <Badge value={order.status} />
+        <TakeawayPill order={order} />
         <BulkPill bulk={bulk} />
         <button type="button" onClick={() => printOrder(order)} className={`${plainButton} ml-auto h-9`}>
           <Printer className="size-4" /> Print
@@ -120,9 +124,11 @@ export function OrderWindow({ order, onClose, onChanged }: { order: DeskOrder; o
           <Row label="Phone">{restaurant.phone}</Row>
           <Row label="Address">{restaurant.address}</Row>
         </Part>
-        <Part title="Delivery Address">
+        <Part title={order.isTakeaway ? 'Takeaway' : 'Delivery Address'}>
           <p className="font-medium text-slate-900">{addressOf(order)}</p>
-          <p className="text-xs text-slate-500">{order.distanceKm} km from the restaurant</p>
+          <p className="text-xs text-slate-500">
+            {order.isTakeaway ? 'The customer collects it at the restaurant.' : `${order.distanceKm} km from the restaurant`}
+          </p>
           {order.note && <p>Note: {order.note}</p>}
           {!order.sendCutlery && <p>No cutlery, please.</p>}
         </Part>
@@ -134,7 +140,7 @@ export function OrderWindow({ order, onClose, onChanged }: { order: DeskOrder; o
               <Row label="Vehicle">{driver.vehicleNumber || 'No number'}</Row>
             </>
           ) : (
-            <p>Nobody has taken this order yet.</p>
+            <p>{order.isTakeaway ? 'None: this is a takeaway.' : 'Nobody has taken this order yet.'}</p>
           )}
         </Part>
         {bulk && (

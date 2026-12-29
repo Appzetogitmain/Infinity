@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Alert, Keyboard } from 'react-native'
+import type { GestureResponderEvent } from 'react-native'
 import { favoriteSchema, favoritesSchema } from '@shared/contracts/food'
 import type { Favorite } from '@shared/contracts/food'
 import { api } from '../../api'
@@ -18,17 +19,24 @@ type Saved = { cart: Cart | null }
 
 export type Route =
   | { name: 'restaurant' | 'table'; id: string }
-  | { name: 'cart' | 'addresses' | 'new-address' | 'orders' | 'saved' | 'dining' | 'under150' }
+  | { name: 'cart' | 'orders' | 'saved' | 'dining' | 'under150' }
   | { name: 'order' | 'placed' | 'booking'; id: string }
   | { name: 'dishes'; id: 'popular' | 'deals' | 'budget' | 'store99' }
+
+type Props = {
+  user: User
+  onClose: () => void
+  /** Opens "Select a location" of the app from this point. The place picked there is the address here too. */
+  onLocation: (from: { x: number; y: number }) => void
+}
 
 const KEY = 'food'
 /** The pages that stand beside the first page in the bar at the bottom. */
 const tabPages: Route['name'][] = ['under150', 'dining', 'orders']
 const heartKey = (kind: Favorite['kind'], id: string) => `${kind}:${id}`
 
-/** The cart, kept on this phone, the addresses, the hearts and the open pages. */
-function useFoodState(user: User, onClose: () => void) {
+/** The cart, kept on this phone, the address, the hearts and the open pages. */
+function useFoodState({ user, onClose, onLocation }: Props) {
   const [saved, setSaved] = useState<Saved>()
   const pages = usePages<Route>()
   const book = useAddressBook(user.place)
@@ -97,12 +105,16 @@ function useFoodState(user: User, onClose: () => void) {
     tab,
     /** The room the bar takes at the bottom of the screen. 0 when it is hidden. */
     tabSpace: tab ? TAB_SPACE : 0,
-    book,
-    address: book.address,
+    /** The place on the home page, as in Grocery. Undefined without a pincode: nothing can be delivered there. */
+    address: book.here,
     cart,
     onClose: () => {
       Keyboard.dismiss()
       onClose()
+    },
+    pickLocation: (event?: GestureResponderEvent) => {
+      Keyboard.dismiss()
+      onLocation({ x: event?.nativeEvent.pageX ?? 0, y: event?.nativeEvent.pageY ?? 0 })
     },
     user,
     isSaved: (kind: Favorite['kind'], id: string) => hearts.has(heartKey(kind, id)),
@@ -146,16 +158,8 @@ function useFoodState(user: User, onClose: () => void) {
 
 const FoodContext = createContext<ReturnType<typeof useFoodState>>(undefined)
 
-export function FoodProvider({
-  user,
-  onClose,
-  children,
-}: {
-  user: User
-  onClose: () => void
-  children: ReactNode
-}) {
-  return <FoodContext value={useFoodState(user, onClose)}>{children}</FoodContext>
+export function FoodProvider({ children, ...props }: Props & { children: ReactNode }) {
+  return <FoodContext value={useFoodState(props)}>{children}</FoodContext>
 }
 
 /** Undefined until the saved cart is read. */

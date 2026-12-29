@@ -35,6 +35,21 @@ export const foodFlow = {
   },
 } as const satisfies { initial: FoodState; transitions: Record<FoodState, readonly FoodState[]> }
 
+const { created, confirmed, preparing } = foodFlow.transitions
+/** The customer collects the food. Nobody carries it: the restaurant hands it over, and that ends the order. */
+export const takeawayFlow = {
+  initial: 'created',
+  transitions: {
+    created,
+    confirmed: confirmed.filter((to) => to !== 'reached_pickup'),
+    preparing: preparing.filter((to) => to !== 'reached_pickup' && to !== 'picked_up'),
+    ready_for_pickup: ['delivered', 'cancelled_by_restaurant', 'cancelled_by_admin'],
+  },
+} satisfies { initial: FoodState; transitions: Partial<Record<FoodState, readonly FoodState[]>> }
+
+export const flowOf = (isTakeaway: boolean): { initial: FoodState; transitions: Partial<Record<FoodState, readonly FoodState[]>> } =>
+  isTakeaway ? takeawayFlow : foodFlow
+
 /**
  * Only for a driver who reached the restaurant and gives the order back: it returns to what it was before, so
  * the next driver is offered it. Nobody can choose this move.
@@ -54,10 +69,14 @@ const mayChoose: Record<Actor, readonly FoodState[]> = {
   system: ['cancelled_by_admin'],
 }
 
-export const nextStates = (actor: Actor, from: FoodState): FoodState[] =>
-  foodFlow.transitions[from].filter((to) => mayChoose[actor].includes(to))
+/** A takeaway has no driver and no code, so the restaurant marks it as handed over, or an admin when it forgot. */
+const handsOver = (actor: Actor) => actor === 'restaurant' || actor === 'admin'
 
-export const mayMove = (actor: Actor, to: FoodState) => mayChoose[actor].includes(to)
+export const mayMove = (actor: Actor, to: FoodState, isTakeaway = false) =>
+  isTakeaway && to === 'delivered' ? handsOver(actor) : mayChoose[actor].includes(to)
+
+export const nextStates = (actor: Actor, from: FoodState, isTakeaway = false): FoodState[] =>
+  (flowOf(isTakeaway).transitions[from] ?? []).filter((to) => mayMove(actor, to, isTakeaway))
 
 export const cancelledStates: FoodState[] = ['cancelled_by_customer', 'cancelled_by_restaurant', 'cancelled_by_admin']
 export const finalStates: FoodState[] = ['delivered', ...cancelledStates]

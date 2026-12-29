@@ -53,7 +53,7 @@ function SettingsForm({ read, children }: { read: Read; children: (settings: Gro
   )
 }
 
-/** Finance Management > Delivery Fee: what the customer pays. */
+/** Finance & Settlements > Delivery Fee: what the customer pays. */
 export const UserDeliveryFeePage = () => (
   <SettingsForm
     read={(now, cents, count) => ({

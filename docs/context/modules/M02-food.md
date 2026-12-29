@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**.
 - 2026-12-29, shubhamjamliya: under **Transaction Management** the Payments and Finance & Settlements groups are gone; their six pages are buttons of their own (the two overviews are now "Payments Overview" and "Finance Overview").
 - 2026-12-29, shubhamjamliya: **Commission Reports**, **Tax & GST** and **Transaction History** moved from Finance & Settlements to Reports & Analytics. The second entry "Tax Reports" (same page) is gone; `/tax-report` is now `/finance/tax`.
 - 2026-12-29, shubhamjamliya: **Delivery Zones** is a button of its own under Restaurant Management; the "Zones & Pricing" group is gone. Same address.
@@ -54,4 +55,3 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - 2026-12-28, ajaypanchal761: Dining: a table can be booked up to the closing time. It was up to an hour before, which looked like a wrong closing time. The message to the customer names noon and midnight.
 - 2026-12-28, ajaypanchal761: Dining: a booking can be for as many guests as the restaurant has seats (it was at most 20). Lunch, dinner and the half-hour times are gone: the customer sets any time on the clock of the phone, and `GET /food/dining/:restaurantId/time` (instead of `/slots`) says whether a table is free then, or why not. New native package in the Customer app, `@react-native-community/datetimepicker`: run `npm install` and rebuild. The filter for lunch and dinner in the admin stays.
 - 2026-12-28, ajaypanchal761: Customer app, the page of a restaurant in Dining (`TablePage.tsx`) no longer shows dishes and photos of the delivery menu. Without a menu card or photos for dining it says so.
-- 2026-12-28, ajaypanchal761: Dining is locked for every restaurant until an admin approves its request. New: `POST /food/partner/restaurants/:id/dining/request`, `POST /food/admin/dining/:id/answer`, and three columns in `food_dining` (migration `20261229110000_food_dining_requests`, only adds, applied to `infinity_dev`). The commission is given with the approval and is now on the total bill with GST; before it was on the food only. Tried in a browser with stand-in answers.

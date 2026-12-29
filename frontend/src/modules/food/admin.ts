@@ -89,7 +89,7 @@ export const foodAdmin: ModuleAdmin = {
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Delivery Zones']],
-    ['FINANCE MANAGEMENT', ['Restaurant Commissions', 'Platform Rates & Fees', 'User Side Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
+    ['FINANCE & SETTLEMENTS', ['Restaurant Commissions', 'Platform Rates & Fees', 'User Side Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
     ['TRANSACTION MANAGEMENT', ['Payments Overview', 'All Payments', 'Offline Payments', 'Refunded Payments', 'Finance Overview', 'Cash Reconciliation']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],

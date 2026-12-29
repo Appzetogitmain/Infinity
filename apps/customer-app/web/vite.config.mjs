@@ -19,8 +19,10 @@ const fileRequires = {
       imports.push(`import __file${imports.length} from '${file}'`)
       return `__file${imports.length - 1}`
     })
+    // Home Service & Repairs reads its pages when they are opened.
+    out = out.replace(/async \(\) => require\(/g, '() => import(')
     // The browser calls the backend through this server, so no CORS setup is needed.
-    if (id.endsWith('/src/api.ts')) out = out.replace(/API_BASE = '[^']+'/, "API_BASE = '/api/v1'")
+    if (id.endsWith('/src/api.ts')) out = out.replace(/API_BASE = '[^']+'/, "API_BASE = 'http://localhost:5174/api/v1'")
     if (out === code) return
     return { code: [...imports, out].join('\n'), map: null }
   },
@@ -39,6 +41,8 @@ export default defineConfig(({ mode }) => ({
       { find: /^react-native$/, replacement: resolve(web, 'react-native.js') },
       { find: 'react-native-razorpay', replacement: resolve(web, 'razorpay.js') },
       { find: 'react-native-maps', replacement: resolve(web, 'google-map.js') },
+      { find: 'react-native-video', replacement: resolve(web, 'video.jsx') },
+      { find: '@react-native-community/datetimepicker', replacement: resolve(web, 'date-picker.js') },
       { find: '@maplibre/maplibre-react-native', replacement: resolve(web, 'maplibre.jsx') },
       ...['contracts', 'mobile-core', 'mobile-ui', 'tokens'].map((name) => ({
         find: `@shared/${name}`,

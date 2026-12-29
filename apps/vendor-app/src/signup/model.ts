@@ -10,7 +10,7 @@ import type {
 /** The rules of the sign-up screens. Nothing here draws or asks the server, so it can be tested on its own. */
 
 /** The services whose business is built into the app. The others open when their module is ready. */
-export const builtServices: readonly PartnerService[] = ['restaurant', 'seller', 'fitness', 'pet-care', 'beauty']
+export const builtServices: readonly PartnerService[] = ['restaurant', 'seller', 'fitness', 'pet-care', 'beauty', 'home-services']
 
 /** "running": the partner already has a business of this kind here. The rest is what their application says. */
 export type ServiceState = 'running' | PartnerApplicationDto['status']

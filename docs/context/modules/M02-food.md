@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, Ankit: repaired the integration tests of Food, which failed on GitHub since the 28th: they use the shared wallet (`/wallet`, `/admin/wallets`) now, and skip the request limit.
 - 2026-12-28, shubhamjamliya: customers can pay a Food order from their wallet (`paymentMethod: "wallet"`). The money is taken when the order is placed and goes back to the wallet if it is cancelled. The cash limit does not apply to it.
 - 2026-12-28, ajaypanchal761: Dining tried on a phone with the local API on `infinity_dev`: booking, bill, paying online (Razorpay test mode), paying at the restaurant, rating, and the commission and settlement. Paying from the wallet on a phone is not tried yet.
 - 2026-12-28, ajaypanchal761: Dining: a bill can be paid online or from the wallet. `paymentMethod` of a booking has the new value `wallet`, which counts for the restaurant like `online`. `core/payments` does not say how it was paid, so `onPaid` in `dining.service.ts` finds out itself. Customer app: waiting bills no longer stand above the Dining and Orders pages; the card under Bookings has "Pay bill", and "Rate your visit" after paying.

@@ -100,20 +100,22 @@ export type Settled = {
   pickupPaise: number
   returnPaise: number
   platformPaise: number
+  /** What the captains of Infinity get. */
   ridersPaise: number
-  /** The shop brings it with its own people, so the fees of the journeys are its own. */
-  isOwnRider: boolean
+  /** The part of the two fees for journeys that the shop makes with its own people. */
+  ownJourneysPaise: number
+  /** Expenses of a concierge task. They go to the shop, without commission. */
+  spentPaise?: number
 }
 
 /** Splits what the customer paid. The three parts always add up to it. */
 export function settle(sale: Settled) {
-  const journeys = sale.pickupPaise + sale.returnPaise
-  const customerPaise = sale.servicePaise - sale.discountPaise + journeys + sale.platformPaise
+  const spentPaise = sale.spentPaise ?? 0
+  const customerPaise = sale.servicePaise - sale.discountPaise + sale.pickupPaise + sale.returnPaise + sale.platformPaise + spentPaise
   const sold = sale.servicePaise - (sale.isOurCoupon ? 0 : sale.discountPaise)
   const commissionPaise = share(sold, sale.commissionBps)
-  const shopPaise = sold - commissionPaise + (sale.isOwnRider ? journeys : 0)
-  const ridersPaise = sale.isOwnRider ? 0 : sale.ridersPaise
-  return { customerPaise, commissionPaise, shopPaise, ridersPaise, platformPaise: customerPaise - shopPaise - ridersPaise }
+  const shopPaise = sold - commissionPaise + sale.ownJourneysPaise + spentPaise
+  return { customerPaise, commissionPaise, shopPaise, ridersPaise: sale.ridersPaise, platformPaise: customerPaise - shopPaise - sale.ridersPaise }
 }
 
 /** The commission of an order with several services, each at its own rate. */

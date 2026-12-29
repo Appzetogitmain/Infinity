@@ -271,6 +271,8 @@ model LaundryItem {
   isAccepted   Boolean          @default(true) @map("is_accepted")
   refusal      String           @default("")
   stage        String           @default("waiting")
+  /// The quality lead looked at it and it is good.
+  isChecked    Boolean          @default(false) @map("is_checked")
   isRework     Boolean          @default(false) @map("is_rework")
   staffId      String?          @map("staff_id") @db.Uuid
   bagId        String?          @map("bag_id") @db.Uuid

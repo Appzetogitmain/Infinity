@@ -56,10 +56,13 @@ describe('the examples of the SOP', () => {
     expect(covered(1000, -500, 6500)).toMatchObject({ used: 0, extra: 1000 })
   })
   it('splits Rs 570 into Rs 440, Rs 50 and Rs 80', () => {
-    const sale = { servicePaise: 50_000, discountPaise: 0, isOurCoupon: true, commissionBps: 1200, pickupPaise: 3000, returnPaise: 3000, platformPaise: 1000, ridersPaise: 5000, isOwnRider: false }
+    const sale = { servicePaise: 50_000, discountPaise: 0, isOurCoupon: true, commissionBps: 1200, pickupPaise: 3000, returnPaise: 3000, platformPaise: 1000, ridersPaise: 5000, ownJourneysPaise: 0 }
     expect(settle(sale)).toEqual({ customerPaise: 57_000, commissionPaise: 6000, shopPaise: 44_000, ridersPaise: 5000, platformPaise: 8000 })
     // The fees of the journeys belong to the shop when its own people drive.
-    expect(settle({ ...sale, isOwnRider: true })).toMatchObject({ shopPaise: 50_000, ridersPaise: 0, platformPaise: 7000 })
+    expect(settle({ ...sale, ridersPaise: 0, ownJourneysPaise: 6000 })).toMatchObject({ shopPaise: 50_000, ridersPaise: 0, platformPaise: 7000 })
+    // Or one way each: the shop collects, a captain brings it back.
+    expect(settle({ ...sale, ridersPaise: 2500, ownJourneysPaise: 3000 })).toMatchObject({ shopPaise: 47_000, ridersPaise: 2500, platformPaise: 7500 })
+    expect(settle({ ...sale, spentPaise: 20_000 })).toMatchObject({ customerPaise: 77_000, commissionPaise: 6000, shopPaise: 64_000, platformPaise: 8000 })
   })
 })
 
@@ -82,7 +85,7 @@ describe('prices', () => {
   })
   it('lets the shop or Infinity pay for a coupon, and always adds up', () => {
     for (const isOurCoupon of [true, false]) {
-      const sale = settle({ servicePaise: 33_333, discountPaise: 5000, isOurCoupon, commissionBps: 1550, pickupPaise: 3000, returnPaise: 3000, platformPaise: 1000, ridersPaise: 5000, isOwnRider: false })
+      const sale = settle({ servicePaise: 33_333, discountPaise: 5000, isOurCoupon, commissionBps: 1550, pickupPaise: 3000, returnPaise: 3000, platformPaise: 1000, ridersPaise: 5000, ownJourneysPaise: 0 })
       expect(sale.shopPaise + sale.ridersPaise + sale.platformPaise).toBe(sale.customerPaise)
       expect(sale.shopPaise).toBe(isOurCoupon ? 28_166 : 23_941)
     }

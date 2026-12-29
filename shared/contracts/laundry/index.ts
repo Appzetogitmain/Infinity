@@ -126,7 +126,7 @@ export const itemSchema = z.object({
   id: z.uuid(), rateId: z.uuid().nullable(), service: z.enum(serviceIds), name: z.string(), unit: z.enum(units), pricePaise: z.number().int(), declared: z.number().int(), accepted: z.number().int().nullable(),
   received: z.number().int(), packed: z.number().int(), returned: z.number().int(), missing: z.number().int(), linePaise: z.number().int(), coveredBy: z.number().int(), tag: z.string(), color: z.string(),
   material: z.string(), condition: z.string(), photos: z.array(z.string()), components: z.array(componentSchema), isAccepted: z.boolean(), refusal: z.string(), stage: z.enum(itemStages),
-  isRework: z.boolean(), staffId: z.uuid().nullable(), bagCode: z.string(),
+  isRework: z.boolean(), isChecked: z.boolean(), staffId: z.uuid().nullable(), bagCode: z.string(),
 })
 export type ItemDto = z.infer<typeof itemSchema>
 

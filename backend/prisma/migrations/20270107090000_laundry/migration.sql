@@ -185,6 +185,7 @@ CREATE TABLE "laundry_items" (
     "is_accepted" BOOLEAN NOT NULL DEFAULT true,
     "refusal" TEXT NOT NULL DEFAULT '',
     "stage" TEXT NOT NULL DEFAULT 'waiting',
+    "is_checked" BOOLEAN NOT NULL DEFAULT false,
     "is_rework" BOOLEAN NOT NULL DEFAULT false,
     "staff_id" UUID,
     "bag_id" UUID,

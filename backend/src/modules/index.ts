@@ -6,6 +6,7 @@ import { foodModule } from './food/food.module'
 import { fitnessModule } from './fitness/fitness.module'
 import { groceryModule } from './grocery/grocery.module'
 import { homeServicesModule } from './home-services/home-services.module'
+import { laundryModule } from './laundry/laundry.module'
 import { mobilityModule } from './mobility/mobility.module'
 import { petCareModule } from './pet-care/pet-care.module'
 
@@ -15,6 +16,7 @@ export const modules: ModuleDefinition[] = [
   fitnessModule,
   groceryModule,
   homeServicesModule,
+  laundryModule,
   mobilityModule,
   beautyModule,
   petCareModule,

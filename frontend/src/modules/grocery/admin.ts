@@ -52,6 +52,7 @@ export const grocerySafetyPage = SafetyPage
 
 export const groceryAdmin: ModuleAdmin = {
   id: 'grocery',
+  listGroups: true,
   links: [
     {
       slug: '',
@@ -64,7 +65,8 @@ export const groceryAdmin: ModuleAdmin = {
   ],
   groups: [
     {
-      label: 'Order Management',
+      label: 'Orders',
+      heading: 'Order Management',
       icon: ShoppingBag,
       pages: [
         orders('all', 'All Orders', AllOrdersPage),

@@ -35,7 +35,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
-- 2026-12-29, shubhamjamliya: The Grocery admin menu is closed buttons that open their pages, like Food, no longer headings listed open.
+- 2026-12-29, shubhamjamliya: In the Grocery admin menu the order pages are behind one **Orders** button, like Food's. The other headings stay listed open.
 - 2026-12-29, shubhamjamliya: a delivered order now books the captain's pay and cash into the captain wallet. The cash limit page of Grocery, which had no effect, is removed.
 - 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved (by distance); until then Grocery's own amount. The page **Delivery Fee Management > Delivery Men** is gone.
 - 2026-12-29, shubhamjamliya: connected the seven Grocery admin features that nothing used: coupons, both campaigns, cashback, feedback, seller withdrawals and their methods. The bill has new fields (`discountPaise`, `couponCode`, `cashbackPaise`, `cashbackOfferId`); no migration. The apps call the live server, so they need a deploy.

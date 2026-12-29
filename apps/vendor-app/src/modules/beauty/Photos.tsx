@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, View } from 'react-native'
 import { ImagePlus, X } from 'lucide-react-native'
 import { photoUrl } from '../../api'
 import { choosePhoto, uploadPhoto } from '../../photo'
-import { colors } from '../../theme'
+import { colors } from './skin'
 import { Button, Text } from '../../ui'
 import { reasonOf } from './parts'
 

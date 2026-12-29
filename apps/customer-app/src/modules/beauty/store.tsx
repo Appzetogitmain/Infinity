@@ -15,10 +15,11 @@ import type { Choice } from './model'
 export type Route =
   | { name: 'salon'; id: string }
   | { name: 'book'; salon: SalonDto; picks: Choice[] }
-  | { name: 'visit'; id: string }
+  /** `problem`: why the payment right after booking did not work. */
+  | { name: 'visit'; id: string; problem?: string | undefined }
   | { name: 'move'; id: string; isLong: boolean }
   | { name: 'shop'; salon: Pick<SalonDto, 'id' | 'name'>; tab?: 'plans' | 'products' | 'courses'; pick?: string }
-  | { name: 'purchase'; id: string }
+  | { name: 'purchase'; id: string; problem?: string | undefined }
   | { name: 'repair'; id: string; service: string }
   | { name: 'salons'; path: string }
   | { name: 'visits' | 'market' | 'saved' | 'profile' | 'purchases' }
@@ -31,9 +32,9 @@ export const reasonOf = (error: unknown) =>
   (error instanceof ApiRequestError ? Object.values(error.fieldErrors ?? {})[0] : undefined) ?? messageOf(error)
 
 /** Runs something the customer asked for, once at a time, and keeps the reason when it fails. */
-export function useAction() {
+export function useAction(firstError = '') {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(firstError)
   const run = useCallback(async (action: () => Promise<unknown>) => {
     setBusy(true)
     setError('')

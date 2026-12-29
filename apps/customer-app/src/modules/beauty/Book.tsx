@@ -6,10 +6,11 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
-import { allowedWay, fetchWallet, payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
+import { allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, nameOf, percent, plansFor, showWhen, toItem } from './model'
 import type { Choice } from './model'
+import { payFirstTime } from './pay'
 import { BillCard, Button, Chip, Chips, Field, Footer, Header, Option, TextLink, Words, box, text } from './parts'
 import { useAction, useBeauty } from './store'
 import { TimePicker } from './Times'
@@ -79,10 +80,8 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
       if (sent.current.body !== text) sent.current = { body: text, key: newId() }
       const visit = await api('/beauty/appointments', appointmentSchema, { body, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
       // The time is held. A payment that is not finished can be tried again on the page of the visit.
-      if (visit.status === 'awaiting_payment') {
-        await (payBy === 'wallet' ? payFromBalance(visit.id) : payOnline(visit.id, user.phone)).catch(() => {})
-      }
-      reset({ id: visit.id, name: 'visit' })
+      const problem = visit.status === 'awaiting_payment' ? await payFirstTime('appointments', visit.id, user.phone, payBy === 'wallet' ? 'wallet' : 'online') : undefined
+      reset({ id: visit.id, name: 'visit', problem })
     })
     if (worked || (isForChild && !adultPresent) || (isHome && !address)) return
     setSlot(undefined)

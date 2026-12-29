@@ -5,10 +5,11 @@ import type { AppointmentDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
+import { payFromBalance, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { canRepair, cancelNote, dateOf, describe, isLive, isOpen, showDay, showTime, showWhen } from './model'
 import { gap } from './layout'
+import { payOnline } from './pay'
 import { BillCard, Button, CancelSheet, Failed, Field, Header, IconButton, Loading, Notice, Press, Sheet, SkeletonList, TextLink, Words, box, color, icons, text, themed } from './parts'
 import { SalonCard } from './SalonCard'
 import { reasonOf, useAction, useBeauty } from './store'
@@ -79,12 +80,12 @@ export function SavedPage({ isInFront }: { isInFront: boolean }) {
 const reasons = ['My plans changed', 'I found another salon', 'I booked the wrong service', 'I want another time', 'Other'] as const
 
 /** One visit: what happens now, and everything the customer can do about it. */
-export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean }) {
+export function VisitPage({ id, isInFront, problem }: { id: string; isInFront: boolean; problem?: string | undefined }) {
   const { back, open, user } = useBeauty()
   const path = `/beauty/appointments/${id}`
   const load = useCallback(() => api(path, appointmentSchema), [path])
   const { data: visit, error, reload } = useLoad(load, isInFront ? 10_000 : 0)
-  const action = useAction()
+  const action = useAction(problem)
   const modes = usePaymentModes()
   const [sheet, setSheet] = useState<'cancel' | 'review'>()
   const [now] = useState(() => Date.now())
@@ -188,7 +189,7 @@ export function VisitPage({ id, isInFront }: { id: string; isInFront: boolean })
         />
         {visit.duePaise > 0 && (isBeforeVisit || isInSalon) && (
           <View style={gap}>
-            {modes.online && <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(visit.duePaise)} online`} onPress={() => pay(() => payOnline(id, user.phone))} />}
+            {modes.online && <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(visit.duePaise)} online`} onPress={() => pay(() => payOnline('appointments', id, user.phone))} />}
             {modes.wallet && <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />}
             {isInSalon && <Words style={text.small}>{address ? 'You can also pay the professional.' : 'You can also pay at the salon.'}</Words>}
           </View>

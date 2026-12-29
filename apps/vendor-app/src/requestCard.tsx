@@ -14,6 +14,8 @@ const card = NativeModules.RequestCard as
       openOverlaySettings: () => void
       setSignedIn: (on: boolean) => void
       consume: () => Promise<string | null>
+      /** Missing in a build from before the card had "Reject". */
+      consumeReject?: () => Promise<string | null>
       showTest: () => void
     }
   | undefined
@@ -34,6 +36,9 @@ async function acceptFromCard() {
   const { path, body } = acceptSchema.parse(JSON.parse(saved))
   await api(path, z.unknown(), { body: JSON.parse(body) as object, method: 'POST' })
 }
+
+/** The id of the order whose card was answered with "Reject". The module then asks for the reason. Handed over once. */
+export const takeReject = async () => (await card?.consumeReject?.()) ?? undefined
 
 /** A phone that is logged out stops ringing. */
 export const forgetRequestCard = () => card?.setSignedIn(false)

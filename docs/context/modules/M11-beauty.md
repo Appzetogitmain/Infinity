@@ -10,6 +10,8 @@ All 15 features are written. Release 1 (visits at the salon) is on `main`, and i
 
 - Release 1 on `main` (F01 to F07 and F10): API, Customer app, Vendor app and admin pages, with `tests/beauty.int.test.ts` passing on GitHub
 
+- New bookings in the Vendor app: a popup over every page with "Slide to accept" and "Reject", for all salons of the owner at once. It asks `GET /beauty/partner/incoming` every 5 seconds. A booking that the salon confirmed by itself also comes up and is pushed (`push.ts`)
+
 ## In progress
 
 Release 2, with type check, lint, unit tests and builds passing. The main screens were opened in a browser with stand-in API answers only.
@@ -24,9 +26,10 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Next
 
+- **Deploy the backend before the next build of the Vendor app**: the app needs `GET /beauty/partner/incoming` and `/incoming/orders`, without them nothing rings
 - Push release 2 and read the result of `tests/beauty.int.test.ts` on GitHub
 - The three Beauty migrations are applied to `infinity_dev` (2026-12-28)
-- Apply `20270103090000_beauty_delivery`, then set distance, charge and captain pay under Beauty > Settings. Try one delivery with the three test phones
+- `20270103090000_beauty_delivery` is applied to `infinity_dev` (seen 2026-12-29). Set distance, charge and captain pay under Beauty > Settings. Try one delivery with the three test phones
 - Cash that captains hand in is not recorded on the server, as in Food and Grocery
 - Before the launch: switch off or remove the three demo salons of `src/scripts/seed-beauty.ts`. Customers of the live site see them too
 - Try with two test phones: a visit, an advance, a package with a refund, a product, and an online payment
@@ -41,12 +44,18 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 - The brief has no main flow. The PM must confirm the one that is built
 - Is a late-cancelled visit of a package lost? Now it is when a late fee is set in the admin settings, otherwise the package gets it back
 - Home visit: when nobody opens after the salon set "On the way", it can only cancel with a full refund. The approved flow has no other step
-- Online payment needs Razorpay keys in the developer panel
+- **A payment can be taken and not booked, in every module.** `RAZORPAY_WEBHOOK_SECRET` is not saved in the developer panel, so a payment only counts when the app reports it. On 2026-12-29 two test payments (Fitness, adding money) were captured at Razorpay and still "created" with us. Save the secret, or let `core/payments` ask Razorpay about open payments (needs a decision on core)
 
 ## Log
 
+- 2026-12-29, for shubhamjamliya: the home page of the salon in the Vendor app ends with "All bookings and orders" (`Everything.tsx`): All, Bookings, Products, and Others (packages and courses, only when there are any), the newest first. It holds the last 200 bookings and the last 200 orders, 20 at a time. A tap opens the visit, or the one order. No change to the API. Seen in the browser with the local API, not on a phone.
+- 2026-12-29, for shubhamjamliya: a new product order rings in the Vendor app too, with a popup to accept or reject it (`OrderPopup.tsx`; the frame shared with bookings is `AlertPopup.tsx`). New route `GET /beauty/partner/incoming/orders`, no migration. It is pushed to a closed app (`tellSalonOfOrder`); that card only opens the app. **"Accept" is kept on that phone only**: the order stays `placed` until "Packed and ready", so another phone of the owner still rings. Packages and courses do not ring. Tried in the browser with the local API: ring, reject and accept; not on a phone, and no push was sent.
+- 2026-12-29, for shubhamjamliya: "Route not found" on the home page of the salon in the Vendor app came from the live server, which does not have `GET /beauty/partner/incoming` yet. The page now says that new bookings cannot be checked. A simpler home page was tried and taken back at their request.
+- 2026-12-29, for shubhamjamliya: Customer app: a product order that is paid when collected or at the door no longer shows "Pay online" and "Pay from my wallet"; its bill says when to pay. The API still accepts an online payment for it.
+- 2026-12-29, for shubhamjamliya: online payment. The Customer app hid why a payment right after booking or buying failed; the page of the visit or order now shows it (`pay.ts`, `problem` of the route). When the payment screen closed well but our server has not booked it, the customer is told not to pay twice. Ran against `infinity_dev` with the test phones and Razorpay test orders: visit, package and product paid online, wallet, wrong signature, repeated and late payment, refunds, and a visit up to the bill. The answer of the payment screen was made by a script, so **the Razorpay screen itself was not tried on a phone**. The demo bookings of the test customer named "E2E" come from this.
 - 2026-12-29, shubhamjamliya: the captain's pay for a product delivery comes from Global > Captain Commission once saved; until then the saved amount. The field left Beauty Settings.
 - 2026-12-28, shubhamjamliya: the app now offers the wallet when booking a visit and when buying products. The server is unchanged.
+- 2026-12-29, rituRajsinghchouhan: new look for the salon side of the Vendor app, in the green, gold and serif titles of Beauty in the Customer app (`skin.ts`), and a popup for new bookings (`BookingPopup.tsx`, `Slide.tsx`, `incoming.ts`). Until now nothing told the owner about a booking when the salon confirms by itself, which is the default. New route `/beauty/partner/incoming`, no migration. The new integration case has not run yet.
 - 2026-12-28, rituRajsinghchouhan: the Beauty pages of the Customer app no longer slide in, and their cards and banners fit every screen width. Next idea: zones made by an admin.
 - 2026-12-28, rituRajsinghchouhan: home delivery of products by captains (`delivery.service.ts`, `riders.ts`, `shared/contracts/beauty/delivery.ts`). Captains near the salon are asked when the salon marks an order as packed. The salon gets the whole price less commission, also when the captain took cash; the delivery charge stays with the platform, unless the salon brings the order itself. New migration `20270103090000_beauty_delivery` (only new columns), not applied: until it is, orders of packages, products and courses fail. Run `npx prisma generate` after pulling. The new integration case has not run yet.
 - 2026-12-28, rituRajsinghchouhan: redesigned the salon side of the Vendor app (`Home.tsx`, `Services.tsx`, `look.tsx`). The main step of a visit is a button at the bottom, and rarely used settings of a service are folded. The date and arrows of the calendar were white on a light page and are visible now. No change to the API.

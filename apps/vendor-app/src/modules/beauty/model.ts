@@ -112,6 +112,22 @@ export const canBill = ({ status, items }: Pick<AppointmentDto, 'status' | 'item
 
 export const canPropose = (status: BeautyState) => status === 'confirmed' || status === 'checked_in' || status === 'in_service'
 
+/** Tells a new time of the same visit apart from the first one: it is a new question. */
+export const askKey = ({ id, startAt }: Pick<AppointmentDto, 'id' | 'startAt'>) => `${id}-${startAt}`
+/** How long the salon still has: "4:05" in the last hour, "2 h 10 min" before. Empty when the time is over. */
+export function timeLeft(until: string, now: number) {
+  const seconds = Math.floor((Date.parse(until) - now) / 1000)
+  if (seconds <= 0) return ''
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`
+}
+/** The step that says no: a request is declined, a visit that was agreed before is cancelled. */
+export const refusal = (status: BeautyState) => (status === 'requested' ? ('declined' as const) : ('cancelled' as const))
+export function greeting(now: number) {
+  const hour = new Date(now + IST).getUTCHours()
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}
+
 /* ---------- Packages, products and courses ---------- */
 
 export const saleNames: Record<SaleState, string> = {
@@ -135,6 +151,18 @@ export function saleTone(status: SaleState) {
   return status === 'completed' ? ('success' as const) : ('info' as const)
 }
 export const isSaleOpen = ({ status }: Pick<SaleDto, 'status'>) => !['completed', 'cancelled', 'expired'].includes(status)
+/** One booking or one order in the list of everything. */
+export type Work<V = AppointmentDto, S = SaleDto> = { visit: V; sale?: undefined } | { sale: S; visit?: undefined }
+export type Part = 'all' | 'visits' | 'products' | 'others'
+type Made = { createdAt: string }
+/** Bookings and orders together, the one made last on top. */
+export function mixed<V extends Made, S extends Made>(visits: readonly V[], sales: readonly S[]): Work<V, S>[] {
+  const made = (work: Work<V, S>) => Date.parse((work.visit ?? work.sale)!.createdAt)
+  return [...visits.map((visit) => ({ visit })), ...sales.map((sale) => ({ sale }))].sort((a, b) => made(b) - made(a))
+}
+/** Packages and courses are the others. */
+export const inPart = ({ sale }: Work<unknown, Pick<SaleDto, 'kind'>>, part: Part) =>
+  part === 'all' || part === (!sale ? 'visits' : sale.kind === 'product' ? 'products' : 'others')
 /** Whole numbers only. Anything else becomes NaN, which the contract refuses. */
 export const toCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : NaN)
 /** "12.5" percent → 1250. An empty field is 0. */

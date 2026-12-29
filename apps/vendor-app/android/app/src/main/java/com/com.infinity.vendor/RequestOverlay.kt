@@ -101,6 +101,9 @@ object RequestOverlay {
         if (bold) typeface = Typeface.DEFAULT_BOLD
       }
       fun row(top: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
+      // A booking of Beauty is in the green of that module, and is accepted with a slide.
+      val isBooking = request.acceptPath.startsWith("/beauty/")
+      val brand = Color.parseColor(if (isBooking) "#055B29" else "#C2410C")
       val ink = Color.parseColor("#111827")
       val muted = Color.parseColor("#4B5563")
 
@@ -114,7 +117,7 @@ object RequestOverlay {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(12), dp(18), dp(12))
         background = GradientDrawable().apply {
-          setColor(Color.parseColor("#111827"))
+          setColor(Color.parseColor(if (isBooking) "#0B3B25" else "#111827"))
           val r = dp(24).toFloat()
           cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         }
@@ -145,7 +148,7 @@ object RequestOverlay {
         setPadding(dp(4), 0, dp(4), 0)
         setTextColor(Color.parseColor(if (filled) "#FFFFFF" else "#374151"))
         background =
-            if (filled) round(Color.parseColor("#C2410C"), 16)
+            if (filled) round(brand, 16)
             else round(Color.WHITE, 16, Color.parseColor("#D1D5DB"))
         stateListAnimator = null
         setOnClickListener { onClick(this) }
@@ -157,15 +160,25 @@ object RequestOverlay {
         RequestRinger.stop()
         it.text = "Muted"
       }
+      // Confirmed already: there is nothing to accept. The test card keeps its button.
+      val isNews = request.acceptPath.isEmpty() && request.key != "test"
+      if (isBooking) body.addView(SlideToAccept(app, "Slide to accept", brand) { accept(app, request) }, row(14))
       buttons.addView(mute, cell(1f))
-      buttons.addView(button("View", false) {
-        if (!isStale(request)) {
-          runCatching { app.startActivity(RequestAlerts.openApp(app)) }
-          RequestAlerts.dismiss(app)
+      buttons.addView(button("View", isNews) { open(app, request) }, cell(1f, isNews))
+      if (isBooking) {
+        val reject = button("Reject", false) {
+          if (!isStale(request)) {
+            RequestAlerts.keepReject(app, request)
+            open(app, request)
+          }
         }
-      }, cell(1f))
-      buttons.addView(button("Accept", true) { accept(app, request) }, cell(1.4f, true))
-      body.addView(buttons, row(14))
+        reject.setTextColor(Color.parseColor("#DC2626"))
+        reject.background = round(Color.parseColor("#FEE2E2"), 16, Color.parseColor("#F5B5B5"))
+        buttons.addView(reject, cell(1f, true))
+      } else if (!isNews) {
+        buttons.addView(button("Accept", true) { accept(app, request) }, cell(1.4f, true))
+      }
+      body.addView(buttons, row(if (isBooking) 10 else 14))
       card.addView(body)
 
       val wrap = FrameLayout(app).apply {
@@ -203,6 +216,12 @@ object RequestOverlay {
 
   private fun isStale(request: Request) =
       System.currentTimeMillis() - changedAt < 700 || !queue.containsKey(request.key)
+
+  private fun open(app: Context, request: Request) {
+    if (isStale(request)) return
+    runCatching { app.startActivity(RequestAlerts.openApp(app)) }
+    RequestAlerts.dismiss(app)
+  }
 
   /** Takes this card out of the line, and the ring with it when it was the last. */
   private fun skip(app: Context, request: Request) {

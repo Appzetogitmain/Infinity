@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { photoUrl } from '../../api'
-import { colors, fs, shadow } from '../../theme'
+import { colors, fs, serif, shadow } from './skin'
 import { Button, Text, Thumb } from '../../ui'
 import { addDays, initialsOf, showDay, weekOf } from './model'
 
@@ -32,15 +32,15 @@ export function ListRow({ icon, image = '', person, title, sub, note, end, tag, 
 }) {
   return (
     <Pressable accessibilityLabel={[title, sub, end].filter(Boolean).join(', ')} accessibilityRole="button" disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      {person ? <Avatar name={title} photo={image} /> : icon && <Thumb icon={icon} image={photoUrl(image)} radius={12} size={52} />}
+      {person ? <Avatar name={title} photo={image} /> : icon && <Thumb icon={icon} image={photoUrl(image)} radius={16} size={62} />}
       <View style={styles.fill}>
-        <NativeText numberOfLines={2} style={[styles.title, isOff && styles.muted]}>{title}</NativeText>
+        <NativeText numberOfLines={2} style={[styles.name, isOff && styles.muted]}>{title}</NativeText>
         {sub ? <NativeText style={styles.sub}>{sub}</NativeText> : null}
         {note ? <NativeText numberOfLines={2} style={styles.sub}>{note}</NativeText> : null}
       </View>
       {(end || tag) && (
         <View style={styles.end}>
-          {end ? <NativeText style={styles.title}>{end}</NativeText> : null}
+          {end ? <NativeText style={styles.price}>{end}</NativeText> : null}
           {tag}
         </View>
       )}
@@ -49,7 +49,7 @@ export function ListRow({ icon, image = '', person, title, sub, note, end, tag, 
   )
 }
 
-export function Avatar({ name, photo = '', size = 46 }: { name: string; photo?: string; size?: number }) {
+export function Avatar({ name, photo = '', size = 50 }: { name: string; photo?: string; size?: number }) {
   if (photo) return <Thumb icon={Plus} image={photoUrl(photo)} radius={size / 2} size={size} />
   return (
     <View style={[styles.avatar, { borderRadius: size / 2, height: size, width: size }]}>
@@ -150,29 +150,31 @@ export function Fold({ title, sub, isWrong = false, children }: { title: string;
   )
 }
 
-const card = { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1 } as const
+const card = { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 22, borderWidth: 1 } as const
 const styles = StyleSheet.create({
   fill: { flex: 1, gap: 2 },
   pressed: { opacity: 0.55 },
-  list: { ...card, paddingHorizontal: 14 },
+  list: { ...card, paddingHorizontal: 14, ...shadow },
   line: { borderTopColor: colors.border, borderTopWidth: 1 },
-  row: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 68, paddingVertical: 11 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 78, paddingVertical: 12 },
   title: { color: colors.text, fontSize: fs.card, fontWeight: '700' },
+  name: { ...serif, color: colors.text, fontSize: fs.section },
+  price: { color: colors.primary, fontSize: fs.card, fontWeight: '800' },
   muted: { color: colors.textSecondary },
   sub: { color: colors.textSecondary, fontSize: fs.secondary, lineHeight: 17 },
   end: { alignItems: 'flex-end', gap: 4 },
-  avatar: { alignItems: 'center', backgroundColor: colors.soft, justifyContent: 'center' },
-  initials: { color: colors.accent, fontWeight: '700' },
+  avatar: { alignItems: 'center', backgroundColor: colors.sand, borderColor: colors.goldOn, borderWidth: 1, justifyContent: 'center' },
+  initials: { ...serif, color: colors.goldInk },
 
   week: { gap: 10, paddingBottom: 4 },
   weekTop: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-  weekTitle: { color: colors.text, flex: 1, fontSize: fs.section, fontWeight: '700' },
+  weekTitle: { ...serif, color: colors.primary, flex: 1, fontSize: 18 },
   today: { justifyContent: 'center', minHeight: 34, paddingHorizontal: 4 },
   todayText: { color: colors.accent, fontSize: fs.secondary, fontWeight: '700' },
   arrow: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 17, borderWidth: 1, height: 34, justifyContent: 'center', width: 34 },
   days: { flexDirection: 'row', gap: 5 },
-  day: { ...card, alignItems: 'center', borderRadius: 14, flex: 1, gap: 2, paddingVertical: 9 },
-  dayOn: { backgroundColor: colors.deep, borderColor: colors.deep },
+  day: { ...card, alignItems: 'center', borderRadius: 18, flex: 1, gap: 4, paddingVertical: 11 },
+  dayOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   dayName: { color: colors.textSecondary, fontSize: fs.label, fontWeight: '600' },
   dayNumber: { color: colors.text, fontSize: fs.section, fontWeight: '700' },
   dayToday: { color: colors.accent },
@@ -190,7 +192,7 @@ const styles = StyleSheet.create({
   stepNameOn: { color: colors.text, fontWeight: '700' },
 
   tiles: { flexDirection: 'row', gap: 8 },
-  tile: { ...card, alignItems: 'center', borderRadius: 16, flex: 1, gap: 6, justifyContent: 'center', minHeight: 68, paddingHorizontal: 4 },
+  tile: { ...card, alignItems: 'center', borderRadius: 16, flex: 1, gap: 6, justifyContent: 'center', minHeight: 74, paddingHorizontal: 4 },
   tileText: { color: colors.text, fontSize: fs.secondary, fontWeight: '600' },
   badge: { alignItems: 'center', backgroundColor: colors.primary, borderRadius: 10, height: 20, justifyContent: 'center', minWidth: 20, paddingHorizontal: 5, position: 'absolute', right: 8, top: 7 },
   badgeText: { color: colors.white, fontSize: fs.label, fontWeight: '700' },

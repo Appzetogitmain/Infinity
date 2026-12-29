@@ -104,3 +104,32 @@ test('the diary shows the week from Monday, and who comes next', () => {
   assert.equal(m.stepOf('no_show'), undefined)
   assert.equal(m.initialsOf('Asha (Demo)'), 'A')
 })
+
+test('a new booking says how long the salon has, and how it is refused', () => {
+  const now = Date.parse('2027-01-05T05:30:00Z')
+  const after = (seconds) => m.timeLeft(new Date(now + seconds * 1000).toISOString(), now)
+  assert.equal(after(245), '4:05')
+  assert.equal(after(3599), '59:59')
+  assert.equal(after(7800), '2 h 10 min')
+  assert.equal(after(0), '')
+  assert.equal(after(-5), '')
+  assert.equal(m.refusal('requested'), 'declined')
+  assert.equal(m.refusal('rescheduled'), 'cancelled')
+  assert.equal(m.refusal('confirmed'), 'cancelled')
+  // A new time of the same visit is a new question.
+  assert.notEqual(m.askKey({ id: 'a', startAt: '1' }), m.askKey({ id: 'a', startAt: '2' }))
+  // 05:30 UTC is 11 in the morning in India.
+  assert.equal(m.greeting(now), 'Good morning')
+  assert.equal(m.greeting(now + 2 * 3_600_000), 'Good afternoon')
+  assert.equal(m.greeting(now + 7 * 3_600_000), 'Good evening')
+})
+
+test('bookings and orders stand in one list, the newest first', () => {
+  const at = (day) => ({ createdAt: `2026-12-${day}T10:00:00Z` })
+  const list = m.mixed([{ id: 'v1', ...at(20) }, { id: 'v2', ...at(24) }], [{ id: 's1', kind: 'product', ...at(22) }, { id: 's2', kind: 'plan', ...at(26) }])
+  const ids = (part) => list.filter((work) => m.inPart(work, part)).map(({ visit, sale }) => (visit ?? sale).id)
+  assert.deepEqual(ids('all'), ['s2', 'v2', 's1', 'v1'])
+  assert.deepEqual(ids('visits'), ['v2', 'v1'])
+  assert.deepEqual(ids('products'), ['s1'])
+  assert.deepEqual(ids('others'), ['s2'])
+})

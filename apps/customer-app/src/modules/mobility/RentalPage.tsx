@@ -15,6 +15,7 @@ import { Bill, Failed, Header, Loading, Row, Sheet, Side, Words, box, icons, tex
 import { payFromBalance, payOnline } from './pay'
 import { useTaxi } from './store'
 import { useAction, useLoad } from './useLoad'
+import { usePaymentModes } from '../../kit/pay'
 
 const SHARE_MS = 30_000
 
@@ -69,6 +70,7 @@ function Details({ rental, reload }: { rental: RentalDto; reload: () => Promise<
   const { user } = useTaxi()
   const balancePaise = useBalance() ?? 0
   const { busy, error, run } = useAction()
+  const modes = usePaymentModes()
   const [asks, setAsks] = useState<'cancel' | 'end'>()
   const { bill, store, duePaise, status } = rental
   const isOut = status === 'handed_over' || status === 'end_requested'
@@ -107,11 +109,14 @@ function Details({ rental, reload }: { rental: RentalDto; reload: () => Promise<
       {duePaise > 0 && (
         <View style={[box.card, styles.due]}>
           <Words style={text.strong}>{status === 'completed' ? 'Open amount' : 'Pay the advance to keep this vehicle'}</Words>
-          <Button busy={busy} label={`Pay ${rupees(duePaise)}`} onPress={() => void act(() => payOnline(rental.id, user.phone))} />
-          {balancePaise >= duePaise && (
+          {/* An amount still open after the trip can always be paid, whatever the admin switched off. */}
+          {(modes.online || status === 'completed') && (
+            <Button busy={busy} label={`Pay ${rupees(duePaise)}`} onPress={() => void act(() => payOnline(rental.id, user.phone))} />
+          )}
+          {(modes.wallet || status === 'completed') && balancePaise >= duePaise && (
             <Row body={`You have ${rupees(balancePaise)}`} icon={icons.wallet} onPress={() => !busy && void act(() => payFromBalance(rental.id))} title="Pay from my wallet" />
           )}
-          <Words>You can also pay in cash at the store.</Words>
+          {modes.cash && <Words>You can also pay in cash at the store.</Words>}
         </View>
       )}
       <Summary

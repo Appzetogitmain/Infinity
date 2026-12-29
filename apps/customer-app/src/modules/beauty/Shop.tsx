@@ -7,7 +7,7 @@ import type { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
-import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
+import { allowedWay, fetchWallet, payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, kmBetween, percent, savingOf, showDay } from './model'
 import { BillCard, Button, Chip, Chips, Failed, Footer, Header, Label, Notice, Option, Photo, Press, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed, useWide } from './parts'
@@ -27,7 +27,11 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
   const [picked, setTab] = useState(start)
   const [chosenId, setChosen] = useState(pick ?? '')
   const [cart, setCart] = useState<Record<string, number>>(pick && start === 'products' ? { [pick]: 1 } : {})
-  const [payBy, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  const modes = usePaymentModes()
+  const [chosen, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  // Paying at the salon or at the door is cash.
+  const isOn = (way: 'online' | 'salon' | 'wallet') => modes[way === 'salon' ? 'cash' : way]
+  const payBy = allowedWay(chosen, ['salon', 'online', 'wallet'] as const, isOn)
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
   const balance = wallet.data?.balancePaise
@@ -146,14 +150,16 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
           )}
           <View accessibilityRole="radiogroup" style={box.card}>
             <Words style={text.strong}>{isHome ? 'How do you want to pay?' : 'Collect it at the salon. How do you want to pay?'}</Words>
-            <Option label={isHome ? 'Cash when it is delivered' : 'When I collect it'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
-            <Option label="Online now" on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
-            <Option
-              label={balance === undefined ? 'From my wallet' : `From my wallet (${rupees(balance)})`}
-              on={payBy === 'wallet'}
-              onPress={() => setPayBy('wallet')}
-              role="radio"
-            />
+            {modes.cash && <Option label={isHome ? 'Cash when it is delivered' : 'When I collect it'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />}
+            {modes.online && <Option label="Online now" on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />}
+            {modes.wallet && (
+              <Option
+                label={balance === undefined ? 'From my wallet' : `From my wallet (${rupees(balance)})`}
+                on={payBy === 'wallet'}
+                onPress={() => setPayBy('wallet')}
+                role="radio"
+              />
+            )}
             {payBy === 'wallet' && balance !== undefined && balance < cartPaise && (
               <>
                 <Words style={text.small}>Not enough money in your wallet.</Words>
@@ -194,7 +200,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
           <Footer problem={error}>
             <Button
               busy={busy}
-              disabled={(isHome && (!address || isFar)) || (payBy === 'wallet' && balance !== undefined && balance < cartPaise)}
+              disabled={!isOn(payBy) || (isHome && (!address || isFar)) || (payBy === 'wallet' && balance !== undefined && balance < cartPaise)}
               label={`${payBy === 'salon' ? 'Order' : 'Pay'} · ${rupees(cartPaise)}`}
               onPress={() => void buy({ address: isHome && address ? address : null, expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy: payBy === 'wallet' ? 'online' : payBy })}
             />

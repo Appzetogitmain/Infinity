@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: every checkout hides a way to pay the admin switched off (`usePaymentModes()` in `src/kit/pay.ts`; a new checkout must use it). An amount still open after a ride can always be paid. Not tried on a phone.
 - 2026-12-29, shubhamjamliya: login and About show the **User app logo** from Business Setup (`src/brand.ts`); until one is saved, the login keeps its animation and About shows the Infinity sign. Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: Grocery has coupons, cashback, campaigns and feedback ([M03](modules/M03-grocery.md)); the wallet lists a "Cashback" entry kind.
 - 2026-12-28, ajaypanchal761: the profile has "Coupons & offers" next to the wallet, in place of Rewards, and no Payment methods. "Saved addresses" opens the location page (`LocationScreen`) above the profile. On the home page "Hello" is the first line and the location is below it. The new texts wait for `npm run translate`. Seen in the browser preview with stand-in answers, not on a phone yet.
@@ -59,4 +60,3 @@
 - 2026-12-28, pet care developer: Pet Care has packs, sitting, training, a shop, transport, photo sessions, adoption, insurance and farm animals. Seen in the browser preview with a stand-in for the database, not on a phone.
 - 2026-12-28, ratneshranve: on Node 22 `npm test` fails here with "Unknown file extension .ts", for every module. `node --experimental-strip-types --test` works, as in the script of the Vendor app. Not changed.
 - 2026-12-28, ratneshranve: notifications (`src/notices.ts`, `NoticesPackage.kt`), for every module. They need `android/app/google-services.json` for `com.infinity.customer` (not in Git); without it the app works and gets none. New package `qrcode-generator` (no native code). Run `npm install` and rebuild. The Android code compiles; not tried on a phone. iPhone has no notifications yet.
-- 2026-12-28, harsh: the Home Service card is now "Home Service & Repairs" and opens the new module ([M04](modules/M04-home-services.md)), on `feature/M04-home-services`. The Repairs card is unchanged. Not tried with data.

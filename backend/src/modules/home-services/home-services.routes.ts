@@ -15,6 +15,7 @@ import * as plans from './plans.service'
 import * as rewards from './rewards.service'
 import * as team from './team.service'
 import * as zones from './zones.service'
+import { getPaymentModes, isChoiceOn } from '@/core/settings/payment-modes'
 
 /** Sends what the function returns. */
 const send =
@@ -88,11 +89,11 @@ const customerRoutes = Router()
   )
   .get('/plans', send(() => plans.plans(true)))
   /** What the apps may know of the settings. */
-  .get('/config', send(async () => catalog.getSettings()))
+  .get('/config', send(async () => settingsForApps()))
   .get(
     '/slots',
     send(async () => {
-      const settings = await catalog.getSettings()
+      const settings = await settingsForApps()
       const { cashEnabled, onlineEnabled } = settings
       return { days: slotDays(settings), cashEnabled, onlineEnabled }
     })
@@ -267,6 +268,12 @@ const adminMoreRoutes = Router()
     })
   )
   .get('/workers', send(() => team.workers()))
+
+/** The settings the apps read, without the ways to pay the admin switched off for every service. */
+async function settingsForApps() {
+  const [settings, modes] = await Promise.all([catalog.getSettings(), getPaymentModes()])
+  return { ...settings, cashEnabled: settings.cashEnabled && modes.cash, onlineEnabled: settings.onlineEnabled && isChoiceOn(modes, 'online') }
+}
 
 export const homeServicesRoutes = Router()
   .use('/admin', adminRoutes, adminMoreRoutes)

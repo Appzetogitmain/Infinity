@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
-import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
+import { allowedWay, fetchWallet, payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, nameOf, percent, plansFor, showWhen, toItem } from './model'
 import type { Choice } from './model'
@@ -29,7 +29,11 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
   const [isForChild, setChild] = useState(false)
   const [adultPresent, setAdult] = useState(false)
   const [mayKeepNotes, setKeep] = useState(false)
-  const [payBy, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  const modes = usePaymentModes()
+  const [chosen, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  // Paying at the salon or at the door is cash.
+  const isOn = (way: 'online' | 'salon' | 'wallet') => modes[way === 'salon' ? 'cash' : way]
+  const payBy = allowedWay(chosen, ['salon', 'online', 'wallet'] as const, isOn)
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
   const balance = wallet.data?.balancePaise
@@ -154,14 +158,16 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
             {slot.totalPaise > 0 && (
               <View accessibilityRole="radiogroup" style={box.card}>
                 <Words style={text.strong}>How do you want to pay?</Words>
-                <Option label={advancePaise ? `${rupees(advancePaise)} now, the rest ${later}` : isHome ? 'At the visit' : 'At the salon'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
-                <Option label={advancePaise ? 'Everything now' : 'Online now'} on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
-                <Option
-                  label={balance === undefined ? 'Everything from my wallet' : `Everything from my wallet (${rupees(balance)})`}
-                  on={payBy === 'wallet'}
-                  onPress={() => setPayBy('wallet')}
-                  role="radio"
-                />
+                {modes.cash && <Option label={advancePaise ? `${rupees(advancePaise)} now, the rest ${later}` : isHome ? 'At the visit' : 'At the salon'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />}
+                {modes.online && <Option label={advancePaise ? 'Everything now' : 'Online now'} on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />}
+                {modes.wallet && (
+                  <Option
+                    label={balance === undefined ? 'Everything from my wallet' : `Everything from my wallet (${rupees(balance)})`}
+                    on={payBy === 'wallet'}
+                    onPress={() => setPayBy('wallet')}
+                    role="radio"
+                  />
+                )}
                 {isShort && (
                   <>
                     <Words style={text.small}>Not enough money in your wallet.</Words>
@@ -191,7 +197,7 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
         {slot && <Words style={[text.strong, styles.when]}>{showWhen(slot.startAt, today)}</Words>}
         <Button
           busy={busy}
-          disabled={!slot || isShort || (isHome && !address)}
+          disabled={!slot || isShort || (isHome && !address) || (slot.totalPaise > 0 && !isOn(payBy))}
           label={slot ? `Book for ${rupees(slot.totalPaise)}` : 'Choose a time'}
           onPress={() => void book()}
         />

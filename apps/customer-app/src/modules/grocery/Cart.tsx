@@ -11,7 +11,7 @@ import { iconOf } from '../../kit/Addresses'
 import type { SavedAddress } from '../../kit/addressBook'
 import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
-import { fetchWallet, pay, payFromBalance, startPayment } from '../../kit/pay'
+import { allowedWay, fetchWallet, pay, payFromBalance, startPayment, usePaymentModes } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { ProductRow } from './Cards'
@@ -110,12 +110,12 @@ const ways = [
 type Way = (typeof ways)[number]['id']
 
 /** The ways to pay. They open upwards, out of the bar at the bottom. */
-const Ways = ({ way, balance, onPick }: { way: Way; balance: number | undefined; onPick: (way: Way) => void }) => (
+const Ways = ({ way, shown, balance, onPick }: { way: Way; shown: typeof ways[number][]; balance: number | undefined; onPick: (way: Way) => void }) => (
   <View accessibilityRole="radiogroup" style={styles.ways}>
-    {ways.map(({ icon, id, name }, i) => {
+    {shown.map(({ icon, id, name }, i) => {
       const label = id === 'wallet' && balance !== undefined ? `${name} (${rupees(balance)})` : name
       return (
-        <Appear delay={(ways.length - 1 - i) * 40} key={id}>
+        <Appear delay={(shown.length - 1 - i) * 40} key={id}>
           <Press
             accessibilityLabel={label}
             accessibilityRole="radio"
@@ -140,7 +140,9 @@ function Checkout({ cart }: { cart: Cart }) {
   const [note, setNote] = useState('')
   const [placing, setPlacing] = useState(false)
   const [isPaying, setPaying] = useState(false)
-  const [way, setWay] = useState<Way>('cash')
+  const modes = usePaymentModes()
+  const [chosen, setWay] = useState<Way>('cash')
+  const way = allowedWay<Way>(chosen, ['cash', 'wallet', 'online'], (one) => modes[one])
   const wayName = ways.find(({ id }) => id === way)!.name
   const [refused, setRefused] = useState('')
   const [code, setCode] = useState('')
@@ -150,7 +152,7 @@ function Checkout({ cart }: { cart: Cart }) {
   const wallet = useLoad(fetchWallet)
   const balance = wallet.data?.balancePaise
   const isShort = way === 'wallet' && balance !== undefined && quote !== undefined && balance < quote.bill.totalPaise
-  const isReady = isFresh && quote !== undefined && !problem && !isShort
+  const isReady = isFresh && quote !== undefined && !problem && !isShort && modes[way]
 
   const place = async () => {
     if (!isReady || !address) return
@@ -361,6 +363,7 @@ function Checkout({ cart }: { cart: Cart }) {
             </Press>
             {isPaying && (
               <Ways
+                shown={ways.filter(({ id }) => modes[id])}
                 balance={balance}
                 onPick={(next) => {
                   setWay(next)

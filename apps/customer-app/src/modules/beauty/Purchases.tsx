@@ -4,7 +4,7 @@ import { saleSchema } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { payFromBalance, payOnline } from '../../kit/pay'
+import { payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { gap } from './layout'
 import { dateOf, describeSale, isSaleOpen, percent, saleCancelNote, showDay, showTime } from './model'
@@ -49,6 +49,7 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
   const load = useCallback(() => api(path, saleSchema), [path])
   const { data: sale, error, reload } = useLoad(load, isInFront ? 10_000 : 0)
   const action = useAction()
+  const modes = usePaymentModes()
   const [isCancelling, setCancelling] = useState(false)
   const [today] = useState(() => dateOf(Date.now()))
 
@@ -149,8 +150,8 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
         />
         {sale.duePaise > 0 && (
           <View style={gap}>
-            <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(sale.duePaise)} online`} onPress={() => pay(() => payOnline(id, user.phone))} />
-            <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />
+            {modes.online && <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(sale.duePaise)} online`} onPress={() => pay(() => payOnline(id, user.phone))} />}
+            {modes.wallet && <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />}
             {status !== 'awaiting_payment' && <Words style={text.small}>{delivery ? 'You can also pay in cash at the door.' : 'You can also pay when you collect it.'}</Words>}
           </View>
         )}

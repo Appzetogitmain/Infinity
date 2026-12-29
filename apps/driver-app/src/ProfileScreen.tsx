@@ -34,7 +34,7 @@ export function ProfileScreen({
   const vehicle = vehicleOf(driver.vehicleType)
   const isRides = mode === 'rides'
   const mine = services.filter((service) => modeOfService(service) === mode).map((service) => serviceNames[service])
-  const work = isRides ? mine : [...driver.deliveries.map((job) => ({ food: 'Food', grocery: 'Grocery', beauty: 'Beauty' })[job]), ...mine]
+  const work = isRides ? mine : [...driver.deliveries.map((job) => ({ food: 'Food', grocery: 'Grocery', beauty: 'Beauty', laundry: 'Laundry' })[job]), ...mine]
   const askLogout = () =>
     Alert.alert(
       'Log out?',

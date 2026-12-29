@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-29, ratneshranve: captains can take Laundry (`/laundry/driver`), off until they switch it on. One order has two journeys, a pickup and a return, with bag labels; the shop confirms its side, so the page goes on by itself. `src/delivery` knows it as one more kind of order, and the icons of the delivery page are in `src/delivery/icons.ts`. Earnings call food, grocery, beauty and laundry together "Shop orders". Seen in the browser preview only.
 - 2026-12-29, shubhamjamliya: the login screen shows the **Captain logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: the login screen shows the logo saved in the admin (`src/BrandLogo.tsx`). The splash and the phone icon are still built in. Needs the server deployed and a new build.
 - 2026-12-28, rituRajsinghchouhan: captains deliver Beauty products too, with the same requests, steps, cash and code as Food and Grocery (`/beauty/driver`). They switch it on under Profile > My services; captains from before this job have it off. The server does not know a balance for this pay and cash either. Seen in the browser preview with made-up answers, not on a phone. Needs a new build.

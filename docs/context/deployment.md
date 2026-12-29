@@ -28,6 +28,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-29, ratneshranve: the migration `20270107090000_laundry` (26 new tables, nothing existing changes) is on `feature/M12-laundry` and **not applied**. Make a backup and apply it before a server or an app with Laundry is released.
 - 2026-12-29, pet care testing: why the development database feels slow. The database itself is fast (32 MB, 99% from memory). Each question travels to the server and back in about 35 ms, and a page asks 5 to 24 of them. `npm run dev` now uses three SSH connections instead of one, so five questions at once take about 38 ms each instead of 105, and a dead line is noticed after about 15 seconds. Stop and start `npm run dev` to get it. Stalls of several seconds came from the internet line of the PC: other websites stalled too.
 - 2026-12-29, Ankit: deployed `7663ebb` (Fitness: one approval for gym partners, switches for services) to the live server, after a backup. No migrations.
 - 2026-12-29, harsh: changed the pictures of 74 Home Service rows in `infinity_dev` (6 categories, 15 groups, 52 services, one page text) to 54 new files in the live file volume. All rows were saved on this PC first; `backup.sh` was not run. No file was replaced and nothing was deployed.

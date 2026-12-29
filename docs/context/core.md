@@ -41,6 +41,7 @@
 ## Log
 
 - 2026-12-29, shubhamjamliya: ways to pay are switched in one place (`core/settings/payment-modes.ts`, public `GET /payment-modes`). A new checkout must call `assertPaymentChoice` or `assertPaymentMode` when it takes an order. Needs the head's review.
+- 2026-12-29, ratneshranve: Laundry (`feature/M12-laundry`): new `laundry.prisma` with 26 tables, two relation lines on `Order` (`laundry`, `laundryPlan`), `laundry` in `deliveryServices` (captains switch it on themselves), and the job `laundry.sweep`. The migration `20270107090000_laundry` only creates tables and is **not applied to any database**. Needs the head's review.
 - 2026-12-29, shubhamjamliya: `shared/contracts/mobility`: a fare can have `rule.outstation.commission` (optional). Without it the ride commission is kept. Needs the head's review.
 - 2026-12-29, shubhamjamliya: what a captain earns for a delivery is one rule for every module (`getCaptainPay()` in `core/settings/captain-pay.ts`, `GET`/`PUT /admin/captain-pay`, `shared/contracts/captain-pay.ts`, kept in `app_settings`). A new delivery service must use it. Until it is saved, each module uses its own settings. Needs the head's review.
 - 2026-12-29, shubhamjamliya: Business Setup keeps five logos (brand, user app, restaurant & partner, captain, favicon). Public `GET /brand` gives all five, each falling back to the brand logo (`logosToShow` in `shared/contracts/business.ts`). Core and shared changes need the head's review.

@@ -56,6 +56,7 @@
 
 ## Log
 
+- 2026-12-29, ratneshranve: "Laundry & Lifestyle" opens its module (`src/modules/laundry`) and no longer waits for the sign-up: like Fitness, the shop is filled in while the papers are checked. It uses the scanner of `Desk`. On `feature/M12-laundry`, no new package.
 - 2026-12-29, shubhamjamliya: the login screens show the **Restaurant & partner logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: the login screens show the logo saved in the admin (`src/BrandLogo.tsx`). The splash and the phone icon are still built in. Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: Grocery sellers have Payouts and Send feedback under More ([M03](modules/M03-grocery.md)).

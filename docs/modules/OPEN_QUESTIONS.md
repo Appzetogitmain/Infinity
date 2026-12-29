@@ -136,5 +136,7 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M12: Laundry & Lifestyle
 
-- [ ] Is pricing per item, per kg or both?
-- [ ] Lifestyle concierge: scope and who fulfils non-laundry errands?
+- [x] Is pricing per item, per kg or both?
+  - 2026-12-29: both, and also by pair, area, seat, panel, hour, package or a price after inspection. The shop chooses for each service (operating guide of Laundry, page 6).
+- [x] Lifestyle concierge: scope and who fulfils non-laundry errands?
+  - 2026-12-29: a professional of an approved shop, for an exact task with a spending limit, receipts and proof. A shop declines what it does not support (operating guide of Laundry, page 18).

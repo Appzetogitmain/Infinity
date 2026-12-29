@@ -6,6 +6,7 @@
 
 - Splash with sound
 - Login by phone code, connected to the backend
+- Coupons & offers in the profile (`src/OffersScreen.tsx`): the Food coupons that work at every restaurant and the Mobility promo codes, from the server. A coupon of one restaurant shows only in its cart. Fitness has no list of codes for customers and a Grocery order takes no code yet, so theirs are not there: add them to `sources`
 - Home, profile and offline screens, and pages for services, history, wallet, notifications, about, terms and privacy
 - The street the phone is in is found at each start and shown on the home page. Food and Grocery deliver there until the customer picks another address. Mobility finds its pickup itself. The customer can also pick a place on a map or by search and save addresses (`src/LocationScreen.tsx`, `src/AddAddressScreen.tsx`)
 - Place search and addresses come from Google through our server, and from the phone when the server has no answer (`src/PlaceSearch.tsx`). The new address of Food and Grocery can be searched, and fills in street, city and pincode. Tried in the browser preview, not on a phone yet
@@ -41,6 +42,7 @@
 
 - 2026-12-29, shubhamjamliya: login and About show the **User app logo** from Business Setup (`src/brand.ts`); until one is saved, the login keeps its animation and About shows the Infinity sign. Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: Grocery has coupons, cashback, campaigns and feedback ([M03](modules/M03-grocery.md)); the wallet lists a "Cashback" entry kind.
+- 2026-12-28, ajaypanchal761: the profile has "Coupons & offers" next to the wallet, in place of Rewards, and no Payment methods. "Saved addresses" opens the location page (`LocationScreen`) above the profile. On the home page "Hello" is the first line and the location is below it. The new texts wait for `npm run translate`. Seen in the browser preview with stand-in answers, not on a phone yet.
 - 2026-12-28, shubhamjamliya: the Wallet screen is real (balance, history, add money with Razorpay) and every checkout can pay from the wallet: Food, Grocery, salon visits and salon products are new. Needs a new app build; not tried with real Razorpay.
 - 2026-12-28, harsh: Home Service & Repairs has new packages with native code: `react-native-svg`, `react-native-video`, `@react-native-clipboard/clipboard` and `@react-native-community/datetimepicker`. Run `npm install` and rebuild. Its fonts Inter, Outfit and Montserrat (Open Font License, about 4 MB) are in `res/font` and `MainApplication.kt`. The preview needed stand-ins in `web/` for the video and the date picker. iOS was not built.
 - 2026-12-28, rituRajsinghchouhan: pages in Beauty open at once, without sliding (`isStill` of `Stack` and `Page` in `src/kit`; the other modules still slide). Its cards and banners fit every width: long names and prices wrap, small phones get smaller photos, tablets 3 or 4 salons in a row. Use `useWide()` in `beauty/parts.tsx` for the width. Checked in the browser from 320 to 600 px and with large text, not on a phone.
@@ -58,6 +60,3 @@
 - 2026-12-28, ratneshranve: on Node 22 `npm test` fails here with "Unknown file extension .ts", for every module. `node --experimental-strip-types --test` works, as in the script of the Vendor app. Not changed.
 - 2026-12-28, ratneshranve: notifications (`src/notices.ts`, `NoticesPackage.kt`), for every module. They need `android/app/google-services.json` for `com.infinity.customer` (not in Git); without it the app works and gets none. New package `qrcode-generator` (no native code). Run `npm install` and rebuild. The Android code compiles; not tried on a phone. iPhone has no notifications yet.
 - 2026-12-28, harsh: the Home Service card is now "Home Service & Repairs" and opens the new module ([M04](modules/M04-home-services.md)), on `feature/M04-home-services`. The Repairs card is unchanged. Not tried with data.
-- 2026-12-28, Ankit: the app now uses the new live address `infinitysuperapp.com`. The earlier one is off, so apps built before this cannot connect: install a new build.
-- 2026-12-28, pet care developer: Pet Care can now book boarding and daycare. Seen in the browser preview with a stand-in for the database, not on a phone.
-- 2026-12-28, pet care developer: Pet Care can now book visits and dog walks, with a live map. Seen in the browser preview with a stand-in for the database, not on a phone.

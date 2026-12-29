@@ -36,6 +36,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: repaired the report integration test that failed on GitHub after takeaway: a takeaway has no delivery partner, so it is no longer counted in the driver line. The code did not change.
 - 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**.
 - 2026-12-29, shubhamjamliya: under **Transaction Management** the Payments and Finance & Settlements groups are gone; their six pages are buttons of their own (the two overviews are now "Payments Overview" and "Finance Overview").
 - 2026-12-29, shubhamjamliya: **Commission Reports**, **Tax & GST** and **Transaction History** moved from Finance & Settlements to Reports & Analytics. The second entry "Tax Reports" (same page) is gone; `/tax-report` is now `/finance/tax`.
@@ -55,4 +56,3 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact left the Food content pages (`/food/admin/content/business-setup` and `brand` are gone): they are shared now.
 - 2026-12-29, Ankit: repaired the integration tests of Food, which failed on GitHub since the 28th: they use the shared wallet (`/wallet`, `/admin/wallets`) now, and skip the request limit.
 - 2026-12-28, shubhamjamliya: customers can pay a Food order from their wallet (`paymentMethod: "wallet"`). The money is taken when the order is placed and goes back to the wallet if it is cancelled. The cash limit does not apply to it.
-- 2026-12-28, ajaypanchal761: Dining tried on a phone with the local API on `infinity_dev`: booking, bill, paying online (Razorpay test mode), paying at the restaurant, rating, and the commission and settlement. Paying from the wallet on a phone is not tried yet.

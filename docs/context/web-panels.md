@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: **Ride Commission** left Global > Captain Commission for the Taxi menu (Finance & Settlements); Global keeps Delivery Commission. The old address redirects.
 - 2026-12-29, shubhamjamliya: the developer panel sidebar now looks like the admin one: the same logo (from Business Setup), **Infinity Developer** over **Control panel** and the same rows. **Log out** is only in the header's account menu. Tried in a browser with stand-in answers only.
 - 2026-12-29, shubhamjamliya: In Food and Grocery "Delivery Fee" is now **User Side Delivery Fee**. Food's read-only **Payment Gateway Settings** page is removed; the keys are set in the developer panel.
 - 2026-12-29, shubhamjamliya: The Grocery admin menu has the heading **Finance Management**, with a new **Seller Settlements** page like the restaurant one.
@@ -49,4 +50,3 @@
 - 2026-12-29, shubhamjamliya: Business Setup has one upload box for each of the five logos. A place with none shows the brand logo, or the Infinity sign (`/favicon.png`). The partner panel uses the restaurant & partner logo.
 - 2026-12-29, shubhamjamliya: one **Business Setup** page with the logo; **Brand & Contact** is gone. The saved logo shows in the admin sidebar and login, the vendor panel and the browser tab. A logo uploaded on a PC is not on the live server: upload it there.
 - 2026-12-29, shubhamjamliya: Global: Modules Toggle and Notifications are under **Settings**; the **Setup** heading is gone.
-- 2026-12-29, shubhamjamliya: new design for Global > Customer Wallets (totals, search, a wallet window with history). It does not take off more than the wallet holds; the server still allows it. Tried in a browser with stand-in answers only.

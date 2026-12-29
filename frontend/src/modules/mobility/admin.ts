@@ -1,5 +1,5 @@
 import {
-  Activity, ChartNoAxesCombined, FileText, IndianRupee, KeyRound, LayoutDashboard, Map, Megaphone, Package, Settings, Wallet,
+  Activity, Box, Car, FileText, KeyRound, LayoutDashboard, Map, Megaphone, Package, Percent, Route, Settings, Wallet,
 } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/Overview'
@@ -16,7 +16,6 @@ import { AllTripsPage, CancelledTripsPage, OngoingTripsPage, OutstationTripsPage
 export const mobilityCaptainPages = {
   fleetMap: FleetMapPage,
   ratings: RatingsPage,
-  commission: RiderCommissionPage,
 }
 
 /** On Global > Settings > Cancellation Rules. */
@@ -32,12 +31,18 @@ export const mobilityAdmin: ModuleAdmin = {
     ['', ['Dashboard']],
     ['OPERATIONS', ['Live Operations', 'Trip Management', 'Self-drive Rental']],
     ['PRICING', ['Pricing & Service Areas']],
-    ['RIDER FEE MANAGEMENT', ['Rider Fee Management']],
-    ['MONEY', ['Finance & Payments', 'Marketing & Promotions']],
-    ['REPORTS', ['Reports & Analytics']],
+    ['FINANCE & SETTLEMENTS', ['Ride Commission', 'User Side Ride Fares', 'User Side Parcel Fees', 'User Side Outstation Fares', 'Admin Earnings']],
+    ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['SYSTEM', ['Content & Communication', 'Settings & Configuration']],
   ],
-  links: [{ slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage }],
+  links: [
+    { slug: '', label: 'Dashboard', icon: LayoutDashboard, Content: DashboardPage },
+    { slug: 'pricing/rider-commission', label: 'Ride Commission', icon: Percent, Content: RiderCommissionPage },
+    { slug: 'pricing/fares', label: 'User Side Ride Fares', icon: Car, Content: FaresPage },
+    { slug: 'pricing/parcel-fees', label: 'User Side Parcel Fees', icon: Box, Content: ParcelFeesPage },
+    { slug: 'pricing/outstation', label: 'User Side Outstation Fares', icon: Route, Content: OutstationFaresPage },
+    { slug: 'finance/earnings', label: 'Admin Earnings', icon: Wallet, Content: EarningsPage },
+  ],
   groups: [
     {
       label: 'Live Operations',
@@ -83,36 +88,12 @@ export const mobilityAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Rider Fee Management',
-      icon: IndianRupee,
-      listed: true,
-      pages: [
-        { slug: 'pricing/fares', label: 'User Side: Ride Fares', Content: FaresPage },
-        { slug: 'pricing/parcel-fees', label: 'User Side: Parcel Fees', Content: ParcelFeesPage },
-        { slug: 'pricing/outstation', label: 'User Side: Outstation', Content: OutstationFaresPage },
-      ],
-    },
-    {
-      label: 'Finance & Payments',
-      icon: Wallet,
-      pages: [
-        { slug: 'finance/earnings', label: 'Admin Earnings', Content: EarningsPage },
-      ],
-    },
-    {
       label: 'Marketing & Promotions',
       icon: Megaphone,
       pages: [
         { slug: 'marketing/promo-codes', label: 'Promo Codes', Content: PromosPage },
         { slug: 'marketing/banners', label: 'App Banners', Content: BannersPage },
         { slug: 'marketing/referral', label: 'Referral Settings', Content: ReferralSettingsPage },
-      ],
-    },
-    {
-      label: 'Reports & Analytics',
-      icon: ChartNoAxesCombined,
-      pages: [
-        { slug: 'finance/earnings', label: 'Finance Report', Content: EarningsPage },
       ],
     },
     {

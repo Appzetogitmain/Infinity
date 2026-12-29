@@ -23,6 +23,5 @@ export const captainPages: [path: string, title: string, Content: ComponentType,
   ['captains/wallets', 'All Wallets', CaptainWalletsPage, 'Captain Wallet'],
   ['captains/withdrawals', 'Withdrawal Requests', CaptainWithdrawalsPage, 'Captain Wallet'],
   ['captains/wallet-rules', 'Wallet Rules', CaptainWalletRulesPage, 'Captain Wallet'],
-  ['captains/ride-commission', 'Ride Commission', rides.commission],
   ['captains/delivery-commission', 'Delivery Commission', DeliveryCommissionPage],
 ]

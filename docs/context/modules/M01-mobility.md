@@ -40,6 +40,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the Taxi admin menu has one heading **Finance & Settlements** (User Side Ride, Parcel and Outstation Fares, Admin Earnings) as buttons, and **Ride Commission** moved into it from Global > Captain Commission. "Rider Fee Management", "Finance & Payments" and "Reports & Analytics" (its one page was Admin Earnings again) are gone. Same addresses.
 - 2026-12-29, shubhamjamliya: The passengers page is gone from the admin (All Customers and Customer Wallets cover it). The `/passengers` route is still there.
 - 2026-12-29, shubhamjamliya: the ride debt limit is now the captain cash limit for every job, set in Global > Captain Wallet (`core/payments/captain-wallet.ts`).
 - 2026-12-29, Ankit: the integration tests failed on GitHub because their stand-in for the settings did not know `getAppSetting`, which Payment Modes uses. Repaired; the module itself did not change.

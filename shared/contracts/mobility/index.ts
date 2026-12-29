@@ -55,6 +55,8 @@ export const outstationRatesSchema = z.object({
   minKmPerDay: z.number().min(0).max(1000).default(0),
   /** Food and stay of the driver, for each day of a round trip. */
   driverPerDayPaise: price.default(0),
+  /** Kept from an outstation trip. Without it, the commission of the fare is kept, as on a city ride. */
+  commission: chargeSchema.optional(),
 })
 
 export const fareRuleSchema = z.object({

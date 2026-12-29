@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: Global > **Ride Commission** has three tables, Ride, Parcel and Outstation, each with the fare and the commission. **Change** opens a popup.
 - 2026-12-29, shubhamjamliya: Global has the heading **Captain Commission**: **Ride Commission** (the Taxi page, one commission for each fare) and **Delivery Commission** (one for every service, the fields of the old Food page). The pay pages of Food and Grocery and the field in Beauty Settings are gone. On a PC Delivery Commission works only after the server is deployed.
 - 2026-12-29, shubhamjamliya: Business Setup has one upload box for each of the five logos. A place with none shows the brand logo, or the Infinity sign (`/favicon.png`). The partner panel uses the restaurant & partner logo.
 - 2026-12-29, shubhamjamliya: one **Business Setup** page with the logo; **Brand & Contact** is gone. The saved logo shows in the admin sidebar and login, the vendor panel and the browser tab. A logo uploaded on a PC is not on the live server: upload it there.
@@ -49,4 +50,3 @@
 - 2026-12-28, shubhamjamliya: the Infinity brand is only in the admin sidebar (red logo, links to the Global dashboard), not in the top bar.
 - 2026-12-28, rituRajsinghchouhan: Beauty > Settings has "Home delivery of products": how far, the charge and the pay of the captain. All are 0 at first, which means no home delivery.
 - 2026-12-28, rituRajsinghchouhan: Beauty has a page "Items on sale": an admin writes the description of products, courses and packages.
-- 2026-12-28, ajaypanchal761: Food, Dining Book and Dining Review/Rating load again every 10 seconds, and bills paid from the wallet have their own payment name and filter.

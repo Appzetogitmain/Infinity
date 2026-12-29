@@ -85,12 +85,15 @@ test('a planned return counts more than the promise', () => {
   assert.deepEqual(m.timesOf({ ...order, kind: 'visit', status: 'arrived' }, today), [])
 })
 
-test('the basket stays beside the words on every phone', () => {
-  for (const [width, height] of [[248, 170], [288, 150], [343, 160], [398, 185], [620, 240], [900, 240]]) {
-    const { left, top, width: wide, height: high } = m.heroPlace(width, Math.max(height, m.heroHeight(width)))
-    assert.ok(left <= 0 && left + wide >= width * 0.8, `${width}: ${left} ${wide}`)
-    assert.ok(left + 0.65 * wide >= width * 0.49, `${width}: the basket is under the words`)
-    assert.ok(top <= 0 && high > height - 0.01)
+test('the whole basket shows beside the words on every phone', () => {
+  for (const [width, words] of [[248, 190], [288, 190], [328, 185], [361, 180], [398, 170], [568, 170], [728, 170], [900, 170]]) {
+    const height = Math.max(words, m.heroHeight(width))
+    const { left, top, width: wide, height: high } = m.heroPlace(width, height)
+    assert.ok(left <= 0 && top <= 0, `${width}: a gap at the edge`)
+    assert.deepEqual([left + wide, top + high], [width, height])
+    // In the picture the basket begins at 868 of 1332, and the shirt at 327 of 692.
+    assert.ok(left + (868 / 1332) * wide >= width * 0.44, `${width}: the basket is under the words`)
+    assert.ok(top + (320 / 692) * high >= 0, `${width}: the shirt is cut`)
   }
   assert.deepEqual([360, 600, 800].map((width) => m.columnsFor(width)), [{ shops: 1, tiles: 4 }, { shops: 1, tiles: 8 }, { shops: 2, tiles: 8 }])
 })

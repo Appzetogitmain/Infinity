@@ -25,7 +25,7 @@ export const hero = require('./images/hero.jpg') as number
 export const washer = require('./images/washer.png') as number
 export const pictures: Record<ServiceId, number> = {
   alterations: require('./images/alterations.jpg'), bag_cleaning: require('./images/bag_cleaning.jpg'), carpet_cleaning: require('./images/carpet_cleaning.jpg'), concierge: require('./images/concierge.jpg'),
-  curtain_cleaning: require('./images/curtain_cleaning.jpg'), dry_cleaning: require('./images/dry_cleaning.jpg'), home_organisation: require('./images/home_organisation.jpg'), pickup_delivery: require('./images/pickup_delivery.jpg'),
+  curtain_cleaning: require('./images/curtain_cleaning.jpg'), dry_cleaning: require('./images/dry_cleaning.jpg'), home_organisation: require('./images/home_organisation.jpg'), pickup_delivery: hero,
   premium_care: require('./images/premium_care.jpg'), shoe_cleaning: require('./images/shoe_cleaning.jpg'), sofa_cleaning: require('./images/sofa_cleaning.jpg'), steam_ironing: require('./images/steam_ironing.jpg'),
   subscription: require('./images/subscription.jpg'), tailoring: require('./images/tailoring.jpg'), wash_fold: require('./images/wash_fold.jpg'), wedding_dress: require('./images/wedding_dress.jpg'),
 }

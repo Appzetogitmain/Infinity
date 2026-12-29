@@ -148,15 +148,16 @@ export function planBars(plan: { grams: number; usedGrams: number; pieces: numbe
 
 /* ---------- The first page ---------- */
 
-/** The picture of the pickup card: its width for a height of 1, and where the basket begins. */
-const HERO_RATIO = 2664 / 784
-const BASKET_FROM = 0.65
-export const heroHeight = (width: number) => Math.round(Math.min(240, Math.max(150, width / 2.15)))
-/** As high as the card, at its right edge. On a small phone it moves right, so the basket never comes under the words. */
+/** The picture of the pickup card, in its own points. The design is its lower right part; the rest is sky for wider and higher cards. */
+const HERO = { height: 692, width: 1332 }
+const DESIGN = { height: 392, width: 842 }
+export const heroHeight = (width: number) => Math.ceil(Math.max(150, Math.min(240, (width * DESIGN.height) / DESIGN.width), (width * DESIGN.height) / HERO.width))
+/** The whole basket always shows, in the lower right corner and as large beside the words as in the design. */
 export function heroPlace(width: number, height: number) {
-  const wide = Math.max(width, height * HERO_RATIO)
-  const left = Math.max(width - wide, width * 0.5 - BASKET_FROM * wide)
-  return { height: wide / HERO_RATIO, left: Math.round(Math.min(0, left)), top: Math.round((height - wide / HERO_RATIO) / 2), width: Math.round(wide) }
+  const scale = Math.max(Math.min(width / DESIGN.width, height / DESIGN.height), width / HERO.width, height / HERO.height)
+  const wide = Math.ceil(HERO.width * scale)
+  const high = Math.ceil(HERO.height * scale)
+  return { height: high, left: width - wide, top: height - high, width: wide }
 }
 /** Side by side: four services and one shop on a phone, more on an unfolded phone or a tablet. */
 export const columnsFor = (width: number) => ({ shops: width >= 700 ? 2 : 1, tiles: width >= 560 ? 8 : 4 })

@@ -2,7 +2,7 @@
 
 Owner: Dev 2 · Folder: `laundry` · [Spec](../../modules/M12-laundry.md) · [Status list](../../modules/LAUNDRY_IMPLEMENTATION_STATUS.md) · [Open tests](../../modules/LAUNDRY_PENDING_TESTS.md)
 
-**Status:** In progress. On `main`, and the live server has its API and tables. The new look of the Customer app is on `feature/M12-laundry`.
+**Status:** In progress. On `main`, and the live server has its API and tables. The live server does not have the prices per bag and the new look yet.
 
 ## Done
 
@@ -27,6 +27,7 @@ Owner: Dev 2 · Folder: `laundry` · [Spec](../../modules/M12-laundry.md) · [St
 
 ## Log
 
+- 2026-12-29, ratneshranve: every service has a photo-like picture in one style, and the pickup banner always shows the whole basket. Where each picture comes from is in `images/LICENSE.md` of the module.
 - 2026-12-29, ratneshranve: new look for the Customer app: blue, with pictures for all 16 services, a pickup banner that fits every width, running orders, price tabs and an Account page. New price unit `bag`. FreshWash (Sample) has such a price, so an app from before this change cannot open that shop's page.
 - 2026-12-29, Ankit: merged into `main`. The counter sale test failed on GitHub only because the clock of Prisma was 6 ms ahead of the sweep; the tests wait 0.1 second before each sweep now. The payout code did not change.
 - 2026-12-29, ratneshranve: `npm run dev` of the backend stopped at the start on this branch, because the Laundry contracts used `export *`. They name everything now, and a test keeps it so.

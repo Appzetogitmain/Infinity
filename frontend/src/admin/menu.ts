@@ -62,13 +62,6 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/safety', label: 'Safety & SOS', icon: Siren },
     ],
   },
-  {
-    heading: 'Setup',
-    links: [
-      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
-      { ...page('Notifications'), icon: Bell },
-    ],
-  },
   // These lists are the pages in sharedPages.tsx: the address is made from the label in both.
   {
     heading: 'Content & Policies',
@@ -92,6 +85,8 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     links: [
       { to: '/admin/settings/business-setup', label: 'Business Setup', icon: Building2 },
       { to: '/admin/settings/brand-contact', label: 'Brand & Contact', icon: BadgeCheck },
+      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
+      { ...page('Notifications'), icon: Bell },
       { to: '/admin/settings/cancellation-rules', label: 'Cancellation Rules', icon: RotateCcw },
       { to: '/admin/settings/push-messages', label: 'Push Messages', icon: Bell },
       { to: '/admin/settings/notification-templates', label: 'Notification Templates', icon: MessageSquare },

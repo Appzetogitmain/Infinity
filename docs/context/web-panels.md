@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: Global: Modules Toggle and Notifications are under **Settings**; the **Setup** heading is gone.
 - 2026-12-29, shubhamjamliya: new design for Global > Customer Wallets (totals, search, a wallet window with history). It does not take off more than the wallet holds; the server still allows it. Tried in a browser with stand-in answers only.
 - 2026-12-29, shubhamjamliya: Grocery admin: coupon discount on the order window and in the reports; the notes of the order and payment lists no longer say every order is cash.
 - 2026-12-29, shubhamjamliya: removed three Grocery seller pages: "Sign-up Documents" (no app read its list), "Seller Approvals" (the same as the Pending and Rejected tabs of All Sellers) and "Seller Complaints" (no app can send one).

@@ -7,7 +7,7 @@ import { NegativeBalancePage, PassengersPage, RatingsPage, WithdrawalsPage } fro
 import {
   AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
   PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
-  VehicleTypesPage, ZonesPage,
+  VehicleTypesPage, ZonesPage, RiderCommissionPage,
 } from './admin/Pricing'
 import { RentalQuotesPage, RentalRequestsPage, SosPage, TicketsPage } from './admin/Support'
 import { AllTripsPage, CancelledTripsPage, OngoingTripsPage, OutstationTripsPage, ParcelsPage, ScheduledTripsPage } from './admin/Trips'
@@ -19,6 +19,7 @@ export const mobilityCaptainPages = {
   owing: NegativeBalancePage,
   cashSettings: CashSettingsPage,
   withdrawals: WithdrawalsPage,
+  commission: RiderCommissionPage,
 }
 
 /* The menu of the Aodo Taxi admin. A page without `Content` has no backend yet and says so. */

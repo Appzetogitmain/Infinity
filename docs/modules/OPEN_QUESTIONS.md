@@ -6,7 +6,7 @@ Each question must be answered before work on that module starts. Write the answ
 
 - [x] Who owns fare/pricing rules (base fare, surge, outstation per-km)?
   - 2026-12-24: our admins. They set every taxi fare in the Taxi section of the admin panel, including the parcel fee. The delivery fee of Food stays on its own page.
-  - 2026-12-29: what captains get is one rule for all services, not one for each: a ride commission and a delivery pay, set in Global > Captain Commission.
+  - 2026-12-29: captain commission is set in Global > Captain Commission: rides keep a commission for each vehicle fare, and deliveries have one rule for all services.
 - [x] Driver KYC, licence and vehicle document verification: in-house or vendor?
   - 2026-12-23: in-house. Our admin team checks documents by hand at first.
 - [x] Which mobility sub-categories are in MVP (suggest Mini Cab + Bike + Auto first)?

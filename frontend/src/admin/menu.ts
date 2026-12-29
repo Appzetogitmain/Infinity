@@ -47,7 +47,7 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
     ],
   },
-  // One rule for every service: what captains get.
+  // What captains get. Rides: each fare has its commission. Deliveries: one rule for every service.
   {
     heading: 'Captain Commission',
     links: [

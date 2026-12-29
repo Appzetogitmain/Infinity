@@ -4,7 +4,6 @@ import {
 import { db } from '@/config/database'
 import { isInside, type Point } from '@/core/location/geo'
 import type { Route } from '@/core/location/route'
-import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { TaxiVehicleType } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { outstationFare, priceRangeFor, rideFare, surgeFor, surgeSlotAt } from './fare'
@@ -103,7 +102,7 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
   }
 
   const service = trip.service === 'parcel' ? 'parcel' : 'ride'
-  const [vehicles, fares, slots, { ride: commission }] = await Promise.all([
+  const [vehicles, fares, slots] = await Promise.all([
     db.taxiVehicleType.findMany({
       where: { isActive: true, services: { has: service } },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -112,16 +111,13 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
       where: { isActive: true, service, cityId: zone.cityId, OR: [{ zoneId: zone.id }, { zoneId: null }] },
     }),
     db.taxiSurgeSlot.findMany({ where: { isActive: true, zoneIds: { has: zone.id } } }),
-    getCaptainPay(),
   ])
 
   const price = (vehicle: TaxiVehicleType): Priced[] => {
     const own = fares.filter((fare) => fare.vehicleTypeId === vehicle.id)
     const saved = own.find((fare) => fare.zoneId) ?? own[0]
     if (!saved) return [] // A vehicle without a fare here is not offered.
-    // The commission of Global > Captain Commission, once it is saved, replaces the one of the fare. The ride keeps it.
-    const fareRule = fareRuleSchema.parse(saved.rule)
-    const rule = commission ? { ...fareRule, commission } : fareRule
+    const rule = fareRuleSchema.parse(saved.rule)
     if (isOutstation) {
       const fare = outstationFare(rule, km, days, airportPaise)
       return fare ? [{ vehicle, rule, fare }] : []

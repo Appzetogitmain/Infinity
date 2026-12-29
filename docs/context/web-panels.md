@@ -30,7 +30,7 @@
 
 ## Log
 
-- 2026-12-29, shubhamjamliya: Global has the heading **Captain Commission**: **Ride Commission** and **Delivery Commission**. The pay pages of Food, Grocery and Taxi and the field in Beauty Settings are gone. On a PC the pages work only after the server is deployed (the panel uses the live API).
+- 2026-12-29, shubhamjamliya: Global has the heading **Captain Commission**: **Ride Commission** (the Taxi page, one commission for each fare) and **Delivery Commission** (one for every service, the fields of the old Food page). The pay pages of Food and Grocery and the field in Beauty Settings are gone. On a PC Delivery Commission works only after the server is deployed.
 - 2026-12-29, shubhamjamliya: Business Setup has one upload box for each of the five logos. A place with none shows the brand logo, or the Infinity sign (`/favicon.png`). The partner panel uses the restaurant & partner logo.
 - 2026-12-29, shubhamjamliya: one **Business Setup** page with the logo; **Brand & Contact** is gone. The saved logo shows in the admin sidebar and login, the vendor panel and the browser tab. A logo uploaded on a PC is not on the live server: upload it there.
 - 2026-12-29, shubhamjamliya: Global: Modules Toggle and Notifications are under **Settings**; the **Setup** heading is gone.

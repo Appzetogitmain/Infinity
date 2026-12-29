@@ -30,13 +30,13 @@ beforeEach(() => {
 
 describe('what a captain gets for a Food order', () => {
   it('is the amount of Food until Global > Captain Commission is saved', async () => {
-    vi.mocked(getCaptainPay).mockResolvedValue({ delivery: null, ride: null })
+    vi.mocked(getCaptainPay).mockResolvedValue({ delivery: null })
     expect((await priceCart('c1', cart)).riderPayPaise).toBe(3_000 + 1_000)
   })
 
   it('is the one rule of Global once it is saved, with the tip on top', async () => {
-    const delivery = { basePaise: 4_500, includedKm: 3, perKmPaise: 600, bonusBps: 500, bonusFromPaise: 50_000 }
-    vi.mocked(getCaptainPay).mockResolvedValue({ delivery, ride: null })
+    const incentive = { isEnabled: true, minOrderPaise: 50_000, bps: 500 }
+    vi.mocked(getCaptainPay).mockResolvedValue({ delivery: { basePaise: 4_500, includedKm: 3, perKmPaise: 600, incentive } })
     // 45 base + 5% of 600 + 10 tip
     expect((await priceCart('c1', cart)).riderPayPaise).toBe(4_500 + 3_000 + 1_000)
   })

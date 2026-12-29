@@ -40,7 +40,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
-- 2026-12-29, shubhamjamliya: the commission of rides and parcels comes from Global > Captain Commission once saved (`priceTrip`); it replaces the commission of the fare on new rides. **Riders: Commission** is gone.
+- 2026-12-29, shubhamjamliya: **Riders: Commission** moved to Global > Captain Commission > Ride Commission. It works as before: each fare has its own commission.
 - 2026-12-28, shubhamjamliya: Rides has the heading **Rider Fee Management**: the three fare pages (User Side) and **Riders: Commission**. Commission is changed only there; a new fare starts at 0. No server change.
 - 2026-12-26, Aman: Google refused every road request of the taxi module, because our places also carry an address. So distances were estimated and no road was drawn, for customers and drivers. `road.ts` now sends coordinates only. A cancelled ride also takes its card off the drivers' phones. Checked with whole bike rides through the API: bids, own price, refusing, giving back, cancelling, codes, commission and wallet entries. Rides on the shared test phone left its driver a balance of -28.65 rupees.
 - 2026-12-26, Aman: Razorpay test keys are saved in the developer panel and Razorpay accepts them. The six ride and parcel fares of Indore now take cash and online. No payment was made in the app yet. The Google Maps server key may now use Routes API.

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { Animated, Pressable, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
+import type { ViewStyle } from 'react-native'
 import { makeLook } from '../../kit/look'
 import { Press, icons } from '../../kit/parts'
 import { Icon, Label } from '../../ui'
@@ -133,6 +134,9 @@ export const SkeletonList = ({ heights }: { heights: number[] }) => (
     ))}
   </View>
 )
+
+/** A ground that goes from one colour to another. The browser preview has another name for it. */
+export const shade = (css: string): ViewStyle => (Platform.OS === 'web' ? ({ backgroundImage: css } as ViewStyle) : { experimental_backgroundImage: css })
 
 /** A row of chips that scrolls sideways to the edges of the screen. */
 export const Chips = ({ children }: { children: ReactNode }) => (

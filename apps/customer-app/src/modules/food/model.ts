@@ -95,6 +95,8 @@ export function stepLine(lines: CartLine[], key: string, by: 1 | -1) {
 }
 
 export const countOf = (lines: CartLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0)
+/** How many dishes an order has. */
+export const countOfSold = (lines: Pick<FoodOrderDto['lines'][number], 'quantity'>[]) => lines.reduce((sum, line) => sum + line.quantity, 0)
 export const totalOf = (lines: CartLine[]) =>
   lines.reduce((sum, line) => sum + line.quantity * line.unitPaise, 0)
 

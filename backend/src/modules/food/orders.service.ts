@@ -39,6 +39,7 @@ import { askPartners, closeRestaurant, closePartners, tellRestaurant } from './p
 import { distanceKm, judgeCoupon } from './pricing'
 import { couponHistory, priceCart } from './quote.service'
 import { getSettings } from './settings.service'
+import { legOf, minutesLeft, riderRoads } from './track'
 import { assertPaymentMode } from '@/core/settings/payment-modes'
 
 const module = 'food'
@@ -50,6 +51,7 @@ const OFFER_KM = 10
 const FRESH_LOCATION = 10 * 60_000
 
 const calls = riderCalls()
+const roadOf = riderRoads()
 /** Who a delivery request is pushed to: the same partners who would see it in the app. */
 const reach = { radiusKm: OFFER_KM, maxAgeMs: FRESH_LOCATION }
 
@@ -108,6 +110,7 @@ function toDto(row: Row, viewer: Actor, driver: Driver | null): FoodOrderDto {
       at: event.createdAt.toISOString(),
     })),
     askedAt: calls.askedAt(row.orderId, row.acceptedAt)?.toISOString() ?? null,
+    track: null,
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -139,6 +142,37 @@ async function find({ where }: Scope, orderId: string) {
 }
 
 export const get = async (scope: Scope, id: string) => (await toDtos([await find(scope, id)], scope.viewer))[0]!
+
+/** One order for its customer, with where the food is while it is on its way. */
+export async function follow(customerId: string, id: string): Promise<FoodOrderDto> {
+  const row = await find(customerScope(customerId), id)
+  const order = (await toDtos([row], 'customer'))[0]!
+  if (finalStates.includes(order.status)) return order
+
+  const place = row.driverId
+    ? await db.driver.findUnique({ where: { accountId: row.driverId }, select: { latitude: true, longitude: true, locatedAt: true } })
+    : null
+  const isKnown = place?.locatedAt && Date.now() - place.locatedAt.getTime() <= FRESH_LOCATION
+  const rider =
+    isKnown && place.latitude !== null && place.longitude !== null
+      ? { latitude: place.latitude, longitude: place.longitude, at: place.locatedAt!.toISOString() }
+      : null
+  const leg = legOf(order.status, row.driverId !== null)
+  const goal = leg === 'to_restaurant' ? order.restaurant.location : order.address.location
+  const way = rider && leg
+    ? await roadOf(`${id}|${row.driverId}|${leg}`, { latitude: rider.latitude, longitude: rider.longitude }, goal)
+    : null
+  const minutes = minutesLeft({
+    status: order.status,
+    acceptedAt: row.acceptedAt,
+    pickedUpAt: row.order.events.filter((event) => event.toStatus === 'picked_up').at(-1)?.createdAt ?? null,
+    prepMinutes: row.restaurant.prepMinutes,
+    distanceKm: row.distanceKm,
+    hasRider: row.driverId !== null,
+    legMinutes: way?.minutes ?? null,
+  })
+  return { ...order, track: { minutes, rider, leg, road: way?.polyline ?? '' } }
+}
 
 const groups: Record<'live' | 'discounted', Prisma.FoodOrderWhereInput> = {
   live: { order: { status: { notIn: finalStates } } },

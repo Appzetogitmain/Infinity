@@ -63,7 +63,6 @@ Known problem:
 ## Food (M02): order tracking
 
 - [ ] Try it on real Android and iOS phones with Google's map: pulling and settling, moving the map inside the page, the rounded corners, and a real rider
-- [ ] Deploy the server before the Customer app with this page is released
 - [ ] The road of a leg is kept in the memory of the API. With more than one API process it has to move to Redis
 - [ ] Decide on and build: chat with the rider, delivery instructions after ordering, and paying a cash order online
 

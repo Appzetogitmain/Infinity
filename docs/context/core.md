@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: ways to pay are switched in one place (`core/settings/payment-modes.ts`, public `GET /payment-modes`). A new checkout must call `assertPaymentChoice` or `assertPaymentMode` when it takes an order. Needs the head's review.
 - 2026-12-29, shubhamjamliya: `shared/contracts/mobility`: a fare can have `rule.outstation.commission` (optional). Without it the ride commission is kept. Needs the head's review.
 - 2026-12-29, shubhamjamliya: what a captain earns for a delivery is one rule for every module (`getCaptainPay()` in `core/settings/captain-pay.ts`, `GET`/`PUT /admin/captain-pay`, `shared/contracts/captain-pay.ts`, kept in `app_settings`). A new delivery service must use it. Until it is saved, each module uses its own settings. Needs the head's review.
 - 2026-12-29, shubhamjamliya: Business Setup keeps five logos (brand, user app, restaurant & partner, captain, favicon). Public `GET /brand` gives all five, each falling back to the brand logo (`logosToShow` in `shared/contracts/business.ts`). Core and shared changes need the head's review.
@@ -59,4 +60,3 @@
 - 2026-12-28, pet care developer: one more table in `pet-care.prisma` for daycare trials. The migration `20261231090000_pet_daycare` only adds, and has not run on any database.
 - 2026-12-28, pet care developer: one relation line for boarding stays on `Order` in `core.prisma`, and 5 new tables in `pet-care.prisma`. The migration `20261230090000_pet_stays` only adds, and has not run on any database. No core code changed.
 - 2026-12-28, pet care developer: a new job `pet-care.time-limits` in `backend/src/jobs/index.ts` runs each minute. It needs the tables of `20261229090000_pet_care`, which has not run on any database. No core code changed.
-- 2026-12-28, rituRajsinghchouhan: migration `20261229100000_beauty_release_2` is written for Beauty and not applied. Only Beauty tables; the `Order` model has one more relation, without a column. The worker has a new job `beauty.sweep-sales`.

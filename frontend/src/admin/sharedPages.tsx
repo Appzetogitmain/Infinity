@@ -5,6 +5,7 @@ import { mobilitySupportPages as rides } from '../modules/mobility/admin'
 import { moduleNames } from './menu'
 import { moduleAdmins } from './modules'
 import { BusinessSetupPage } from './settings/Business'
+import { PaymentModesPage } from './settings/PaymentModes'
 import { AdminUsersPage, staffModuleOf } from './staff'
 import { supportPage } from './support'
 import { tabbed } from './tabbed'
@@ -31,7 +32,7 @@ export const sharedPages: SharedPage[] = [
   ['contact-messages', 'Contact Messages', supportPage({ kind: 'enquiry', title: 'Contact Messages' })],
   ['safety', 'Safety & SOS', tabbed([['Ride SOS', rides.sos], ['Grocery reports', grocerySafetyPage], ['Emergency settings', rides.safety]])],
   ...underHeading('content', 'Content & Policies', foodContentPages),
-  ...underHeading('settings', 'Settings', [['Business Setup', BusinessSetupPage], ...foodSettingsPages]),
-  ['notifications', 'Notifications', foodNotificationsPage],
+  ...underHeading('settings', 'Settings', [['Business Setup', BusinessSetupPage], ['Payment Modes', PaymentModesPage], ...foodSettingsPages]),
+  ['notifications', 'Broadcast Notifications', foodNotificationsPage],
   ['admin-users', 'Admin Users & Roles', AdminUsers],
 ]

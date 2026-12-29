@@ -38,6 +38,7 @@ import { askPartners, closeRestaurant, closePartners, tellRestaurant } from './p
 import { distanceKm, judgeCoupon } from './pricing'
 import { couponHistory, priceCart } from './quote.service'
 import { getSettings } from './settings.service'
+import { assertPaymentMode } from '@/core/settings/payment-modes'
 
 const module = 'food'
 const OTP_TRIES = 5
@@ -216,6 +217,7 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
   if (totalPaise !== input.expectedTotalPaise) {
     throw ApiError.conflict('Prices changed since you opened your cart. Please check the new total.', 'PRICE_CHANGED')
   }
+  await assertPaymentMode(input.paymentMethod)
   const byWallet = input.paymentMethod === 'wallet'
   if (!byWallet && settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
     throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')

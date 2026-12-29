@@ -19,6 +19,7 @@ import { settleProducts, shareOf, shareValue } from './rules'
 import { deliveryStates, outStates, paidState, saleFlow } from './sale.flow'
 import { getSettings } from './settings.service'
 import { lockCourse, pricedSessions, seatsTaken } from './shop.service'
+import { assertPaymentChoice } from '@/core/settings/payment-modes'
 
 const module = 'beauty'
 const MINUTE = 60_000
@@ -232,6 +233,7 @@ export async function buy(customerId: string, input: Buy, idempotencyKey: string
   const totalPaise = goodsPaise + (delivery?.deliveryPaise ?? 0)
   if (totalPaise !== input.expectedTotalPaise) throw refuse('The price has changed. Please check it again.', 'PRICE_CHANGED')
   const payBy = input.kind === 'product' ? input.payBy : 'online'
+  if (totalPaise > 0) await assertPaymentChoice(payBy === 'salon' ? 'cash' : 'online')
   const initial = payBy === 'online' && totalPaise > 0 ? 'awaiting_payment' : paidState[input.kind]
   const { payWithinMinutes } = await getSettings()
 

@@ -11,6 +11,7 @@ import { nearestByVehicle, nearOf } from './nearby.service'
 import { findPromo } from './promos.service'
 import { roadThrough } from './road'
 import { getSettings } from './settings.service'
+import { getPaymentModes, isChoiceOn } from '@/core/settings/payment-modes'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -134,10 +135,11 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
 }
 
 export async function quote(customerId: string, trip: QuoteRide): Promise<RideQuote> {
-  const [{ route, vehicles, zoneId }, promo, settings] = await Promise.all([
+  const [{ route, vehicles, zoneId }, promo, settings, modes] = await Promise.all([
     priceTrip(trip),
     trip.promoCode ? findPromo(customerId, trip.promoCode) : null,
     getSettings(),
+    getPaymentModes(),
   ])
   const etaOf = await nearestByVehicle(trip.service === 'parcel' ? 'parcel' : 'ride', vehicles.map(({ vehicle }) => vehicle), trip.pickup)
   const discountFor = (vehicleTypeId: string, farePaise: number) => promo?.discountFor({ zoneId, vehicleTypeId, farePaise }) ?? 0
@@ -152,7 +154,8 @@ export async function quote(customerId: string, trip: QuoteRide): Promise<RideQu
       ...nearOf(vehicle, rule.description, etaOf(vehicle)),
       fare,
       discountPaise: discountFor(vehicle.id, fare.totalPaise),
-      paymentMethods: rule.paymentMethods,
+      // Without the ways the admin switched off, so the app does not offer them.
+      paymentMethods: rule.paymentMethods.filter((method) => isChoiceOn(modes, method)),
       // A code and an own price are not used together.
       priceRange: promo ? null : priceRangeFor(fare.totalPaise, settings.ownPrice),
     })),

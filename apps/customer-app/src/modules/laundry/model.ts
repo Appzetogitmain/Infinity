@@ -68,7 +68,7 @@ export function describe(order: Pick<OrderDto, 'status' | 'kind' | 'duePaise' | 
     case 'out_for_delivery':
       return { title: 'On the way to you', body: 'Count your bags, then say the delivery code.' }
     case 'delivered':
-      return { title: 'Delivered', body: 'Check your items. You can report a problem below.' }
+      return { title: 'Delivered', body: 'Check your items. Tell us at once if something is wrong.' }
     case 'completed':
       return { title: 'Completed', body: 'Thank you.' }
     case 'return_requested':
@@ -108,8 +108,31 @@ export function dayText(day: string, today: string) {
   if (day === dayOf(Date.parse(`${today}T12:00:00Z`) + 86_400_000)) return 'Tomorrow'
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC', weekday: 'short' })
 }
+/** "08:30" as "8:30 am" */
+export function clockText(time: string) {
+  const [hour = 0, minute = 0] = time.split(':').map(Number)
+  return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''} ${hour < 12 ? 'am' : 'pm'}`
+}
 /** "Tomorrow, 10 am – 12 pm" */
 export const windowText = (iso: string, today: string) => `${dayText(dayOf(iso), today)}, ${hoursText(Number(new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', timeZone: zone }).slice(0, 2)))}`
+
+/** The time that matters now: when we come, when it is ready, or when it was ordered. */
+export function whenText({ createdAt, dueAt, kind, origin, startAt, status }: Pick<OrderCard, 'createdAt' | 'dueAt' | 'kind' | 'origin' | 'startAt' | 'status'>, today: string) {
+  if (status === 'delivered') return 'Check your items'
+  if (['completed', 'cancelled', 'declined', 'expired', 'returned'].includes(status)) return `Ordered ${dayText(dayOf(createdAt), today)}`
+  if (kind === 'visit') return `Visit ${windowText(startAt, today)}`
+  if (status === 'pending' || status === 'accepted') return `${origin === 'counter' ? 'At the shop' : 'Pickup'} ${windowText(startAt, today)}`
+  return `Ready ${windowText(dueAt, today)}`
+}
+
+/** When somebody comes, and when everything is back. A journey that is planned counts more than the promise. */
+export function timesOf(order: Pick<OrderDto, 'status' | 'kind' | 'pickupBy' | 'startAt' | 'dueAt' | 'firstDueAt' | 'tasks'>, today: string): string[] {
+  const { dueAt, firstDueAt, kind, pickupBy, startAt, status, tasks } = order
+  const comes = status === 'pending' || status === 'accepted' ? [`${kind === 'visit' ? 'Visit' : pickupBy === 'counter' ? 'You bring it' : 'Pickup'}: ${windowText(startAt, today)}`] : []
+  if (kind === 'visit') return comes
+  const back = lastOf(tasks, ({ by, leg, status: now }) => leg === 'return' && by !== 'counter' && ['open', 'assigned', 'arrived', 'carrying'].includes(now))
+  return [...comes, back ? `Comes back: ${windowText(back.windowAt, today)}` : `Back by: ${windowText(dueAt, today)}${dueAt === firstDueAt ? '' : ` (first ${windowText(firstDueAt, today)})`}`]
+}
 
 /** What is different in a quote, in words: the weight, an item that was found, or one that goes back. */
 export const changesIn = <T extends { before: number; quantity: number; beforePaise: number; pricePaise: number; isAccepted: boolean }>(lines: readonly T[]) =>

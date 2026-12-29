@@ -5,6 +5,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { accountOf } from '@/core/auth/accounts'
 import { ApiError } from '@/utils/ApiError'
+import { WINDOW } from './rules'
 
 /** Who may do what in a shop. Staff log in with their own phone, and the role is read again with every request. */
 
@@ -109,4 +110,14 @@ export async function staffWho(shopId: string, id: string, permission: Permissio
   if (await db.laundryShop.count({ where: { id: shopId, ownerId: id } })) return
   const staff = await db.laundryStaff.findFirst({ where: { id, shopId, status: 'active' } })
   if (!staff || !can(staff.role as Role, permission)) throw ApiError.validation({ staffId: 'Choose someone who can do this.' })
+}
+
+/** Nobody can be at two doors in the same two hours. */
+export async function isBusy(staffId: string, startAt: Date, exceptOrderId?: string) {
+  const near = { gt: new Date(startAt.getTime() - WINDOW), lt: new Date(startAt.getTime() + WINDOW) }
+  const other = exceptOrderId ? { orderId: { not: exceptOrderId } } : {}
+  const [visits, appointments] = await Promise.all([
+    db.laundryOrder.count({ where: { ...other, kind: 'visit', assignedStaffId: staffId, startAt: near, order: { status: { in: openStates } } } }), db.laundryAppointment.count({ where: { staffId, startAt: near, status: 'planned' } }),
+  ])
+  return visits + appointments > 0
 }

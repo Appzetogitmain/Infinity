@@ -135,6 +135,8 @@ export const shopListSchema = z.object({
 })
 export const scanSchema = z.object({ bagCodes: z.array(text(20).toUpperCase()).min(1, 'Scan at least one bag.').max(60), note: text(300).default(''), operation: z.uuid() })
 export type Scan = z.infer<typeof scanSchema>
+export const addFoundSchema = z.object({ name: text(120).min(2, 'Say what it is.'), photos: photosSchema.default([]) })
+export type AddFound = z.infer<typeof addFoundSchema>
 
 export const inspectSchema = z.object({
   items: z.array(z.object({

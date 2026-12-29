@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Alert, Image, Linking, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native'
-import { bookableIds, daysSchema, orderSchema, quantityText, services, shopPageSchema, stageNames, stateNames } from '@shared/contracts/laundry'
+import { bookableIds, daysSchema, orderSchema, preferenceNames, quantityText, services, shopPageSchema, stageNames, stateNames } from '@shared/contracts/laundry'
 import type { OrderDto, Window } from '@shared/contracts/laundry'
 import { api, photoUrl } from '../../api'
 import { rupees, showDate } from '../../kit/format'
@@ -8,7 +8,7 @@ import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
 import { BillCard, CancelSheet, Chip, Chips, CodeCard, Failed, Field, Header, IconButton, Notice, Option, Sheet, SkeletonList, Steps, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
 import { Button, Icon, Label, color, themed } from '../../ui'
-import { codeNow, dayOf, dayText, describe, hoursText, lastOf, stepNames, stepNow, windowText } from './model'
+import { codeNow, dayOf, dayText, describe, hoursText, lastOf, stepNames, stepNow, timesOf, windowText } from './model'
 import { Tag } from './parts'
 import { QuoteCard } from './Quote'
 import { ClaimCard, ReportSheet } from './Report'
@@ -29,7 +29,7 @@ export function OrderPage({ id, isInFront }: { id: string; isInFront: boolean })
 function Loaded({ order, reload }: { order: OrderDto; reload: () => Promise<void> }) {
   const { back, open, pickCart } = useLaundry()
   const { busy, error, run } = useAction()
-  const [sheet, setSheet] = useState<'cancel' | 'back' | 'move' | 'report' | 'rate'>()
+  const [sheet, setSheet] = useState<'cancel' | 'back' | 'move' | 'report' | 'rate' | 'pickup' | 'return'>()
   const [today] = useState(() => dayOf(Date.now()))
   const { body, title } = describe(order)
   const code = codeNow(order)
@@ -64,14 +64,13 @@ function Loaded({ order, reload }: { order: OrderDto; reload: () => Promise<void
       <Header onBack={back} right={<IconButton icon={icons.phone} label={`Call ${order.shop.name}`} onPress={() => void Linking.openURL(`tel:+91${order.shop.phone}`)} />} title={`Order #${order.number}`} />
       <ScrollView contentContainerStyle={box.content} refreshControl={<RefreshControl colors={[color.purple]} onRefresh={() => void reload()} refreshing={false} tintColor={color.purple} />}>
         <View style={box.card}>
+          <Words style={text.small}>{order.shop.name}</Words>
           <View style={box.between}><Words style={[text.title, box.fill]}>{title}</Words>{order.isLate && <Tag label="Late" tone="warn" />}</View>
           <Words>{body}</Words>
           <Steps names={stepNames(order.kind)} step={stepNow(order)} />
-          {!isOver && (
-            <Words style={text.small}>
-              {order.status === 'pending' || order.status === 'accepted' ? `${order.kind === 'visit' ? 'Visit' : order.pickupBy === 'counter' ? 'You bring it' : 'Pickup'}: ${windowText(order.startAt, today)}` : ''}
-              {order.kind === 'collect' ? `${order.status === 'pending' || order.status === 'accepted' ? '\n' : ''}Back by: ${windowText(order.dueAt, today)}${order.dueAt !== order.firstDueAt ? ` (first ${windowText(order.firstDueAt, today)})` : ''}` : ''}
-            </Words>
+          {order.status === 'delivered' && order.can.claim && <TextLink label="Report a problem" onPress={() => setSheet('report')} />}
+          {!isOver && order.status !== 'delivered' && (
+            timesOf(order, today).map((line) => <Words key={line} style={text.small}>{line}</Words>)
           )}
           {order.rewashOf !== '' && <Words style={text.small}>{`Free repeat of order #${order.rewashOf}`}</Words>}
         </View>
@@ -125,12 +124,27 @@ function Loaded({ order, reload }: { order: OrderDto; reload: () => Promise<void
           </View>
         )}
 
-        <BillCard
+        {order.found.length > 0 && (
+          <View style={box.card}>
+            <Words style={text.strong}>We found something of yours</Words>
+            {order.found.map((one) => <View key={one.at}><Words>{one.name}</Words>{one.photos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false}>{one.photos.map((path) => <Image accessibilityLabel={one.name} key={path} source={{ uri: photoUrl(path) }} style={styles.photo} />)}</ScrollView>}</View>)}
+            <Words style={text.small}>{order.status === 'delivered' || isOver ? 'It came back in your bags. Tell us at once if it is not there.' : 'It was in your laundry. The shop keeps it safe and puts it in your bags.'}</Words>
+          </View>
+        )}
+        <View style={box.card}>
+          <Words style={text.strong}>Details</Words>
+          {factsOf(order).map(([name, value]) => <View key={name}><Words style={text.small}>{name}</Words><Words>{value}</Words></View>)}
+          {order.can.pickupAddress && <TextLink label={order.kind === 'visit' ? 'Change the address' : 'Change where we collect it'} onPress={() => setSheet('pickup')} />}
+          {order.can.returnAddress && <TextLink label="Change where we bring it back" onPress={() => setSheet('return')} />}
+          {order.photos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false}>{order.photos.map((path) => <Image accessibilityLabel="Your photo" key={path} source={{ uri: photoUrl(path) }} style={styles.photo} />)}</ScrollView>}
+        </View>
+        {/* While a new price waits for an answer, only that price is shown. */}
+        {!order.can.answer && <BillCard
           isOld={isFailed}
           lines={[['Service', order.bill.servicePaise], [order.kind === 'visit' ? 'Visit' : 'Pickup', order.bill.pickupPaise], ['Return', order.bill.returnPaise], ['Platform fee', order.bill.platformPaise], ['Coupon', -order.bill.discountPaise]]}
           total={order.quotes.some(({ status }) => status === 'approved') || isOver ? 'Final price' : 'Estimate'}
           totalPaise={order.bill.totalPaise}
-        />
+        />}
         {(order.paidPaise > 0 || order.coveredPaise > 0 || order.spentPaise > 0) && (
           <View style={box.card}>
             {order.coveredPaise > 0 && <Words>{`Your plan paid ${rupees(order.coveredPaise)}`}</Words>}
@@ -140,7 +154,7 @@ function Loaded({ order, reload }: { order: OrderDto; reload: () => Promise<void
             {order.duePaise > 0 && <Words style={text.strong}>{`${rupees(order.duePaise)} still to pay`}</Words>}
           </View>
         )}
-        {order.claims.map((claim) => <ClaimCard claim={claim} key={claim.id} />)}
+        {order.claims.map((claim) => <ClaimCard claim={claim} key={claim.id} onDone={reload} />)}
 
         <View style={box.card}>
           <Words style={text.strong}>What happened</Words>
@@ -152,7 +166,7 @@ function Loaded({ order, reload }: { order: OrderDto; reload: () => Promise<void
           {(isOver || order.status === 'delivered') && service && !isFailed && <Button busy={busy} label="Order again" onPress={again} />}
           {isFailed && <Button icon={icons.store} label="Find another shop" onPress={() => open({ name: 'shops', ...(service ? { service } : {}), title: 'Shops near you' })} />}
           {order.can.move && <TextLink label="Change the time" onPress={() => setSheet('move')} />}
-          {order.can.claim && <TextLink label="Report a problem" onPress={() => setSheet('report')} />}
+          {order.can.claim && order.status !== 'delivered' && <TextLink label="Report a problem" onPress={() => setSheet('report')} />}
           <TextLink label="Share the receipt" onPress={share} />
           {order.can.cancel && <TextLink label="Cancel the order" onPress={() => setSheet('cancel')} tint={color.error} />}
           {order.can.askBack && <TextLink label="Get it back without cleaning" onPress={() => setSheet('back')} tint={color.error} />}
@@ -160,8 +174,9 @@ function Loaded({ order, reload }: { order: OrderDto; reload: () => Promise<void
         </View>
       </ScrollView>
       {sheet === 'cancel' && <CancelSheet label={order.paidPaise > 0 ? `Cancel, ${rupees(order.cancelRefundPaise)} back` : 'Cancel the order'} onCancel={(reason) => send('/cancel', { reason })} onClose={() => setSheet(undefined)} reasons={cancelReasons} />}
-      {sheet === 'back' && <CancelSheet label="Bring it back" onCancel={(reason) => send('/ask-back', { reason })} onClose={() => setSheet(undefined)} reasons={backReasons} />}
+      {sheet === 'back' && <CancelSheet label={order.tripFeePaise ? `Bring it back for ${rupees(order.tripFeePaise)}` : 'Bring it back'} onCancel={(reason) => send('/ask-back', { reason })} onClose={() => setSheet(undefined)} reasons={backReasons} />}
       {sheet === 'move' && <MoveSheet onClose={() => setSheet(undefined)} onMove={(start) => send('/move', { start })} orderId={order.id} today={today} />}
+      {(sheet === 'pickup' || sheet === 'return') && <AddressSheet leg={sheet} now={(sheet === 'pickup' ? order.pickupAddress : order.returnAddress)?.line ?? ''} onClose={() => setSheet(undefined)} onSave={(address) => send('/address', { address, leg: sheet })} />}
       {sheet === 'report' && <ReportSheet onClose={() => setSheet(undefined)} onDone={reload} order={order} />}
       {sheet === 'rate' && <RateSheet onClose={() => setSheet(undefined)} onRate={(stars, words) => send('/review', { stars, text: words })} />}
     </View>
@@ -219,6 +234,28 @@ function MoveSheet({ orderId, today, onMove, onClose }: { orderId: string; today
   )
 }
 
+/** One of the saved addresses. The server says when the shop does not go there. */
+function AddressSheet({ leg, now, onSave, onClose }: { leg: 'pickup' | 'return'; now: string; onSave: (address: object) => Promise<void>; onClose: () => void }) {
+  const { book, open } = useLaundry()
+  const { busy, error, run } = useAction()
+  const all = book ? [...(book.here ? [book.here] : []), ...book.addresses] : []
+  const [id, setId] = useState<string>()
+  const chosen = all.find((one) => one.id === id)
+  const save = () => {
+    if (!chosen) return
+    const { city, label, landmark, line, location, pincode } = chosen
+    void run(() => onSave({ city, label, landmark, line, location, pincode })).then((worked) => worked && onClose())
+  }
+  return (
+    <Sheet footer={<Button busy={busy} disabled={!chosen} label="Save the address" onPress={save} />} onClose={onClose} title={leg === 'pickup' ? 'Where should we come?' : 'Where should we bring it?'}>
+      <View accessibilityRole="radiogroup">{all.map((one) => <Option key={one.id} label={[one.label, one.line, one.city].filter(Boolean).join(', ')} on={one.id === id || (!id && one.line === now)} onPress={() => setId(one.id)} role="radio" />)}</View>
+      <TextLink label="Add another address" onPress={() => { onClose(); open({ name: 'new-address' }) }} />
+      <Words style={text.small}>Your price stays the same. The shop and the rider are told.</Words>
+      {error !== '' && <Words style={text.error}>{error}</Words>}
+    </Sheet>
+  )
+}
+
 function RateSheet({ onRate, onClose }: { onRate: (stars: number, words: string) => Promise<void>; onClose: () => void }) {
   const { busy, error, run } = useAction()
   const [stars, setStars] = useState(0)
@@ -236,6 +273,17 @@ function RateSheet({ onRate, onClose }: { onRate: (stars: number, words: string)
   )
 }
 
+const placeText = ({ city, landmark, line }: NonNullable<OrderDto['pickupAddress']>) => [line, landmark, city].filter(Boolean).join(', ')
+/** What was agreed when it was booked: where, and how it should be done. */
+function factsOf({ bags, kind, note, pickupAddress, pickupBy, preferences, returnAddress, returnBy, shop }: OrderDto) {
+  const from = pickupAddress ? placeText(pickupAddress) : ''
+  const to = returnAddress ? placeText(returnAddress) : ''
+  const facts: [string, string][] = kind === 'visit' ? [['Visit at', from]] : [
+    ['Collect from', pickupBy === 'counter' ? 'You bring it to the shop' : from], ['Bring back to', returnBy === 'counter' ? 'You fetch it at the shop' : to === from ? 'The same address' : to], ['Bags', String(bags)],
+  ]
+  return [['Shop', [shop.name, shop.address].filter(Boolean).join(', ')], ...facts, ['You asked for', preferences.map((id) => preferenceNames[id]).join(', ')], ['Your note', note]].filter(([, value]) => value) as [string, string][]
+}
+
 /** The receipt as text, so the phone can send, save or print it. */
 export function receiptOf(order: OrderDto) {
   const { bill } = order
@@ -251,6 +299,6 @@ export function receiptOf(order: OrderDto) {
 const styles = themed(() => ({
   line: { borderTopColor: color.line, borderTopWidth: 1, gap: 3, paddingTop: 8 },
   photo: { borderRadius: 12, height: 74, marginRight: 8, width: 74 },
-  actions: { alignItems: 'flex-start', gap: 14, paddingBottom: 12 },
+  actions: { gap: 14, paddingBottom: 12 },
   stars: { flexDirection: 'row', gap: 10, justifyContent: 'center', paddingVertical: 8 },
 }))

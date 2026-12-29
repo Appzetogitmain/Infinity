@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { claimProblems, claimSchema, problemNames } from '@shared/contracts/laundry'
 import type { ClaimDto, OrderDto } from '@shared/contracts/laundry'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees, showDate } from '../../kit/format'
-import { Failed, Field, Header, Notice, Option, Press, Sheet, SkeletonList, Words, box, icons, text } from '../../kit/parts'
+import { Failed, Field, Header, Notice, Option, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
 import { Button } from '../../ui'
 import { Photos, Tag } from './parts'
@@ -48,18 +48,44 @@ export function ReportSheet({ order, onDone, onClose }: { order: OrderDto; onDon
 const stateNames: Record<ClaimDto['status'], string> = { checking: 'Being checked', closed: 'Closed', decided: 'Decided', open: 'Received' }
 const decisionNames: Record<Exclude<ClaimDto['decision'], ''>, string> = { compensation: 'Compensation', correction: 'Corrected', refund: 'Money back', rejected: 'Not accepted', return: 'Brought back to you', rewash: 'Done again, free of charge' }
 
-export function ClaimCard({ claim, onPress }: { claim: ClaimDto; onPress?: () => void }) {
-  const isOpen = claim.status === 'open' || claim.status === 'checking'
+/** One more look at a decided case. The first decision stays readable. */
+function ReviewSheet({ claim, onDone, onClose }: { claim: ClaimDto; onDone: () => Promise<void>; onClose: () => void }) {
+  const { busy, error, run } = useAction()
+  const [reason, setReason] = useState('')
+  const [photos, setPhotos] = useState<string[]>([])
+  const send = () =>
+    void run(async () => {
+      await api(`/laundry/claims/${claim.id}/review`, claimSchema, { body: { photos, reason: reason.trim() }, method: 'POST' })
+      await onDone()
+    }).then((worked) => worked && onClose())
   return (
-    <Press disabled={!onPress} onPress={onPress} style={box.card}>
-      <View style={box.between}><Words style={[text.strong, box.fill]}>{problemNames[claim.problem]}</Words><Tag label={stateNames[claim.status]} tone={isOpen ? 'warn' : 'good'} /></View>
-      <Words style={text.small}>{`Case ${claim.number} · order #${claim.orderNumber}`}</Words>
-      <Words>{claim.details}</Words>
-      {claim.shopAnswer !== '' && <Words>{`The shop: ${claim.shopAnswer}`}</Words>}
-      {claim.decision !== '' && <Words style={text.strong}>{`${decisionNames[claim.decision]}${claim.refundPaise ? `: ${rupees(claim.refundPaise)} to your wallet` : ''}`}</Words>}
-      {claim.decisionNote !== '' && <Words>{claim.decisionNote}</Words>}
-      {isOpen && <Words style={text.small}>{`Next answer by ${showDate(claim.nextUpdateAt)}`}</Words>}
-    </Press>
+    <Sheet footer={<Button busy={busy} disabled={reason.trim().length < 5} label="Ask for a second look" onPress={send} />} onClose={onClose} title={`Case ${claim.number}`}>
+      <Words>You can ask once. What you already got back stays yours.</Words>
+      <Field label="What did we miss?" maxLength={1000} multiline onChangeText={setReason} value={reason} />
+      <Photos label="New photos" onChange={setPhotos} photos={photos} />
+      {error !== '' && <Words style={text.error}>{error}</Words>}
+    </Sheet>
+  )
+}
+
+export function ClaimCard({ claim, onPress, onDone }: { claim: ClaimDto; onPress?: () => void; onDone: () => Promise<void> }) {
+  const [isAsking, setAsking] = useState(false)
+  const isOpen = claim.status === 'open' || claim.status === 'checking'
+  // The link and its sheet are not inside the part that opens the order: a tap there would open it too.
+  return (
+    <View style={box.card}>
+      <Press disabled={!onPress} onPress={onPress} style={styles.words}>
+        <View style={box.between}><Words style={[text.strong, box.fill]}>{problemNames[claim.problem]}</Words><Tag label={stateNames[claim.status]} tone={isOpen ? 'warn' : 'good'} /></View>
+        <Words style={text.small}>{`Case ${claim.number} · order #${claim.orderNumber}${claim.reviewOf ? ` · second look at ${claim.reviewOf}` : ''}`}</Words>
+        <Words>{claim.details}</Words>
+        {claim.shopAnswer !== '' && <Words>{`The shop: ${claim.shopAnswer}`}</Words>}
+        {claim.decision !== '' && <Words style={text.strong}>{`${decisionNames[claim.decision]}${claim.refundPaise ? `: ${rupees(claim.refundPaise)} to your wallet` : ''}`}</Words>}
+        {claim.decisionNote !== '' && <Words>{claim.decisionNote}</Words>}
+        {isOpen && <Words style={text.small}>{`Next answer by ${showDate(claim.nextUpdateAt)}`}</Words>}
+      </Press>
+      {claim.canReview && <TextLink label="I do not agree: look again" onPress={() => setAsking(true)} />}
+      {isAsking && <ReviewSheet claim={claim} onClose={() => setAsking(false)} onDone={onDone} />}
+    </View>
   )
 }
 
@@ -73,9 +99,10 @@ export function ClaimsPage() {
       <Header onBack={back} title="My reports" />
       <ScrollView contentContainerStyle={box.content}>
         {!data ? (error ? <Failed error={error} onRetry={() => void reload()} /> : <SkeletonList heights={[110, 110]} />)
-          : data.length ? data.map((claim) => <ClaimCard claim={claim} key={claim.id} onPress={() => open({ id: claim.orderId, name: 'order' })} />)
+          : data.length ? data.map((claim) => <ClaimCard claim={claim} key={claim.id} onDone={reload} onPress={() => open({ id: claim.orderId, name: 'order' })} />)
             : <Notice body="If something is wrong with an order, open it and tap Report a problem." icon={icons.receipt} title="No reports" />}
       </ScrollView>
     </View>
   )
 }
+const styles = StyleSheet.create({ words: { gap: 6 } })

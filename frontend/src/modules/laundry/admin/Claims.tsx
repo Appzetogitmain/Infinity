@@ -72,6 +72,7 @@ function Details({ claim, onClose, onChanged }: { claim: AdminClaim; onClose: ()
       <p className="text-base text-slate-900">{claim.details}</p>
       {claim.photos.length > 0 && <div className="flex flex-wrap gap-2">{claim.photos.map((path) => <a key={path} href={photoUrl(path)} target="_blank" rel="noreferrer"><img src={photoUrl(path)} alt="Photo of the customer" className="size-24 rounded-xl object-cover" /></a>)}</div>}
       <p className="text-slate-500">{claim.customer.name}, {claim.customer.phone} · paid {rupees(claim.paidPaise)} · <button type="button" className="font-medium text-blue-600" onClick={() => setOrderOpen(true)}>Open the order</button></p>
+      {claim.earlier && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900"><b>Second look at case {claim.earlier.number}.</b> The first decision was: {words(claim.earlier.decision).toLowerCase()}{claim.earlier.refundPaise > 0 && ` of ${rupees(claim.earlier.refundPaise)}`}. {claim.earlier.note}</p>}
       {claim.shopAnswer ? <p><b>The shop:</b> {claim.shopAnswer}</p> : <p className="text-amber-700">The shop has not answered yet.</p>}
       {seen && (
         <div className="space-y-3 rounded-xl border border-slate-200 p-4">

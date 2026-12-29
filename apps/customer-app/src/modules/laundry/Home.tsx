@@ -1,5 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useCallback } from 'react'
-import { RefreshControl, ScrollView, View } from 'react-native'
+import { Image, RefreshControl, ScrollView, View } from 'react-native'
 import { homeSchema, shopCardSchema } from '@shared/contracts/laundry'
 import type { ServiceId } from '@shared/contracts/laundry'
 import { z } from 'zod'
@@ -11,6 +12,7 @@ import { planBars } from './model'
 import { Head, OrderRow, ServiceTile, ShopRow, cartPaise, plain } from './parts'
 import { useLaundry } from './store'
 
+const basket = require('../../images/orbit-laundry.png') as number
 const fetchHome = () => api('/laundry/home', homeSchema)
 const shopsSchema = z.array(shopCardSchema)
 const first: ServiceId[] = ['wash_fold', 'dry_cleaning', 'steam_ironing', 'shoe_cleaning', 'bag_cleaning', 'carpet_cleaning', 'sofa_cleaning', 'tailoring']
@@ -23,6 +25,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   const load = useCallback(async () => (path ? api(path, shopsSchema) : []), [path])
   const shops = useLoad(load, 0, path ?? '')
   const plan = home.data?.subscription
+  const active = home.data?.active ?? []
 
   return (
     <View style={box.fill}>
@@ -32,12 +35,18 @@ export function Home({ isInFront }: { isInFront: boolean }) {
         refreshControl={<RefreshControl colors={[color.purple]} onRefresh={() => void Promise.all([home.reload(), shops.reload()])} refreshing={false} tintColor={color.purple} />}
       >
         <View style={styles.hero}>
-          <Label style={styles.heroTitle}>Fresh clothes, no effort</Label>
-          <Words style={styles.heroText}>We collect, clean and bring it back. You approve the final price before we start.</Words>
+          <View style={box.row}>
+            <View style={styles.heroWords}>
+              <Words style={styles.heroTitle}>Fresh clothes, no effort</Words>
+              <Words>We collect, clean and bring it back. You approve the final price before we start.</Words>
+            </View>
+            <Image accessible={false} resizeMode="contain" source={basket} style={styles.basket} />
+          </View>
           <Button label="Schedule a pickup" onPress={() => open({ name: 'quick' })} />
         </View>
 
-        {(home.data?.active ?? []).map((order) => <OrderRow key={order.id} order={order} />)}
+        {active.slice(0, 3).map((order) => <OrderRow key={order.id} order={order} />)}
+        {active.length > 3 && <TextLink label={`See all ${active.length} orders`} onPress={() => open({ name: 'orders' })} />}
         {home.error && !home.data && <Words style={text.error}>{home.error}</Words>}
 
         {plan && (
@@ -93,9 +102,10 @@ export function Home({ isInFront }: { isInFront: boolean }) {
 }
 const styles = themed(() => ({
   end: { paddingBottom: 96 },
-  hero: { backgroundColor: color.purple, borderRadius: 22, gap: 10, padding: 18 },
-  heroTitle: { color: color.white, fontSize: 22, fontWeight: '800' },
-  heroText: { color: '#FFFFFFD9', fontSize: 13.5, lineHeight: 19 },
+  hero: { backgroundColor: color.white, borderColor: color.line, borderRadius: 22, borderWidth: 1, gap: 14, padding: 16 },
+  heroWords: { flex: 1, gap: 4 },
+  heroTitle: { color: color.text, fontSize: 21, fontWeight: '800', lineHeight: 27 },
+  basket: { height: 92, width: 92 },
   banner: { backgroundColor: color.white, borderRadius: 18, overflow: 'hidden' },
   bannerPhoto: { height: 130, width: '100%' },
   bannerWords: { padding: 12 },

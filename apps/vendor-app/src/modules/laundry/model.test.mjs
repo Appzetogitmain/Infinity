@@ -52,7 +52,7 @@ test('shows only what can be done now', () => {
 
 test('no work starts before it is paid or agreed as cash', () => {
   assert.deepEqual(m.actionsFor(order({ duePaise: 100, status: 'confirmed' }), all), ['money'])
-  assert.deepEqual(m.actionsFor(order({ duePaise: 100, payBy: 'cash', status: 'confirmed' }), all), ['money', 'start'])
+  assert.deepEqual(m.actionsFor(order({ duePaise: 100, payBy: 'cash', status: 'confirmed' }), all), ['start', 'money'])
   assert.deepEqual(m.actionsFor(order({ status: 'confirmed' }), all), ['start'])
   assert.match(m.waitingFor(order({ duePaise: 100, status: 'confirmed' })), /payment/)
 })

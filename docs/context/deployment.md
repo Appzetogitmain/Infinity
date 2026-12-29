@@ -28,6 +28,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-29, ratneshranve: the migration `20270107090000_laundry` (26 new tables, nothing existing changes) is on `feature/M12-laundry` and **not applied**. Make a backup and apply it before a server or an app with Laundry is released.
 - 2026-12-29, Ankit: deployed `7663ebb` (Fitness: one approval for gym partners, switches for services) to the live server, after a backup. No migrations.
 - 2026-12-29, Ankit: Harsh may now deploy, change the server, change data and run migrations without asking each time, as part of the server team. First job: copy the Home Service pictures to the live file volume (`/storage/public/home-services`), because the live site has none of them. `files:sync` alone does not do that: it fills the folder for development photos. Resets, passwords, containers and restores still need Ankit. See [Database rules](../DATABASE.md).
 - 2026-12-29, Ankit: deployed `e653f89` to the live server, after a backup. No migrations were pending: the nine new ones were already applied, with the same files. The code of every migration in `infinity_dev` is on `main` now. The server has the infected commits `417b4dc` and `9401313` in its Git storage, because a fetch also brings branches and history. They were never checked out or built there. On the server use `git fetch origin main`, not every branch.

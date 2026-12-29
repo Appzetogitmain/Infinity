@@ -2,13 +2,13 @@ import type { ClaimDto } from '@contracts/laundry'
 import { db } from '@/config/database'
 import { HOUR } from './rules'
 import { getSettings } from './settings.service'
-import { itemDto, newNumber, quoteDto, whole } from './store'
+import { caseParts, itemDto, newNumber, quoteDto, whole } from './store'
 
 /** Opens a case. What is known at this moment is copied into it, so later changes cannot hide anything. */
 
-type New = { orderId: string; customerId: string; problem: ClaimDto['problem']; itemIds?: string[]; details: string; photos?: string[] }
+type New = { orderId: string; customerId: string; problem: ClaimDto['problem']; itemIds?: string[]; details: string; photos?: string[]; reviewOfId?: string }
 
-export async function openClaim({ orderId, customerId, problem, itemIds = [], details, photos = [] }: New) {
+export async function openClaim({ orderId, customerId, problem, itemIds = [], details, photos = [], reviewOfId }: New) {
   const [row, handovers, workLogs, weighings, settings] = await Promise.all([
     db.laundryOrder.findUniqueOrThrow({ where: { orderId }, include: whole }), db.laundryHandover.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } }), db.laundryWorkLog.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } }),
     db.laundryWeighing.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } }), getSettings(),
@@ -20,7 +20,7 @@ export async function openClaim({ orderId, customerId, problem, itemIds = [], de
   }
   // A lost bag cannot wait for the usual time.
   const hours = problem === 'lost_bag' || problem === 'missing' ? Math.min(4, settings.claimUpdateHours) : settings.claimUpdateHours
-  return db.laundryClaim.create({ data: { number: newNumber('LC'), orderId, customerId, problem, itemIds, details, photos, snapshot, nextUpdateAt: new Date(Date.now() + hours * HOUR) } })
+  return db.laundryClaim.create({ data: { number: newNumber('LC'), orderId, customerId, problem, itemIds, details, photos, snapshot, nextUpdateAt: new Date(Date.now() + hours * HOUR), ...(reviewOfId ? { reviewOfId } : {}) }, include: caseParts })
 }
 
 /** The shop or a rider found the problem before the customer did. One open case for each kind is enough. */

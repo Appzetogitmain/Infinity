@@ -78,6 +78,8 @@ export type FreeDriver = z.infer<typeof freeDriverSchema>
 
 export const adminClaimSchema = claimSchema.extend({
   customer: z.object({ name: z.string(), phone: z.string() }), shopName: z.string(), paidBy: z.enum(['shop', 'infinity']), snapshot: z.unknown(), isMine: z.boolean(), isLate: z.boolean(), paidPaise: count,
+  /** What was decided before, when this is a second look. */
+  earlier: z.object({ number: z.string(), decision: z.string(), note: z.string(), refundPaise: count }).nullable(),
 })
 export type AdminClaim = z.infer<typeof adminClaimSchema>
 export const decideClaimSchema = z.object({

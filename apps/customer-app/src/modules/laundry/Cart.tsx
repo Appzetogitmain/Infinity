@@ -97,6 +97,12 @@ function Checkout({ cart }: { cart: Cart }) {
   const isFresh = asked === now && !seen.isLoading
   const problem = error || seen.error || seen.data?.problem || ''
 
+  const priceOf = ({ id, unit }: Cart['lines'][number]['rate']) => {
+    if (unit === 'quote') return 'Price after inspection'
+    const line = seen.data?.lines.find(({ rateId }) => rateId === id)
+    return !line ? '' : line.linePaise === 0 && usesPlan ? 'In your plan' : rupees(line.linePaise)
+  }
+
   const place = () =>
     void run(async () => {
       if (!bill || !start) return
@@ -130,7 +136,7 @@ function Checkout({ cart }: { cart: Cart }) {
             <View key={rate.id} style={box.row}>
               <View style={box.fill}>
                 <Words style={text.strong}>{rate.name}</Words>
-                <Words style={text.small}>{rate.unit === 'quote' ? 'Price after inspection' : rupees(seen.data?.lines.find(({ rateId }) => rateId === rate.id)?.linePaise ?? 0)}</Words>
+                <Words style={text.small}>{priceOf(rate)}</Words>
               </View>
               <IconButton icon={icons.minus} label={`Less ${rate.name}`} onPress={() => step({ id: cart.shopId, name: cart.shopName }, cart.kind, rate, -1)} />
               <Label style={styles.quantity}>{quantityText(quantity, rate.unit)}</Label>
@@ -224,9 +230,10 @@ function Checkout({ cart }: { cart: Cart }) {
             totalPaise={bill.totalPaise}
           />
         )}
-        {(seen.data?.coveredPaise ?? 0) > 0 && <Words style={styles.good}>{`Your plan pays ${rupees(seen.data!.coveredPaise)} of it.`}</Words>}
+        {(seen.data?.coveredPaise ?? 0) > 0 && <Words style={styles.good}>{`Your plan covers ${rupees(seen.data!.coveredPaise)} of this order.`}</Words>}
         {oldPaise !== undefined && bill && oldPaise !== bill.totalPaise && <Words style={text.error}>{`The total was ${rupees(oldPaise)} and is ${rupees(bill.totalPaise)} now. Tap again if that is fine.`}</Words>}
-        <Words style={text.small}>{`Cancelling is free${seen.data?.tripFeePaise ? ` until a rider is on the way. Then the trip costs ${rupees(seen.data.tripFeePaise)}` : ' until your things are collected'}. If you say no to the final price, everything comes back as it was.`}</Words>
+        <Words style={text.small}>{isVisit ? `Cancelling is free until the professional is at your door. If you say no to the final price, no work starts${seen.data?.tripFeePaise ? ` and only the trip is charged: ${rupees(seen.data.tripFeePaise)}` : ' and you pay nothing'}.`
+          : `Cancelling is free${seen.data?.tripFeePaise ? ` until a rider is on the way. Then the trip costs ${rupees(seen.data.tripFeePaise)}` : ' until your things are collected'}. If you say no to the final price, everything comes back as it was.`}</Words>
       </ScrollView>
       <Footer problem={needsAddress ? 'Choose an address first.' : problem}>
         {needsAddress ? <Button icon={icons.pin} label="Choose an address" onPress={() => open({ name: 'addresses' })} />

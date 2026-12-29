@@ -148,6 +148,7 @@ CREATE TABLE "laundry_orders" (
     "start_code" TEXT NOT NULL DEFAULT '',
     "subscription_id" UUID,
     "rewash_of_id" UUID,
+    "found" JSONB NOT NULL DEFAULT '[]',
     "assigned_staff_id" UUID,
     "has_split_consent" BOOLEAN NOT NULL DEFAULT false,
     "reminded_at" TIMESTAMPTZ(3),
@@ -456,6 +457,7 @@ CREATE TABLE "laundry_claims" (
     "next_update_at" TIMESTAMPTZ(3) NOT NULL,
     "decided_by" UUID,
     "decided_at" TIMESTAMPTZ(3),
+    "review_of_id" UUID,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL,
 
@@ -629,6 +631,9 @@ CREATE INDEX "laundry_measurements_customer_id_idx" ON "laundry_measurements"("c
 CREATE UNIQUE INDEX "laundry_claims_number_key" ON "laundry_claims"("number");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "laundry_claims_review_of_id_key" ON "laundry_claims"("review_of_id");
+
+-- CreateIndex
 CREATE INDEX "laundry_claims_order_id_idx" ON "laundry_claims"("order_id");
 
 -- CreateIndex
@@ -735,6 +740,9 @@ ALTER TABLE "laundry_appointments" ADD CONSTRAINT "laundry_appointments_order_id
 
 -- AddForeignKey
 ALTER TABLE "laundry_claims" ADD CONSTRAINT "laundry_claims_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "laundry_orders"("order_id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "laundry_claims" ADD CONSTRAINT "laundry_claims_review_of_id_fkey" FOREIGN KEY ("review_of_id") REFERENCES "laundry_claims"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "laundry_receipts" ADD CONSTRAINT "laundry_receipts_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "laundry_orders"("order_id") ON DELETE RESTRICT ON UPDATE CASCADE;

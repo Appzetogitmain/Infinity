@@ -33,6 +33,7 @@ export function PackPage({ shop, order, onDone, onBack }: { shop: Shop; order: P
   return (
     <Page bar={<Button busy={busy} disabled={wrong !== undefined || !items.length} label={wrong ? 'The count is not right yet' : `Pack ${labels.length} ${labels.length === 1 ? 'bag' : 'bags'}`} onPress={save} />} onBack={onBack} title={`Pack #${order.number}`}>
       {order.preferences.length > 0 && <Box><Strong>The customer wants</Strong><Text>{order.preferences.map((id) => preferenceNames[id]).join(', ')}</Text></Box>}
+      {order.found.length > 0 && <Box alert><Strong>Put this in too</Strong><Text>{`Found in the clothes: ${order.found.map(({ name }) => name).join(', ')}`}</Text></Box>}
       {waiting.length > 0 && <Box alert><Strong>Not in these bags</Strong><Text>{`${waiting.map(({ name }) => name).join(', ')}: still being worked on. The customer agreed to get it later.`}</Text></Box>}
       <Box>
         <Count label="Bags to give back" max={10} min={1} onChange={setCount} value={count} />

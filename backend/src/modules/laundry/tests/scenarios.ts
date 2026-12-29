@@ -697,3 +697,91 @@ describe('every page', () => {
     expect((await call('get', '/measurements', customer.auth).expect(200)).body.data).toEqual([])
   })
 })
+
+describe('what changes after the booking', () => {
+  const near = { ...address, line: '40 New Road', landmark: '', location: { latitude: 22.76, longitude: 75.86 } }
+  const change = (who: Person, id: string, leg: 'pickup' | 'return', to: object) => call('post', `/orders/${id}/address`, who.auth, { leg, address: to })
+
+  it('moves a pickup to another door until the rider stands there, and pays the rider for the new way', async () => {
+    const customer = await person('customer')
+    const { id, can, totalPaise } = await order(customer, [{ rateId: blazer, quantity: 1000 }])
+    expect(can).toMatchObject({ pickupAddress: true, returnAddress: true })
+    await change(customer, id, 'pickup', { ...near, location: { latitude: 23.2, longitude: 77.4 } }).expect(422)
+    await change(await person('customer'), id, 'pickup', near).expect(404)
+    await shop(`/orders/${id}/accept`).expect(200)
+    const rider = await captain()
+    const before = running(await mine(customer, id), 'pickup')
+    await call('post', `/driver/orders/${before.id}/accept`, rider.auth).expect(200)
+    const paid = (await call('get', `/driver/orders/${before.id}`, rider.auth).expect(200)).body.data
+    await change(customer, id, 'pickup', near).expect(200)
+    const now = (await call('get', `/driver/orders/${before.id}`, rider.auth).expect(200)).body.data
+    expect(now.address.line).toBe('40 New Road')
+    expect(now.payPaise).toBeGreaterThan(paid.payPaise)
+    // The customer's price stays, and the return still goes to the first door.
+    expect(await mine(customer, id)).toMatchObject({ totalPaise, returnAddress: { line: '12 Test Lane' } })
+    await call('post', `/driver/orders/${before.id}/move`, rider.auth, { to: 'arrived' }).expect(200)
+    await change(customer, id, 'pickup', address).expect(409)
+    await change(customer, id, 'return', near).expect(200)
+  })
+
+  it('keeps what was in the pockets with the order, and not from someone else', async () => {
+    const customer = await person('customer')
+    const { id } = await order(customer, [{ rateId: blazer, quantity: 1000 }], { payBy: 'cash' })
+    await shop(`/orders/${id}/found`, { name: 'Rs 500' }).expect(409) // the bags are not here yet
+    const { task } = await collect(customer, id, ['B01'])
+    await takeIn(task.id, ['B01']).expect(200)
+    await Promise.all(['Rs 500', 'A silver ring'].map((name) => shop(`/orders/${id}/found`, { name }).expect(201)))
+    expect((await mine(customer, id)).found.map(({ name }) => name).sort()).toEqual(['A silver ring', 'Rs 500'])
+    await call('post', at(`/orders/${id}/found`), (await person('partner')).auth, { name: 'Nothing' }).expect(404)
+  })
+
+  it('looks at a decided case once more, and never gives back more than was paid', async () => {
+    const customer = await person('customer')
+    const { id, totalPaise } = await order(customer, [{ rateId: blazer, quantity: 1000 }], { payBy: 'cash' })
+    const { task } = await collect(customer, id, ['B01'])
+    await takeIn(task.id, ['B01']).expect(200)
+    await inspect(id, () => ({}))
+    await shop(`/orders/${id}/start`).expect(200)
+    const { items } = await theirs(id)
+    await finish(id, items[0]!.id)
+    await shop(`/orders/${id}/pack`, { bags: [{ code: 'R01', items: [{ itemId: items[0]!.id, packed: 1 }] }] }).expect(200)
+    const { task: back, done } = await deliver(customer, id, totalPaise)
+    await done(running(await mine(customer, id), 'return').code).expect(200)
+    expect(back.leg).toBe('return')
+    const first = (await call('post', `/orders/${id}/claims`, customer.auth, { problem: 'tear', details: 'The sleeve is torn' }).expect(201)).body.data
+    await call('post', `/claims/${first.id}/review`, customer.auth, { reason: 'Please look again' }).expect(409) // not decided yet
+    const decide = (claimId: string, refundPaise: number) => call('post', `/admin/claims/${claimId}/decide`, admin, { decision: 'refund', note: 'We give it back', refundPaise })
+    await decide(first.id, 10_000).expect(200)
+    const answers = await Promise.all([1, 2].map(() => call('post', `/claims/${first.id}/review`, customer.auth, { reason: 'The lining is torn too' })))
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+    const second = answers.find(({ status }) => status === 201)!.body.data
+    expect(second).toMatchObject({ reviewOf: first.number, canReview: false, status: 'open' })
+    const cases = (await call('get', '/admin/claims?group=open', admin).expect(200)).body.data as { id: string; earlier: object | null }[]
+    expect(cases.find((one) => one.id === second.id)!.earlier).toMatchObject({ number: first.number, decision: 'refund', refundPaise: 10_000 })
+    // What the first case gave back counts.
+    await decide(second.id, totalPaise - 9999).expect(422)
+    await decide(second.id, 5000).expect(200)
+    expect(await balanceOf(customer.id)).toBe(15_000)
+    await call('post', `/claims/${second.id}/review`, customer.auth, { reason: 'And once more please' }).expect(409)
+  })
+
+  it('does not send one person to two doors at the same time', async () => {
+    const book = async () => {
+      const { id } = await order(await person('customer'), [{ rateId: sofa, quantity: 2000 }], { kind: 'visit', payBy: 'cash', returnAddress: null })
+      await shop(`/orders/${id}/accept`).expect(200)
+      return id
+    }
+    const [first, second] = [await book(), await book()]
+    await shop(`/orders/${first}/assign`, { staffId: owner.id }).expect(200)
+    await shop(`/orders/${second}/assign`, { staffId: owner.id }).expect(422)
+    await shop(`/orders/${first}/assign`, { staffId: null }).expect(200)
+    await shop(`/orders/${second}/assign`, { staffId: owner.id }).expect(200)
+  })
+
+  it('finds the shops that are ready in a day', async () => {
+    const customer = await person('customer')
+    const find = async (service: string) => ((await call('get', `/shops?latitude=${location.latitude}&longitude=${location.longitude}&only=fast&service=${service}`, customer.auth).expect(200)).body.data as { id: string }[]).some((one) => one.id === shopId)
+    expect(await find('dry_cleaning')).toBe(true)
+    expect(await find('wedding_dress')).toBe(false)
+  })
+})

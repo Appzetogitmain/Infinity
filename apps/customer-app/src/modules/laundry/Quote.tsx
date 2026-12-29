@@ -58,7 +58,7 @@ export function QuoteCard({ order, quote, today, busy, onAnswer }: { order: Orde
           onClose={() => setAsking(undefined)}
           title={asking === 'correct' ? 'What should be checked?' : 'Say no to this price?'}
         >
-          {asking === 'reject' && <Words>{order.kind === 'visit' ? 'The visit ends without work. What you paid goes back to your wallet.' : 'No work starts. Your things come back as they were, and what you paid goes back to your wallet.'}</Words>}
+          {asking === 'reject' && <Words>{`${order.kind === 'visit' ? 'The visit ends without work.' : 'No work starts. Your things come back as they were.'} ${order.tripFeePaise ? `Only the trip is charged: ${rupees(order.tripFeePaise)}.` : 'You pay nothing.'} What you paid above that goes back to your wallet.`}</Words>}
           <Field label={asking === 'correct' ? 'For example: please weigh it again' : 'Why? (optional)'} maxLength={300} multiline onChangeText={setNote} value={note} />
         </Sheet>
       )}

@@ -62,3 +62,25 @@ test('a plan shows a bar only for what it has', () => {
   const bars = m.planBars({ grams: 30000, pickups: 8, pieces: 0, usedGrams: 18000, usedPickups: 5, usedPieces: 0 })
   assert.deepEqual(bars.map(({ name, used, all }) => [name, used, all]), [['Washing', 18, 30], ['Pickups', 5, 8]])
 })
+
+test('an order says the time that matters now', () => {
+  const order = { createdAt: '2026-12-29T05:00:00.000Z', dueAt: '2026-12-31T12:30:00.000Z', kind: 'collect', origin: 'app', startAt: '2026-12-30T04:30:00.000Z' }
+  const say = (change) => m.whenText({ ...order, ...change }, '2026-12-29')
+  assert.equal(say({ status: 'accepted' }), 'Pickup Tomorrow, 10 am – 12 pm')
+  assert.equal(say({ kind: 'visit', status: 'confirmed' }), 'Visit Tomorrow, 10 am – 12 pm')
+  assert.equal(say({ status: 'processing' }), 'Ready Thu, 31 Dec, 6 pm – 8 pm')
+  assert.equal(say({ status: 'delivered' }), 'Check your items')
+  assert.equal(say({ status: 'cancelled' }), 'Ordered Today')
+  assert.deepEqual(['08:00', '12:30', '20:00', '00:00'].map(m.clockText), ['8 am', '12:30 pm', '8 pm', '12 am'])
+})
+
+test('a planned return counts more than the promise', () => {
+  const order = { dueAt: '2026-12-31T12:30:00.000Z', firstDueAt: '2026-12-31T12:30:00.000Z', kind: 'collect', pickupBy: 'infinity', startAt: '2026-12-30T04:30:00.000Z', status: 'accepted', tasks: [] }
+  const back = (more) => ({ by: 'infinity', leg: 'return', status: 'open', windowAt: '2026-12-29T10:30:00.000Z', ...more })
+  const today = '2026-12-29'
+  assert.deepEqual(m.timesOf(order, today), ['Pickup: Tomorrow, 10 am – 12 pm', 'Back by: Thu, 31 Dec, 6 pm – 8 pm'])
+  assert.deepEqual(m.timesOf({ ...order, status: 'ready', tasks: [back()] }, today), ['Comes back: Today, 4 pm – 6 pm'])
+  assert.deepEqual(m.timesOf({ ...order, status: 'ready', tasks: [back({ by: 'counter' })] }, today), ['Back by: Thu, 31 Dec, 6 pm – 8 pm'])
+  assert.deepEqual(m.timesOf({ ...order, dueAt: '2027-01-01T12:30:00.000Z', status: 'processing' }, today), ['Back by: Fri, 1 Jan, 6 pm – 8 pm (first Thu, 31 Dec, 6 pm – 8 pm)'])
+  assert.deepEqual(m.timesOf({ ...order, kind: 'visit', status: 'arrived' }, today), [])
+})

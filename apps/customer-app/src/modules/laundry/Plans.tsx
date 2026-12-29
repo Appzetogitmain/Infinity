@@ -166,5 +166,5 @@ const styles = themed(() => ({
   bar: { gap: 5 },
   track: { backgroundColor: color.line, borderRadius: 4, height: 7, overflow: 'hidden' },
   fill: { backgroundColor: color.purple, borderRadius: 4, height: 7 },
-  links: { alignItems: 'flex-start', gap: 14 },
+  links: { gap: 14 },
 }))

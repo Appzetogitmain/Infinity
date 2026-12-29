@@ -82,6 +82,9 @@ function Owner({ user, onLogout, onServices, prefill }: Shell) {
 
 function Business({ shop, switcher, account, offers, user, onSaved, onServices, onLogout, onNew }: Omit<Shell, 'prefill'> & { shop: Shop; switcher: ReactNode; account: ReactNode; offers: readonly string[] | undefined; onSaved: (shop: OwnShop) => Promise<unknown>; onNew: () => void }) {
   const [over, setOver] = useState<Over[]>([])
+  // Kept here, so going back from a page shows the tab and the list it was opened from.
+  const [tab, setTab] = useState<TabId>()
+  const [group, setGroup] = useState<Group>('new')
   const back = useCallback(() => setOver((now) => now.slice(0, -1)), [])
   const open = (page: Over) => setOver((now) => [...now, page])
   const refresh = async () => onSaved(await api(shop.path, ownShopSchema))
@@ -115,20 +118,18 @@ function Business({ shop, switcher, account, offers, user, onSaved, onServices, 
     }
   }
   if (!isSetUp) return <SetupPage onDone={onSaved} onOpen={(name) => open({ name })} onPapers={onServices} papers={papers} shop={shop}>{switcher}{account}</SetupPage>
-  return <Dashboard onLogout={onLogout} onNew={onNew} onOpen={open} onSaved={onSaved} onServices={onServices} shop={shop} switcher={switcher} />
+  return <Dashboard group={group} onGroup={setGroup} onLogout={onLogout} onNew={onNew} onOpen={open} onSaved={onSaved} onServices={onServices} onTab={setTab} shop={shop} switcher={switcher} tab={tab} />
 }
 
-function Dashboard({ shop, switcher, onOpen, onSaved, onServices, onLogout, onNew }: { shop: Shop; switcher: ReactNode; onOpen: (page: Over) => void; onSaved: (shop: OwnShop) => Promise<unknown>; onServices: () => void; onLogout: () => void; onNew: () => void }) {
+function Dashboard({ shop, switcher, tab, group, onTab, onGroup, onOpen, onSaved, onServices, onLogout, onNew }: { shop: Shop; switcher: ReactNode; tab: TabId | undefined; group: Group; onTab: (tab: TabId) => void; onGroup: (group: Group) => void; onOpen: (page: Over) => void; onSaved: (shop: OwnShop) => Promise<unknown>; onServices: () => void; onLogout: () => void; onNew: () => void }) {
   const list = tabsFor(shop.services, shop.role)
-  const [tab, setTab] = useState<TabId>(list[0]![0])
-  const [group, setGroup] = useState<Group>('new')
   const board = useBoard(shop)
   const waiting = shop.may('counter') ? (board.data?.counts.pending ?? 0) : 0
+  const at = list.find(([id]) => id === tab)?.[0] ?? list[0]![0]
   // A new order rings until someone answers it, as an order of a restaurant does.
-  useRing(waiting > 0 && tab !== 'orders', RING)
-  const at = list.some(([id]) => id === tab) ? tab : list[0]![0]
+  useRing(waiting > 0 && at !== 'orders', RING)
   const title = list.find(([id]) => id === at)![1]
-  const bar = <Tabs badges={{ orders: waiting }} onChange={setTab} tabs={list.map(([id, label]) => [id, label, icons[id]] as const)} value={at} />
+  const bar = <Tabs badges={{ orders: waiting }} onChange={onTab} tabs={list.map(([id, label]) => [id, label, icons[id]] as const)} value={at} />
   const openOrder = (id: string) => onOpen({ id, name: 'order' })
   const { isHome, isSewing } = kindsOf(shop.services)
   const missing = shop.may('own') ? shop.missing : []
@@ -137,13 +138,13 @@ function Dashboard({ shop, switcher, onOpen, onSaved, onServices, onLogout, onNe
   switch (at) {
     case 'home':
       return (
-        <Home board={board} onChanged={onSaved} onGroup={(next) => { setGroup(next); setTab('orders') }} onOrder={openOrder} onPage={(name) => onOpen({ name })} onWalkIn={() => onOpen({ name: 'walk-in' })} shop={shop} tabs={bar}>
+        <Home board={board} onChanged={onSaved} onGroup={(next) => { onGroup(next); onTab('orders') }} onOrder={openOrder} onPage={(name) => onOpen({ name })} onWalkIn={() => onOpen({ name: 'walk-in' })} shop={shop} tabs={bar}>
           {switcher}
           {missing.map((text) => <Box key={text} onPress={() => onOpen({ name: text.includes('plan') ? 'plans' : text.includes('price') ? 'rates' : text.includes('photo') ? 'about' : 'services' })}><Strong>{text}</Strong><Text tone="muted">Customers do not see this service until then.</Text></Box>)}
           {pending > 0 && <Box><Strong>{`${pending} ${pending === 1 ? 'service waits' : 'services wait'} for approval`}</Strong><Text tone="muted">Customers see them as soon as an admin has approved them.</Text></Box>}
         </Home>
       )
-    case 'orders': return <OrdersPage key={group} onOpen={openOrder} shop={shop} start={group} tabs={bar} title={title} />
+    case 'orders': return <OrdersPage group={group} onGroup={onGroup} onOpen={openOrder} shop={shop} tabs={bar} title={title} />
     case 'work': return <WorkPage hasCalendar={(isHome || isSewing) && shop.may('orders')} onOpen={openOrder} shop={shop} tabs={bar} title={title} />
     case 'calendar': return <CalendarPage onOpen={openOrder} shop={shop} tabs={bar} title={title} />
     case 'customers': return <CustomersPage onWalkIn={({ name, phone }) => onOpen({ customer: name, name: 'walk-in', phone })} shop={shop} tabs={bar} />

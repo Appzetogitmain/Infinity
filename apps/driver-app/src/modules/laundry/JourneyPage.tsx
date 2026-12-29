@@ -98,7 +98,7 @@ export function JourneyPage({ delivery, deliveries, place, onOpen, onSafety, tas
           {step === 'wait' && <Words style={shared.strong}>{`Show the shop these bags: ${task.bagCodes.join(', ')}. ${isPickup || task.failReason ? 'It scans each one in.' : 'It scans each one out to you.'} This page goes on by itself.`}</Words>}
           {step === 'hand-over' && (
             <>
-              <Words>{`${task.bagCodes.length} bags: ${task.bagCodes.join(', ')}. Never leave them with a neighbour.`}</Words>
+              <Words>{`${task.bagCodes.length} ${task.bagCodes.length === 1 ? 'bag' : 'bags'}: ${task.bagCodes.join(', ')}. Never leave them with a neighbour.`}</Words>
               {task.cashPaise > 0 && <Words style={shared.strong}>{`Collect ${rupees(task.cashPaise)} in cash before you hand over.`}</Words>}
               <Field keyboardType="number-pad" label="Delivery code" maxLength={4} onChangeText={(text) => setCode(digits(text))} placeholder="4 digits from the customer" valid={code.length === 4} value={code} />
               <Button busy={busy} disabled={code.length !== 4} label="The customer has the bags" onPress={askCash} />

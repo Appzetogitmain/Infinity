@@ -137,7 +137,6 @@ export function actionsFor(order: ForNext, may: May): Action[] {
     status === 'accepted' && order.kind === 'collect' && task?.status !== 'carrying' && (may('counter') || may('inspect')) && 'receive',
     status === 'accepted' && order.kind === 'visit' && may('visit') && 'arrive',
     (status === 'received' || status === 'arrived') && (may('inspect') || may('visit')) && 'inspect',
-    order.duePaise > 0 && isPayable && may('counter') && 'money',
     status === 'confirmed' && order.kind === 'collect' && (order.duePaise === 0 || order.payBy === 'cash') && (may('work') || may('inspect')) && 'start',
     status === 'confirmed' && order.kind === 'visit' && (order.duePaise === 0 || order.payBy === 'cash') && may('visit') && 'start-visit',
     status === 'processing' && order.kind === 'visit' && may('visit') && 'finish-visit',
@@ -146,6 +145,7 @@ export function actionsFor(order: ForNext, may: May): Action[] {
     isSending && task?.leg === 'return' && task.by === 'own' && task.status === 'open' && (may('counter') || may('manage')) && 'give-rider',
     isSending && task?.leg === 'return' && task.by !== 'counter' && (task.status === 'assigned' || task.status === 'arrived') && (may('counter') || may('quality')) && 'hand-out',
     isSending && task?.by === 'counter' && may('counter') && 'release',
+    order.duePaise > 0 && isPayable && may('counter') && 'money',
   ]
   return found.filter((one): one is Action => one !== false)
 }

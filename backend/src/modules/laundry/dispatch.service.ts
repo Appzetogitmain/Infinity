@@ -45,7 +45,7 @@ async function toDtos(rows: Row[], isTheirs: boolean): Promise<LaundryTaskDto[]>
       id: task.id, orderId: task.orderId, number: order.number, leg: task.leg as 'pickup', attempt: task.attempt, status: task.status as 'open', isUnprocessed, windowAt: task.windowAt.toISOString(), distanceKm: task.distanceKm,
       payPaise: task.payPaise, bags: task.bagCodes.length || order.bags, bagCodes: task.bagCodes, rack: [...new Set(bags.map(({ rack }) => rack).filter(Boolean))].join(', '), note: task.leg === 'pickup' ? order.note : '',
       shop: { name: shop.name, address: [shop.addressLine, shop.area, shop.city].filter(Boolean).join(', '), phone: shop.phone, location: { latitude: shop.latitude, longitude: shop.longitude } },
-      customer: { name: isTheirs ? customer.name.split(' ')[0]! : '', phone: isTheirs ? customer.phone : null }, address: isTheirs ? address : { ...address, line: address.landmark || address.city, label: '' },
+      customer: { name: isTheirs ? customer.name.split(' ')[0]! : '', phone: isTheirs ? customer.phone : null }, address: isTheirs ? address : { ...address, line: address.landmark.length > 2 ? address.landmark : 'Exact address after you accept', landmark: '', label: '' },
       cashPaise: task.status === 'done' ? task.cashPaise : task.leg === 'return' && order.payBy === 'cash' && !isUnprocessed ? dueOf(order) : 0, failReason: task.failReason,
       askedAt: calls.askedAt(task.id, new Date(Math.max(task.createdAt.getTime(), task.windowAt.getTime() - ASK_BEFORE)))!.toISOString(), createdAt: task.createdAt.toISOString(), doneAt: task.doneAt?.toISOString() ?? null,
     }
@@ -99,7 +99,7 @@ async function checkCode(task: Row, code: string | undefined) {
   if (code === task.code) return
   // Saved by itself, so it also counts when the rest is refused.
   if (code) await db.laundryTask.update({ where: { id: task.id }, data: { wrongCodes: { increment: 1 } } })
-  throw ApiError.validation({ code: task.leg === 'pickup' ? 'Ask the customer for the pickup code.' : 'Ask the customer for the delivery code. The pickup code is not valid here.' })
+  throw ApiError.validation({ code: `${code ? 'This code is not right. ' : ''}${task.leg === 'pickup' ? 'Ask the customer for the pickup code.' : 'Ask the customer for the delivery code. The pickup code is not valid here.'}` })
 }
 
 /** Money taken at the door. The shop's own rider brings it to the shop, a captain hands it in to Infinity. */

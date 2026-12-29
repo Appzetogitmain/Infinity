@@ -11,7 +11,7 @@ import { useLaundry } from './store'
 
 const listSchema = z.array(shopCardSchema)
 const sorts = [['near', 'Nearest'], ['rating', 'Best rated'], ['price', 'Lowest price']] as const
-const filters = [['open', 'Open now'], ['express', 'Express'], ['free', 'Free pickup'], ['plans', 'Plans'], ['eco', 'Eco-friendly'], ['saved', 'Saved']] as const
+const filters = [['open', 'Open now'], ['express', 'Express'], ['fast', 'Ready in a day'], ['free', 'Free pickup'], ['plans', 'Plans'], ['eco', 'Eco-friendly'], ['saved', 'Saved']] as const
 
 /** Shops that come to the chosen address. */
 export function ShopsPage({ service: start, only = '', title }: { service?: ServiceId | undefined; only?: string | undefined; title: string }) {
@@ -31,12 +31,12 @@ export function ShopsPage({ service: start, only = '', title }: { service?: Serv
   const { data, error, isLoading, reload } = useLoad(load, 0, path ?? '')
   return (
     <View style={box.fill}>
-      <Header onBack={back} title={title} />
+      <Header onBack={back} title={service ? serviceName(service) : title} />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled">
         <SearchBox editable label="Search a shop, service or garment" onChange={setTyped} value={typed} />
         <Chips>
           <Chip label="All services" on={!service} onPress={() => setService(undefined)} />
-          {bookableIds.map((id) => <Chip key={id} label={serviceName(id)} on={service === id} onPress={() => setService(id)} />)}
+          {(start ? [start, ...bookableIds.filter((id) => id !== start)] : bookableIds).map((id) => <Chip key={id} label={serviceName(id)} on={service === id} onPress={() => setService(id)} />)}
         </Chips>
         <Chips>
           {sorts.map(([id, label]) => <Chip key={id} label={label} on={sort === id} onPress={() => setSort(id)} />)}

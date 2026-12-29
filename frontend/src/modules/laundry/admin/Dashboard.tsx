@@ -64,8 +64,8 @@ function Boxes({ summary }: { summary: Summary }) {
         ]}
       />
       <div className="grid gap-6 xl:grid-cols-2">
-        <Panel title="By service"><Bars rows={summary.services.map((one) => ({ label: services[one.service].name, note: `${one.orders} orders`, paise: one.paise }))} /></Panel>
-        <Panel title="By day"><Bars rows={summary.days.slice(-14).map((one) => ({ label: showDay(one.day), note: `${one.orders} orders`, paise: one.grossPaise }))} /></Panel>
+        <Panel title="By service"><Bars rows={summary.services.map((one) => ({ label: services[one.service].name, note: `${one.orders} ${one.orders === 1 ? 'order' : 'orders'}`, paise: one.paise }))} /></Panel>
+        <Panel title="By day"><Bars rows={summary.days.slice(-14).map((one) => ({ label: showDay(one.day), note: `${one.orders} ${one.orders === 1 ? 'order' : 'orders'}`, paise: one.grossPaise }))} /></Panel>
       </div>
       <TableCard columns={['Shop', 'Orders', 'Order value', 'Later than promised']} empty="No orders in these dates" isEmpty={!summary.topShops.length}>
         {summary.topShops.map((shop) => <tr key={shop.id}><Cell className="font-semibold text-slate-900">{shop.name}</Cell><Cell>{shop.orders}</Cell><Cell>{rupees(shop.grossPaise)}</Cell><Cell>{shop.late ? `${shop.late} (${Math.round((shop.late / shop.orders) * 100)}%)` : 'None'}</Cell></tr>)}

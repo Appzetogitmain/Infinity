@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-29, ratneshranve: captains can take Laundry (`/laundry/driver`), off until they switch it on. One order has two journeys, a pickup and a return, with bag labels; the shop confirms its side, so the page goes on by itself. `src/delivery` knows it as one more kind of order, and the icons of the delivery page are in `src/delivery/icons.ts`. Earnings call food, grocery, beauty and laundry together "Shop orders". Seen in the browser preview only.
 - 2026-12-28, rituRajsinghchouhan: captains deliver Beauty products too, with the same requests, steps, cash and code as Food and Grocery (`/beauty/driver`). They switch it on under Profile > My services; captains from before this job have it off. The server does not know a balance for this pay and cash either. Seen in the browser preview with made-up answers, not on a phone. Needs a new build.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Tried on an Oppo with Android 14 with a test message: the card came over the home screen and left when cancelled. Not tried with the app closed, or with a real ride.
 - 2026-12-28, shubhamjamliya: an approved captain is asked once, on the first start, which jobs they take (`FirstJobsScreen`). Not seen on a phone.

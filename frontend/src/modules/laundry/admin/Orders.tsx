@@ -36,7 +36,7 @@ export function OrdersPage() {
       <LoadState {...state}>
         {({ rows, total }) => (
           <TableCard
-            columns={['Order', 'Customer', 'Shop', 'Services', 'Promised', 'Total', 'Status', 'Action']} isEmpty={!rows.length} empty="No orders found"
+            columns={['Order', 'Customer', 'Shop', 'Promised', 'Total', 'Status', 'Action']} isEmpty={!rows.length} empty="No orders found"
             footer={total > PAGE && (
               <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-sm text-slate-500">
                 <span>{(page - 1) * PAGE + 1} to {Math.min(page * PAGE, total)} of {total.toLocaleString('en-IN')}</span>
@@ -48,7 +48,7 @@ export function OrdersPage() {
               <tr key={order.id}>
                 <Cell className="font-semibold whitespace-nowrap text-slate-900">#{order.number}<br /><span className="text-xs font-normal text-slate-500">{order.kind === 'visit' ? 'Visit' : order.origin === 'counter' ? 'Counter' : 'Pickup'}{order.isExpress ? ', express' : ''}</span></Cell>
                 <Cell>{order.customer.name}<br /><span className="text-xs text-slate-500">{order.customer.phone}</span></Cell>
-                <Cell>{order.shop.name}</Cell><Cell>{order.title}</Cell><Cell className="whitespace-nowrap">{when(order.dueAt)}</Cell>
+                <Cell>{order.shop.name}<br /><span className="text-xs text-slate-500">{order.title}</span></Cell><Cell>{when(order.dueAt)}</Cell>
                 <Cell>{rupees(order.totalPaise)}{order.duePaise > 0 && <><br /><span className="text-xs text-amber-700">{rupees(order.duePaise)} due</span></>}</Cell>
                 <Cell><Pill tone={toneOf(order)}>{order.isLate ? `Late, ${stateNames[order.status].toLowerCase()}` : stateNames[order.status]}</Pill></Cell>
                 <Cell><button type="button" className={smallButton} onClick={() => setOpenId(order.id)}>View</button></Cell>
@@ -109,6 +109,7 @@ function Details({ order, onChanged }: { order: AdminOrder; onChanged: (order: A
         <div><Title>Journeys</Title>{order.tasks.length ? order.tasks.map((task) => <Line key={task.id} name={`${task.leg === 'pickup' ? 'Pickup' : 'Return'} ${task.attempt}, ${task.by === 'counter' ? 'at the counter' : (task.rider?.name ?? 'no rider')}`} value={`${words(task.status)}${task.failReason ? `: ${task.failReason}` : ''}`} />) : <p className="text-slate-500">None.</p>}</div>
         <div><Title>Bags and handovers</Title>{order.bagList.map((bag) => <Line key={bag.code} name={`${bag.code}${bag.rack ? `, rack ${bag.rack}` : ''}`} value={bag.isMissing ? `Missing, last with ${holders[bag.holder].toLowerCase()}` : holders[bag.holder]} />)}{order.handovers.map((one, i) => <p key={i} className="py-0.5 text-xs text-slate-500">{when(one.at)}: {one.bagCodes.join(', ')} from {one.from} to {one.to} ({one.proof}){one.note && `, ${one.note}`}</p>)}</div>
       </div>
+      {order.found.length > 0 && <div><Title>Found in the clothes</Title>{order.found.map((one) => <div key={one.at}><Line name={when(one.at)} value={one.name} />{one.photos.length > 0 && <span className="flex gap-2">{one.photos.map((path) => <a key={path} href={photoUrl(path)} target="_blank" rel="noreferrer"><img src={photoUrl(path)} alt={one.name} className="size-14 rounded-lg object-cover" /></a>)}</span>}</div>)}</div>}
       {order.quotes.length > 0 && <div><Title>Quotes</Title>{order.quotes.map((quote) => <Line key={quote.version} name={`Version ${quote.version}, ${when(quote.createdAt)}${quote.reason ? `: ${quote.reason}` : ''}`} value={`${rupees(quote.oldPaise)} to ${rupees(quote.totalPaise)}, ${words(quote.status).toLowerCase()}${quote.answer ? `: ${quote.answer}` : ''}`} />)}</div>}
       {order.claims.length > 0 && <div><Title>Complaints</Title>{order.claims.map((claim) => <Line key={claim.id} name={`${claim.number}, ${problemNames[claim.problem]}`} value={words(claim.status)} />)}</div>}
       <div><Title>History</Title>{order.events.map((event, i) => <p key={i} className="py-0.5 text-xs text-slate-600">{when(event.at)}: {stateNames[event.status]}{event.reason && `, ${event.reason}`}</p>)}</div>

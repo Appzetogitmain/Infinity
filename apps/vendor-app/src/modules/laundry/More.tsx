@@ -301,7 +301,7 @@ export function ClaimsPage({ shop, onOrder, onBack }: { shop: Shop; onOrder: (id
             const isOpen = one.status === 'open' || one.status === 'checking'
             return (
               <Box alert={isOpen} key={one.id}>
-                <Row><Fill><Strong>{problemNames[one.problem]}</Strong><Text size="caption" tone="muted">{`Case ${one.number} · ${timeText(one.createdAt, today)}`}</Text></Fill><Tag label={claimNames[one.status]} tone={isOpen ? 'warning' : 'neutral'} /></Row>
+                <Row><Fill><Strong>{problemNames[one.problem]}</Strong><Text size="caption" tone="muted">{`Case ${one.number} · ${timeText(one.createdAt, today)}${one.reviewOf ? ` · second look at ${one.reviewOf}` : ''}`}</Text></Fill><Tag label={claimNames[one.status]} tone={isOpen ? 'warning' : 'neutral'} /></Row>
                 <Text>{one.details}</Text><Link label={`Open order #${one.orderNumber}`} onPress={() => onOrder(one.orderId)} />
                 {one.shopAnswer !== '' && <Text tone="muted">{`You: ${one.shopAnswer}`}</Text>}{one.decisionNote !== '' && <Text>{`Our decision: ${one.decisionNote}${one.refundPaise ? ` (${rupees(one.refundPaise)})` : ''}`}</Text>}
                 {isOpen && (shop.may('manage') || shop.may('quality')) && <Answer label="What did you find in bags, racks and machines?" onSend={async (answer) => change(await api(`${shop.path}/claims/${one.id}/answer`, claimsSchema, { body: { answer }, method: 'POST' }))} />}

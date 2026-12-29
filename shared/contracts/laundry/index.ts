@@ -69,7 +69,7 @@ export type ShopPage = z.infer<typeof shopPageSchema>
 export const findShopsSchema = z.object({
   latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180), service: z.enum(serviceIds).optional(), search: text(60).default(''),
   sort: z.enum(['near', 'rating', 'price']).default('near'),
-  /** Comma separated: "open,express,plans,eco,free,saved". */
+  /** Comma separated: "open,express,plans,eco,free,fast,saved". */
   only: text(80).default('').transform((value) => value.split(',').filter(Boolean)),
 })
 export type FindShops = z.infer<typeof findShopsSchema>
@@ -167,8 +167,13 @@ export const claimStates = ['open', 'checking', 'decided', 'closed'] as const
 export const claimSchema = z.object({
   id: z.uuid(), number: z.string(), orderId: z.uuid(), orderNumber: z.string(), problem: z.enum(claimProblems), itemIds: z.array(z.uuid()), details: z.string(), photos: z.array(z.string()), status: z.enum(claimStates),
   shopAnswer: z.string(), decision: z.union([z.enum(claimDecisions), z.literal('')]), decisionNote: z.string(), refundPaise: z.number().int(), nextUpdateAt: z.iso.datetime(), createdAt: z.iso.datetime(),
+  /** The number of the case that is looked at again. Empty for a first case. */
+  reviewOf: z.string(), canReview: z.boolean(),
 })
 export type ClaimDto = z.infer<typeof claimSchema>
+/** Money, keys or something else that was in the clothes. */
+export const foundSchema = z.object({ name: z.string(), photos: z.array(z.string()), at: z.iso.datetime() })
+export type Found = z.infer<typeof foundSchema>
 
 export const appointmentSchema = z.object({
   id: z.uuid(), kind: z.enum(['measure', 'fitting']), place: z.enum(places), startAt: z.iso.datetime(), status: z.enum(['planned', 'done', 'missed', 'cancelled']), notes: z.string(),
@@ -187,11 +192,13 @@ export const orderSchema = orderCardSchema.extend({
   preferences: z.array(z.enum(preferenceIds)), note: z.string(), photos: z.array(z.string()), firstDueAt: z.iso.datetime(), bill: billSchema, preferencePaise: z.number().int(), coveredPaise: z.number().int(),
   estimatePaise: z.number().int(), payBy: z.enum(['online', 'cash']), paidPaise: z.number().int(), refundPaise: z.number().int(), startCode: z.string(), spendLimitPaise: z.number().int(), spentPaise: z.number().int(),
   subscriptionId: z.uuid().nullable(), rewashOf: z.string(), items: z.array(itemSchema), bagList: z.array(bagSchema), quotes: z.array(quoteSchema), tasks: z.array(taskSchema), appointments: z.array(appointmentSchema),
-  claims: z.array(claimSchema), review: z.object({ stars: z.number().int(), text: z.string() }).nullable(), hasSplitConsent: z.boolean(),
+  claims: z.array(claimSchema), review: z.object({ stars: z.number().int(), text: z.string() }).nullable(), hasSplitConsent: z.boolean(), found: z.array(foundSchema),
   events: z.array(z.object({ status: z.enum(laundryStates), reason: z.string(), at: z.iso.datetime() })),
   /** What can be done now, decided by the server. */
-  can: z.object({ cancel: z.boolean(), askBack: z.boolean(), move: z.boolean(), pay: z.boolean(), answer: z.boolean(), claim: z.boolean(), review: z.boolean() }),
+  can: z.object({ cancel: z.boolean(), askBack: z.boolean(), move: z.boolean(), pay: z.boolean(), answer: z.boolean(), claim: z.boolean(), review: z.boolean(), pickupAddress: z.boolean(), returnAddress: z.boolean() }),
   cancelRefundPaise: z.number().int(),
+  /** What is kept for the trip when the customer says no after somebody came. */
+  tripFeePaise: z.number().int(),
 })
 export type OrderDto = z.infer<typeof orderSchema>
 
@@ -204,6 +211,11 @@ export const makeClaimSchema = z.object({
   problem: z.enum(claimProblems), itemIds: z.array(z.uuid()).max(60).default([]), details: text(1000).min(5, 'Tell us what happened.'), photos: photosSchema.default([]),
 })
 export type MakeClaim = z.infer<typeof makeClaimSchema>
+/** A second look at a case that was decided. */
+export const askReviewSchema = z.object({ reason: text(1000).min(5, 'Tell us what we should look at again.'), photos: photosSchema.default([]) })
+export type AskReview = z.infer<typeof askReviewSchema>
+export const changeAddressSchema = z.object({ leg: z.enum(legs), address: addressSchema })
+export type ChangeAddress = z.infer<typeof changeAddressSchema>
 export const rateOrderSchema = z.object({ stars: z.number().int().min(1).max(5), text: text(500).default('') })
 export const listOrdersSchema = z.object({ group: z.enum(['active', 'scheduled', 'completed', 'cancelled']).default('active') })
 

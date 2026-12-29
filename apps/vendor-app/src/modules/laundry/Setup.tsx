@@ -42,7 +42,7 @@ const fieldsOf: Record<ShopPart, readonly Field[]> = {
   ],
   extras: [
     { key: 'expressHours', kind: 'count', label: 'Express: ready in how many hours? 0: no express' }, { key: 'expressBps', kind: 'percent', label: 'Express costs this much more (%)', note: 'A price with its own express price uses that one instead, never both.' },
-    ...preferenceIds.map((id): Field => ({ key: `wish_${id}`, kind: 'maybe', label: `${preferenceNames[id]} (₹)`, note: '0: free. Empty: you do not offer it.' })), { key: 'isEco', kind: 'toggle', label: 'Eco-friendly detergents' },
+    ...preferenceIds.map((id, i): Field => ({ key: `wish_${id}`, kind: 'maybe', label: `${preferenceNames[id]} (₹)`, ...(i ? {} : { note: 'What customers can ask for. 0: free. Empty: you do not offer it.' }) })), { key: 'isEco', kind: 'toggle', label: 'Eco-friendly detergents' },
     { key: 'damagePolicy', kind: 'long', label: 'What happens if something is damaged or lost?', note: 'Customers read this before they order.' },
   ],
   hours: [

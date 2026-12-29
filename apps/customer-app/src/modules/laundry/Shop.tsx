@@ -5,10 +5,10 @@ import type { RateDto, ServiceId, ShopPage as Shop } from '@shared/contracts/lau
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { CartBar, Chip, Chips, Failed, Field, Header, IconButton, Photo, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
+import { CartBar, Chip, Chips, Failed, Field, Header, IconButton, Photo, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
 import { Button, Label, color, themed } from '../../ui'
-import { areaOf, dayOf, kindFor, placesOf, quantityOf } from './model'
+import { areaOf, clockText, dayOf, dayText, kindFor, placesOf, quantityOf } from './model'
 import type { Cart } from './model'
 import { Head, Tag, cartPaise, emoji, serviceName } from './parts'
 import { BuySheet } from './Plans'
@@ -34,6 +34,7 @@ function Loaded({ shop, start, onChanged }: { shop: Shop; start: ServiceId | und
   const [isAtHome, setAtHome] = useState<boolean>()
   const [area, setArea] = useState<RateDto>()
   const [planId, setPlanId] = useState<string>()
+  const [today] = useState(() => dayOf(Date.now()))
   const places = service ? placesOf(shop.offers, service) : []
   const kind: Cart['kind'] = places.length > 1 && isAtHome !== undefined ? (isAtHome ? 'visit' : 'collect') : kindFor(places)
   const cart = carts.find(({ shopId }) => shopId === shop.id)
@@ -47,11 +48,11 @@ function Loaded({ shop, start, onChanged }: { shop: Shop; start: ServiceId | und
         await onChanged()
       })} tint={color.red} />} title={shop.name} />
       <ScrollView contentContainerStyle={[box.content, styles.end]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>{(shop.photos.length ? shop.photos : ['']).map((uri) => <Photo icon={icons.store} key={uri} style={styles.photo} uri={uri} />)}</ScrollView>
+        {shop.photos.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{shop.photos.map((uri) => <Photo icon={icons.store} key={uri} style={styles.photo} uri={uri} />)}</ScrollView> : <Photo icon={icons.store} style={styles.only} uri={shop.photos[0] ?? ''} />}
         <View style={box.card}>
           <View style={box.between}><Words style={text.title}>{shop.name}</Words><Tag label="Verified" tone="good" /></View>
           <Words>{shop.address}</Words>
-          <Words style={text.small}>{[shop.ratingCount ? `★ ${shop.rating.toFixed(1)} (${shop.ratingCount})` : 'New shop', `${shop.distanceKm} km`, `${shop.openTime} – ${shop.closeTime}`, shop.daysOff.length ? `closed ${shop.daysOff.map((day) => days[day]).join(', ')}` : ''].filter(Boolean).join(' · ')}</Words>
+          <Words style={text.small}>{[shop.ratingCount ? `★ ${shop.rating.toFixed(1)} (${shop.ratingCount})` : 'New shop', `${shop.distanceKm} km`, `${clockText(shop.openTime)} – ${clockText(shop.closeTime)}`, shop.daysOff.length ? `closed ${shop.daysOff.map((day) => days[day]).join(', ')}` : ''].filter(Boolean).join(' · ')}</Words>
           {shop.about !== '' && <Words>{shop.about}</Words>}
           <View style={styles.tags}>
             <Tag label={shop.pickupPaise ? `Pickup ${rupees(shop.pickupPaise)}` : 'Free pickup'} /><Tag label={shop.returnPaise ? `Return ${rupees(shop.returnPaise)}` : 'Free return'} />
@@ -84,7 +85,7 @@ function Loaded({ shop, start, onChanged }: { shop: Shop; start: ServiceId | und
                   <Label accessibilityLiveRegion="polite" style={styles.quantity}>{quantityText(quantity, rate.unit)}</Label>
                   <IconButton icon={icons.plus} label={`More ${rate.name}`} onPress={() => step(shop, kind, rate, 1)} />
                 </View>
-              ) : <Button label="Add" onPress={() => step(shop, kind, rate, 1)} />}
+              ) : <Press accessibilityLabel={`Add ${rate.name}`} hitSlop={6} onPress={() => step(shop, kind, rate, 1)} style={styles.add}><Label style={styles.addText}>Add</Label></Press>}
             </View>
           )
         })}
@@ -101,8 +102,8 @@ function Loaded({ shop, start, onChanged }: { shop: Shop; start: ServiceId | und
 
         <Head title="Good to know" />
         <View style={box.card}>
-          <Words>{`Your wishes: ${shop.preferences.length ? shop.preferences.map(({ id, pricePaise }) => `${preferenceNames[id]}${pricePaise ? ` (${rupees(pricePaise)})` : ''}`).join(', ') : 'none offered'}.`}</Words>
-          <Words>Cancelling is free until a rider is on the way. The shop checks and weighs everything, and asks you before it charges more.</Words>
+          {shop.preferences.length > 0 && <Words>{`You can ask for: ${shop.preferences.map(({ id, pricePaise }) => `${preferenceNames[id]}${pricePaise ? ` (${rupees(pricePaise)})` : ''}`).join(', ')}.`}</Words>}
+          <Words>{kind === 'visit' ? 'The professional checks the work at your home. You approve the price before it starts.' : 'The shop checks and weighs everything, and asks you before it charges more.'}</Words>
           {shop.damagePolicy !== '' && <Words>{`If something is damaged: ${shop.damagePolicy}`}</Words>}
         </View>
         {shop.reviews.length > 0 && <Head title="Reviews" />}
@@ -111,7 +112,7 @@ function Loaded({ shop, start, onChanged }: { shop: Shop; start: ServiceId | und
             <View style={box.between}><Words style={text.strong}>{review.name}</Words><Words>{'★'.repeat(review.stars)}</Words></View>
             {review.text !== '' && <Words>{review.text}</Words>}
             {review.reply !== '' && <Words style={text.small}>{`Shop: ${review.reply}`}</Words>}
-            <Words style={text.small}>{dayOf(review.createdAt)}</Words>
+            <Words style={text.small}>{dayText(dayOf(review.createdAt), today)}</Words>
           </View>
         ))}
       </ScrollView>
@@ -139,6 +140,9 @@ function AreaSheet({ rate, onSave, onClose }: { rate: RateDto; onSave: (quantity
 const styles = themed(() => ({
   end: { paddingBottom: 96 },
   photo: { borderRadius: 18, height: 170, marginRight: 10, width: 260 },
+  only: { borderRadius: 18, height: 170, width: '100%' },
+  add: { alignItems: 'center', backgroundColor: color.purple, borderRadius: 12, height: 40, justifyContent: 'center', minWidth: 76, paddingHorizontal: 14 },
+  addText: { color: color.white, fontSize: 14, fontWeight: '700' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   stepper: { alignItems: 'center', flexDirection: 'row', gap: 6 },
   quantity: { color: color.text, fontSize: 14, fontWeight: '700', minWidth: 58, textAlign: 'center' },

@@ -1,8 +1,8 @@
 import type { z } from 'zod'
 import type { Address } from '@contracts/addresses'
-import { billOf, nextStage, services, stagesOf, type ItemStage, type LaundryState, type OrderDto, type ServiceId, type Unit, type Window } from '@contracts/laundry'
+import { billOf, nextStage, services, stagesOf, type Found, type ItemStage, type LaundryState, type OrderDto, type ServiceId, type Unit, type Window } from '@contracts/laundry'
 import type {
-  addAppointmentSchema, CalendarDto, calendarQuerySchema, CheckedInspect, checkItemSchema, closeAppointmentSchema, finishVisitSchema, moveItemSchema, Pack, PartnerOrder, Scan, sendOutSchema, shopListSchema, TakeMoney, WorkItem,
+  addAppointmentSchema, AddFound, CalendarDto, calendarQuerySchema, CheckedInspect, checkItemSchema, closeAppointmentSchema, finishVisitSchema, moveItemSchema, Pack, PartnerOrder, Scan, sendOutSchema, shopListSchema, TakeMoney, WorkItem,
 } from '@contracts/laundry/partner'
 import { can, seesOnlyOwn } from '@contracts/laundry/partner'
 import { isOver, laundryStates } from '@contracts/laundry/states'
@@ -11,7 +11,7 @@ import { addDays, startOfDate } from '@/core/booking/hours'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { staffWho, type Access } from './access'
+import { isBusy, staffWho, type Access } from './access'
 import { openForShop } from './claims.open'
 import { worth } from './coupons.service'
 import { addBags, handOver, labels, openTask, wasDone } from './custody'
@@ -533,9 +533,30 @@ export async function finishVisit(access: Access, id: string, { photos, note, sp
   return get(access, id)
 }
 export async function assign(access: Access, id: string, staffId: string | null) {
-  await find(access, id)
-  if (staffId) await staffWho(access.shopId, staffId, 'visit')
+  const row = await find(access, id)
+  if (staffId) {
+    await staffWho(access.shopId, staffId, 'visit')
+    if (await isBusy(staffId, row.startAt, id)) throw ApiError.validation({ staffId: 'This person is somewhere else then.' })
+  }
   await db.laundryOrder.update({ where: { orderId: id }, data: { assignedStaffId: staffId } })
+  return get(access, id)
+}
+
+/* ---------- Things in the pockets ---------- */
+
+const inHouse: readonly string[] = ['received', 'awaiting_approval', 'confirmed', 'processing', 'quality_check', 'ready', 'return_requested']
+/** Written down at once, so nobody has to remember it. The customer hears it from us, without details on a locked phone. */
+export async function addFound(access: Access, id: string, { name, photos }: AddFound) {
+  await find(access, id)
+  await db.$transaction(async (tx) => {
+    const row = await lock(tx, id)
+    const { status } = await tx.order.findUniqueOrThrow({ where: { id }, select: { status: true } })
+    if (!inHouse.includes(status)) throw refuse('The bags are not in the shop.')
+    const found = row.found as Found[]
+    if (found.length >= 20) throw refuse('At most 20 things for one order.')
+    await tx.laundryOrder.update({ where: { orderId: id }, data: { found: [...found, { name, photos, at: new Date().toISOString(), by: access.accountId }] } })
+  })
+  tellCustomer(id, 'We found something of yours', 'It was in your laundry. We keep it safe and give it back with your order.')
   return get(access, id)
 }
 
@@ -563,7 +584,7 @@ export async function addAppointment(access: Access, id: string, { kind, place, 
   if (staffId) await staffWho(access.shopId, staffId, 'visit')
   const startAt = new Date(windowStart(day, hour))
   if (startAt.getTime() < Date.now()) throw ApiError.validation({ day: 'Choose a time that is still to come.' })
-  if (staffId && (await db.laundryAppointment.count({ where: { staffId, startAt, status: 'planned' } }))) throw ApiError.validation({ staffId: 'This person has another appointment then.' })
+  if (staffId && (await isBusy(staffId, startAt))) throw ApiError.validation({ staffId: 'This person is somewhere else then.' })
   await db.laundryAppointment.create({ data: { orderId: id, kind, place, startAt, staffId } })
   tellCustomer(id, kind === 'fitting' ? 'Your fitting' : 'Your measuring appointment', `${moment(startAt)}, ${place === 'home' ? 'at your home' : 'in the shop'}.`)
   return get(access, id)

@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, ratneshranve: Laundry (`feature/M12-laundry`): new `laundry.prisma` with 26 tables, two relation lines on `Order` (`laundry`, `laundryPlan`), `laundry` in `deliveryServices` (captains switch it on themselves), and the job `laundry.sweep`. The migration `20270107090000_laundry` only creates tables and is **not applied to any database**. Needs the head's review.
 - 2026-12-28, shubhamjamliya: one wallet for all services: Food can be paid from it (refunded to it on cancel), and admins have a list of all customer wallets (`GET /admin/wallets`). Core and shared changes need the head's review; not deployed.
 - 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.
 - 2026-12-28, shubhamjamliya (approved by them; **needs the head's review**): admins can hide a module from customers (`GET`/`PATCH /admin/modules`, Owners only to change; public `GET /modules` lists what the apps show). It is saved as a `shown:<module>` row of `module_settings`, so no migration. The developer's switch still turns the module's API off; the admin's does not.

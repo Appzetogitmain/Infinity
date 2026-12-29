@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { StyleSheet, View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
 import type { z } from 'zod'
 import { Button, Choices, Fill, Input, Page, Row, Strong, Text, Toggle } from '../../ui'
@@ -86,20 +87,20 @@ export function Form<T extends z.ZodType>({ title, intro, fields, initial, schem
         if (kind === 'choice' || kind === 'many') {
           const list = Array.isArray(value) ? value : []
           return (
-            <Fill key={key}>
+            <View key={key} style={styles.field}>
               <Choices label={label} onPress={(id) => set(key, kind === 'choice' ? id : list.includes(id) ? list.filter((one) => one !== id) : [...list, id])} options={options} value={kind === 'choice' ? (typeof value === 'string' ? value : undefined) : list} />
               {note ? <Text size="caption" tone="muted">{note}</Text> : null}
               {problem}
-            </Fill>
+            </View>
           )
         }
         const keyboard = ['money', 'maybe', 'percent', 'kilos'].includes(kind) ? 'decimal-pad' : kind === 'count' ? 'number-pad' : kind === 'phone' ? 'phone-pad' : 'default'
         const longest = { choice: 0, code: 20, count: 6, kilos: 8, long: 1000, many: 0, maybe: 9, money: 9, percent: 5, phone: 10, text: 120, time: 5, toggle: 0 }[kind]
         return (
-          <Fill key={key}>
+          <View key={key} style={styles.field}>
             <Input autoCapitalize={kind === 'code' ? 'characters' : 'sentences'} error={errors[key]} keyboardType={keyboard} label={label} maxLength={longest} multiline={kind === 'long'} onChangeText={(text) => set(key, text)} value={typeof value === 'string' ? value : ''} />
             {note ? <Text size="caption" tone="muted">{note}</Text> : null}
-          </Fill>
+          </View>
         )
       })}
       {children}
@@ -108,3 +109,5 @@ export function Form<T extends z.ZodType>({ title, intro, fields, initial, schem
     </Page>
   )
 }
+
+const styles = StyleSheet.create({ field: { gap: 4 } })

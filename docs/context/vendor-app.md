@@ -56,6 +56,7 @@
 
 ## Log
 
+- 2026-12-29, ratneshranve: "Laundry & Lifestyle" opens its module (`src/modules/laundry`) and no longer waits for the sign-up: like Fitness, the shop is filled in while the papers are checked. It uses the scanner of `Desk`. On `feature/M12-laundry`, no new package.
 - 2026-12-28, ratneshranve: Fitness opens while its sign-up is under review (`opensEarly` in `src/signup/model.ts`), so the partner waits once. "My services" shows papers that were sent back also for a business that is filled in already (`shownState`), and `prefill` has the ticked `offers`. Other services work as before.
 - 2026-12-28, shubhamjamliya: Food orders paid from the wallet show "Paid from wallet".
 - 2026-12-28, harsh: Home Service has credits and subscription, a training test, helpers, time away, messages and an emergency button. Compiled and tested in parts; not seen on a phone.

@@ -61,7 +61,7 @@ export function EarningsScreen({
         </View>
         {mode === 'delivery' && (
           <>
-            <Split label="Food, grocery, beauty, laundry" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
+            <Split label="Shop orders" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
             <Split label="Parcels" today={parcels?.today ?? none} week={parcels?.week ?? none} />
           </>
         )}

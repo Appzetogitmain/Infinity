@@ -7,7 +7,7 @@ import { photoUrl } from '../../api'
 import { rupees } from '../../kit/format'
 import { Photo, Press, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { Icon, Label, color, themed } from '../../ui'
-import { dayOf, windowText } from './model'
+import { dayOf, whenText, windowText } from './model'
 import type { Cart } from './model'
 import { canPickPhoto, pickPhoto } from './photo'
 import { useAction, useLaundry } from './store'
@@ -73,7 +73,6 @@ const toneOf = ({ status, isLate }: Pick<OrderCard, 'status' | 'isLate'>) => (st
 export function OrderRow({ order }: { order: OrderCard }) {
   const { open } = useLaundry()
   const [today] = useState(() => dayOf(Date.now()))
-  const isBefore = order.status === 'pending' || order.status === 'accepted'
   return (
     <Press accessibilityLabel={`Order ${order.number}, ${stateNames[order.status]}`} onPress={() => open({ id: order.id, name: 'order' })} style={box.card}>
       <View style={box.between}>
@@ -82,7 +81,7 @@ export function OrderRow({ order }: { order: OrderCard }) {
       </View>
       <Words>{order.title}</Words>
       <View style={box.between}>
-        <Words style={[text.small, box.fill]}>{`#${order.number} · ${isBefore ? (order.kind === 'visit' ? 'Visit' : 'Pickup') : 'Ready'} ${windowText(isBefore ? order.startAt : order.dueAt, today)}`}</Words>
+        <Words style={[text.small, box.fill]}>{`#${order.number} · ${whenText(order, today)}`}</Words>
         <Label style={text.strong}>{rupees(order.totalPaise)}</Label>
       </View>
       {order.duePaise > 0 && order.status === 'confirmed' && <Words style={styles.due}>{`${rupees(order.duePaise)} to pay`}</Words>}
@@ -138,6 +137,7 @@ export const styles = themed(() => ({
   tagText: { fontSize: 11, fontWeight: '700' },
   due: { color: color.error, fontWeight: '700' },
   photos: { gap: 8 },
+  middle: { alignItems: 'center' },
   small: { borderRadius: 12, height: 64, width: 64 },
 }))
 export const plain = StyleSheet.create({ tiles: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 } })

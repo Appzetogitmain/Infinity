@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto'
 import type { Address } from '@contracts/addresses'
-import { billSchema, type Bill, type ClaimDto, type ItemDto, type OrderCard, type OrderDto, type QuoteDto, type ServiceId, type TaskDto, type Unit } from '@contracts/laundry'
+import { billSchema, type Bill, type ClaimDto, type Found, type ItemDto, type OrderCard, type OrderDto, type QuoteDto, type ServiceId, type TaskDto, type Unit } from '@contracts/laundry'
 import { services } from '@contracts/laundry/catalog'
-import { canAskBack, canCancel, isOver, type LaundryState } from '@contracts/laundry/states'
+import { canAskBack, canCancel, isOver, type LaundryState, type Leg } from '@contracts/laundry/states'
 import { db } from '@/config/database'
 import { postEntry } from '@/core/payments/wallet'
-import type { LaundryClaim, LaundryOrder, Prisma } from '@/generated/prisma/client'
+import type { LaundryOrder, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { cancelRefund } from './rules'
 
@@ -20,9 +20,16 @@ export const refuse = (message: string, code = 'NOT_POSSIBLE') => ApiError.confl
 export const newCode = () => String(randomInt(0, 10_000)).padStart(4, '0')
 export const newNumber = (letters: string) => `${letters}${randomInt(10_000_000, 99_999_999)}`
 
+/** A case that was decided can be looked at once more, for some days. */
+const REVIEW_FOR = 7 * 24 * 3_600_000
+export const caseParts = { reviewOf: { select: { number: true, decision: true, decisionNote: true, refundPaise: true } }, review: { select: { id: true } } } as const satisfies Prisma.LaundryClaimInclude
+export type Case = Prisma.LaundryClaimGetPayload<{ include: typeof caseParts }>
+export const canReview = (row: Pick<Case, 'status' | 'decidedAt' | 'reviewOfId' | 'review'>) =>
+  ['decided', 'closed'].includes(row.status) && row.decidedAt !== null && !row.reviewOfId && !row.review && Date.now() - row.decidedAt.getTime() < REVIEW_FOR
+
 export const whole = {
   order: { include: { events: { orderBy: { createdAt: 'asc' } } } }, shop: true, items: { orderBy: { createdAt: 'asc' }, include: { bag: true } }, bagList: { orderBy: { code: 'asc' } }, quotes: { orderBy: { version: 'desc' } },
-  tasks: { orderBy: { createdAt: 'asc' } }, appointments: { orderBy: { startAt: 'asc' } }, claims: { orderBy: { createdAt: 'desc' } }, review: true, rewashOf: { select: { number: true } },
+  tasks: { orderBy: { createdAt: 'asc' } }, appointments: { orderBy: { startAt: 'asc' } }, claims: { orderBy: { createdAt: 'desc' }, include: caseParts }, review: true, rewashOf: { select: { number: true } },
 } as const satisfies Prisma.LaundryOrderInclude
 export type Whole = Prisma.LaundryOrderGetPayload<{ include: typeof whole }>
 export const small = { order: true, shop: true, items: { select: { service: true } } } as const satisfies Prisma.LaundryOrderInclude
@@ -92,9 +99,10 @@ export const quoteDto = (row: Whole['quotes'][number]): QuoteDto => ({
   version: row.version, status: row.status as QuoteDto['status'], oldPaise: row.oldPaise, totalPaise: row.totalPaise, bill: billSchema.parse(row.bill), dueAt: iso(row.dueAt), reason: row.reason, risk: row.risk, photos: row.photos, answer: row.answer,
   createdAt: iso(row.createdAt), lines: row.lines as QuoteDto['lines'],
 })
-export const claimDto = (row: LaundryClaim, orderNumber: string): ClaimDto => ({
+export const claimDto = (row: Case, orderNumber: string): ClaimDto => ({
   id: row.id, number: row.number, orderId: row.orderId, orderNumber, problem: row.problem as ClaimDto['problem'], itemIds: row.itemIds, details: row.details, photos: row.photos, status: row.status as ClaimDto['status'], shopAnswer: row.shopAnswer,
   decision: row.decision as ClaimDto['decision'], decisionNote: row.decisionNote, refundPaise: row.refundPaise, nextUpdateAt: iso(row.nextUpdateAt), createdAt: iso(row.createdAt),
+  reviewOf: row.reviewOf?.number ?? '', canReview: canReview(row),
 })
 const titleOf = (items: readonly { service: string }[]) => [...new Set(items.map(({ service }) => services[service as ServiceId].name))].join(', ')
 
@@ -132,6 +140,14 @@ export async function ridersOf(tasks: readonly { driverId: string | null; staffI
 
 export const isRunning = (status: string) => ['open', 'assigned', 'arrived', 'carrying'].includes(status)
 
+/** Until somebody stands at that door, or has the bags in hand. */
+export function canChangeAddress(row: Whole, leg: Leg) {
+  const status = row.order.status as LaundryState
+  const now = row.tasks.findLast((task) => task.leg === leg && isRunning(task.status))?.status
+  if (leg === 'pickup') return row.pickupAddress !== null && canCancel(status) && now !== 'arrived' && now !== 'carrying'
+  return row.returnAddress !== null && row.returnBy !== 'counter' && !isOver(status) && !['out_for_delivery', 'returning', 'delivered'].includes(status) && now !== 'carrying'
+}
+
 /** `forCustomer`: the codes are only for the person who has to say them at the door. */
 export async function orderDto(row: Whole, forCustomer: boolean): Promise<OrderDto> {
   const status = row.order.status as LaundryState
@@ -151,12 +167,14 @@ export async function orderDto(row: Whole, forCustomer: boolean): Promise<OrderD
     })),
     appointments: row.appointments.map((one) => ({ id: one.id, kind: one.kind as 'measure', place: one.place as 'shop', startAt: iso(one.startAt), status: one.status as 'planned', notes: one.notes })),
     claims: row.claims.map((claim) => claimDto(claim, row.number)), review: row.review && { stars: row.review.stars, text: row.review.text }, hasSplitConsent: row.hasSplitConsent,
+    found: (row.found as Found[]).map(({ name, photos, at }) => ({ name, photos, at })),
     events: row.order.events.map(({ toStatus, reason, createdAt }) => ({ status: toStatus as LaundryState, reason: reason ?? '', at: iso(createdAt) })),
     can: {
       cancel: canCancel(status) && row.origin === 'app', askBack: canAskBack(status), move: canCancel(status) && !isOnTheWay, pay: dueOf(row) > 0 && isPayable(status), answer: status === 'awaiting_approval' && row.quotes[0]?.status === 'sent',
       claim: Boolean(lastDone) || ['ready', 'out_for_delivery', 'returned'].includes(status), review: status === 'completed' || status === 'delivered' ? !row.review : false,
+      pickupAddress: canChangeAddress(row, 'pickup'), returnAddress: canChangeAddress(row, 'return'),
     },
-    cancelRefundPaise: cancelRefund(keptOf(row), status, row.tripFeePaise, isOnTheWay),
+    cancelRefundPaise: cancelRefund(keptOf(row), status, row.tripFeePaise, isOnTheWay), tripFeePaise: row.tripFeePaise,
   }
 }
 

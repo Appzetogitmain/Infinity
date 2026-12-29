@@ -1,4 +1,4 @@
-import type { ClaimDto, MakeClaim } from '@contracts/laundry'
+import type { AskReview, ClaimDto, MakeClaim } from '@contracts/laundry'
 import type { AdminClaim, DecideClaim } from '@contracts/laundry/admin'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -11,12 +11,12 @@ import { laundryFlow } from './laundry.flow'
 import { firstWindow, HOUR, WINDOW, windowStart } from './rules'
 import { getSettings } from './settings.service'
 import { timesOf, withShop } from './shops.service'
-import { claimDto, findOrder, keptOf, MODULE, newNumber, peopleOf, personOf, refuse } from './store'
+import { canReview, caseParts, claimDto, findOrder, keptOf, MODULE, newNumber, peopleOf, personOf, refuse } from './store'
 import { tellAccount, tellCustomer, tellShop } from './tell'
 
 /** Problems with an order: what happened, who looks at it, and how it ends. */
 
-const parts = { order: { include: { order: true, shop: true } } } as const satisfies Prisma.LaundryClaimInclude
+const parts = { ...caseParts, order: { include: { order: true, shop: true } } } as const satisfies Prisma.LaundryClaimInclude
 
 export async function make(customerId: string, orderId: string, input: MakeClaim): Promise<ClaimDto> {
   const row = await findOrder({ order: { customerId } }, orderId)
@@ -29,6 +29,20 @@ export async function make(customerId: string, orderId: string, input: MakeClaim
   const claim = await openClaim({ orderId, customerId, ...input })
   tellShop(row.shopId, orderId, 'A customer reports a problem', `Order ${row.number}, case ${claim.number}. Please answer today.`)
   return claimDto(claim, row.number)
+}
+
+/** Once for each case. It is a new case that names the first, so what was decided and paid stays as it was. */
+export async function askReview(customerId: string, id: string, { reason, photos }: AskReview): Promise<ClaimDto> {
+  const claim = await db.laundryClaim.findFirst({ where: { id, customerId }, include: parts })
+  if (!claim) throw ApiError.notFound('Case')
+  if (!canReview(claim)) throw refuse('This case cannot be looked at again here. Please contact support.', 'CANNOT_REVIEW')
+  const next = await openClaim({ orderId: claim.orderId, customerId, problem: claim.problem as ClaimDto['problem'], itemIds: claim.itemIds, details: reason, photos, reviewOfId: id }).catch((error: unknown) => {
+    // Two taps at once: the first one opened it.
+    if ((error as { code?: string }).code === 'P2002') throw refuse('We already look at this case again.', 'CANNOT_REVIEW')
+    throw error
+  })
+  tellShop(claim.order.shopId, claim.orderId, 'A second look is asked', `Order ${claim.order.number}, case ${next.number}.`)
+  return claimDto(next, claim.order.number)
 }
 
 export async function listFor(where: Prisma.LaundryClaimWhereInput): Promise<ClaimDto[]> {
@@ -44,6 +58,7 @@ export async function answerByShop(shopId: string, id: string, shopAnswer: strin
 
 const adminDto = (row: Prisma.LaundryClaimGetPayload<{ include: typeof parts }>, people: Awaited<ReturnType<typeof peopleOf>>, staffId: string): AdminClaim => ({
   ...claimDto(row, row.order.number), customer: personOf(row.order, people), shopName: row.order.shop.name, paidBy: row.paidBy as 'shop', snapshot: row.snapshot, isMine: row.ownerId === staffId,
+  earlier: row.reviewOf && { number: row.reviewOf.number, decision: row.reviewOf.decision, note: row.reviewOf.decisionNote, refundPaise: row.reviewOf.refundPaise },
   isLate: ['open', 'checking'].includes(row.status) && row.nextUpdateAt.getTime() < Date.now(), paidPaise: keptOf(row.order),
 })
 export async function adminList(staffId: string, isOpen: boolean) {

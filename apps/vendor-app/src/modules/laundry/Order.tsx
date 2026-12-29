@@ -20,7 +20,7 @@ const actionNames: Record<Action, string> = {
   accept: 'Accept the order', arrive: 'I am at the customer', 'finish-visit': 'The work is done', 'give-rider': 'Give it to someone', 'hand-out': 'Scan the bags out', inspect: 'Weigh and inspect', money: 'Take money', pack: 'Pack the bags', receive: 'Take it in at the counter', release: 'Hand it over at the counter',
   'scan-in': 'Scan the bags in', send: 'Plan the way back', start: 'Start the work', 'start-visit': 'Enter the start code',
 }
-type SheetName = Exclude<Action, 'accept' | 'inspect' | 'pack' | 'start' | 'arrive'> | 'decline' | 'give-back' | 'due' | 'assign' | 'appointment'
+type SheetName = Exclude<Action, 'accept' | 'inspect' | 'pack' | 'start' | 'arrive'> | 'decline' | 'give-back' | 'due' | 'assign' | 'appointment' | 'found'
 
 /** One order with everything the shop knows about it. Only steps that are possible now have a button. */
 export function OrderPage({ shop, id, onBack }: { shop: Shop; id: string; onBack: () => void }) {
@@ -69,9 +69,11 @@ export function OrderPage({ shop, id, onBack }: { shop: Shop; id: string; onBack
       <Box alert={order.isLate}>
         <Row><Fill><Strong>{shopStateNames[order.status]}</Strong></Fill>{order.isExpress && <Tag label="Express" tone="warning" />}<Tag label={order.isLate ? 'Late' : order.origin === 'counter' ? 'Counter' : 'App'} tone={toneOf(order)} /></Row>
         {waitingFor(order) !== '' && <Text tone="muted">{waitingFor(order)}</Text>}
-        {!isOver && <Text size="caption">{`${order.kind === 'visit' ? 'Visit' : 'Promised'}: ${windowText(order.kind === 'visit' ? order.startAt : order.dueAt, today)}`}</Text>}
+        {(order.kind === 'visit' ? !isOver : order.status === 'pending' || order.status === 'accepted') && <Text size="caption">{`${order.kind === 'visit' ? 'Visit' : 'Comes in'}: ${windowText(order.startAt, today)}`}</Text>}
+        {!isOver && order.kind === 'collect' && <Text size="caption">{`Promised: ${windowText(order.dueAt, today)}`}</Text>}
+        {task?.leg === 'return' && task.windowAt !== order.dueAt && <Text size="caption">{`Goes back: ${windowText(task.windowAt, today)}`}</Text>}
         {task?.failReason ? <Text tone="danger">{`Could not deliver: ${task.failReason}`}</Text> : null}
-        {actions.map((action, i) => <Button busy={busy} key={action} label={actionNames[action]} onPress={() => press(action)} tone={i ? 'soft' : 'primary'} />)}
+        {actions.map((action, i) => <Button busy={busy} key={action} label={actionNames[action]} onPress={() => press(action)} tone={i || action === 'money' ? 'soft' : 'primary'} />)}
         {order.status === 'pending' && canManage && <Link danger label="Decline" onPress={() => setSheet('decline')} />}
         {task?.status === 'open' && task.by === 'infinity' && canManage && <Link label="Ask the riders again" onPress={() => void send(`/tasks/${task.id}/ask`, {}, 'The riders were asked again.')} />}
       </Box>
@@ -113,10 +115,16 @@ export function OrderPage({ shop, id, onBack }: { shop: Shop; id: string; onBack
         {order.hasSplitConsent && <Text size="caption" tone="success">The customer agreed to get it in two parts.</Text>}
       </Card>
       {order.bagList.length > 0 && <Card title="Bags">{order.bagList.map((bag) => <Line key={bag.code} name={`${bag.code}${bag.rack ? ` · rack ${bag.rack}` : ''}`}>{bag.isMissing ? 'Missing' : { customer: 'Customer', rider: 'Rider', shop: 'Shop' }[bag.holder]}</Line>)}</Card>}
+      {order.found.length > 0 && (
+        <Card title="Found in the clothes">
+          {order.found.map((one) => <Box key={one.at}><Strong>{one.name}</Strong><Text size="caption" tone="muted">{timeText(one.at, today)}</Text><Pictures label={`Photo of ${one.name}`} photos={one.photos} /></Box>)}
+          {!isOver && order.status !== 'delivered' && <Text tone="danger">Keep it locked away and put it in the bag when you give it back.</Text>}
+        </Card>
+      )}
       {quote && (
         <Card title={`Quote ${quote.version}`}>
           <Line name="Before">{rupees(quote.oldPaise)}</Line><Line name="Now">{rupees(quote.totalPaise)}</Line>
-          <Text tone="muted">{{ approved: 'The customer said yes.', rejected: 'The customer said no.', sent: 'Waits for an answer. Silence is not a yes.', superseded: 'The customer asked to check again.' }[quote.status]}</Text>
+          <Text tone="muted">{{ approved: 'Agreed.', rejected: 'The customer said no.', sent: 'Waits for an answer. Silence is not a yes.', superseded: 'The customer asked to check again.' }[quote.status]}</Text>
           {quote.answer !== '' && <Text>{quote.answer}</Text>}
         </Card>
       )}
@@ -150,6 +158,7 @@ export function OrderPage({ shop, id, onBack }: { shop: Shop; id: string; onBack
         {order.events.map((event, i) => <Text key={`${event.at}-${i}`} size="caption">{`${timeText(event.at, today)}  ${shopStateNames[event.status]}${event.reason ? `: ${event.reason}` : ''}`}</Text>)}
         {order.workLogs.slice(-12).map((log, i) => <Text key={`${log.at}-${i}`} size="caption" tone="muted">{`${timeText(log.at, today)}  ${order.items.find((item) => item.id === log.itemId)?.name ?? ''}: ${stageNames[log.to]}${log.isRework ? ' again' : ''}${log.note ? `, ${log.note}` : ''}`}</Text>)}
       </Card>
+      {order.kind === 'collect' && ['received', 'awaiting_approval', 'confirmed', 'processing', 'quality_check', 'ready', 'return_requested'].includes(order.status) && <Link label="Something was in the clothes" onPress={() => setSheet('found')} />}
       {!isOver && canManage && order.kind === 'collect' && !['pending', 'delivered'].includes(order.status) && <Link label="It takes longer: choose a new time" onPress={() => setSheet('due')} />}
       {['collected', 'received', 'awaiting_approval', 'confirmed'].includes(order.status) && order.kind === 'collect' && (shop.may('manage') || shop.may('inspect')) && <Link danger label="Give it back without work" onPress={() => setSheet('give-back')} />}
       {order.status === 'accepted' && canManage && <Link danger label="Cancel this order" onPress={() => setSheet('decline')} />}
@@ -259,6 +268,8 @@ function Sheets({ name, shop, order, task, busy, onOrder, onTask, onClose }: { n
         <WindowChoice label="When?" onChange={setWindow} shop={shop} value={window} /><StaffChoice label="Who?" onChange={setStaffId} permission="visit" shop={shop} value={staffId} />
         <Button busy={busy} disabled={!window} label="Plan it" onPress={() => void onOrder('/appointments', { ...window, kind, place, staffId })} />
       </>)
+    case 'found':
+      return frame('What was in the clothes?', <><Text tone="muted">Money, keys or jewellery. The customer is told at once, and it goes back with the bags.</Text><Input label="What is it? Count money together with someone" maxLength={120} onChangeText={setText} value={text} /><PhotoLine label="Add a photo of it" onChange={setPhotos} photos={photos} /><Button busy={busy} disabled={text.trim().length < 2} label="Write it down" onPress={() => void onOrder('/found', { name: text, photos }, 'Written down. The customer knows it.')} /></>)
     case 'due':
       return frame('A new time', <><Text tone="muted">Tell the customer before the promise is broken. The first promise stays visible.</Text><WindowChoice label="Ready on" onChange={setWindow} shop={shop} value={window} />{reason}<Button busy={busy} disabled={!window || !hasReason} label="Tell the customer" onPress={() => void onOrder('/due', { due: window, reason: text })} /></>)
     case 'give-back':

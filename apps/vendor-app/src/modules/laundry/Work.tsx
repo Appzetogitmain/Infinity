@@ -9,7 +9,7 @@ import { api } from '../../api'
 import { Box, Button, Choices, Empty, Failed, Fill, Heading, Loading, Page, Row, SearchBox, Segment, Strong, Tag, Text, useNow } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { dayOf, dayText, laterStages, nextDays, shopStateNames, toneOf, windowText } from './model'
-import { OrderRow, changeOrder, useAct, useToday } from './parts'
+import { OrderRow, changeOrder, useAct } from './parts'
 import type { Shop } from './parts'
 
 type Shell = { shop: Shop; tabs: ReactNode; onOpen: (id: string) => void }
@@ -20,13 +20,12 @@ const listSchema = z.array(orderCardSchema)
 const groups = [['new', 'New'], ['pickup', 'Coming in'], ['received', 'To inspect'], ['approval', 'Approval'], ['processing', 'In work'], ['ready', 'Ready'], ['out', 'Out'], ['visits', 'Visits'], ['late', 'Late'], ['done', 'Completed'], ['cancelled', 'Cancelled']] as const
 export type Group = (typeof groups)[number][0]
 
-export function OrdersPage({ shop, tabs, onOpen, start, title }: Shell & { start: Group; title: string }) {
-  const [group, setGroup] = useState<Group>(start)
+export function OrdersPage({ shop, tabs, onOpen, group, onGroup, title }: Shell & { group: Group; onGroup: (group: Group) => void; title: string }) {
   const [search, setSearch] = useState('')
   const load = useCallback(() => api(`${shop.path}/orders?group=${group}&search=${encodeURIComponent(search.trim())}`, listSchema), [group, search, shop.path])
   const { data, error, isLoading, reload } = useLoad(load, 15_000)
   return (
-    <Page onRefresh={reload} tabs={tabs} tail={<Choices inBar label="Show" onPress={setGroup} options={groups} value={group} />} title={title}>
+    <Page onRefresh={reload} tabs={tabs} tail={<Choices inBar label="Show" onPress={onGroup} options={groups} value={group} />} title={title}>
       <SearchBox label="Order number, name or phone" onChange={setSearch} value={search} />
       {isLoading && !data ? <Loading /> : !data ? <Failed error={error ?? ''} onRetry={() => void reload()} /> : data.length ? data.map((order) => <OrderRow key={order.id} onOpen={onOpen} order={order} />) : <Empty icon={ClipboardList}>Nothing here right now.</Empty>}
     </Page>
@@ -48,7 +47,8 @@ function Board({ shop, tabs, onOpen, head, title }: Shell & { head: ReactNode; t
   const { data, error, reload } = useLoad(load, 15_000, `laundry:work:${shop.id}`)
   const { act, busy } = useAct()
   const [stage, setStage] = useState<ItemStage | 'all'>('all')
-  const today = useToday()
+  const now = useNow(60_000)
+  const today = dayOf(now)
   const stages = [...new Set(data?.map(({ item }) => item.stage) ?? [])]
   const shown = data?.filter(({ item }) => stage === 'all' || !stages.includes(stage) || item.stage === stage) ?? []
   const move = (orderId: string, itemId: string, to: ItemStage) => void act(async () => {
@@ -63,7 +63,7 @@ function Board({ shop, tabs, onOpen, head, title }: Shell & { head: ReactNode; t
           {shown.map(({ dueAt, isExpress, item, note, number, orderId, preferences }) => {
             const [next] = laterStages(stagesOf(item.service), item.stage)
             return (
-              <Box alert={Date.parse(dueAt) < Date.parse(`${today}T00:00:00Z`)} key={item.id}>
+              <Box alert={Date.parse(dueAt) < now} key={item.id}>
                 <Row>
                   <Fill><Strong>{`${item.name}${item.tag ? ` · ${item.tag}` : ''}`}</Strong><Text size="caption" tone="muted">{`#${number}${item.bagCode ? ` · ${item.bagCode}` : ''} · ${quantityText(item.accepted ?? item.declared, item.unit)}${item.received > 1 ? ` · ${item.received} pcs` : ''}`}</Text></Fill>
                   {isExpress && <Tag label="Express" tone="warning" />}<Tag label={item.isChecked ? 'Checked' : stageNames[item.stage]} tone={item.isRework ? 'danger' : item.isChecked ? 'success' : 'info'} />

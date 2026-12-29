@@ -209,6 +209,8 @@ model LaundryOrder {
   rewashOfId      String?              @map("rewash_of_id") @db.Uuid
   rewashOf        LaundryOrder?        @relation("LaundryRewash", fields: [rewashOfId], references: [orderId], onDelete: Restrict)
   rewashes        LaundryOrder[]       @relation("LaundryRewash")
+  /// Money, keys and other things that were in the clothes. They go back with the bags.
+  found           Json                 @default("[]")
   assignedStaffId String?              @map("assigned_staff_id") @db.Uuid
   hasSplitConsent Boolean              @default(false) @map("has_split_consent")
   /// The last reminder that was sent for the state it is in.
@@ -613,6 +615,10 @@ model LaundryClaim {
   nextUpdateAt DateTime     @map("next_update_at") @db.Timestamptz(3)
   decidedBy    String?      @map("decided_by") @db.Uuid
   decidedAt    DateTime?    @map("decided_at") @db.Timestamptz(3)
+  /// A second look at a case that was decided. The first one stays as it was.
+  reviewOfId   String?      @unique @map("review_of_id") @db.Uuid
+  reviewOf     LaundryClaim? @relation("LaundryClaimReview", fields: [reviewOfId], references: [id], onDelete: Restrict)
+  review       LaundryClaim? @relation("LaundryClaimReview")
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 

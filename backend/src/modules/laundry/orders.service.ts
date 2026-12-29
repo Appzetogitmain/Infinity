@@ -1,11 +1,14 @@
-import type { AnswerQuote, CheckedBook, HomeDto, LaundryState, OrderCard, Window } from '@contracts/laundry'
+import type { AnswerQuote, ChangeAddress, CheckedBook, HomeDto, LaundryState, OrderCard, Window } from '@contracts/laundry'
 import { isOver, laundryStates } from '@contracts/laundry/states'
 import { db } from '@/config/database'
+import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dueFor, freeWindows, make, takeWindow } from './cart.service'
 import { openOffers } from './coupons.service'
+import { isBusy } from './access'
+import { routeOf } from './custody'
 import { closeTasksAndTell, customerMoved } from './dispatch.service'
 import { laundryFlow } from './laundry.flow'
 import { lockPlan } from './plans.left'
@@ -13,8 +16,8 @@ import { currentPlan } from './plans.service'
 import { getSettings } from './settings.service'
 import { mustSellShop } from './shops.service'
 import { cancelRefund, HOUR, windowStart, WINDOW } from './rules'
-import { cardDto, dueOf, findOrder, isPayable, keptOf, lock, MODULE, newCode, newNumber, orderDto, refuse, small, totalOf, settleExcess, undoBill, type Tx } from './store'
-import { tellShop } from './tell'
+import { canChangeAddress, cardDto, dueOf, findOrder, isPayable, keptOf, lock, MODULE, newCode, newNumber, orderDto, refuse, small, totalOf, settleExcess, undoBill, type Tx } from './store'
+import { tellAccount, tellShop } from './tell'
 
 /** What a customer does with an order. */
 
@@ -194,7 +197,29 @@ export async function move(customerId: string, id: string, start: Window) {
     await tx.laundryTask.updateMany({ where: { orderId: id, leg: 'pickup', status: 'open' }, data: { windowAt: startAt } })
   })
   await customerMoved(id)
-  tellShop(row.shopId, id, 'New time', `The customer moved order ${row.number}.`)
+  // The professional may be somewhere else at the new time, so the shop chooses again.
+  const isFree = !row.assignedStaffId || !(await isBusy(row.assignedStaffId, new Date(windowStart(start.day, start.hour)), id))
+  if (!isFree) await db.laundryOrder.update({ where: { orderId: id }, data: { assignedStaffId: null } })
+  tellShop(row.shopId, id, 'New time', `The customer moved order ${row.number}.${isFree ? '' : ' Choose who goes.'}`)
+  return get(customerId, id)
+}
+
+/** Another door. The fees of a shop do not depend on the distance, so the customer's bill stays the same. */
+export async function changeAddress(customerId: string, id: string, { leg, address }: ChangeAddress) {
+  const row = await findOrder(mine(customerId), id)
+  const settings = await getSettings()
+  if (metersBetween(row.shop, address.location) > row.shop.radiusKm * 1000) throw ApiError.validation({ address: `This shop comes only to addresses within ${row.shop.radiusKm} km.` })
+  const task = await db.$transaction(async (tx) => {
+    await lock(tx, id)
+    const now = await findOrder(mine(customerId), id, tx)
+    if (!canChangeAddress(now, leg)) throw refuse('It is too late to change this address here. Please call the shop.', 'CANNOT_CHANGE')
+    await tx.laundryOrder.update({ where: { orderId: id }, data: leg === 'pickup' ? { pickupAddress: address } : { returnAddress: address } })
+    await tx.orderEvent.create({ data: { orderId: id, fromStatus: now.order.status, toStatus: now.order.status, actorId: customerId, reason: leg === 'return' ? 'New return address' : row.kind === 'visit' ? 'New address for the visit' : 'New pickup address' } })
+    const running = now.tasks.find((one) => one.leg === leg && ['open', 'assigned', 'arrived'].includes(one.status))
+    return running && tx.laundryTask.update({ where: { id: running.id }, data: routeOf(row.shop, address, running.by, settings) })
+  })
+  if (task?.driverId) tellAccount(task.driverId, task.id, 'New address', `The customer changed the address of order ${row.number}. Look at it before you go.`)
+  tellShop(row.shopId, id, 'New address', `The customer changed the ${leg === 'return' ? 'return' : row.kind === 'visit' ? 'visit' : 'pickup'} address of order ${row.number}.`)
   return get(customerId, id)
 }
 

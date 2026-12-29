@@ -4,10 +4,10 @@ import { matchSchema, shopPageSchema, unitNames } from '@shared/contracts/laundr
 import type { Match, ServiceId, ShopPage } from '@shared/contracts/laundry'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { Chip, Chips, Header, Notice, Option, Words, box, icons, text } from '../../kit/parts'
+import { Chip, Header, Notice, Option, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { Button } from '../../ui'
 import { changeLine, dayOf, dayText, hoursText, kindFor, placesOf } from './model'
-import { ShopRow, emoji, serviceName } from './parts'
+import { ShopRow, emoji, serviceName, styles } from './parts'
 import { useAction, useLaundry } from './store'
 
 const quick: ServiceId[] = ['wash_fold', 'steam_ironing', 'dry_cleaning', 'shoe_cleaning', 'bag_cleaning', 'premium_care']
@@ -44,7 +44,7 @@ export function QuickPage() {
       <ScrollView contentContainerStyle={box.content}>
         <View style={box.card}>
           <Words style={text.strong}>What should we collect?</Words>
-          <Chips>{quick.map((id) => <Chip key={id} label={`${emoji[id]} ${serviceName(id)}`} on={service === id} onPress={() => { setService(id); setFound(undefined); setRateId('') }} />)}</Chips>
+          <View style={styles.tags}>{quick.map((id) => <Chip key={id} label={`${emoji[id]} ${serviceName(id)}`} on={service === id} onPress={() => { setService(id); setFound(undefined); setRateId('') }} />)}</View>
           <Words>You do not have to weigh or count. The shop checks everything and sends you the final price. Nothing starts before you say yes.</Words>
         </View>
         {!at ? <Notice action={{ label: 'Choose an address', onPress: () => open({ name: 'addresses' }) }} icon={icons.pin} title="Where should we collect it?" /> : (
@@ -63,7 +63,7 @@ export function QuickPage() {
                 <Button label="Continue with this shop" onPress={go} />
               </>
             )}
-            <Button icon={icons.store} label="Choose a shop myself" onPress={() => open({ name: 'shops', service, title: 'Shops near you' })} />
+            <View style={styles.middle}><TextLink label="Choose a shop myself" onPress={() => open({ name: 'shops', service, title: 'Shops near you' })} /></View>
           </>
         )}
       </ScrollView>

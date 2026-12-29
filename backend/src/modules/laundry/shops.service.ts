@@ -81,7 +81,7 @@ export async function find(customerId: string, { latitude, longitude, service, s
     .map((shop) => ({ shop, card: card(shop, from, favourites.has(shop.id), service) }))
     .filter(({ shop, card: one }) => !word || [shop.name, shop.area, ...one.services.map((id) => services[id].name), ...shop.rates.map(({ name }) => name)].some((name) => name.toLowerCase().includes(word)))
     .map(({ card: one }) => one)
-    .filter((one) => (!only.includes('open') || one.isOpen) && (!only.includes('express') || one.hasExpress) && (!only.includes('plans') || one.hasPlans) && (!only.includes('eco') || one.isEco))
+    .filter((one) => (!only.includes('open') || one.isOpen) && (!only.includes('express') || one.hasExpress) && (!only.includes('plans') || one.hasPlans) && (!only.includes('eco') || one.isEco) && (!only.includes('fast') || one.hours <= 24))
     .filter((one) => (!only.includes('free') || one.pickupPaise === 0 || one.freeFromPaise > 0) && (!only.includes('saved') || one.isFavourite))
     .sort((a, b) => (sort === 'rating' ? b.rating - a.rating : sort === 'price' ? (a.from?.pricePaise ?? Infinity) - (b.from?.pricePaise ?? Infinity) : 0) || a.distanceKm - b.distanceKm)
     .slice(0, 100)

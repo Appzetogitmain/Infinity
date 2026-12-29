@@ -128,8 +128,10 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M10: B2B Procurement
 
-- [ ] Is payment handled on platform (escrow/credit terms) or off-platform?
-- [ ] Enterprise contract pricing: custom per buyer or tiered list?
+- [x] Is payment handled on platform (escrow/credit terms) or off-platform?
+  - 2026-12-29: on the platform, online or by bank transfer to Infinity, after the supplier accepts. The supplier gets the money when the buyer confirms the delivery. Credit comes later.
+- [x] Enterprise contract pricing: custom per buyer or tiered list?
+  - 2026-12-29: the same quantity slabs for everyone. A special price is agreed in a request for quotation.
 
 ## M11: Beauty, Salon & Spa
 

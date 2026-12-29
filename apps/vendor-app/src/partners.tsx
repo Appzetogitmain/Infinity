@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { partnerServices } from '@shared/contracts/partners'
 import type { PartnerService } from '@shared/contracts/partners'
+import { B2bPartner } from './modules/b2b'
 import { BeautyPartner } from './modules/beauty'
 import { FitnessPartner } from './modules/fitness'
 import { Food } from './modules/food'
@@ -35,6 +36,7 @@ export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerMo
   fitness: FitnessPartner,
   restaurant: Food,
   seller: GroceryPartner,
+  b2b: B2bPartner,
   beauty: BeautyPartner,
   'home-services': HomeServicesPartner,
   laundry: LaundryPartner,

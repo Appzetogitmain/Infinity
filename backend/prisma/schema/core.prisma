@@ -64,6 +64,7 @@ model Order {
   homeService    HomeServiceBooking?
   laundry        LaundryOrder?
   laundryPlan    LaundrySubscription?
+  b2b            B2bOrder?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

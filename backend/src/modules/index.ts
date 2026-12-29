@@ -1,6 +1,7 @@
 import type { ModuleDefinition } from '@/core/module'
 import { isProduction } from '@/config/env'
 import { templateModule } from './_template/template.module'
+import { b2bModule } from './b2b/b2b.module'
 import { beautyModule } from './beauty/beauty.module'
 import { foodModule } from './food/food.module'
 import { fitnessModule } from './fitness/fitness.module'
@@ -19,6 +20,7 @@ export const modules: ModuleDefinition[] = [
   homeServicesModule,
   laundryModule,
   mobilityModule,
+  b2bModule,
   beautyModule,
   petCareModule,
   warehousingModule,

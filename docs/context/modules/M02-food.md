@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, Ankit: the integration test of the logos asks the shared `/brand` address now.
 - 2026-12-29, shubhamjamliya: Broadcast "Partners" now reaches every partner account, not only restaurant owners. Food orders are refused for a way to pay the admin switched off.
 - 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved, with the tip on top; until then Food's own. The page **Delivery Fee Management > Delivery Men** is gone.
 - 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact left the Food content pages (`/food/admin/content/business-setup` and `brand` are gone): they are shared now.

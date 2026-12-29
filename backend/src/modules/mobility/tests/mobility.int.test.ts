@@ -23,6 +23,8 @@ vi.mock('@/core/settings/app-settings', () => ({
       GOOGLE_MAPS_API_KEY: { value: 'for-browsers' }, GOOGLE_MAPS_SERVER_API_KEY: { value: 'for-the-server' },
     },
   }),
+  // Nothing saved: every way to pay is on.
+  getAppSetting: async () => undefined,
 }))
 /** These tests send more requests in a minute than one phone may. */
 vi.mock('@/middleware/rateLimiter', () => {

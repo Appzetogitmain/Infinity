@@ -40,6 +40,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
+- 2026-12-29, Ankit: the integration tests failed on GitHub because their stand-in for the settings did not know `getAppSetting`, which Payment Modes uses. Repaired; the module itself did not change.
 - 2026-12-29, shubhamjamliya: an outstation trip can have its own commission (`rule.outstation.commission`, used by `priceTrip`), set in Global > Ride Commission. Without it the ride's is used.
 - 2026-12-29, shubhamjamliya: **Riders: Commission** moved to Global > Captain Commission > Ride Commission. It works as before: each fare has its own commission.
 - 2026-12-28, shubhamjamliya: Rides has the heading **Rider Fee Management**: the three fare pages (User Side) and **Riders: Commission**. Commission is changed only there; a new fare starts at 0. No server change.

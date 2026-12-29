@@ -339,7 +339,15 @@ describe('D: walk-in and home', () => {
     await shop(`/orders/${made.id}/send`).expect(200)
     const { code, id: taskId } = await db.laundryTask.findFirstOrThrow({ where: { orderId: made.id } })
     await shop(`/tasks/${taskId}/release`, { code, operation: randomUUID() }).expect(200)
-    await sweepLaundry()
+    const { updatedAt } = await db.order.findUniqueOrThrow({ where: { id: made.id } })
+    const age = Date.now() - updatedAt.getTime()
+    const swept = await sweepLaundry()
+    // Says what is in the way when the order is not completed, not only that the money is missing.
+    const row = await db.laundryOrder.findUniqueOrThrow({ where: { orderId: made.id }, include: { order: true, tasks: true, bagList: true } })
+    expect({
+      failed: swept.failed, status: row.order.status, paid: row.paidPaise, offline: row.offlinePaise,
+      tasks: row.tasks.map(({ status }) => status), out: row.bagList.filter(({ kind }) => kind === 'out').map(({ holder }) => holder),
+    }, `delivered ${age} ms before the sweep`).toEqual({ failed: 0, status: 'completed', paid: 15_800, offline: 15_800, tasks: ['done'], out: ['customer'] })
     const after = (await call('get', at('/earnings'), owner.auth).expect(200)).body.data
     expect(after.offlinePaise - before.offlinePaise).toBe(15_800)
     // What it earned is what it took itself, so this sale adds nothing to a payout.

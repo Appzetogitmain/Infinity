@@ -58,7 +58,7 @@ Admin pages. All are connected, under `/grocery/admin`:
 - **Sellers and catalog** (`sellers.routes.ts`): approve or reject a seller, sign-up documents, categories, and products made by an admin. A product that a seller adds or changes waits for an admin (`product-approval.ts`); customers see only approved ones.
 - **Stock:** units on hand for each pack size, a low mark, a history, and a sheet to download and upload. An empty count sells without a limit.
 - **Price Adjustment:** moves the price and the MRP of many products together, after a preview, and can be reverted until a newer run covers the same products.
-- **Seller withdrawals:** a seller asks in the Vendor app (More > Payouts, `/partner/stores/:storeId/withdrawals`) and an admin approves, rejects or marks it paid. The money itself is paid outside the app.
+- **Seller withdrawals:** a seller asks in the Vendor app (More > Payouts, `/partner/stores/:storeId/withdrawals`) and an admin approves, rejects or marks it paid. The money itself is paid outside the app. An admin can also record a payout made without a request on Seller Settlements, up to what is due, and take it back if it was wrong.
 - **Customers:** blocking one blocks the account in the whole app, not only in Grocery.
 - **Coupons:** the customer types or picks a code in the cart (`couponCode` on `/quote` and `/orders`). The platform bears it: the store's part and the commission are counted from the items. A cancelled order gives the use back.
 - **Campaigns:** a product campaign sells its pack at the campaign price while it runs, and the store's part is counted from that price. A basic campaign only shows its title on the app home (`GET /grocery/campaigns`).

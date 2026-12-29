@@ -136,5 +136,34 @@ export const adminWithdrawalSchema = z.object({
   duePaise: money,
   /** The staff member who approved or rejected it. Empty before that. */
   decidedByName: z.string(),
+  /** An admin wrote this payment down on Seller Settlements. No seller asked for it. */
+  isRecorded: z.boolean(),
 })
 export type AdminWithdrawalDto = z.infer<typeof adminWithdrawalSchema>
+
+/* ---------- Settlements (admin) ---------- */
+
+export const sellerSettlementSchema = z.object({
+  ...storeBalanceSchema.shape,
+  id: z.uuid(),
+  name: z.string(),
+  phone: z.string(),
+  /** Delivered orders. */
+  orders: money,
+  /** Asked for in a request that is not answered or paid yet. */
+  waitingPaise: money,
+})
+export type SellerSettlement = z.infer<typeof sellerSettlementSchema>
+
+export const sellerPaymentMethods = ['bank', 'upi', 'cash'] as const
+
+/** A payment an admin made outside the app, without a request. */
+export const sellerPaymentSchema = z.object({
+  /** Made by the panel. Sending the same one again writes nothing more. */
+  id: z.uuid(),
+  amountPaise: money.min(1, 'Enter an amount above zero.').max(2_000_000_000, 'This amount is too high.'),
+  method: z.enum(sellerPaymentMethods),
+  reference: text(80).default(''),
+  note: text(300).default(''),
+})
+export type SellerPayment = z.infer<typeof sellerPaymentSchema>

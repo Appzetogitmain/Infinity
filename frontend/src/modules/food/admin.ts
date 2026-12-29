@@ -22,7 +22,7 @@ import { DriversPage, DriverRequestsPage } from './admin/Drivers'
 import { AddonsPage, CombosPage, FoodApprovalsPage, ItemsPage, StockPage, Store99Page, VariantsPage } from './admin/Menu'
 import { ExpensesPage, OrderReportPage, TransactionHistoryPage } from './admin/OrderReports'
 import { AllOrdersPage, AssignmentsPage, DeliveredOrdersPage, DeliveryHistoryPage, PendingOrdersPage } from './admin/Orders'
-import { OfflinePaymentsPage, PaymentGatewayPage, PaymentsPage, RefundedPaymentsPage } from './admin/Payments'
+import { OfflinePaymentsPage, PaymentsPage, RefundedPaymentsPage } from './admin/Payments'
 import { CashReconciliationPage, RestaurantSettlementsPage } from './admin/Payouts'
 import {
   BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage,
@@ -89,7 +89,7 @@ export const foodAdmin: ModuleAdmin = {
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
-    ['FINANCE MANAGEMENT', ['Restaurant Commissions', 'Platform Rates & Fees', 'Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
+    ['FINANCE MANAGEMENT', ['Restaurant Commissions', 'Platform Rates & Fees', 'User Side Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
@@ -105,7 +105,7 @@ export const foodAdmin: ModuleAdmin = {
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
     { slug: 'restaurants/commission', label: 'Restaurant Commissions', icon: Percent, Content: CommissionPage },
     { slug: 'fee-settings', label: 'Platform Rates & Fees', icon: ReceiptText, Content: FeeSettingsPage },
-    { slug: 'delivery-fee/user', label: 'Delivery Fee', icon: Bike, Content: UserDeliveryFeePage },
+    { slug: 'delivery-fee/user', label: 'User Side Delivery Fee', icon: Bike, Content: UserDeliveryFeePage },
     { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', icon: Wallet, Content: RestaurantSettlementsPage },
     { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', icon: HandCoins, Content: WithdrawalRequestsPage },
   ],
@@ -168,7 +168,6 @@ export const foodAdmin: ModuleAdmin = {
         connected('payments/all', 'All Payments', PaymentsPage),
         connected('payments/offline', 'Offline Payments', OfflinePaymentsPage),
         connected('payments/refunded', 'Refunded Payments', RefundedPaymentsPage),
-        { slug: 'platform-settings/integrations', label: 'Payment Gateway Settings', Content: PaymentGatewayPage },
       ],
     },
     {

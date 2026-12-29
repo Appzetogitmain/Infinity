@@ -30,6 +30,8 @@
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: In Food and Grocery "Delivery Fee" is now **User Side Delivery Fee**. Food's read-only **Payment Gateway Settings** page is removed; the keys are set in the developer panel.
+- 2026-12-29, shubhamjamliya: The Grocery admin menu has the heading **Finance Management**, with a new **Seller Settlements** page like the restaurant one.
 - 2026-12-29, shubhamjamliya: The Food admin menu has the heading **Finance Management**: Restaurant Commissions, Platform Rates & Fees, Delivery Fee (the old "User Side"), Restaurant Settlements and Withdrawal Requests. The pages and their addresses are the same.
 - 2026-12-29, shubhamjamliya: The Global sidebar keeps **Captain Management** closed behind one button, and in the Grocery menu **Orders** is one too, like Food's; its other pages stay listed open. Each opens by itself on its own page.
 - 2026-12-29, shubhamjamliya: Removed **Ride Passengers** from Global > Customers, as it repeated All Customers and Customer Wallets. All Captains now shows one **Wallet** figure; it still showed the two old ones.
@@ -48,5 +50,3 @@
 - 2026-12-29, shubhamjamliya: removed three Grocery seller pages: "Sign-up Documents" (no app read its list), "Seller Approvals" (the same as the Pending and Rejected tabs of All Sellers) and "Seller Complaints" (no app can send one).
 - 2026-12-29, shubhamjamliya: Global > Settings > Business Setup and Brand & Contact are no longer saved inside Food. Grocery's own "Store Setup & Settings" page is removed, and printed Grocery orders take the company from Global.
 - 2026-12-29, pet care testing: in the review of a sign-up "Approve partner" is grey until every document has an answer, and the page says how many wait. For all services.
-- 2026-12-28, ratneshranve: Fitness has one page for approvals, **Joining Requests**: new gym partners with their papers and services in one answer, services added later (all at once or one by one), sign-ups without a gym yet, and rejected ones. Service Approvals, Vendor App Sign-ups and Waitlist are gone from its menu: their addresses open the merged pages (`movedPages.ts`). Commission and approval of each service are also under All Gym Partners. Vendor App Documents is now **Papers to Ask For**. Needs the new backend.
-- 2026-12-28, ratneshranve: the Fitness menu of the admin panel has headings as in Food, starting with **Gym Partner Management**, and its pages say "gym partner" in place of "venue". The addresses are the same. The labels of the menu are what a role is allowed to open: no role was saved when they changed.

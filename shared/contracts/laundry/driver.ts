@@ -18,7 +18,9 @@ export const laundryTaskSchema = z.object({
 })
 export type LaundryTaskDto = z.infer<typeof laundryTaskSchema>
 
-export const listTasksSchema = z.object({ group: z.enum(['live', 'done']).default('live') })
+/** The same questions as in Food, Grocery and Beauty: what runs now, what was brought, or the latest of all. */
+export const listTasksSchema = z.object({ group: z.enum(['live']).optional(), status: z.enum(['delivered']).optional(), limit: z.coerce.number().int().min(1).max(200).default(100) })
+export type ListTasks = z.infer<typeof listTasksSchema>
 
 /** Every step is repeated safely: the same operation is saved once. */
 export const moveTaskSchema = z.discriminatedUnion('to', [

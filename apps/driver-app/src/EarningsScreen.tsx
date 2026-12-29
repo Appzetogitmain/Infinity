@@ -38,7 +38,7 @@ export function EarningsScreen({
   phone,
 }: {
   mode: Mode
-  /** Of the chosen half: rides, or parcels and orders of food, grocery and beauty together. */
+  /** Of the chosen half: rides, or parcels and orders of food, grocery, beauty and laundry together. */
   earnings: Earnings | undefined
   parcels: Earnings | undefined
   deliveries: DeliveryMoney
@@ -61,7 +61,7 @@ export function EarningsScreen({
         </View>
         {mode === 'delivery' && (
           <>
-            <Split label="Food, grocery and beauty" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
+            <Split label="Food, grocery, beauty, laundry" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
             <Split label="Parcels" today={parcels?.today ?? none} week={parcels?.week ?? none} />
           </>
         )}
@@ -77,7 +77,7 @@ export function EarningsScreen({
               <Label style={[shared.big, wallet.balancePaise < 0 && styles.owed]}>{rupees(Math.abs(wallet.balancePaise))}</Label>
             </View>
             <Words style={shared.muted}>
-              {mode === 'rides' ? 'Settles the cash and online payments of your trips.' : 'For parcels and rides. Food, grocery and beauty pay and cash are not part of it.'}
+              {mode === 'rides' ? 'Settles the cash and online payments of your trips.' : 'For parcels and rides. Food, grocery, beauty and laundry pay and cash are not part of it.'}
             </Words>
             {form === undefined && (
               <View style={styles.buttons}>

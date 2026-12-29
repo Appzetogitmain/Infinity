@@ -112,7 +112,7 @@ const shopRoutes = Router({ mergeParams: true })
     return work.releaseAtCounter(accessOf(res), idOf(req), said, operation)
   }))
   // Journeys of the shop's own rider
-  .get('/journeys', needs('ride'), send((req, res) => dispatch.listTasks(rider(res), parse(d.listTasksSchema, req.query).group)))
+  .get('/journeys', needs('ride'), send((req, res) => dispatch.listTasks(rider(res), parse(d.listTasksSchema, req.query))))
   .get('/journeys/:id', needs('ride'), send((req, res) => dispatch.getTask(rider(res), idOf(req))))
   .post('/journeys/:id/move', needs('ride'), send((req, res) => dispatch.moveTask(rider(res), idOf(req), parse(d.moveTaskSchema, req.body))))
   .post('/journeys/:id/fail', needs('ride'), send((req, res) => dispatch.fail(rider(res), idOf(req), parse(d.failTaskSchema, req.body))))

@@ -1,5 +1,5 @@
 import type { Address } from '@contracts/addresses'
-import type { FailTask, LaundryTaskDto, MoveTask } from '@contracts/laundry/driver'
+import type { FailTask, LaundryTaskDto, ListTasks, MoveTask } from '@contracts/laundry/driver'
 import type { LaundryState } from '@contracts/laundry/states'
 import { db } from '@/config/database'
 import { riderCalls } from '@/core/dispatch/calls'
@@ -45,7 +45,7 @@ async function toDtos(rows: Row[], isTheirs: boolean): Promise<LaundryTaskDto[]>
       id: task.id, orderId: task.orderId, number: order.number, leg: task.leg as 'pickup', attempt: task.attempt, status: task.status as 'open', isUnprocessed, windowAt: task.windowAt.toISOString(), distanceKm: task.distanceKm,
       payPaise: task.payPaise, bags: task.bagCodes.length || order.bags, bagCodes: task.bagCodes, rack: [...new Set(bags.map(({ rack }) => rack).filter(Boolean))].join(', '), note: task.leg === 'pickup' ? order.note : '',
       shop: { name: shop.name, address: [shop.addressLine, shop.area, shop.city].filter(Boolean).join(', '), phone: shop.phone, location: { latitude: shop.latitude, longitude: shop.longitude } },
-      customer: { name: customer.name.split(' ')[0]!, phone: isTheirs ? customer.phone : null }, address: isTheirs ? address : { ...address, line: address.landmark || address.city, label: '' },
+      customer: { name: isTheirs ? customer.name.split(' ')[0]! : '', phone: isTheirs ? customer.phone : null }, address: isTheirs ? address : { ...address, line: address.landmark || address.city, label: '' },
       cashPaise: task.status === 'done' ? task.cashPaise : task.leg === 'return' && order.payBy === 'cash' && !isUnprocessed ? dueOf(order) : 0, failReason: task.failReason,
       askedAt: calls.askedAt(task.id, new Date(Math.max(task.createdAt.getTime(), task.windowAt.getTime() - ASK_BEFORE)))!.toISOString(), createdAt: task.createdAt.toISOString(), doneAt: task.doneAt?.toISOString() ?? null,
     }
@@ -58,9 +58,9 @@ async function findTask(rider: Rider, id: string) {
   return row
 }
 export const getTask = async (rider: Rider, id: string) => (await toDtos([await findTask(rider, id)], true))[0]!
-export async function listTasks(rider: Rider, group: 'live' | 'done') {
-  const status = group === 'live' ? { in: live } : { in: ['done', 'failed'] }
-  return toDtos(await db.laundryTask.findMany({ where: { ...rider, status }, include: parts, orderBy: group === 'live' ? { windowAt: 'asc' } : { doneAt: 'desc' }, take: 100 }), true)
+export async function listTasks(rider: Rider, { group, status, limit }: ListTasks) {
+  const wanted = group === 'live' ? { status: { in: live } } : status ? { status: 'done' } : {}
+  return toDtos(await db.laundryTask.findMany({ where: { ...rider, ...wanted }, include: parts, orderBy: group === 'live' ? { windowAt: 'asc' } : { createdAt: 'desc' }, take: limit }), true)
 }
 
 /** Journeys near the captain that nobody has taken and that begin soon, nearest first. None while they have one. */

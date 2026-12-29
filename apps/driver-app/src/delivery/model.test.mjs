@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   addSums,
   askedAgo,
+  bagLabels,
   canRelease,
   cancelReason,
   cashDue,
@@ -13,8 +14,13 @@ import {
   fromBeauty,
   fromFood,
   fromGrocery,
+  fromLaundry,
+  goesToCustomer,
   isOver,
   itemCount,
+  laundryDone,
+  laundryParts,
+  laundryStep,
   metersBetween,
   nextStep,
   openOffers,
@@ -241,4 +247,73 @@ test('a beauty order is taken from the salon, with cash only when it is not paid
   assert.equal(cashDue(beauty({ status: 'delivered' })), 0)
   assert.equal(cashTaken(beauty({ cashPaise: 0, status: 'delivered' })), 0)
   assert.equal(isOver(beauty({ status: 'cancelled' })), true)
+})
+
+const laundry = (data) =>
+  fromLaundry({
+    address: { city: 'Indore', label: '', landmark: '', line: '2 Test Road', location: { latitude: 22.7, longitude: 75.8 }, pincode: '452001' },
+    askedAt: at('10:05'),
+    attempt: 1,
+    bagCodes: [],
+    bags: 2,
+    cashPaise: 0,
+    createdAt: at('10:00'),
+    customer: { name: 'Asha', phone: '9000000001' },
+    distanceKm: 2.1,
+    doneAt: null,
+    failReason: '',
+    id: 't1',
+    isUnprocessed: false,
+    leg: 'pickup',
+    note: '',
+    number: 'LND-1',
+    orderId: 'o1',
+    payPaise: 2_500,
+    rack: '',
+    shop: { address: '1 Shop Road', location: { latitude: 22.75, longitude: 75.89 }, name: 'FreshWash', phone: '9000000002' },
+    status: 'assigned',
+    windowAt: at('11:00'),
+    ...data,
+  })
+
+test('laundry is collected at the customer and brought back from the shop', () => {
+  const pickup = laundry()
+  assert.equal(pickup.store.name, 'Asha')
+  assert.equal(pickup.customer.name, 'FreshWash')
+  assert.equal(pickup.dropAddress, '1 Shop Road')
+  const back = laundry({ cashPaise: 77_560, leg: 'return', status: 'carrying' })
+  assert.equal(back.store.name, 'FreshWash')
+  assert.equal(back.dropAddress, '2 Test Road, Indore, 452001')
+  assert.equal(cashDue(back), 77_560)
+  assert.equal(cashTaken(laundry({ cashPaise: 77_560, leg: 'return', status: 'done' })), 77_560)
+  assert.equal(cashDue(pickup), 0)
+  // Before the journey is ours, nobody is named.
+  assert.equal(laundry({ customer: { name: '', phone: null } }).store.name, 'Customer')
+})
+
+test('the shop scans the bags, so the captain waits there', () => {
+  const steps = (leg, more = {}) => ['assigned', 'arrived', 'carrying', 'done', 'failed'].map((status) => laundryStep({ failReason: '', leg, status, ...more }))
+  assert.deepEqual(steps('pickup'), ['arrive', 'collect', 'wait', null, null])
+  assert.deepEqual(steps('return'), ['arrive', 'wait', 'hand-over', null, null])
+  // Nobody was there: the bags go back, and the way leads to the shop again.
+  const failed = { failReason: 'customer absent', leg: 'return', status: 'carrying' }
+  assert.equal(laundryStep(failed), 'wait')
+  assert.equal(goesToCustomer(failed), false)
+  assert.equal(goesToCustomer({ ...failed, failReason: '' }), true)
+  assert.equal(goesToCustomer({ failReason: '', leg: 'pickup', status: 'assigned' }), true)
+  assert.match(describe(laundry({ ...failed })).title, /back to the shop/)
+  assert.equal(laundryDone({ status: 'done' }), laundryParts.pickup.length)
+})
+
+test('a laundry journey can be given back only before the bags are taken', () => {
+  assert.ok(canRelease(laundry()))
+  assert.ok(canRelease(laundry({ status: 'arrived' })))
+  assert.ok(!canRelease(laundry({ status: 'carrying' })))
+  assert.ok(isOver(laundry({ status: 'done' })))
+  assert.ok(isOver(laundry({ status: 'failed' })))
+})
+
+test('bags get labels, or keep the numbers they have', () => {
+  assert.deepEqual(bagLabels(2), ['B01', 'B02'])
+  assert.deepEqual(bagLabels(2, ' bag17, BAG18 bag17'), ['BAG17', 'BAG18'])
 })

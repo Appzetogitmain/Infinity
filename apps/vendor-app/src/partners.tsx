@@ -6,6 +6,7 @@ import { FitnessPartner } from './modules/fitness'
 import { Food } from './modules/food'
 import { GroceryPartner } from './modules/grocery'
 import { HomeServicesPartner } from './modules/home-services'
+import { LaundryPartner } from './modules/laundry'
 import { PetCarePartner } from './modules/pet-care'
 import type { Prefill } from './signup/model'
 
@@ -35,4 +36,5 @@ export const partnerModules: Partial<Record<PartnerType, ComponentType<PartnerMo
   seller: GroceryPartner,
   beauty: BeautyPartner,
   'home-services': HomeServicesPartner,
+  laundry: LaundryPartner,
 }

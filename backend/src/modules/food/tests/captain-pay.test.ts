@@ -21,7 +21,7 @@ const item = {
   priceIncludesGst: null, isFreeDelivery: false, packagingPaise: 0, packagingUnits: 1,
   mealTimes: [], availableDays: [],
 }
-const cart = { restaurantId: 'r1', lines: [{ itemId: 'i1', variantId: null, quantity: 1, addons: [] }], location: here, couponCode: '', tipPaise: 1_000 }
+const cart = { restaurantId: 'r1', isTakeaway: false, lines: [{ itemId: 'i1', variantId: null, quantity: 1, addons: [] }], location: here, couponCode: '', tipPaise: 1_000 }
 
 beforeEach(() => {
   vi.mocked(db.foodRestaurant.findFirst).mockResolvedValue({ ...here, id: 'r1', priceIncludesGst: false, timings: [] } as never)

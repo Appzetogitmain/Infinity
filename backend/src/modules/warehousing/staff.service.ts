@@ -66,10 +66,13 @@ export async function remove(warehouseId: string, account: { id: string; phone: 
   return list(warehouseId)
 }
 
+// A rejected warehouse cannot take anyone in. Its invitations come back when it is sent again.
+const open = { status: 'invited', warehouse: { approvalStatus: { not: 'rejected' } } }
+
 export const invites = async (phone: string) =>
-  (await db.warehouseStaff.findMany({ where: { phone, status: 'invited' }, include: { warehouse: true } })).map(({ id, role, warehouse }) => ({ id, role: role as Role, warehouseName: warehouse.name }))
+  (await db.warehouseStaff.findMany({ where: { phone, ...open }, include: { warehouse: true } })).map(({ id, role, warehouse }) => ({ id, role: role as Role, warehouseName: warehouse.name }))
 
 export async function accept(phone: string, id: string) {
-  const { count } = await db.warehouseStaff.updateMany({ where: { id, phone, status: 'invited' }, data: { status: 'active' } })
+  const { count } = await db.warehouseStaff.updateMany({ where: { id, phone, ...open }, data: { status: 'active' } })
   if (!count) throw ApiError.notFound('Invitation')
 }

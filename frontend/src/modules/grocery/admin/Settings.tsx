@@ -53,7 +53,7 @@ function SettingsForm({ read, children }: { read: Read; children: (settings: Gro
   )
 }
 
-/** Delivery Fee Management > User Side: what the customer pays. */
+/** Finance & Settlements > Delivery Fee: what the customer pays. */
 export const UserDeliveryFeePage = () => (
   <SettingsForm
     read={(now, cents, count) => ({
@@ -62,7 +62,7 @@ export const UserDeliveryFeePage = () => (
     })}
   >
     {(s) => (
-      <Panel title="Delivery fee a customer pays" note="The base covers the first kilometres. After that it is charged per kilometre.">
+      <Panel title="User side delivery fee only" note="What a customer pays for a Grocery order. The base covers the first kilometres, then it is charged per kilometre. What captains earn is set in Global > Captain Commission.">
         <div className={grid}>
           {num('Base (₹)', 'base', inForm(s.delivery.basePaise))}
           {num('Kilometres in the base', 'km', s.delivery.includedKm, { max: 100 })}

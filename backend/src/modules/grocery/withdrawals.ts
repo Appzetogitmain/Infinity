@@ -33,6 +33,12 @@ export function amountProblem(amountPaise: number, duePaise: number, minPaise: n
   return ''
 }
 
+/** Why an admin cannot write down this payment to a store. Empty when they can. */
+export function paymentProblem(amountPaise: number, duePaise: number) {
+  if (duePaise <= 0) return 'Nothing is due to this seller.'
+  return amountPaise > duePaise ? `Only ${rupees(duePaise)} is due to this seller.` : ''
+}
+
 const checks: Record<MethodField['type'], { clean: (value: string) => string; rule: RegExp; problem: string }> = {
   text: { clean: (value) => value, rule: /^/, problem: '' },
   digits: { clean: (value) => value.replace(/[\s-]/g, ''), rule: /^\d+$/, problem: 'Use digits only.' },

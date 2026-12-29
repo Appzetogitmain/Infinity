@@ -47,7 +47,7 @@ const exportRow = (order: DeskOrder) => [
   words(order.paymentMethod),
   words(order.paymentStatus),
   words(order.status),
-  order.driver?.name ?? '',
+  order.driver?.name ?? (order.isTakeaway ? 'Takeaway' : ''),
 ]
 
 /** Everything the filters find, not only the page on the screen. */
@@ -282,7 +282,7 @@ export function OrderDesk({ group, note, hasTabs = false }: { group: OrderGroup;
                       </ul>
                     </Cell>
                     <Cell className="text-right font-medium whitespace-nowrap text-slate-900">{rupees(order.bill.totalPaise)}</Cell>
-                    <Cell className="whitespace-nowrap">{order.paymentMethod === 'cash' ? 'Cash on Delivery' : words(order.paymentMethod)}</Cell>
+                    <Cell className="whitespace-nowrap">{order.paymentMethod !== 'cash' ? words(order.paymentMethod) : order.isTakeaway ? 'Cash at Restaurant' : 'Cash on Delivery'}</Cell>
                     <Cell>
                       <Badge value={order.paymentStatus} />
                     </Cell>
@@ -291,7 +291,7 @@ export function OrderDesk({ group, note, hasTabs = false }: { group: OrderGroup;
                       {cancelReason(order) && <p className="mt-1 max-w-52 text-xs text-rose-600">Reason: {cancelReason(order)}</p>}
                     </Cell>
                     <Cell>
-                      <p className="font-medium">{order.driver?.name ?? 'Not assigned'}</p>
+                      <p className="font-medium">{order.driver?.name ?? (order.isTakeaway ? 'Takeaway' : 'Not assigned')}</p>
                       <p className="text-xs text-slate-500">{order.driver?.phone}</p>
                     </Cell>
                     <Cell>

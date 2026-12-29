@@ -26,7 +26,7 @@ async function announcements(account: Account): Promise<InboxItemDto[]> {
   }))
 }
 
-type Step = { state: string; number: string; reason: string }
+type Step = { state: string; number: string; reason: string; isTakeaway: boolean }
 
 async function orderSteps(
   states: string[],
@@ -35,13 +35,13 @@ async function orderSteps(
 ): Promise<InboxItemDto[]> {
   const rows = await db.orderEvent.findMany({
     where: { toStatus: { in: states }, order: { ...order, module: 'food' } },
-    include: { order: { select: { food: { select: { number: true } } } } },
+    include: { order: { select: { food: { select: { number: true, isTakeaway: true } } } } },
     ...newest,
   })
   return rows.map((row) => ({
     id: row.id,
     kind: 'order',
-    ...say({ state: row.toStatus, number: row.order.food?.number ?? '', reason: row.reason ?? '' }),
+    ...say({ state: row.toStatus, number: row.order.food?.number ?? '', reason: row.reason ?? '', isTakeaway: row.order.food?.isTakeaway ?? false }),
     orderId: row.orderId,
     createdAt: row.createdAt.toISOString(),
   }))
@@ -80,7 +80,7 @@ async function ordersFor(account: Account, isOn: (key: ChannelKey) => boolean): 
       { food: { restaurant: { ownerId: account.id } } },
       (step) =>
         step.state === 'created'
-          ? { title: `New order (#${step.number})`, message: 'A new order came in. Open it to accept.' }
+          ? { title: `New ${step.isTakeaway ? 'takeaway ' : ''}order (#${step.number})`, message: 'A new order came in. Open it to accept.' }
           : cancelled(step)
     )
   }

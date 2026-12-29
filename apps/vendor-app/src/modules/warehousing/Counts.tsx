@@ -8,7 +8,7 @@ import { api } from '../../api'
 import { Button, Card, Input, Page, SearchBox, Sheet, Strong, Tag, Text } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { Bar, BinSign, Result, RowCard, Section } from './look'
-import { niceTime } from './model'
+import { binsOf, niceTime } from './model'
 import { pathOf, useAct, useBack, Wait } from './parts'
 import type { WarehouseProps } from './parts'
 
@@ -29,7 +29,7 @@ export function CountsPage({ warehouse, onBack, onOpen }: WarehouseProps & { onB
       {data && !data.length && <Result icon={ClipboardList} ink="accent" sub="Count a few bins each day. A difference is counted again by a second person before anything changes." title="Is everything where it should be?">{mayPlan && <Button icon={Plus} label="Plan a count" onPress={() => setPlanning(true)} />}</Result>}
       {data && data.length > 0 && mayPlan && <Button icon={Plus} label="Plan a count" onPress={() => setPlanning(true)} />}
       {data?.map((one) => (
-        <RowCard icon={one.status === 'done' ? CircleCheckBig : ClipboardList} ink={one.status === 'done' ? 'green' : one.status === 'review' ? 'red' : 'amber'} key={one.id} onPress={() => onOpen(one.id)} right={<Tag label={countStateNames[one.status]} tone={tones[one.status]} />} sub={`${new Set(one.lines.map(({ bin }) => bin)).size} bins · ${niceTime(one.createdAt)}`} title={one.reason}>
+        <RowCard icon={one.status === 'done' ? CircleCheckBig : ClipboardList} ink={one.status === 'done' ? 'green' : one.status === 'review' ? 'red' : 'amber'} key={one.id} onPress={() => onOpen(one.id)} right={<Tag label={countStateNames[one.status]} tone={tones[one.status]} />} sub={`${binsOf(new Set(one.lines.map(({ bin }) => bin)).size)} · ${niceTime(one.createdAt)}`} title={one.reason}>
           {one.status === 'counting' && <Bar of={one.lines.length} value={doneOf(one)} />}
         </RowCard>
       ))}

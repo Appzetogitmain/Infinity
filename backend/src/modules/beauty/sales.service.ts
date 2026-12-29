@@ -8,6 +8,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { startOfDate } from '@/core/booking/hours'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
+import { postDelivery } from '@/core/payments/captain-wallet'
 import { postEntry } from '@/core/payments/wallet'
 import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
@@ -420,6 +421,7 @@ export async function complete(orderId: string, bps: number, paidBy: string | nu
           collectedPaise: bill.collectPaise, collectedBy: bill.collectPaise ? paidBy! : '', commissionPaise: bill.commissionPaise, completedAt: new Date(),
         },
       })
+      if (driverId) await postDelivery(tx, { driverId, orderId, payPaise: row.riderPayPaise, cashPaise: bill.collectPaise })
       await postEntry(tx, { accountId: row.salon.ownerId, amountPaise: bill.salonPaise, kind: `beauty.${row.kind}`, reference: `beauty:${orderId}` })
     },
   })

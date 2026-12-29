@@ -53,7 +53,7 @@ function Card({ order, more, isBusy, onAccept, onView, onClose }: {
           <BellRing color={colors.deep} size={20} />
         </View>
         <View style={styles.fill}>
-          <NativeText style={styles.title}>New order #{order.number}</NativeText>
+          <NativeText style={styles.title}>New {order.isTakeaway ? 'takeaway ' : ''}order #{order.number}</NativeText>
           <NativeText style={styles.sub}>
             {firstName(order.customer.name)} · {count} {count === 1 ? 'item' : 'items'} · waiting {waited(now - Date.parse(order.createdAt))}
           </NativeText>

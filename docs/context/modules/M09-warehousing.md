@@ -2,7 +2,7 @@
 
 Owner: Dev 3 · Folder: `warehousing` · [Spec](../../modules/M09-warehousing.md)
 
-**Status:** In progress. Releases 1 and 2 are written, on `feature/M09-F01-warehousing-release-1` ([PR 18](https://github.com/Appzetogitmain/Infinity/pull/18)). They have not run on `infinity_dev` or on a phone. What is built, and what is not, is in the spec.
+**Status:** In progress. Releases 1 and 2 are on `main`, and their tables are in `infinity_dev`. The whole flow was tried there on 2026-12-29 with the test phones. The code is not deployed, and was not tried on a phone. What is built, and what is not, is in the spec.
 
 ## Done
 
@@ -24,7 +24,7 @@ Tried in a browser on 2026-12-29 with the real API code and a database in memory
 
 ## Next
 
-- Apply the migrations `20270107090000_warehousing` and `20270108090000_warehousing_release_2` to `infinity_dev`, then try it there. Both only add
+- Deploy the server with its worker: without the worker no storage day is counted and no monthly invoice is written
 - Try the app on a phone: the camera, a Bluetooth scanner, and a real loss of connection
 - Try a real temperature sensor
 - Dark stores for Grocery: agree with the head on how one module hands an order to another
@@ -38,6 +38,8 @@ Tried in a browser on 2026-12-29 with the real API code and a database in memory
 
 ## Log
 
+- 2026-12-29, warehousing developer: tried on `infinity_dev` with the real server, the web panels and the Vendor app in a browser: sign-up, papers, approval, contract with a deposit, arrival, orders (five at once for the same stock), picking, packing, dispatch, return, count, transfer, packing job, cold room, end of a contract and its invoice. Every bin agrees with the movements. Fixed: a picker still saw the invitation of a rejected warehouse. Not tried: a phone, a scanner, a sensor, Razorpay, an invoice of a full month. Reads take about 0.4 s from a developer's PC, writes 0.6 to 2 s. The test data stays: two warehouses "TEST Godown" (approved, so a seller can find them), two "TEST Warehouse" (rejected), and the seller "TEST Traders". Switch the two godowns off in the admin panel before real sellers use it.
+- 2026-12-29, warehousing developer: both migrations are applied to `infinity_dev`. No code was deployed.
 - 2026-12-29, warehousing developer: Release 2 is written, with 13 more tables. All sellers' and warehouse pages are on the web and in the app.
 - 2026-12-29, warehousing developer: Release 1 is written: backend, web panel, Vendor app and admin pages. The migration has not run on any database. Do not deploy the code without it: `/warehousing` and its job would fail, and the Vendor app asks `/warehousing` when it opens.
 - 2026-12-23, Ankit: created this file from the state of the code.

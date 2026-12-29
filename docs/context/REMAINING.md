@@ -1,0 +1,76 @@
+# Remaining things
+
+Everything we left for later, in one list. The files in this folder say how each area stands; this one says what still has to be done.
+
+**How to use it**
+
+- Leave something out, skip a test or put off a decision: add a line here, in the same commit.
+- Finish it: delete the line, and write it in the log of that area's file.
+- Say what is missing and who can do or decide it. No secrets, customer data or server addresses: this repository is public.
+
+Filled so far: Warehousing, Pet Care, the order tracking of Food, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
+
+## Warehousing (M09)
+
+Before it goes live:
+
+- [ ] The PM approves the flows and answers the [open questions](../modules/OPEN_QUESTIONS.md)
+- [ ] Ankit reviews the shared changes: the tables, and payments for partners in core
+- [ ] Switch off the two approved "TEST Godown" warehouses in the admin panel, or real sellers can find them
+- [ ] The server team deploys the server **with its worker**. Without the worker no storage day is counted and no monthly invoice is written. Release the Vendor app after it
+
+Not tested:
+
+- [ ] The app on a real phone: camera, Bluetooth scanner, and a real loss of connection
+- [ ] A real online payment with Razorpay
+- [ ] An invoice of a full month
+- [ ] A real temperature sensor. The address for its readings is ready
+
+Not built:
+
+- [ ] Dark stores for Grocery. Ankit first decides how one module hands an order to another
+- [ ] GST on invoices, and Infinity's commission. The PM or Ankit decides the rates
+- [ ] Orders by API. CSV files work
+- [ ] Reading a product barcode with the camera. The camera reads our QR labels; barcodes are typed or scanned with a Bluetooth scanner
+- [ ] Card and UPI in the app. It pays from the balance; card and UPI are on the web
+
+Known problem:
+
+- [ ] If the login ends while scans wait on the phone, logging out removes them
+
+## Pet Care (M08)
+
+- [ ] Follow the [test guide](../modules/M08-pet-care-testing.md) on real phones, with an online payment, a walk and a trip
+- [ ] Try the push messages on a phone. They need the Firebase service account in the developer panel
+- [ ] Reminders before a visit, a vaccination or an adoption follow-up
+- [ ] Photos and tracking in the Vendor app on iOS
+- [ ] Pet Care words in the language lists of the Vendor app. Farm vets see English until then
+- [ ] Decisions: helpline number, travel fee, a lawyer for the insurance texts, how long adoption answers are kept, and a vet who confirms the needed vaccinations
+- [ ] Ankit looks at the shared files Pet Care changed. They are listed in [its file](modules/M08-pet-care.md)
+- [ ] An insurance contact shows as ₹0 in the push to the partner
+- [ ] Notes of a farm vet that were not sent are lost when the login ends
+
+## Captain Wallet
+
+- [ ] Laundry captain pay and cash are not booked into the captain wallet, so the cash limit and withdrawals leave them out. The Laundry developer and Shubham decide
+- [ ] Run the migration `20270107090000_captain_wallet` with the next deploy, by the server team
+- [ ] Try the Earnings screen of the Captain app on a real phone
+
+## Grocery (M03)
+
+- [ ] Sellers cannot ask for their money until an admin adds a method on Withdrawal Methods. An admin can record a payout on Seller Settlements meanwhile
+
+## Food (M02): order tracking
+
+- [ ] Try it on real Android and iOS phones with Google's map: pulling and settling, moving the map inside the page, the rounded corners, and a real rider
+- [ ] Deploy the server before the Customer app with this page is released
+- [ ] The road of a leg is kept in the memory of the API. With more than one API process it has to move to Redis
+- [ ] Decide on and build: chat with the rider, delivery instructions after ordering, and paying a cash order online
+
+## Shared code and database
+
+- [ ] Withdrawals for partners. A warehouse partner cannot take out what it earned. Ankit decides
+- [ ] SMS with our own words
+- [ ] Database connections ran out for a moment on 2026-12-29. The limit is 100, and the live site shares it. Ankit decides on a higher limit or a time after which unused ones close
+- [ ] The database has the migration `20270107090000_food_takeaway`, but `main` does not. Whoever made it pushes it
+- [ ] Decide what happens to the test data of Warehousing and Pet Care in `infinity_dev`

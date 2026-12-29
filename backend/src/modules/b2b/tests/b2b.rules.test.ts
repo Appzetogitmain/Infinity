@@ -81,6 +81,14 @@ describe('what is typed', () => {
     expect(b2bBuyerInputSchema.safeParse({ ...buyer, gstin: '27AAAAA0000A1Z5' }).success).toBe(false)
     expect(b2bBuyerInputSchema.safeParse({ ...buyer, gstin: '123' }).success).toBe(false)
   })
+  it('has words for the home page in settings saved before they existed', () => {
+    const old = { ...b2bSettingsSchema.parse({}), texts: undefined }
+    expect(b2bSettingsSchema.parse(old).texts).toMatchObject({ title: 'B2B Procurement', rfqButton: 'Request quotations' })
+  })
+  it('lets an admin hide a label but not empty the title', () => {
+    expect(b2bSettingsSchema.safeParse({ texts: { trust: ['', '', ''], subtitle: '' } }).success).toBe(true)
+    expect(b2bSettingsSchema.safeParse({ texts: { title: ' ' } }).success).toBe(false)
+  })
   it('has settings before an admin saves any', () => expect(b2bSettingsSchema.parse({})).toMatchObject({ commissionPercent: 5, bankTransferEnabled: false }))
   it('looks again only when the product itself changes', () => {
     const before = { categoryId: 'a', name: 'Rice', brand: '', description: '', images: [], unit: 'kg' as const, gstPercent: 5, hsn: '1006', specs: [{ label: 'Grade', value: 'A' }] }

@@ -26,7 +26,7 @@ export const tellRestaurant = (orderId: string) =>
       to: [ownerId],
       request: {
         key: orderId,
-        title: 'New food order',
+        title: row.isTakeaway ? 'New takeaway order' : 'New food order',
         amountPaise: Number(row.order.totalPaise),
         line1: `#${row.number} · ${count} ${count === 1 ? 'item' : 'items'}`,
         line2: row.items.map((item) => `${item.quantity}× ${item.name}`).join(', ').slice(0, 200),

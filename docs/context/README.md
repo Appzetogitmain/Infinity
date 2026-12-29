@@ -12,6 +12,7 @@ This folder is the team's shared memory. It says what is done, what is being bui
 | [driver-app.md](driver-app.md) | Shared parts of the Driver app |
 | [web-panels.md](web-panels.md) | `/admin`, `/vendor` and `/developer` in `frontend/` |
 | [deployment.md](deployment.md) | Server, databases, builds and releases |
+| [REMAINING.md](REMAINING.md) | One list of what we left for later |
 | [modules/](modules/) | One file for each of the 12 modules, covering its backend, apps and panel |
 
 ## Before work
@@ -26,6 +27,7 @@ Update the file for every area you changed, in the same commit as the code:
 
 1. Correct **Status**, **Done**, **In progress**, **Next** and **Blocked** so they are true now.
 2. Add one line at the top of **Log**: `- YYYY-MM-DD, name: what changed and why it matters to others.` Use the name from `git config user.name`.
+3. Left something out, untested or undecided? Add it to [REMAINING.md](REMAINING.md). Finished something from that list? Delete its line.
 
 Skip the update only when nothing in the project changed, such as answering a question.
 

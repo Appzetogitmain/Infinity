@@ -43,6 +43,9 @@ import { sum } from './reports.service'
  * one day, and the platform owes the driver ("due"). A payout settles that. Trip pay is never paid out apart
  * from this.
  *
+ * A takeaway has no driver. Paid in cash, the restaurant itself holds the order total, so its share less that total
+ * goes to its balance: mostly below zero, which is what it owes us out of its next payout.
+ *
  * Tables add to the restaurant's side: its share of a bill paid online, less our commission on a bill it was paid itself.
  * The days and the reconciliation count delivered orders only.
  *
@@ -58,7 +61,10 @@ type Who = { id?: string; until?: Date }
 
 const delivered = Prisma.sql`o.module = ${module} AND o.status = 'delivered'`
 const deliveredAt = Prisma.sql`COALESCE(f.delivered_at, f.created_at)`
-const cash = Prisma.sql`CASE WHEN f.payment_method = 'cash' THEN o.total_paise END`
+/** Cash a driver collected. */
+const cash = Prisma.sql`CASE WHEN f.payment_method = 'cash' AND NOT f.is_takeaway THEN o.total_paise END`
+/** What an order adds to the balance of its restaurant. */
+const forRestaurant = Prisma.sql`f.restaurant_paise - CASE WHEN f.payment_method = 'cash' AND f.is_takeaway THEN o.total_paise ELSE 0 END`
 const before = (until?: Date) => (until ? Prisma.sql`AND ${deliveredAt} < ${until}` : Prisma.empty)
 
 /* ---------- Balances ---------- */
@@ -98,7 +104,7 @@ async function tableSums(client: Client, { id, until }: Who) {
 async function restaurantBalances(who: Who = {}, client: Client = db): Promise<RestaurantBalance[]> {
   // One after the other: inside a transaction they share one connection.
   const earned = await client.$queryRaw<{ id: string; orders: number; earnedPaise: number }[]>`
-    SELECT f.restaurant_id AS "id", COUNT(*)::int AS "orders", ${sum(Prisma.sql`f.restaurant_paise`)} AS "earnedPaise"
+    SELECT f.restaurant_id AS "id", COUNT(*)::int AS "orders", ${sum(forRestaurant)} AS "earnedPaise"
     FROM food_orders f
     JOIN orders o ON o.id = f.order_id
     WHERE ${delivered} ${before(who.until)}

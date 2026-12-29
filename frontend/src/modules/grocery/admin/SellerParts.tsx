@@ -100,7 +100,7 @@ export function SellerDetails({ seller, onClose, children }: { seller: AdminSell
           rows={[
             ['Address', [seller.addressLine, seller.area, seller.city, seller.state, seller.pincode].filter(Boolean).join(', ')],
             ['Map position', `${latitude}, ${longitude}`],
-            ['Delivers up to', seller.serviceRadiusKm ? `${seller.serviceRadiusKm} km` : 'The limit in Fees & Order Limits'],
+            ['Delivers up to', seller.serviceRadiusKm ? `${seller.serviceRadiusKm} km` : 'The limit in Platform Rates & Fees'],
           ]}
         />
         <Facts

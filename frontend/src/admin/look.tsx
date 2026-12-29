@@ -414,7 +414,7 @@ export function ImageField({
       <p>{label}</p>
       {value && <img src={photoUrl(value)} alt="" className={`rounded-2xl border border-slate-300 object-cover ${wide ? 'h-32 w-full' : 'size-32'}`} />}
       <div className="flex items-center gap-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 focus-within:border-slate-900">
+        <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 focus-within:border-slate-900">
           <Upload className="size-4" /> {value ? 'Change Image' : 'Upload Image'}
           <input
             type="file"

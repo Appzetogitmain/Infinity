@@ -33,14 +33,15 @@ const P = {
   Confirmation: lazy(async () => require('../web-app/modules/user/pages/BookingConfirmation')),
   Addresses: lazy(async () => require('../web-app/modules/user/pages/ManageAddresses')),
   Plans: lazy(async () => require('../Plans')),
-  Wallet: lazy(async () => require('../web-app/modules/user/pages/Wallet')),
+  Wallet: lazy(async () => require('../../HomeWallet')),
   MyRating: lazy(async () => require('../web-app/modules/user/pages/MyRating')),
-  Notifications: lazy(async () => require('../web-app/modules/user/pages/Notifications')),
+  Notifications: lazy(async () => require('../../Notices')),
   Help: lazy(async () => require('../web-app/modules/user/pages/HelpSupport')),
   Tickets: lazy(async () => require('../web-app/modules/user/pages/SupportTickets')),
 };
 export type PageName = keyof typeof P;
-type Route = { path: string; page?: PageName; to?: string; login?: boolean; props?: object };
+/** `isOwn`: a page in the look of Infinity, which brings its own top and scroll. */
+type Route = { path: string; page?: PageName; to?: string; login?: boolean; isOwn?: boolean; props?: object };
 export const routes: Route[] = [
   { path: '/user/home', page: 'Home' },
   { path: '/user/categories', page: 'Categories' },
@@ -74,11 +75,11 @@ export const routes: Route[] = [
   { path: '/user/booking-confirmation/:id', page: 'Confirmation', login: true },
   { path: '/user/settings', to: '/user/account' },
   { path: '/user/manage-addresses', page: 'Addresses', login: true },
-  { path: '/user/wallet', page: 'Wallet', login: true },
+  { path: '/user/wallet', page: 'Wallet', login: true, isOwn: true },
   { path: '/user/my-plan', page: 'Plans', login: true },
   { path: '/user/my-plan/:id', to: '/user/my-plan' },
   { path: '/user/my-rating', page: 'MyRating', login: true },
-  { path: '/user/notifications', page: 'Notifications', login: true },
+  { path: '/user/notifications', page: 'Notifications', login: true, isOwn: true },
   { path: '/user/help-support', page: 'Help', login: true },
   { path: '/user/support-tickets', page: 'Tickets', login: true },
 ];

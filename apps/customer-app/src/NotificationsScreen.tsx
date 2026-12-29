@@ -115,8 +115,8 @@ export function NotificationsScreen({
     <>
       <RevealScreen from={from} onClose={onClose} title="Notifications">
         {(during) => (
-          <Animated.View style={[styles.fill, rise(during, 0.45)]}>
-            <View style={styles.filters}>
+          <Animated.View style={[noticeStyles.fill, rise(during, 0.45)]}>
+            <View style={noticeStyles.filters}>
               {filters.map((item) => {
                 const selected = item === filter
                 return (
@@ -127,12 +127,12 @@ export function NotificationsScreen({
                     key={item.name}
                     onPress={() => setFilter(item)}
                     style={({ pressed }) => [
-                      styles.chip,
-                      selected && styles.chipSelected,
-                      pressed && styles.pressed,
+                      noticeStyles.chip,
+                      selected && noticeStyles.chipSelected,
+                      pressed && noticeStyles.pressed,
                     ]}
                   >
-                    <Label style={[styles.chipText, selected && styles.chipTextSelected]}>
+                    <Label style={[noticeStyles.chipText, selected && noticeStyles.chipTextSelected]}>
                       {item.name}
                     </Label>
                   </Pressable>
@@ -141,7 +141,7 @@ export function NotificationsScreen({
             </View>
 
             <ScrollView
-              contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+              contentContainerStyle={[noticeStyles.content, { paddingBottom: insets.bottom + 24 }]}
               showsVerticalScrollIndicator={false}
             >
               <Appear key={filter.name}>
@@ -149,8 +149,8 @@ export function NotificationsScreen({
                   <Empty icon={filter.icon} text={filter.text} title={filter.title} />
                 ) : (
                   <>
-                    <View style={styles.top}>
-                      <Label accessibilityLiveRegion="polite" style={styles.count}>
+                    <View style={noticeStyles.top}>
+                      <Label accessibilityLiveRegion="polite" style={noticeStyles.count}>
                         {unread > 0 ? t('{count} new', { count: unread }) : 'You are all caught up'}
                       </Label>
                       {unread > 0 && (
@@ -158,18 +158,21 @@ export function NotificationsScreen({
                           accessibilityRole="button"
                           hitSlop={12}
                           onPress={() => onSave({ ...user, read: notices.map(({ id }) => id) })}
-                          style={({ pressed }) => pressed && styles.pressed}
+                          style={({ pressed }) => pressed && noticeStyles.pressed}
                         >
-                          <Label style={styles.readAll}>Mark all as read</Label>
+                          <Label style={noticeStyles.readAll}>Mark all as read</Label>
                         </Pressable>
                       )}
                     </View>
-                    <View style={styles.list}>
+                    <View style={noticeStyles.list}>
                       {shown.map((notice) => (
-                        <Card
+                        <NoticeCard
+                          canOpen={notice.page !== undefined}
+                          icon={notice.icon}
                           isNew={!read.includes(notice.id)}
                           key={notice.id}
-                          notice={notice}
+                          text={notice.text}
+                          title={notice.title}
                           onPress={(event) => open(notice, event)}
                         />
                       ))}
@@ -191,12 +194,19 @@ export function NotificationsScreen({
   )
 }
 
-function Card({
-  notice: { icon, title, text, page },
+/** One notification. A module that lists its own uses it too. */
+export function NoticeCard({
+  icon,
+  title,
+  text,
+  canOpen,
   isNew,
   onPress,
 }: {
-  notice: Notice
+  icon: number
+  title: string
+  text: string
+  canOpen: boolean
   isNew: boolean
   onPress: (event: GestureResponderEvent) => void
 }) {
@@ -204,25 +214,25 @@ function Card({
     <Pressable
       accessibilityLabel={`${isNew ? `${t('New')}. ` : ''}${t(title)}. ${t(text)}`}
       accessibilityRole="button"
-      disabled={!isNew && !page}
+      disabled={!isNew && !canOpen}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [noticeStyles.card, pressed && noticeStyles.pressed]}
     >
-      <View style={[styles.icon, !isNew && styles.iconRead]}>
+      <View style={[noticeStyles.icon, !isNew && noticeStyles.iconRead]}>
         <Icon source={icon} size={21} tint={isNew ? color.brand : color.textMuted} />
       </View>
-      <View style={styles.fill}>
-        <View style={styles.titleRow}>
-          <Label style={[styles.title, !isNew && styles.titleRead]}>{title}</Label>
-          {isNew && <View style={styles.dot} />}
+      <View style={noticeStyles.fill}>
+        <View style={noticeStyles.titleRow}>
+          <Label style={[noticeStyles.title, !isNew && noticeStyles.titleRead]}>{title}</Label>
+          {isNew && <View style={noticeStyles.dot} />}
         </View>
-        <Text style={styles.text}>{text}</Text>
+        <Text style={noticeStyles.text}>{text}</Text>
       </View>
     </Pressable>
   )
 }
 
-const styles = themed(() => ({
+export const noticeStyles = themed(() => ({
   fill: { flex: 1 },
   pressed: { opacity: 0.7 },
 

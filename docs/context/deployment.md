@@ -28,6 +28,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-29, harsh: changed two values of the Home Service first page in `infinity_dev`, which the live site uses too (`home_service_settings`, row `content:home`): the banners now come first in `sectionOrder`, and the banner "All In One App" is emptied. The row was saved on a PC before each change; `backup.sh` was not run. The changes are not in the audit log, because they were not made in the panel. 60 redrawn Home Service pictures and a new banner are **not** on the live server yet.
 - 2026-12-29, aman kuril: deployed `415a4a0` (the order tracking of Food, takeaway, one wallet for captains, the Finance menus, Laundry pictures) to the live server, after a backup. The server was on `eee2afb` before. No migrations were pending. New release apps of the Customer, Vendor and Captain app are built from the same code.
 - 2026-12-29, Ankit: deployed `eee2afb` (Food takeaway, one wallet for each captain, Grocery seller settlements, new look of Laundry, Beauty and Warehousing fixes) to the live server, after a backup. Applied `20270107090000_captain_wallet`: it added 3 wallet rows for one test captain and no finished delivery was missed. No cash limit is saved, so no captain is blocked.
 - 2026-12-29, Ankit: merged the new Laundry look and the B2B home page words into `main`. The next deploy runs `20270107090000_captain_wallet`, which adds the past deliveries of captains to their wallets. It can run twice without booking anything twice.

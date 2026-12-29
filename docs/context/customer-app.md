@@ -41,6 +41,7 @@
 
 ## Log
 
+- 2026-12-29, harsh: a page of `RevealScreen` closes once, also when Back is tapped twice: the second tap left Home Service. "About Infinity" is gone from Profile and from the Account page of Home Service, as asked; the page still opens from the welcome notification. `WalletScreen` scrolls.
 - 2026-12-29, ajaypanchal761: `FoodModule` and `FoodOrdersPage` take `onLocation`, which opens "Select a location" above them. Food no longer uses "Your addresses" (`src/kit/Addresses.tsx`); Beauty and Pet Care still do.
 - 2026-12-29, ratneshranve: Laundry has a look of its own (`src/modules/laundry/look.tsx`, from `makeLook` like Fitness) and takes `onNotifications` from `App.tsx`. No new package.
 - 2026-12-29, shubhamjamliya: every checkout hides a way to pay the admin switched off (`usePaymentModes()` in `src/kit/pay.ts`; a new checkout must use it). An amount still open after a ride can always be paid. Not tried on a phone.

@@ -10,7 +10,6 @@ import {
 import type { GestureResponderEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { spacing } from '@shared/tokens'
-import { AboutScreen } from './AboutScreen'
 import { showPhone } from './auth'
 import type { User } from './auth'
 import { EditProfileScreen, Photo } from './EditProfileScreen'
@@ -33,7 +32,7 @@ import { rupees } from './kit/format'
 import { fetchWallet } from './kit/pay'
 import { useLoad } from './kit/useLoad'
 
-type Page = 'about' | 'edit' | 'language' | 'location' | 'notifications' | 'offers' | 'orders' | 'privacy' | 'terms' | 'wallet'
+type Page = 'edit' | 'language' | 'location' | 'notifications' | 'offers' | 'orders' | 'privacy' | 'terms' | 'wallet'
 
 type Row = {
   icon: number
@@ -60,7 +59,6 @@ const more: Row[] = [
   { icon: require('./images/help.png'), label: 'Help & support' },
   { icon: require('./images/document.png'), label: 'Terms & Conditions', page: 'terms' },
   { icon: require('./images/shield.png'), label: 'Privacy Policy', page: 'privacy' },
-  { icon: require('./images/info.png'), label: 'About Infinity', page: 'about' },
 ]
 
 export function ProfileScreen({
@@ -223,7 +221,6 @@ export function ProfileScreen({
       {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} onLocation={setPlacing} user={user} />}
       {placing && <LocationScreen from={placing} onClose={() => setPlacing(undefined)} onSave={onSave} user={user} />}
       {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
-      {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
       {page?.name === 'terms' && (
         <LegalScreen
           from={page.from}

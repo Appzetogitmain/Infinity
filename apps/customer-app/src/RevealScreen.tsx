@@ -52,8 +52,14 @@ export function RevealScreen({
     }).start()
   }, [open])
 
+  // A second tap while the page closes starts this again. Only the one that finishes counts, or the
+  // page would close twice and take the page under it along.
   const close = () =>
-    Animated.timing(open, { duration: 420, toValue: 0, useNativeDriver: true }).start(onClose)
+    Animated.timing(open, { duration: 420, toValue: 0, useNativeDriver: true }).start(
+      ({ finished }) => {
+        if (finished) onClose()
+      }
+    )
 
   // Added once, when the page opens: the last one added gets the back button, so it must be that of
   // the page on top.

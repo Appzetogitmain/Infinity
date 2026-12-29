@@ -565,20 +565,6 @@ const Account = () => {
                     label="Support Tickets"
                     onClick={() => navigate('/user/support-tickets')}
                   />
-
-                  <motion.button
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => navigate('/user/about-cleaning-expert')}
-                    className="w-full flex items-center justify-between px-3 py-2.5 md:px-4 md:py-3.5 bg-card-bg hover:bg-gray-50/50 dark:hover:bg-zinc-800/40 transition-colors group cursor-pointer text-left"
-                  >
-                    <W.div className="flex items-center gap-2.5 md:gap-3.5">
-                      <W.div className="w-7.5 h-7.5 md:w-9 md:h-9 rounded-md flex items-center justify-center bg-gray-500/10 transition-colors group-hover:bg-opacity-80 shrink-0">
-                        <Logo className="w-6 h-6 md:w-7 md:h-7" iconOnly={true} />
-                      </W.div>
-                      <W.span className="font-semibold text-xs sm:text-sm md:text-base text-dark-text">About Infinity</W.span>
-                    </W.div>
-                    <FiChevronRight className="w-4 h-4 md:w-5 md:h-5 text-gray-400 group-hover:text-teal-500 transition-colors" />
-                  </motion.button>
                 </W.div>
               </motion.div>
 

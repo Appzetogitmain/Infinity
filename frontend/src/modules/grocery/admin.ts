@@ -5,7 +5,6 @@ import {
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { supportPage } from '../../admin/support'
-import { BusinessSetupPage } from './admin/BusinessSetup'
 import {
   CategoriesPage, LowStockPage, OutOfStockPage, PriceAdjustmentPage, ProductApprovalsPage, ProductsPage, StockPage,
 } from './admin/Catalog'
@@ -175,7 +174,6 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Settings,
       pages: [
         { slug: 'fee-settings', label: 'Fees & Order Limits', Content: FeeSettingsPage },
-        { slug: 'business-setup', label: 'Store Setup & Settings', Content: BusinessSetupPage },
       ],
     },
   ],

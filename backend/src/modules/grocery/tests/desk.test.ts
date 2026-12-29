@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { businessSchema, customerChangeSchema, findCustomersSchema, findOrdersSchema } from '@contracts/grocery/admin-desk'
+import { customerChangeSchema, findCustomersSchema, findOrdersSchema } from '@contracts/grocery/admin-desk'
 import { feedbackInputSchema, safetyChangeSchema, safetyInputSchema, subscribeSchema } from '@contracts/grocery/voice'
 import { fillMonths, lastMonths, likeText, uniqueAddresses } from '../desk.rules'
 
@@ -73,14 +73,5 @@ describe('what people send', () => {
   it('never lets the sender of a safety report choose its priority', () => {
     expect(safetyInputSchema.parse({ description: 'Unsafe driving', priority: 'low' })).toEqual({ category: '', description: 'Unsafe driving' })
     expect(safetyChangeSchema.safeParse({}).success).toBe(false)
-  })
-})
-
-describe('store setup', () => {
-  it('needs a name, a mail address and an Indian phone number', () => {
-    const good = { companyName: 'Fresh Mart', email: 'help@example.com', phone: '+91 98765 43210' }
-    expect(businessSchema.parse(good)).toMatchObject({ phone: '9876543210', region: 'India', pincode: '' })
-    expect(businessSchema.safeParse({ ...good, phone: '12345' }).success).toBe(false)
-    expect(businessSchema.safeParse({ ...good, pincode: '01' }).success).toBe(false)
   })
 })

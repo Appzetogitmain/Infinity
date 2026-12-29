@@ -8,7 +8,7 @@ import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/P
 import { supportPage } from '../../admin/support'
 import { BannersPage } from './admin/Banners'
 import { BrandsPage } from './admin/Brands'
-import { BrandPage, BusinessSetupPage, textPages } from './admin/Content'
+import { textPages } from './admin/Content'
 import { BulkNoRiderPage, BulkOrdersPage, BulkWaitingPage } from './admin/BulkOrders'
 import { CashbackPage } from './admin/Cashback'
 import { CategoriesPage } from './admin/Categories'
@@ -82,8 +82,6 @@ export const foodContentPages: [label: string, Content: ComponentType][] = [
   ['Packaging Policy', textPages['packaging-policy']],
 ]
 export const foodSettingsPages: [label: string, Content: ComponentType][] = [
-  ['Business Setup', BusinessSetupPage],
-  ['Brand & Contact', BrandPage],
   ['Cancellation Rules', CancellationPage],
   ['Push Messages', PushMessagesPage],
   ['Notification Templates', NotificationChannelsPage],

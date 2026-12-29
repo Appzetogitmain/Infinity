@@ -12,11 +12,13 @@ import { send } from './common'
 import * as contracts from './contracts.service'
 import * as floor from './floor.service'
 import * as inbound from './inbound.service'
+import * as invoices from './invoices.service'
 import * as orders from './orders.service'
 import * as staff from './staff.service'
 import { isOpen, knowsWarehouse, needs, roleOf } from './staff.service'
 import * as stock from './stock.service'
 import * as warehouses from './warehouses.service'
+import { sellerWorkRoutes, sensorRoutes, warehouseWorkRoutes } from './work.routes'
 
 const param = (req: Request, name: string) => parse(z.object({ [name]: z.uuid() }), req.params)[name] as string
 const id = (req: Request) => param(req, 'id')
@@ -40,6 +42,8 @@ const sellerRoutes = Router()
   .post('/contracts/:id/accept', send(async (req, res) => contracts.accept((await own(res)).sellerId, me(res), id(req), parse(c.acceptQuoteSchema, req.body).expectedDepositPaise)))
   .post('/contracts/:id/decline', send(async (req, res) => contracts.decline(await own(res), me(res), id(req), reason(req))))
   .post('/contracts/:id/notice', send(async (req, res) => contracts.giveNotice(await own(res), me(res), id(req), reason(req))))
+  .get('/invoices', send(async (_req, res) => invoices.list(await own(res))))
+  .get('/invoices/:id', send(async (req, res) => invoices.get(await own(res), id(req))))
   .get('/products', send(async (_req, res) => stock.products((await own(res)).sellerId)))
   .post('/products', send(async (req, res) => stock.saveProduct((await own(res)).sellerId, null, parse(c.productInputSchema, req.body)), 201))
   .put('/products/:id', send(async (req, res) => stock.saveProduct((await own(res)).sellerId, id(req), parse(c.productInputSchema, req.body))))
@@ -63,6 +67,7 @@ const sellerRoutes = Router()
   .put('/orders/:id/address', send(async (req, res) => orders.changeAddress((await own(res)).sellerId, id(req), parse(c.shipToSchema, req.body))))
   .post('/orders/:id/cancel', send(async (req, res) => orders.cancel(await own(res), me(res), id(req), reason(req))))
   .post('/orders/:id/allocate', send(async (req, res) => orders.tryAgain(await own(res), me(res), id(req))))
+  .use(sellerWorkRoutes)
 
 /* ---------- The warehouse: every route says what the role must allow ---------- */
 
@@ -91,6 +96,8 @@ const warehouseRoutes = Router({ mergeParams: true })
   .post('/contracts/:id/resume', needs('manage'), send((req, res) => contracts.resume(wid(req), me(res), id(req))))
   .post('/contracts/:id/notice', needs('manage'), send((req, res) => contracts.giveNotice(at(req), me(res), id(req), reason(req))))
   .post('/contracts/:id/end', needs('manage'), send((req, res) => contracts.end(wid(req), me(res), id(req), parse(c.endContractSchema, req.body))))
+  .get('/invoices', needs('manage'), send((req) => invoices.list(at(req))))
+  .get('/invoices/:id', needs('manage'), send((req) => invoices.get(at(req), id(req))))
   // Stock
   .get('/stock', needs('view'), send((req) => stock.stock(at(req))))
   .get('/movements', needs('manage'), send((req) => stock.movements(at(req))))
@@ -134,12 +141,16 @@ const warehouseRoutes = Router({ mergeParams: true })
   .post('/dispatches/:id/scan', needs('dispatch'), send((req) => floor.load(wid(req), id(req), parse(c.dispatchScanSchema, req.body).code)))
   .post('/dispatches/:id/parcels/:parcelId/remove', needs('dispatch'), send((req) => floor.unload(wid(req), id(req), param(req, 'parcelId'))))
   .post('/dispatches/:id/hand-over', needs('dispatch'), send((req, res) => floor.handOver(wid(req), me(res), id(req), parse(c.handOverSchema, req.body))))
+  .use(warehouseWorkRoutes)
 
 const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/me', send((_req, res) => warehouses.me(accountOf(res))))
   // The Vendor app asks these two lists whether this login has something to do here.
-  .get('/warehouses', send(async (_req, res) => (await warehouses.me(accountOf(res))).warehouses))
+  .get('/warehouses', send(async (_req, res) => {
+    const { seller: goods, warehouses: places } = await warehouses.me(accountOf(res))
+    return [...places, ...(goods ? [goods] : [])]
+  }))
   .get('/invites', send((_req, res) => staff.invites(accountOf(res).phone)))
   .post('/invites/:id/accept', send((req, res) => staff.accept(accountOf(res).phone, id(req))))
   .put('/seller', send((req, res) => warehouses.saveSeller(me(res), parse(c.sellerInputSchema, req.body))))
@@ -162,5 +173,7 @@ const adminRoutes = Router()
   .get('/warehouses/:id/stock', send((req) => stock.stock({ warehouseId: id(req) })))
   .get('/warehouses/:id/movements', send((req) => stock.movements({ warehouseId: id(req) })))
   .get('/contracts', send(() => contracts.list({})))
+  .get('/invoices', send(() => invoices.list({})))
+  .get('/invoices/:id', send((req) => invoices.get({}, id(req))))
 
-export const warehousingRoutes = Router().use('/partner', partnerRoutes).use('/admin', adminRoutes)
+export const warehousingRoutes = Router().use('/sensors', sensorRoutes).use('/partner', partnerRoutes).use('/admin', adminRoutes)

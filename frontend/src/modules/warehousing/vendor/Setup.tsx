@@ -2,13 +2,14 @@ import { useCallback, useState } from 'react'
 import { z } from 'zod'
 import { Pencil, Printer } from 'lucide-react'
 import {
-  binSchema, binsInputSchema, can, goodsNames, roleNames, staffInputSchema, staffSchema, storableGoods, warehouseInputSchema, warehouseSchema, zoneInputSchema, zoneSchema, type StaffDto, type WarehouseDto, type ZoneDto,
+  binSchema, binsInputSchema, can, goodsNames, roleNames, staffInputSchema, staffSchema, storableGoods, warehouseInputSchema, warehouseSchema, zoneInputSchema, zoneKindNames, zoneKinds, zoneSchema, type StaffDto, type WarehouseDto, type ZoneDto, type ZoneKind,
 } from '@shared/contracts/warehousing'
-import { ActionError, AddButton, box, button, Field, IconButton, Panel, Pill, PillTabs, plainButton, smallButton, Switch, useAction, Window } from '../../../admin/look'
+import { ActionError, AddButton, box, button, Field, IconButton, ImageField, Panel, Pill, PillTabs, plainButton, smallButton, Switch, useAction, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { AskWindow, inForm, kilos, List, pickFields, rupees, TextFields, toPaise, Two, warehouseFields } from '../parts'
-import { partnerApi, post, useWarehouseApi } from './api'
+import { degrees } from '@shared/contracts/warehousing/work'
+import { AskWindow, fromTenths, inForm, kilos, List, pickFields, rupees, Shots, TextFields, toPaise, toTenths, Two, unitName, warehouseFields } from '../parts'
+import { partnerApi, post, uploadPhoto, useWarehouseApi } from './api'
 import { read } from './forms'
 import { printLabels } from './labels'
 
@@ -62,9 +63,9 @@ export function PlacesPage({ warehouse }: WarehouseProps) {
           {(rows) => (
             <List
               rows={rows} empty="Add the first zone" words={(row) => `${row.code} ${row.name}`} note="A zone is a part of the building with its own rate and kinds of goods. Sellers rent its pallet places." tools={mayChange && <AddButton label="Add zone" onClick={() => setZone('new')} />}
-              columns={['Zone', 'Accepts', 'Pallet places', 'Rate a day', 'Bins', '']}
+              columns={['Zone', 'Accepts', 'Space', 'Rate a day', 'Bins', '']}
               cells={(row) => [
-                <Two top={row.code} bottom={row.name} />, row.goods.map((type) => goodsNames[type]).join(', '), <Two top={row.units} bottom={`${row.unitsFree} free`} />, rupees(row.ratePaise), row.bins,
+                <div className="space-y-1"><Two top={row.code} bottom={row.name} />{row.minTenths !== null && <Pill tone="blue">{degrees(row.minTenths)} to {degrees(row.maxTenths ?? 0)}</Pill>}{row.kind !== 'storage' && <Pill tone="violet">{zoneKindNames[row.kind]}</Pill>}</div>, row.goods.map((type) => goodsNames[type]).join(', '), <Two top={`${row.units} ${unitName(row.kind, row.units !== 1)}`} bottom={`${row.unitsFree} free`} />, rupees(row.ratePaise), row.bins,
                 <div className="flex items-center gap-2">{!row.isActive && <Pill>Closed</Pill>}{mayChange && <IconButton icon={Pencil} label={`Change zone ${row.code}`} onClick={() => setZone(row)} />}</div>,
               ]}
             />
@@ -95,22 +96,35 @@ export function PlacesPage({ warehouse }: WarehouseProps) {
 function ZoneWindow({ warehouse, zone, onClose, onSaved }: WarehouseProps & { zone?: ZoneDto; onClose: () => void; onSaved: (zones: ZoneDto[]) => void }) {
   const api = useWarehouseApi(warehouse.id)
   const { run, busy, error } = useAction()
-  const [values, setValues] = useState({ code: zone?.code ?? '', name: zone?.name ?? '', units: String(zone?.units ?? 10), rate: zone ? inForm(zone.ratePaise) : '', goods: zone?.goods ?? [], isActive: zone?.isActive ?? true })
+  const [values, setValues] = useState({ code: zone?.code ?? '', name: zone?.name ?? '', units: String(zone?.units ?? 10), rate: zone ? inForm(zone.ratePaise) : '', goods: zone?.goods ?? [], isActive: zone?.isActive ?? true,
+    kind: zone?.kind ?? 'storage', coldest: fromTenths(zone?.minTenths), warmest: fromTenths(zone?.maxTenths), areaSqft: String(zone?.areaSqft ?? 0), heightFt: String(zone?.heightFt ?? 0), docks: String(zone?.docks ?? 0), photos: zone?.photos ?? [], rules: zone?.rules ?? '', accessHours: zone?.accessHours ?? '' })
   const set = (change: Partial<typeof values>) => setValues((now) => ({ ...now, ...change }))
   const save = async () => {
     const isDone = await run(async () => {
-      const { rate, units, ...rest } = values
-      onSaved(await api(zone ? `/zones/${zone.id}` : '/zones', z.array(zoneSchema), { method: zone ? 'PUT' : 'POST', body: read(zoneInputSchema, { ...rest, units: Number(units), ratePaise: toPaise(rate) }) }))
+      const { rate, units, coldest, warmest, areaSqft, heightFt, docks, ...rest } = values
+      const numbers = { units: Number(units), ratePaise: toPaise(rate), minTenths: toTenths(coldest), maxTenths: toTenths(warmest), areaSqft: Number(areaSqft), heightFt: Number(heightFt), docks: Number(docks) }
+      onSaved(await api(zone ? `/zones/${zone.id}` : '/zones', z.array(zoneSchema), { method: zone ? 'PUT' : 'POST', body: read(zoneInputSchema, { ...rest, ...numbers }) }))
     })
     if (isDone) onClose()
   }
   return (
-    <Window title={zone ? `Zone ${zone.code}` : 'Add zone'} onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : 'Save'} isBlocked={busy}>
+    <Window wide title={zone ? `Zone ${zone.code}` : 'Add zone'} onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : 'Save'} isBlocked={busy}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Code" note="Such as A or COLD."><input className={box} value={values.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></Field>
         <Field label="Name"><input className={box} value={values.name} onChange={(e) => set({ name: e.target.value })} /></Field>
-        <Field label="Pallet places"><input type="number" min={1} className={box} value={values.units} onChange={(e) => set({ units: e.target.value })} /></Field>
-        <Field label="Rate for one place and day, in ₹"><input type="number" min={0} step="0.01" className={box} value={values.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
+        <Field label="What do you offer?" note={values.kind === 'storage' ? 'Your team receives, stores and packs.' : 'The renter works there without your team.'}><select className={box} value={values.kind} onChange={(e) => set({ kind: e.target.value as ZoneKind })}>{zoneKinds.map((kind) => <option key={kind} value={kind}>{zoneKindNames[kind]}</option>)}</select></Field>
+        <Field label={`How many ${unitName(values.kind)}`}><input type="number" min={1} className={box} value={values.units} onChange={(e) => set({ units: e.target.value })} /></Field>
+        <Field label={`Rate for one ${unitName(values.kind, false)} and day, in ₹`}><input type="number" min={0} step="0.01" className={box} value={values.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
+        <Field label="Hours" note="When people may come."><input className={box} maxLength={120} placeholder="8 am to 8 pm" value={values.accessHours} onChange={(e) => set({ accessHours: e.target.value })} /></Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        {([['coldest', 'Lowest °C'], ['warmest', 'Highest °C'], ['areaSqft', 'Area, sq ft'], ['heightFt', 'Height, ft'], ['docks', 'Loading docks']] as const).map(([name, label]) => <Field key={name} label={label}><input type="number" step={name.endsWith('est') ? '0.1' : '1'} className={box} value={values[name]} onChange={(e) => set({ [name]: e.target.value })} /></Field>)}
+      </div>
+      <p className="text-xs text-slate-500">Enter temperatures only for a cold room. Then it is watched, and goods are blocked when it gets too warm. 0 is not shown to sellers.</p>
+      <Field label="Rules" note="Such as no open fire, or no work at night."><textarea rows={2} maxLength={1000} className={box} value={values.rules} onChange={(e) => set({ rules: e.target.value })} /></Field>
+      <div className="flex flex-wrap items-start gap-3">
+        {values.photos.map((path) => <div key={path} className="space-y-1"><Shots paths={[path]} name="Zone" /><button type="button" className="text-xs text-slate-500 underline" onClick={() => set({ photos: values.photos.filter((one) => one !== path) })}>Remove</button></div>)}
+        {values.photos.length < 8 && <ImageField label="Photos for sellers" folder="" value="" onChange={(path) => { if (path) set({ photos: [...values.photos, path] }) }} upload={uploadPhoto} />}
       </div>
       <fieldset>
         <legend className="mb-2 font-medium text-slate-700">Goods this zone accepts</legend>

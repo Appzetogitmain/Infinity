@@ -47,13 +47,36 @@ It covers M09-F01, F02, F03 and F14. No box is ticked until it has run on a real
 - **Dispatch.** Parcels are scanned onto a list. The number counted with the carrier has to match.
 - **Cancelled or returned.** Each item goes back into a bin by scan. A seller can cancel until picking starts; after that the warehouse does.
 
-## Not in Release 1
+## Release 2: what is built
 
-- Invoices. The rates are in the contract and the reserved places are measured each day, but nobody is charged for storage or orders yet
-- An order split over two warehouses, orders by API, and messages about low stock
+The rest of the features, as far as they need nothing from outside this module.
+
+- **Invoices.** One for each contract and month, written by itself: places × days, units received, orders, further items and packing jobs. Each number opens the events behind it. The seller pays from the balance, or online on the web. The money goes to the partner's balance; for a warehouse of Infinity it stays with Infinity. A contract ends only when everything is billed; what is open can be kept from the deposit.
+- **Stock and orders.** A message when a product runs low, and safety stock that is kept out of the number for other shops. An order that no single warehouse can fill is split over several, when the seller allows it.
+- **Returns (F09).** Each item is graded with a photo. What can be sold goes back into stock. The seller decides about the rest within 7 days: repair, send back or dispose. Without an answer the seller's own rule applies. A hygiene item that was opened is never sold again. A parcel nobody knows gets a case number.
+- **Counting (F12).** Nobody sees the expected number. A difference is counted again by another person, and a manager approves it. The bins are locked meanwhile. The seller sees the result.
+- **Moving goods (F10, F13).** From one warehouse to others, with vehicle, driver and seal. The other end counts what came: received, refused or lost. Goods on the road cannot be sold.
+- **Bulk goods (F06).** The seller releases chosen batches to a person named before. The gate checks that person.
+- **Packing jobs (F08).** Gift sets and labels. The seller approves a photo and a price first. A new label can never change the expiry date.
+- **Cold rooms (F07).** A temperature range for each zone, readings typed in or sent by a sensor (`POST /warehousing/sensors/readings`, header `X-Sensor-Key`), alarms, and goods that are blocked until a manager has checked them.
+- **Renting (F11).** A hall or racks without our team: photos, rules, a visit, named people, and a condition report at the start and the end.
+- **Pick shelves (F04).** Shelves close to packing, with a list of what to fill up.
+
+Decisions of the developer, for the PM to approve:
+
+- A blocked batch is blocked in every warehouse.
+- A transfer costs no handling fee.
+- More places in a running contract are given at once, at the rate of the contract.
+- There is no higher rate for a rental that lasts too long.
+
+## Not built
+
+- Dark stores for Grocery (F04): orders of the Grocery module and a promised time. Modules must not import each other, so this needs a shared way first
+- Orders by API. CSV files work
+- Real temperature sensors: the address for them is ready, but none was tried
+- GST on invoices, and a commission for Infinity
 - Reading a product barcode with the camera: it is typed or scanned with a Bluetooth scanner. The camera reads QR codes, as on our bin and parcel labels
-- The seller's pages in the phone app: they are on the web
-- F04 to F13, apart from the returns above
+- Paying online in the phone app: it pays from the balance. Cards and UPI are on the web
 
 ## Suggested data
 

@@ -29,6 +29,13 @@ model Warehouse {
   pickLists       WarehousePickList[]
   dispatches      WarehouseDispatch[]
   countTasks      WarehouseCountTask[]
+  returns         WarehouseReturn[]
+  counts          WarehouseCount[]
+  loads           WarehouseLoad[]      @relation("from")
+  arrivingLoads   WarehouseLoad[]      @relation("to")
+  jobs            WarehouseJob[]
+  alarms          WarehouseAlarm[]
+  shelves         WarehouseShelf[]
 
   @@index([ownerId])
   @@map("warehouses")
@@ -65,8 +72,24 @@ model WarehouseZone {
   ratePaise   Int                 @map("rate_paise")
   isActive    Boolean             @default(true) @map("is_active")
   createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// "storage" with our work, "space" or "rack" without it.
+  kind        String              @default("storage")
+  /// The range of a cold room in tenths of a degree. Null: not controlled.
+  minTenths   Int?                @map("min_tenths")
+  maxTenths   Int?                @map("max_tenths")
+  /// The fingerprint of the key that its sensor sends.
+  sensorKeyHash String?           @unique @map("sensor_key_hash")
+  sensorSince DateTime?           @map("sensor_since") @db.Timestamptz(3)
+  areaSqft    Int                 @default(0) @map("area_sqft")
+  heightFt    Int                 @default(0) @map("height_ft")
+  docks       Int                 @default(0)
+  photos      String[]            @default([])
+  rules       String              @default("")
+  accessHours String              @default("") @map("access_hours")
   bins        WarehouseBin[]
   contracts   WarehouseContract[]
+  readings    WarehouseReading[]
+  alarms      WarehouseAlarm[]
 
   @@unique([warehouseId, code])
   @@map("warehouse_zones")
@@ -85,6 +108,9 @@ model WarehouseBin {
   createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   stock       WarehouseStock[]
   countTasks  WarehouseCountTask[]
+  countLines  WarehouseCountLine[]
+  shelves     WarehouseShelf[]
+  returns     WarehouseReturn[]
 
   @@unique([warehouseId, code])
   @@index([zoneId])
@@ -104,12 +130,20 @@ model WarehouseSeller {
   city         String
   state        String
   pincode      String
+  /// The last day with a message about low stock: at most one a day.
+  lowStockToldOn DateTime?         @map("low_stock_told_on") @db.Date
+  /// For returned items without an answer: "send_back" or "dispose".
+  returnRule   String              @default("send_back") @map("return_rule")
   createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   contracts    WarehouseContract[]
   products     WarehouseProduct[]
   inbounds     WarehouseInbound[]
   orders       WarehouseOrder[]
+  returns      WarehouseReturn[]
+  loads        WarehouseLoad[]
+  people       WarehousePerson[]
+  jobs         WarehouseJob[]
 
   @@map("warehouse_sellers")
 }
@@ -144,9 +178,18 @@ model WarehouseContract {
   duesPaise     Int                @default(0) @map("dues_paise")
   duesNote      String             @default("") @map("dues_note")
   returnedPaise Int                @default(0) @map("returned_paise")
+  /// Only for rented space: the visit, who may enter, and [{ item, condition, note }] at the start and the end.
+  visitAt       DateTime?          @map("visit_at") @db.Timestamptz(3)
+  isVisitSet    Boolean            @default(false) @map("is_visit_set")
+  people        Json?
+  entryReport   Json?              @map("entry_report")
+  exitReport    Json?              @map("exit_report")
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   usage         WarehouseUsage[]
   inbounds      WarehouseInbound[]
+  invoices      WarehouseInvoice[]
+  orders        WarehouseOrder[]
+  jobs          WarehouseJob[]
 
   @@index([zoneId])
   @@index([warehouseId])
@@ -154,7 +197,7 @@ model WarehouseContract {
   @@map("warehouse_contracts")
 }
 
-/// What a contract used on one day. The invoices of a later release count these rows.
+/// What a contract used on one day. The invoices count these rows.
 model WarehouseUsage {
   contractId String            @map("contract_id") @db.Uuid
   contract   WarehouseContract @relation(fields: [contractId], references: [orderId], onDelete: Restrict)
@@ -165,6 +208,33 @@ model WarehouseUsage {
 
   @@id([contractId, day])
   @@map("warehouse_usage")
+}
+
+/// What a seller pays for one month, or for the last days of a contract. Never edited, except that it gets paid.
+model WarehouseInvoice {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  contractId    String            @map("contract_id") @db.Uuid
+  contract      WarehouseContract @relation(fields: [contractId], references: [orderId], onDelete: Restrict)
+  code          String            @unique
+  firstDay      DateTime          @map("first_day") @db.Date
+  lastDay       DateTime          @map("last_day") @db.Date
+  /// The counted events. The rates are those of the contract, which do not change.
+  placeDays     Int               @map("place_days")
+  unitsReceived Int               @map("units_received")
+  orders        Int
+  extraItems    Int               @map("extra_items")
+  storagePaise  Int               @map("storage_paise")
+  handlingPaise Int               @map("handling_paise")
+  ordersPaise   Int               @map("orders_paise")
+  itemsPaise    Int               @map("items_paise")
+  packedUnits   Int               @default(0) @map("packed_units")
+  packingPaise  Int               @default(0) @map("packing_paise")
+  totalPaise    Int               @map("total_paise")
+  paidAt        DateTime?         @map("paid_at") @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([contractId, firstDay])
+  @@map("warehouse_invoices")
 }
 
 model WarehouseProduct {
@@ -179,6 +249,11 @@ model WarehouseProduct {
   unitGrams    Int                    @default(0) @map("unit_grams")
   lowStockAt   Int                    @default(0) @map("low_stock_at")
   isActive     Boolean                @default(true) @map("is_active")
+  /// Never sold again after it left the building.
+  isHygiene    Boolean                @default(false) @map("is_hygiene")
+  safetyStock  Int                    @default(0) @map("safety_stock")
+  /// The warmest it may get, in tenths of a degree. Null: any bin.
+  maxTenths    Int?                   @map("max_tenths")
   createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
   batches      WarehouseBatch[]
@@ -187,6 +262,12 @@ model WarehouseProduct {
   inboundLines WarehouseInboundLine[]
   orderLines   WarehouseOrderLine[]
   countTasks   WarehouseCountTask[]
+  returns      WarehouseReturn[]
+  countLines   WarehouseCountLine[]
+  loadLines    WarehouseLoadLine[]
+  jobs         WarehouseJob[]
+  jobParts     WarehouseJobPart[]
+  shelves      WarehouseShelf[]
 
   @@unique([sellerId, sku])
   @@map("warehouse_products")
@@ -204,6 +285,10 @@ model WarehouseBatch {
   stock       WarehouseStock[]
   movements   WarehouseMovement[]
   allocations WarehouseAllocation[]
+  returns     WarehouseReturn[]
+  countLines  WarehouseCountLine[]
+  loadLines   WarehouseLoadLine[]
+  jobs        WarehouseJob[]
 
   @@unique([productId, code])
   @@map("warehouse_batches")
@@ -247,10 +332,10 @@ model WarehouseMovement {
   fromBinId   String?          @map("from_bin_id") @db.Uuid
   toBinId     String?          @map("to_bin_id") @db.Uuid
   quantity    Int
-  /// "received", "moved", "picked", "put_back", "damaged" or "corrected".
+  /// One of `movementReasons` in the contracts.
   reason      String
   note        String           @default("")
-  /// The arrival or the order it belongs to.
+  /// The arrival or the order it belongs to. For a load, a job or a return, the note has its number.
   orderId     String?          @map("order_id") @db.Uuid
   actorId     String           @map("actor_id") @db.Uuid
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -322,6 +407,13 @@ model WarehouseOrder {
   /// Null until stock is reserved for the first time.
   warehouseId String?               @map("warehouse_id") @db.Uuid
   warehouse   Warehouse?            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  /// The storage contract that pays for the work on this order.
+  contractId  String?               @map("contract_id") @db.Uuid
+  contract    WarehouseContract?    @relation(fields: [contractId], references: [orderId], onDelete: Restrict)
+  /// The seller allows several warehouses to send their parts. Each part is an order of its own.
+  canSplit    Boolean               @default(false) @map("can_split")
+  /// The number of the order that this part was taken from.
+  splitFrom   String                @default("") @map("split_from")
   channel     String
   externalId  String                @map("external_id")
   shipName    String                @map("ship_name")
@@ -343,9 +435,11 @@ model WarehouseOrder {
   lines       WarehouseOrderLine[]
   allocations WarehouseAllocation[]
   parcels     WarehouseParcel[]
+  returns     WarehouseReturn[]
 
   @@unique([sellerId, channel, externalId])
   @@index([warehouseId])
+  @@index([contractId])
   @@index([pickListId])
   @@map("warehouse_orders")
 }
@@ -458,4 +552,283 @@ model WarehouseCountTask {
 
   @@index([warehouseId, closedAt])
   @@map("warehouse_count_tasks")
+}
+
+/// One item of a return with its grade, or a parcel that nobody knows.
+model WarehouseReturn {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  code        String            @unique
+  warehouseId String            @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  /// Null, as the next ones: an unknown parcel.
+  sellerId    String?           @map("seller_id") @db.Uuid
+  seller      WarehouseSeller?  @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  orderId     String?           @map("order_id") @db.Uuid
+  order       WarehouseOrder?   @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  productId   String?           @map("product_id") @db.Uuid
+  product     WarehouseProduct? @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchId     String?           @map("batch_id") @db.Uuid
+  batch       WarehouseBatch?   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  binId       String?           @map("bin_id") @db.Uuid
+  bin         WarehouseBin?     @relation(fields: [binId], references: [id], onDelete: Restrict)
+  quantity    Int               @default(0)
+  /// "sellable", "repair", "supplier", "scrap" or "unknown".
+  grade       String
+  note        String            @default("")
+  photos      String[]          @default([])
+  /// "", "repair", "send_back" or "dispose".
+  decision    String            @default("")
+  /// What became of it.
+  result      String            @default("")
+  doneAt      DateTime?         @map("done_at") @db.Timestamptz(3)
+  actorId     String            @map("actor_id") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([warehouseId, createdAt])
+  @@index([sellerId, createdAt])
+  @@map("warehouse_returns")
+}
+
+/// A stock count. Nothing moves in its bins until it is closed.
+model WarehouseCount {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  code        String               @unique
+  warehouseId String               @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  reason      String
+  /// "counting", "recount", "review" or "done".
+  status      String               @default("counting")
+  createdBy   String               @map("created_by") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt    DateTime?            @map("closed_at") @db.Timestamptz(3)
+  lines       WarehouseCountLine[]
+
+  @@index([warehouseId, closedAt])
+  @@map("warehouse_counts")
+}
+
+model WarehouseCountLine {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  countId     String           @map("count_id") @db.Uuid
+  count       WarehouseCount   @relation(fields: [countId], references: [id], onDelete: Restrict)
+  binId       String           @map("bin_id") @db.Uuid
+  bin         WarehouseBin     @relation(fields: [binId], references: [id], onDelete: Restrict)
+  productId   String           @map("product_id") @db.Uuid
+  product     WarehouseProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchId     String           @map("batch_id") @db.Uuid
+  batch       WarehouseBatch   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  state       String
+  /// What the system said when the count began. The people who count never see it.
+  expected    Int
+  counted     Int?
+  countedBy   String?          @map("counted_by") @db.Uuid
+  recounted   Int?
+  recountedBy String?          @map("recounted_by") @db.Uuid
+  isCorrected Boolean          @default(false) @map("is_corrected")
+  note        String           @default("")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([countId, binId, batchId, state])
+  @@index([binId])
+  @@index([productId])
+  @@map("warehouse_count_lines")
+}
+
+/// Who may take goods of a seller away.
+model WarehousePerson {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sellerId  String          @map("seller_id") @db.Uuid
+  seller    WarehouseSeller @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  name      String
+  phone     String
+  isActive  Boolean         @default(true) @map("is_active")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  loads     WarehouseLoad[]
+
+  @@index([sellerId])
+  @@map("warehouse_people")
+}
+
+/// Goods on a vehicle: to another warehouse, or released to a listed person.
+model WarehouseLoad {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  code          String              @unique
+  warehouseId   String              @map("warehouse_id") @db.Uuid
+  warehouse     Warehouse           @relation("from", fields: [warehouseId], references: [id], onDelete: Restrict)
+  /// Null: released to the person.
+  toWarehouseId String?             @map("to_warehouse_id") @db.Uuid
+  toWarehouse   Warehouse?          @relation("to", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  sellerId      String              @map("seller_id") @db.Uuid
+  seller        WarehouseSeller     @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  personId      String?             @map("person_id") @db.Uuid
+  person        WarehousePerson?    @relation(fields: [personId], references: [id], onDelete: Restrict)
+  /// "requested", "loading", "in_transit", "arrived", "closed" or "cancelled".
+  status        String              @default("requested")
+  vehicle       String              @default("")
+  driver        String              @default("")
+  phone         String              @default("")
+  /// 0: not known.
+  maxGrams      Int                 @default(0) @map("max_grams")
+  seal          String              @default("")
+  /// Why the seal or the vehicle was another one.
+  sealNote      String              @default("") @map("seal_note")
+  grams         Int                 @default(0)
+  note          String              @default("")
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  leftAt        DateTime?           @map("left_at") @db.Timestamptz(3)
+  arrivedAt     DateTime?           @map("arrived_at") @db.Timestamptz(3)
+  closedAt      DateTime?           @map("closed_at") @db.Timestamptz(3)
+  lines         WarehouseLoadLine[]
+
+  @@index([warehouseId, createdAt])
+  @@index([toWarehouseId, createdAt])
+  @@index([sellerId, createdAt])
+  @@map("warehouse_loads")
+}
+
+/// A planned line has "planned". What is loaded gets a line for each batch. Loaded = received + refused + lost + still on the way.
+model WarehouseLoadLine {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  loadId    String           @map("load_id") @db.Uuid
+  load      WarehouseLoad    @relation(fields: [loadId], references: [id], onDelete: Restrict)
+  productId String           @map("product_id") @db.Uuid
+  product   WarehouseProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// Null only on a planned line where any batch will do.
+  batchId   String?          @map("batch_id") @db.Uuid
+  batch     WarehouseBatch?  @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  isPlan    Boolean          @map("is_plan")
+  planned   Int              @default(0)
+  loaded    Int              @default(0)
+  received  Int              @default(0)
+  refused   Int              @default(0)
+  lost      Int              @default(0)
+  /// Of the refused ones: back in a bin where they came from.
+  returned  Int              @default(0)
+  note      String           @default("")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([loadId, batchId, isPlan])
+  @@index([productId])
+  @@map("warehouse_load_lines")
+}
+
+/// Sets made of other products, or labels for a batch.
+model WarehouseJob {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  code        String              @unique
+  /// "set" or "label".
+  kind        String
+  warehouseId String              @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  sellerId    String              @map("seller_id") @db.Uuid
+  seller      WarehouseSeller     @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  /// Its invoice has the price of the job.
+  contractId  String              @map("contract_id") @db.Uuid
+  contract    WarehouseContract   @relation(fields: [contractId], references: [orderId], onDelete: Restrict)
+  productId   String              @map("product_id") @db.Uuid
+  product     WarehouseProduct    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchId     String?             @map("batch_id") @db.Uuid
+  batch       WarehouseBatch?     @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  quantity    Int
+  made        Int                 @default(0)
+  damaged     Int                 @default(0)
+  instruction String
+  labelText   String              @default("") @map("label_text")
+  /// The sample that the seller approved.
+  samplePhoto String              @default("") @map("sample_photo")
+  pricePaise  Int                 @default(0) @map("price_paise")
+  answerNote  String              @default("") @map("answer_note")
+  /// "requested", "sample", "approved", "done" or "cancelled".
+  status      String              @default("requested")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  parts       WarehouseJobPart[]
+  work        WarehouseJobWork[]
+
+  @@index([warehouseId, createdAt])
+  @@index([sellerId, createdAt])
+  @@index([contractId])
+  @@map("warehouse_jobs")
+}
+
+model WarehouseJobPart {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  jobId     String           @map("job_id") @db.Uuid
+  job       WarehouseJob     @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  productId String           @map("product_id") @db.Uuid
+  product   WarehouseProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// In one set.
+  quantity  Int
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([jobId, productId])
+  @@map("warehouse_job_parts")
+}
+
+/// What was finished at once. The invoices count these rows.
+model WarehouseJobWork {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  jobId     String       @map("job_id") @db.Uuid
+  job       WarehouseJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  made      Int
+  damaged   Int
+  actorId   String       @map("actor_id") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([jobId, createdAt])
+  @@map("warehouse_job_work")
+}
+
+/// The temperature of a cold room at one moment, in tenths of a degree.
+model WarehouseReading {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  zoneId    String        @map("zone_id") @db.Uuid
+  zone      WarehouseZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  tenths    Int
+  /// Null: from a sensor.
+  actorId   String?       @map("actor_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([zoneId, createdAt])
+  @@map("warehouse_readings")
+}
+
+model WarehouseAlarm {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  warehouseId String        @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  zoneId      String        @map("zone_id") @db.Uuid
+  zone        WarehouseZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  /// "temperature" or "silent".
+  kind        String
+  tenths      Int?
+  /// What it blocked. Goods that were blocked before stay so.
+  batchIds    String[]      @default([]) @map("batch_ids") @db.Uuid
+  acceptedBy  String?       @map("accepted_by") @db.Uuid
+  acceptedAt  DateTime?     @map("accepted_at") @db.Timestamptz(3)
+  action      String        @default("")
+  isSafe      Boolean       @default(false) @map("is_safe")
+  closedAt    DateTime?     @map("closed_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([warehouseId, closedAt])
+  @@index([zoneId, createdAt])
+  @@map("warehouse_alarms")
+}
+
+/// A bin near the packing table that is filled up from the others.
+model WarehouseShelf {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  warehouseId String           @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  binId       String           @map("bin_id") @db.Uuid
+  bin         WarehouseBin     @relation(fields: [binId], references: [id], onDelete: Restrict)
+  productId   String           @map("product_id") @db.Uuid
+  product     WarehouseProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  refillAt    Int              @map("refill_at")
+  refillTo    Int              @map("refill_to")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([binId, productId])
+  @@index([warehouseId])
+  @@map("warehouse_shelves")
 }

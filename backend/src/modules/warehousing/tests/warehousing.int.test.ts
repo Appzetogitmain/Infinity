@@ -6,7 +6,7 @@ import { db } from '@/config/database'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
 import { addDays, today } from '../common'
-import { onDepositPaid } from '../contracts.service'
+import { onPaid } from '../contracts.service'
 import { sweep } from '../sweep'
 
 // These tests ask more often than one address may in a minute.
@@ -75,7 +75,7 @@ describe('warehousing on a real database', () => {
     contractId = answers.find(({ status }) => status === 200)!.data.id
     await ok(seller, 'post', `${S}/contracts/${contractId}/accept`, { expectedDepositPaise: 50_000 })
     // The app and the payment service can both report the same payment.
-    const used = await Promise.all([1, 2].map(() => db.$transaction((tx) => onDepositPaid(tx, contractId, 50_000))))
+    const used = await Promise.all([1, 2].map(() => db.$transaction((tx) => onPaid(tx, contractId, 50_000))))
     expect(used.sort()).toEqual([false, true])
     expect((await ok(seller, 'get', `${S}/contracts/${contractId}`)).status).toBe('active')
     expect(await sweep()).toEqual({ failed: 0 })

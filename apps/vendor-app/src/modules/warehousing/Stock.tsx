@@ -1,16 +1,17 @@
 import { useCallback, useState } from 'react'
-import { can, countTaskSchema, orderSchema, stockSchema } from '@shared/contracts/warehousing'
-import type { CountTaskDto, OrderDto, StockDto, StockState } from '@shared/contracts/warehousing'
-import { Boxes, Undo2 } from 'lucide-react-native'
+import { can, countTaskSchema, stockSchema } from '@shared/contracts/warehousing'
+import type { CountTaskDto, StockDto } from '@shared/contracts/warehousing'
+import { Boxes, ClipboardList, Package, PackageX } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Box, Button, Choices, Empty, Failed, Fill, Heading, Input, Link, Loading, Page, Row, SearchBox, Strong, Tag, Text } from '../../ui'
+import { Button, Choices, Empty, Failed, Input, Link, Loading, Page, Row, SearchBox, Strong, Tag, Text } from '../../ui'
 import { useLoad } from '../../useLoad'
+import { Figures, RowCard, Section } from './look'
 import { newId, showDay, toCount } from './model'
 import { CodeInput, pathOf, useAct, useBack } from './parts'
 import type { WarehouseProps } from './parts'
 
-/** Look up what is in a bin, move or mark it, count bins, and put cancelled or returned items back. */
+/** Look up what is in a bin, move or mark it, and count bins. */
 
 const SHOWN = 40
 
@@ -29,8 +30,10 @@ export function StockPage({ warehouse, onBack }: WarehouseProps & { onBack: () =
     <Page onBack={onBack} onRefresh={reload} title="Stock and counts">
       {!data ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : (
         <>
-          {data.tasks.length > 0 && <Heading>Bins to count</Heading>}
+          <Figures figures={[['units', data.stock.reduce((sum, { quantity }) => sum + quantity, 0).toLocaleString('en-IN')], ['bins used', String(new Set(data.stock.map(({ binId }) => binId)).size)], ['reserved', data.stock.reduce((sum, { reserved }) => sum + reserved, 0).toLocaleString('en-IN')]]} />
+          {data.tasks.length > 0 && <Section note="No order gets these goods until they are counted." title="Bins to count" />}
           {data.tasks.map((task) => <TaskCard key={task.id} onDone={reload} task={task} warehouse={warehouse} />)}
+          <Section title="In the bins" />
           <SearchBox label="Bin, SKU, barcode or batch" onChange={setSearch} value={search} />
           {found.slice(0, SHOWN).map((row) => <StockCard isOpen={openId === row.id} key={`${row.id}${row.quantity}${row.reserved}`} onDone={reload} onOpen={() => setOpenId(openId === row.id ? undefined : row.id)} row={row} warehouse={warehouse} />)}
           {found.length > SHOWN && <Text tone="muted">{`${found.length - SHOWN} more. Search for a bin or a product.`}</Text>}
@@ -48,11 +51,9 @@ function TaskCard({ task, warehouse, onDone }: WarehouseProps & { task: CountTas
     await onDone()
   })
   return (
-    <Box alert>
-      <Strong>{`${task.bin}: ${task.sku}`}</Strong>
-      <Text tone="muted">{`${task.reason}. Count it, and correct the number below if it is wrong.`}</Text>
+    <RowCard icon={ClipboardList} ink="amber" sub={`${task.reason}. Count it, and correct the number below if it is wrong.`} title={`${task.bin} · ${task.sku}`}>
       {can(warehouse.role, 'manage') ? <Button busy={busy} label="Counted, the number is right now" onPress={close} tone="soft" /> : <Text tone="muted">A manager closes the count.</Text>}
-    </Box>
+    </RowCard>
   )
 }
 
@@ -71,10 +72,16 @@ function StockCard({ row, isOpen, warehouse, onOpen, onDone }: WarehouseProps & 
     await onDone()
   }, 'Saved.')
   return (
-    <Box>
-      <Row><Fill><Strong>{`${row.bin}: ${row.quantity} × ${row.sku}`}</Strong></Fill>{row.state === 'damaged' && <Tag label="Damaged" tone="danger" />}{row.isBlocked && <Tag label="Blocked" tone="danger" />}</Row>
-      <Text tone="muted">{[row.name, row.batch, row.expiresOn ? `expires ${showDay(row.expiresOn)}` : '', row.reserved ? `${row.reserved} reserved` : ''].filter(Boolean).join(', ')}</Text>
-      {can(warehouse.role, 'floor') && <Link label={isOpen ? 'Close' : 'Change'} onPress={onOpen} />}
+    <RowCard
+      icon={row.state === 'damaged' ? PackageX : Package} ink={row.state === 'damaged' || row.isBlocked ? 'red' : 'accent'} right={<Strong>{`× ${row.quantity}`}</Strong>} title={row.name}
+      sub={[row.bin, row.sku, row.batch && `batch ${row.batch}`, row.expiresOn ? `expires ${showDay(row.expiresOn)}` : ''].filter(Boolean).join(' · ')}
+    >
+      <Row>
+        {row.state === 'damaged' && <Tag label="Damaged" tone="danger" />}
+        {row.isBlocked && <Tag label="Blocked" tone="danger" />}
+        {row.reserved > 0 && <Tag label={`${row.reserved} reserved`} tone="info" />}
+        {can(warehouse.role, 'floor') && <Link label={isOpen ? 'Close' : 'Change'} onPress={onOpen} />}
+      </Row>
       {isOpen && (
         <>
           <Choices label="What" onPress={(next) => { setKind(next); setText('') }} options={kinds} value={kind} />
@@ -83,46 +90,6 @@ function StockCard({ row, isOpen, warehouse, onOpen, onDone }: WarehouseProps & 
           <Button busy={busy} disabled={!isReady} label="Save" onPress={save} />
         </>
       )}
-    </Box>
-  )
-}
-
-/** Items of cancelled orders and of returns. */
-export function PutBackPage({ warehouse, onBack }: WarehouseProps & { onBack: () => void }) {
-  useBack(onBack)
-  const path = pathOf(warehouse)
-  const { data, error, reload } = useLoad(useCallback(async () => {
-    const [cancelled, returning] = await Promise.all((['cancelled', 'returning'] as const).map((status) => api(`${path}/orders?status=${status}`, z.array(orderSchema))))
-    return [...(returning ?? []), ...(cancelled ?? [])].filter(({ toPutBack }) => toPutBack.length > 0)
-  }, [path]))
-  return (
-    <Page onBack={onBack} onRefresh={reload} title="Put back">
-      {!data ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : data.length ? data.map((order) => (
-        <Box key={order.id}>
-          <Row><Fill><Strong>{`Order ${order.externalId}`}</Strong></Fill><Tag label={order.status === 'returning' ? 'Coming back' : 'Cancelled'} tone="warning" /></Row>
-          {order.toPutBack.map((item) => <BackItem at={`${path}/orders/${order.id}`} item={item} key={`${item.allocationId}${item.quantity}`} onDone={reload} />)}
-        </Box>
-      )) : <Empty icon={Undo2}>Nothing has to go back into the bins.</Empty>}
-    </Page>
-  )
-}
-function BackItem({ at, item, onDone }: { at: string; item: OrderDto['toPutBack'][number]; onDone: () => Promise<unknown> }) {
-  const { act, busy } = useAct()
-  const [scanId] = useState(newId)
-  const [count, setCount] = useState(String(item.quantity))
-  const [state, setState] = useState<StockState>('good')
-  const [bin, setBin] = useState('')
-  const save = () => void act(async () => {
-    await api(`${at}/put-back`, orderSchema, { body: { allocationId: item.allocationId, bin, quantity: toCount(count), scanId, state }, method: 'POST' })
-    await onDone()
-  }, 'Saved.')
-  return (
-    <>
-      <Text>{`${item.quantity} × ${item.sku}, was in ${item.bin}`}</Text>
-      <Choices label="State" onPress={setState} options={[['good', 'Good'], ['damaged', 'Damaged']]} value={state} />
-      <Input keyboardType="number-pad" label="How many" onChangeText={setCount} value={count} />
-      <CodeInput label="Scan the bin" onChange={setBin} value={bin} />
-      <Button busy={busy} disabled={!bin.trim() || !toCount(count)} label="Put back" onPress={save} />
-    </>
+    </RowCard>
   )
 }

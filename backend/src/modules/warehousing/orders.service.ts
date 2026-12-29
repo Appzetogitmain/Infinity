@@ -5,7 +5,7 @@ import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import type { Prisma, WarehouseSeller } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { alreadyMoved, history, later, module, tellSeller, tellWarehouse, type Tx } from './common'
-import { chooseWarehouse, nearness, readOrders, type Need } from './rules'
+import { chooseWarehouse, nearness, readOrders, splitOver, type Need } from './rules'
 import { binFor, freeStock, isNewScan, lockProducts, post } from './stock'
 import { orderFlow as flow } from './warehousing.flow'
 
@@ -25,14 +25,14 @@ export async function find(scope: Partial<{ sellerId: string; warehouseId: strin
 }
 
 const out = (allocations: { picked: number; returned: number }[]) => allocations.reduce((sum, { picked, returned }) => sum + picked - returned, 0)
-/** Stopped or coming back: what was taken out has to go into bins again. */
+/** Stopped or coming back: what was taken out has to go into bins again. What comes back gets a grade first, see returns.service.ts. */
 const goesBack = (status: string) => status === 'cancelled' || status === 'returning'
 
 export const dto = (row: Row): OrderDto => {
   const lineOf = (id: string) => row.lines.find((line) => line.id === id)!.product
   return {
     id: row.orderId, status: statusOf(row), channel: row.channel, externalId: row.externalId, sellerName: row.seller.businessName, warehouse: row.warehouse && { id: row.warehouse.id, name: row.warehouse.name },
-    shipTo: { name: row.shipName, phone: row.shipPhone, address: row.shipAddress, city: row.shipCity, state: row.shipState, pincode: row.shipPincode }, isUrgent: row.isUrgent, note: row.note,
+    shipTo: { name: row.shipName, phone: row.shipPhone, address: row.shipAddress, city: row.shipCity, state: row.shipState, pincode: row.shipPincode }, isUrgent: row.isUrgent, canSplit: row.canSplit, splitFrom: row.splitFrom, note: row.note,
     holdReason: statusOf(row) === 'on_hold' ? row.holdReason : '', heldFor: statusOf(row) === 'on_hold' ? (row.heldFor as OrderDto['heldFor']) : '',
     lines: row.lines.map(({ id, product, quantity }) => ({ id, sku: product.sku, barcode: product.barcode, name: product.name, quantity, picked: out(row.allocations.filter(({ lineId }) => lineId === id)) })),
     toPutBack: goesBack(row.order.status)
@@ -62,7 +62,7 @@ export const move = ({ id, to, actorId, reason, save }: Move) =>
 /* ---------- In ---------- */
 
 /** The seller's own number is the key, so the same order sent twice is one order. Says whether it was new. */
-async function save(seller: WarehouseSeller, { channel, externalId, shipTo, isUrgent, note, lines }: OrderInput) {
+async function save(seller: WarehouseSeller, { channel, externalId, shipTo, isUrgent, canSplit, note, lines }: OrderInput) {
   const products = await db.warehouseProduct.findMany({ where: { sellerId: seller.id, sku: { in: lines.map(({ sku }) => sku) }, isActive: true } })
   const unknown = lines.find(({ sku }) => !products.some((product) => product.sku === sku))
   if (unknown) throw ApiError.validation({ lines: `The SKU "${unknown.sku}" is not one of your active products.` })
@@ -73,7 +73,7 @@ async function save(seller: WarehouseSeller, { channel, externalId, shipTo, isUr
       isNew = true
       await tx.warehouseOrder.create({
         data: {
-          orderId: order.id, sellerId: seller.id, channel, externalId, isUrgent, note, shipName: shipTo.name, shipPhone: shipTo.phone, shipAddress: shipTo.address, shipCity: shipTo.city, shipState: shipTo.state, shipPincode: shipTo.pincode,
+          orderId: order.id, sellerId: seller.id, channel, externalId, isUrgent, canSplit, note, shipName: shipTo.name, shipPhone: shipTo.phone, shipAddress: shipTo.address, shipCity: shipTo.city, shipState: shipTo.state, shipPincode: shipTo.pincode,
         },
       })
       await tx.warehouseOrderLine.createMany({ data: lines.map(({ sku, quantity }) => ({ orderId: order.id, productId: products.find((product) => product.sku === sku)!.id, quantity })) })
@@ -127,6 +127,46 @@ async function release(tx: Tx, row: Row) {
   }
 }
 
+/** Gives a part of an order to another warehouse, as an order of its own. Both change together or not at all. */
+async function splitOff(row: Row, lines: Need[], part: number) {
+  const externalId = `${row.externalId}/${part}`
+  const { id } = await createOrder({
+    module, flow, customerId: row.seller.accountId, totalPaise: 0, idempotencyKey: `warehousing.split:${row.orderId}:${part}`,
+    alsoSave: async (tx, order) => {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${row.orderId}::uuid FOR UPDATE`
+      const now = await tx.warehouseOrder.findUniqueOrThrow({ where: { orderId: row.orderId }, include: { order: true, lines: true } })
+      if (!['received', 'on_hold'].includes(now.order.status)) throw ApiError.conflict('This order was changed.', 'ORDER_CHANGED')
+      await tx.warehouseOrder.create({
+        data: {
+          orderId: order.id, sellerId: row.sellerId, channel: row.channel, externalId, isUrgent: row.isUrgent, canSplit: false, splitFrom: row.externalId, note: row.note, shipName: now.shipName, shipPhone: now.shipPhone, shipAddress: now.shipAddress,
+          shipCity: now.shipCity, shipState: now.shipState, shipPincode: now.shipPincode,
+        },
+      })
+      for (const { lineId, productId, quantity } of lines) {
+        const line = now.lines.find(({ id }) => id === lineId)
+        if (!line || line.quantity < quantity) throw ApiError.conflict('This order was changed.', 'ORDER_CHANGED')
+        await tx.warehouseOrderLine.create({ data: { orderId: order.id, productId, quantity } })
+        if (line.quantity === quantity) await tx.warehouseOrderLine.deleteMany({ where: { id: lineId } })
+        else await tx.warehouseOrderLine.update({ where: { id: lineId }, data: { quantity: { increment: -quantity } } })
+      }
+      await tx.warehouseOrder.update({ where: { orderId: row.orderId }, data: { canSplit: false } })
+    },
+  })
+  return id
+}
+/** The other parts, when no warehouse has everything but together they do. */
+async function split(row: Row, warehouses: string[]) {
+  // What was already reserved or picked once stays together.
+  if (!row.canSplit || row.allocations.length || warehouses.length < 2) return []
+  const needs = needsOf(row)
+  const free = await freeStock(db, needs.map(({ productId }) => productId), warehouses)
+  if (chooseWarehouse(needs, free, warehouses)) return []
+  const [, ...others] = splitOver(needs, free, warehouses) ?? []
+  const ids: string[] = []
+  for (const [index, { lines }] of others.entries()) ids.push(await splitOff(row, lines, index + 2))
+  return ids
+}
+
 const SHORT = 'NOT_ENOUGH_STOCK'
 /** Promises stock to an order, or puts it on hold with the reason. Two orders never get the same item. */
 export async function allocate(id: string, actorId?: string) {
@@ -137,6 +177,7 @@ export async function allocate(id: string, actorId?: string) {
   const pinned = out(row.allocations) ? row.warehouseId : null
   const to = { pincode: row.shipPincode, city: row.shipCity, state: row.shipState }
   const warehouses = pinned ? [pinned] : [...new Map(contracts.map(({ warehouse }) => [warehouse.id, warehouse])).values()].sort((a, b) => nearness(a, to) - nearness(b, to)).map((one) => one.id)
+  const others = await split(row, warehouses).catch((error: unknown) => { alreadyMoved(error); return [] })
   try {
     if (!warehouses.length) throw ApiError.conflict('You have no running storage contract.', SHORT)
     await move({
@@ -155,13 +196,16 @@ export async function allocate(id: string, actorId?: string) {
           await tx.warehouseStock.update({ where: { id: pick.stockId }, data: { reserved: { increment: pick.quantity } } })
           await tx.warehouseAllocation.create({ data: { ...pick, orderId: id } })
         }
-        return { warehouseId: choice.warehouseId, holdReason: '', heldFor: '', pickListId: null }
+        // The oldest contract there pays for the work.
+        const contract = contracts.filter((one) => one.warehouseId === choice.warehouseId).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0]
+        return { warehouseId: choice.warehouseId, contractId: contract?.orderId ?? row.contractId, holdReason: '', heldFor: '', pickListId: null }
       },
     })
   } catch (error) {
-    if (!(error instanceof ApiError && error.code === SHORT)) return alreadyMoved(error)
-    await hold(id, error.message, 'seller', actorId)
+    if (error instanceof ApiError && error.code === SHORT) await hold(id, error.message, 'seller', actorId)
+    else alreadyMoved(error)
   }
+  for (const other of others) await allocate(other, actorId)
 }
 
 /** Every held order says why, and who has to act. */
@@ -237,7 +281,7 @@ export async function cancel(scope: Scope, actorId: string, id: string, reason: 
 
 /* ---------- Back into the bins ---------- */
 
-/** One scan for each item of a cancelled or returned order. The last one closes a return. */
+/** One scan for each item of a cancelled order. It never left the building. */
 export async function putBack(warehouseId: string, actorId: string, id: string, { scanId, allocationId, bin: code, quantity, state }: z.infer<typeof putBackSchema>) {
   const row = await find({ warehouseId }, id)
   const allocation = row.allocations.find((one) => one.id === allocationId)
@@ -245,7 +289,8 @@ export async function putBack(warehouseId: string, actorId: string, id: string, 
   const { product } = row.lines.find((line) => line.id === allocation.lineId)!
   await db.$transaction(async (tx) => {
     if (!(await isNewScan(tx, scanId, actorId))) return
-    if (!goesBack(row.order.status)) throw ApiError.conflict('This order is not cancelled or coming back.', 'NOT_RETURNING')
+    if (row.order.status === 'returning') throw ApiError.conflict('Give each returned item a grade and a photo.', 'NEEDS_GRADE')
+    if (row.order.status !== 'cancelled') throw ApiError.conflict('This order is not cancelled.', 'NOT_RETURNING')
     await lockProducts(tx, [product.id])
     const now = await tx.warehouseAllocation.findUniqueOrThrow({ where: { id: allocationId } })
     const open = now.picked - now.returned
@@ -254,8 +299,6 @@ export async function putBack(warehouseId: string, actorId: string, id: string, 
     await post(tx, { warehouseId, productId: product.id, batchId: allocation.batchId, state, toBinId: bin.id, quantity, reason: 'put_back', orderId: id, actorId })
     await tx.warehouseAllocation.update({ where: { id: allocationId }, data: { returned: { increment: quantity } } })
   })
-  const after = await find({ warehouseId }, id)
-  if (after.order.status === 'returning' && !out(after.allocations)) await move({ id, to: 'return_closed', actorId }).catch(alreadyMoved)
   return get({ warehouseId }, id)
 }
 /** Closes a return although something did not come back, with the reason for the seller's claim. */

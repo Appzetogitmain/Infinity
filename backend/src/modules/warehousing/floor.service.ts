@@ -6,6 +6,7 @@ import { ApiError } from '@/utils/ApiError'
 import { alreadyMoved, newCode, tellSeller } from './common'
 import { find, get, hold, move, parts, type Row } from './orders.service'
 import { isWeightRight, picksFrom } from './rules'
+import { list as shelvesOf } from './shelves.service'
 import { freeStock, isCodeOf, isNewScan, lockProducts, post } from './stock'
 
 /** The work on the floor: pick, pack and hand over. */
@@ -215,10 +216,14 @@ export async function outcome(warehouseId: string, actorId: string, id: string, 
 
 export async function board(warehouseId: string): Promise<BoardDto> {
   const orders = (status: string) => db.warehouseOrder.count({ where: { warehouseId, order: { status } } })
-  const [enquiries, arrivals, toPutAway, onHold, toPick, toPack, toDispatch, toCount, back] = await Promise.all([
+  const [enquiries, arrivals, toPutAway, onHold, toPick, toPack, toDispatch, toCount, back, returns, counts, loads, jobs, alarms, shelves] = await Promise.all([
     db.warehouseContract.count({ where: { warehouseId, order: { status: 'enquiry' } } }), db.warehouseInbound.count({ where: { warehouseId, order: { status: { in: ['planned', 'arrived', 'checking'] } } } }),
     db.warehouseInbound.count({ where: { warehouseId, order: { status: 'put_away' } } }), orders('on_hold'), orders('allocated'), orders('picking'), orders('packed'), db.warehouseCountTask.count({ where: { warehouseId, closedAt: null } }),
     db.warehouseAllocation.findMany({ where: { picked: { gt: 0 }, order: { warehouseId, order: { status: { in: ['cancelled', 'returning'] } } } } }),
+    // What the seller decided, and parcels nobody knows.
+    db.warehouseReturn.count({ where: { warehouseId, doneAt: null, OR: [{ grade: 'unknown' }, { decision: { not: '' } }] } }), db.warehouseCount.count({ where: { warehouseId, closedAt: null } }),
+    db.warehouseLoad.count({ where: { OR: [{ warehouseId, status: { in: ['requested', 'loading'] } }, { toWarehouseId: warehouseId, status: { in: ['in_transit', 'arrived'] } }] } }),
+    db.warehouseJob.count({ where: { warehouseId, status: { in: ['requested', 'approved'] } } }), db.warehouseAlarm.count({ where: { warehouseId, closedAt: null } }), shelvesOf(warehouseId),
   ])
-  return { enquiries, arrivals, toPutAway, onHold, toPick, toPack, toDispatch, toCount, toPutBack: new Set(back.filter(({ picked, returned }) => picked > returned).map(({ orderId }) => orderId)).size }
+  return { enquiries, arrivals, toPutAway, onHold, toPick, toPack, toDispatch, toCount, toPutBack: new Set(back.filter(({ picked, returned }) => picked > returned).map(({ orderId }) => orderId)).size, returns, counts, loads, jobs, alarms, refills: shelves.filter(({ refill }) => refill).length }
 }

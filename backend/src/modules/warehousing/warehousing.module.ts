@@ -1,11 +1,11 @@
 import type { ModuleDefinition } from '@/core/module'
 import { registerPayable } from '@/core/payments/payments'
-import { depositDue, onDepositPaid } from './contracts.service'
+import { amountDue, onPaid } from './contracts.service'
 import { orderFlow } from './warehousing.flow'
 import { warehousingRoutes } from './warehousing.routes'
 
-/** Only the deposit of a storage contract is paid online. */
-registerPayable('warehousing', { amountDue: depositDue, onPaid: onDepositPaid })
+/** The deposit and the invoices of a storage contract are paid online. */
+registerPayable('warehousing', { amountDue, onPaid })
 
 export const warehousingModule: ModuleDefinition = {
   id: 'warehousing',

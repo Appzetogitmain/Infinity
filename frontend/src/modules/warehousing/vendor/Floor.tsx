@@ -1,17 +1,20 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { z } from 'zod'
-import { Printer } from 'lucide-react'
+import { Download, Printer } from 'lucide-react'
 import {
   ANSWER_HOURS, can, countLineSchema, dispatchSchema, inboundSchema, orderSchema, pickListSchema, type DispatchDto, type InboundDto, type OrderDto, type OrderState, type PickListDto, type StockState, type WarehouseDto,
 } from '@shared/contracts/warehousing'
+import { gradeNames, grades, type Grade } from '@shared/contracts/warehousing/work'
 import { ApiRequestError } from '@shared/contracts/http'
+import { downloadCsv } from '../../../admin/exports'
 import { ActionError, AddButton, box, button, Field, ImageField, Panel, Pill, plainButton, smallButton, useAction, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { AskWindow, dateTime, day, History, Line, List, StatusPill, Two } from '../parts'
+import { AskWindow, dateTime, day, History, Line, List, StatusPill, toTenths, Two } from '../parts'
 import { post, uploadPhoto, useScanId, useWarehouseApi } from './api'
 import { read } from './forms'
 import { printLabels } from './labels'
+import { ScanForm } from './ScanForm'
 import { CountedLines } from './SellerGoods'
 import { itemsOf, OrderDetails, OrderStatus, orderWords, StatusFilter } from './SellerOrders'
 import type { WarehouseProps } from './Setup'
@@ -20,19 +23,6 @@ import type { WarehouseProps } from './Setup'
 
 type Detail<T> = WarehouseProps & { onClose: () => void; onChanged: () => Promise<unknown> } & T
 const number = (value: string) => Number(value)
-function ScanForm({ busy, submit, isReady, onSubmit, children }: { busy: boolean; submit: string; isReady: boolean; onSubmit: () => void; children: ReactNode }) {
-  const send = () => { if (isReady && !busy) onSubmit() }
-  /** The Enter of a scanner: on to the next empty field, or save when nothing is missing. */
-  const enter = (group: HTMLElement) => (isReady ? send() : [...group.querySelectorAll('input')].find(({ value }) => !value)?.focus())
-  return (
-    // No form element: a window is a form already, and a form inside a form reloads the page.
-    <div role="group" className="flex flex-wrap items-end gap-3" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { e.preventDefault(); enter(e.currentTarget) } }}>
-      {children}
-      <button type="button" className={button} disabled={busy || !isReady} onClick={send}>{busy ? 'Saving…' : submit}</button>
-    </div>
-  )
-}
-
 /* ---------- Arrivals ---------- */
 
 export function ArrivalsPage({ warehouse }: WarehouseProps) {
@@ -106,13 +96,13 @@ function CountForm({ warehouse, at, onCounted, onTyping }: WarehouseProps & { at
   const api = useWarehouseApi(warehouse.id)
   const { run, busy, error } = useAction()
   const [scanId, nextScan] = useScanId()
-  const empty = { code: '', batch: '', expiresOn: '', good: '1', damaged: '0', photo: '' }
+  const empty = { code: '', batch: '', expiresOn: '', good: '1', damaged: '0', warmth: '', photo: '' }
   const [values, setValues] = useState(empty)
   const set = (change: Partial<typeof empty>) => setValues((now) => ({ ...now, ...change }))
   const code = useRef<HTMLInputElement>(null)
   const send = async () => {
     const isDone = await run(async () => onCounted(await api(`${at}/lines`, inboundSchema, post(read(countLineSchema, {
-      scanId, code: values.code, batch: values.batch, expiresOn: values.expiresOn || null, good: number(values.good), damaged: number(values.damaged), photos: values.photo ? [values.photo] : [],
+      scanId, code: values.code, batch: values.batch, expiresOn: values.expiresOn || null, good: number(values.good), damaged: number(values.damaged), photos: values.photo ? [values.photo] : [], tenths: toTenths(values.warmth),
     })))))
     if (!isDone) return
     nextScan()
@@ -129,6 +119,7 @@ function CountForm({ warehouse, at, onCounted, onTyping }: WarehouseProps & { at
           <Field label="Expiry date"><input type="date" className={box} value={values.expiresOn} onChange={(e) => set({ expiresOn: e.target.value })} /></Field>
           <div className="w-24"><Field label="Good"><input type="number" min={0} className={box} value={values.good} onChange={(e) => set({ good: e.target.value })} /></Field></div>
           <div className="w-24"><Field label="Damaged"><input type="number" min={0} className={box} value={values.damaged} onChange={(e) => set({ damaged: e.target.value })} /></Field></div>
+          <div className="w-28"><Field label="°C, cold goods"><input type="number" step="0.1" className={box} value={values.warmth} onChange={(e) => set({ warmth: e.target.value })} /></Field></div>
         </ScanForm>
         {number(values.damaged) > 0 && <ImageField label="Photo of the damage" folder="" value={values.photo} onChange={(photo) => set({ photo })} upload={uploadPhoto} />}
         <ActionError error={error} />
@@ -181,7 +172,7 @@ export function WarehouseOrdersPage({ warehouse }: WarehouseProps) {
               rows={rows} label="Order, parcel, name or SKU" empty="No orders here" words={orderWords} tools={<StatusFilter value={status} onChange={setStatus} />} columns={['Order', 'Seller', 'Ship to', 'Items', 'Status', '']}
               cells={(row) => [
                 <Two top={row.externalId} bottom={`${row.channel}${row.isUrgent ? ' · Urgent' : ''}`} />, row.sellerName, <Two top={row.shipTo.name} bottom={`${row.shipTo.city} ${row.shipTo.pincode}`} />, itemsOf(row),
-                <div className="space-y-1"><OrderStatus order={row} />{row.toPutBack.length > 0 && <Pill tone="amber">Items to put back</Pill>}</div>, <button type="button" className={smallButton} onClick={() => setOpenId(row.id)}>Open</button>,
+                <div className="space-y-1"><OrderStatus order={row} />{row.toPutBack.length > 0 && <Pill tone="amber">{row.status === 'returning' ? 'Items to grade' : 'Items to put back'}</Pill>}</div>, <button type="button" className={smallButton} onClick={() => setOpenId(row.id)}>Open</button>,
               ]}
             />
             {open && <WarehouseOrder key={open.id} order={open} warehouse={warehouse} onChanged={state.reload} onClose={() => setOpenId(undefined)} />}
@@ -195,7 +186,7 @@ export function WarehouseOrdersPage({ warehouse }: WarehouseProps) {
 type OrderAsk = { path: 'hold' | 'cancel' | 'close-return' | 'delivered' | 'returning'; title: string; note: string; label?: string }
 const orderAsks: OrderAsk[] = [
   { path: 'hold', title: 'Put on hold', note: 'The stock that is not picked yet becomes free again.' }, { path: 'cancel', title: 'Cancel this order', note: 'The seller reads the reason. Picked items must go back into their bins.' },
-  { path: 'delivered', title: 'It was delivered', note: 'Taken from the carrier.', label: 'Who received it?' }, { path: 'returning', title: 'It comes back', note: 'Each item goes into a bin again when it is here.', label: 'Why?' },
+  { path: 'delivered', title: 'It was delivered', note: 'Taken from the carrier.', label: 'Who received it?' }, { path: 'returning', title: 'It comes back', note: 'Each item is graded and goes into a bin when it is here.', label: 'Why?' },
   { path: 'close-return', title: 'Close without the rest', note: 'Something did not come back. The seller reads the reason.' },
 ]
 function WarehouseOrder({ order, warehouse, onChanged, onClose }: Detail<{ order: OrderDto }>) {
@@ -216,7 +207,7 @@ function WarehouseOrder({ order, warehouse, onChanged, onClose }: Detail<{ order
   return (
     <Window wide title={`Order ${order.externalId}`} note={`${order.sellerName}, ${order.channel}`} onClose={onClose}>
       <OrderDetails order={order} />
-      {can(warehouse.role, 'floor') && order.toPutBack.map((item) => <PutBack key={`${item.allocationId}${item.quantity}`} warehouse={warehouse} at={at} item={item} onDone={onChanged} />)}
+      {can(warehouse.role, 'floor') && order.toPutBack.map((item) => <PutBack key={`${item.allocationId}${item.quantity}`} warehouse={warehouse} at={at} item={item} isReturn={order.status === 'returning'} onDone={onChanged} />)}
       <ActionError error={error} />
       <div className="flex flex-wrap gap-3">
         {isManager && is('on_hold') && <button type="button" className={button} disabled={busy} onClick={() => void run(async () => { await api(`${at}/allocate`, orderSchema, post()); await onChanged() })}>Try to reserve stock again</button>}
@@ -229,20 +220,29 @@ function WarehouseOrder({ order, warehouse, onChanged, onClose }: Detail<{ order
 const printParcels = ({ parcels, shipTo, externalId }: OrderDto) =>
   printLabels(parcels.map(({ code }, index) => ({ code, lines: [`Order ${externalId}, parcel ${index + 1} of ${parcels.length}`, `${shipTo.name}, ${shipTo.phone}`, shipTo.address, `${shipTo.city}, ${shipTo.state} ${shipTo.pincode}`] })))
 
-function PutBack({ warehouse, at, item, onDone }: WarehouseProps & { at: string; item: OrderDto['toPutBack'][number]; onDone: () => Promise<unknown> }) {
+/** What was never sent goes back as it was. What comes back from a customer is graded first. */
+function PutBack({ warehouse, at, item, isReturn, onDone }: WarehouseProps & { at: string; item: OrderDto['toPutBack'][number]; isReturn: boolean; onDone: () => Promise<unknown> }) {
   const api = useWarehouseApi(warehouse.id)
   const { run, busy, error } = useAction()
   const [scanId] = useScanId()
   const [bin, setBin] = useState('')
   const [quantity, setQuantity] = useState(String(item.quantity))
   const [state, setState] = useState<StockState>('good')
+  const [grade, setGrade] = useState<Grade | ''>('')
+  const [note, setNote] = useState('')
+  const [photo, setPhoto] = useState('')
+  const body = { scanId, allocationId: item.allocationId, bin, quantity: number(quantity) }
+  const send = () => void run(async () => { await api(`${at}/${isReturn ? 'grade' : 'put-back'}`, orderSchema, post(isReturn ? { ...body, grade, note, photos: [photo] } : { ...body, state })); await onDone() })
   return (
-    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-      <Two top={`Put back ${item.quantity} × ${item.sku}`} bottom={[item.name, item.batch, `was in ${item.bin}`].filter(Boolean).join(', ')} />
-      <ScanForm busy={busy} submit="Put back" isReady={bin !== ''} onSubmit={() => void run(async () => { await api(`${at}/put-back`, orderSchema, post({ scanId, allocationId: item.allocationId, bin, quantity: number(quantity), state })); await onDone() })}>
-        <Field label="Bin"><input className={box} value={bin} onChange={(e) => setBin(e.target.value.toUpperCase())} /></Field>
+    <div className="space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <Two top={`${isReturn ? 'Look at' : 'Put back'} ${item.quantity} × ${item.sku}`} bottom={[item.name, item.batch, `was in ${item.bin}`].filter(Boolean).join(', ')} />
+      {isReturn && <ImageField label="Photo of the item" folder="" value={photo} onChange={setPhoto} upload={uploadPhoto} />}
+      <ScanForm busy={busy} submit={isReturn ? 'Save the grade' : 'Put back'} isReady={bin !== '' && (!isReturn || (grade !== '' && photo !== ''))} onSubmit={send}>
+        {isReturn ? <Field label="How is it?"><select className={box} value={grade} onChange={(e) => setGrade(e.target.value as Grade)}><option value="">Choose</option>{grades.map((one) => <option key={one} value={one}>{gradeNames[one]}</option>)}</select></Field>
+          : <Field label="State"><select className={box} value={state} onChange={(e) => setState(e.target.value as StockState)}><option value="good">Good</option><option value="damaged">Damaged</option></select></Field>}
         <div className="w-28"><Field label="Quantity"><input type="number" min={1} max={item.quantity} className={box} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field></div>
-        <Field label="State"><select className={box} value={state} onChange={(e) => setState(e.target.value as StockState)}><option value="good">Good</option><option value="damaged">Damaged</option></select></Field>
+        <Field label="Bin"><input className={box} value={bin} onChange={(e) => setBin(e.target.value.toUpperCase())} /></Field>
+        {isReturn && <Field label="Note"><input className={box} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
       </ScanForm>
       <ActionError error={error} />
     </div>
@@ -470,6 +470,7 @@ function LoadWindow({ dispatch, waiting, warehouse, onChange, onClose }: Warehou
           </ScanForm>
         </Panel>
       )}
+      {dispatch.parcels.length > 0 && <button type="button" className={plainButton} onClick={() => downloadCsv(`dispatch-${dispatch.code}`, ['Order', 'Parcel', 'Carrier', 'City', 'Handed over'], dispatch.parcels.map(({ code: parcel, externalId, city }) => [externalId, parcel, dispatch.carrier, city, dispatch.handedAt ?? '']))}><Download className="size-4" /> Download the list</button>}
       {dispatch.handedAt && <Line label="Handed over">{dateTime(dispatch.handedAt)} to {dispatch.handedTo}{dispatch.seal && `, seal ${dispatch.seal}`}</Line>}
     </Window>
   )

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { reasonNames, stateNames, type MovementDto } from '@shared/contracts/warehousing'
+import { reasonNames, stateNames, type ContractDto, type MovementDto, type ZoneKind } from '@shared/contracts/warehousing'
+import { photoUrl } from '../../shell/session'
 import { dateTime, Two } from '../../admin/kit'
 import { ActionError, box, Cell, Field, Pill, SearchBox, TableCard, Toolbar, useAction, usePager, Window, type Head, type Tone } from '../../admin/look'
 
@@ -11,6 +12,24 @@ export const day = (value: string | null) => (value ? new Date(`${value}T00:00:0
 /** Today in India, for a date field. */
 export const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
 export const kilos = (grams: number) => `${(grams / 1000).toLocaleString('en-IN')} kg`
+
+/** What is rented by the day: pallet places, whole racks, or one closed space. */
+const rented = { rack: ['rack', 'racks'], space: ['space', 'spaces'], storage: ['pallet place', 'pallet places'] } as const
+export const unitsOf = ({ kind, units }: Pick<ContractDto, 'kind' | 'units'>) => `${units} ${rented[kind][units === 1 ? 0 : 1]}`
+export const unitName = (kind: ZoneKind, isMany = true) => rented[kind][isMany ? 1 : 0]
+
+/** "4.5" degrees → 45 tenths, and back. Empty is null: not set. */
+export const toTenths = (value: string) => (value.trim() === '' ? null : Math.round(Number(value) * 10))
+export const fromTenths = (tenths: number | null | undefined) => (tenths === null || tenths === undefined ? '' : String(tenths / 10))
+
+/** Photos in a row. A click opens the whole picture. */
+export const Shots = ({ paths, name }: { paths: string[]; name: string }) =>
+  paths.length ? <div className="flex flex-wrap gap-3">{paths.map((path) => <a key={path} href={photoUrl(path)} target="_blank" rel="noreferrer"><img src={photoUrl(path)} alt={name} className="size-24 rounded-xl border border-slate-200 object-cover" /></a>)}</div> : null
+
+/** How far something is, as a bar. */
+export const Bar = ({ value, of, tone = 'bg-emerald-600' }: { value: number; of: number; tone?: string }) => (
+  <div role="progressbar" aria-valuenow={value} aria-valuemax={of} className="h-2 w-full min-w-24 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${tone}`} style={{ width: `${of ? Math.min(100, (value / of) * 100) : 0}%` }} /></div>
+)
 
 type State = keyof typeof stateNames
 const tones: Partial<Record<State, Tone>> = {

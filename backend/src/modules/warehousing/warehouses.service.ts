@@ -1,9 +1,9 @@
 import type {
-  AdminWarehouseDto, BinDto, BinsInput, GoodsType, MeDto, OwnWarehouseInput, Role, SellerDto, SellerInput, SpaceDto, WarehouseDto, WarehouseInput, ZoneDto, ZoneInput,
+  AdminWarehouseDto, BinDto, BinsInput, GoodsType, MeDto, OwnWarehouseInput, Role, SellerDto, SellerInput, SpaceDto, WarehouseDto, WarehouseInput, ZoneDto, ZoneInput, ZoneKind,
 } from '@contracts/warehousing'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
-import type { Warehouse, WarehouseSeller } from '@/generated/prisma/client'
+import type { Warehouse, WarehouseSeller, WarehouseZone } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dayOf, today, type Tx } from './common'
 import { unitsTaken, type Reserved } from './rules'
@@ -78,11 +78,15 @@ export async function reservedIn(client: Tx, zoneIds: readonly string[], except?
 }
 export const lockZone = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM warehouse_zones WHERE id = ${id}::uuid FOR UPDATE`
 
+type Place = Pick<WarehouseZone, 'kind' | 'minTenths' | 'maxTenths' | 'areaSqft' | 'heightFt' | 'docks' | 'photos' | 'rules' | 'accessHours'>
+/** What a seller reads about the place itself. */
+const placeOf = ({ kind, minTenths, maxTenths, areaSqft, heightFt, docks, photos, rules, accessHours }: Place) => ({ kind: kind as ZoneKind, minTenths, maxTenths, areaSqft, heightFt, docks, photos, rules, accessHours })
+
 export async function zones(warehouseId: string): Promise<ZoneDto[]> {
   const rows = await db.warehouseZone.findMany({ where: { warehouseId }, include: { bins: true }, orderBy: { createdAt: 'asc' } })
   const reserved = await reservedIn(db, rows.map(({ id }) => id))
-  return rows.map(({ id, code, name, units, goods, ratePaise, isActive, bins }) => ({
-    id, code, name, units, goods: goods as ZoneDto['goods'], ratePaise, isActive, bins: bins.length, unitsFree: units - unitsTaken(reserved.filter(({ zoneId }) => zoneId === id), today(), null),
+  return rows.map(({ id, code, name, units, goods, ratePaise, isActive, bins, sensorKeyHash, ...row }) => ({
+    id, code, name, units, goods: goods as ZoneDto['goods'], ratePaise, isActive, ...placeOf(row), hasSensor: sensorKeyHash !== null, bins: bins.length, unitsFree: units - unitsTaken(reserved.filter(({ zoneId }) => zoneId === id), today(), null),
   }))
 }
 
@@ -94,7 +98,9 @@ export async function saveZone(warehouseId: string, id: string | null, input: Zo
   } else {
     await db.$transaction(async (tx) => {
       await lockZone(tx, id)
-      if (!(await tx.warehouseZone.findFirst({ where: { id, warehouseId } }))) throw ApiError.notFound('Zone')
+      const before = await tx.warehouseZone.findFirst({ where: { id, warehouseId } })
+      if (!before) throw ApiError.notFound('Zone')
+      if (before.kind !== input.kind && (await reservedIn(tx, [id])).length) throw ApiError.validation({ kind: 'This cannot change while a contract uses the zone.' })
       const used = unitsTaken(await reservedIn(tx, [id]), today(), null)
       if (input.units < used) throw ApiError.validation({ units: `${used} places are already promised to sellers.` })
       await tx.warehouseZone.update({ where: { id }, data: input })
@@ -132,17 +138,19 @@ export async function setBin(warehouseId: string, id: string, isActive: boolean)
   return bins(warehouseId)
 }
 
-/** Where a seller can store goods. */
+/** Where a seller can store goods, or rent space. A rented place is not listed as long as it is taken. */
 export async function spaces(): Promise<SpaceDto[]> {
   const rows = await db.warehouse.findMany({ where: { approvalStatus: 'approved', isActive: true }, include: { zones: { where: { isActive: true } } }, orderBy: { createdAt: 'asc' }, take: 300 })
   const reserved = await reservedIn(db, rows.flatMap((row) => row.zones.map(({ id }) => id)))
-  return rows.filter((row) => row.zones.length).map((row) => {
+  const places = rows.map((row) => {
     const { id, name, about, addressLine, city, state, pincode, isOurs } = base(row)
     return {
       warehouse: { id, name, about, addressLine, city, state, pincode, isOurs },
-      zones: row.zones.map((zone) => ({ id: zone.id, name: zone.name, goods: zone.goods as GoodsType[], ratePaise: zone.ratePaise, unitsFree: zone.units - unitsTaken(reserved.filter(({ zoneId }) => zoneId === zone.id), today(), null) })),
+      zones: row.zones.map((zone) => ({ id: zone.id, name: zone.name, goods: zone.goods as GoodsType[], ratePaise: zone.ratePaise, ...placeOf(zone), unitsFree: zone.units - unitsTaken(reserved.filter(({ zoneId }) => zoneId === zone.id), today(), null) }))
+        .filter(({ kind, unitsFree }) => kind === 'storage' || unitsFree > 0),
     }
   })
+  return places.filter(({ zones }) => zones.length)
 }
 
 /* ---------- Admin ---------- */

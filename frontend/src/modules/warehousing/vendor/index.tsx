@@ -1,20 +1,24 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { z } from 'zod'
-import { Boxes, Building2, ClipboardList, FileText, Grid2x2, House, MapPin, PackageCheck, PackageOpen, ScanBarcode, Truck, Users } from 'lucide-react'
+import { Boxes, Building2, ClipboardCheck, ClipboardList, FileText, Gift, Grid2x2, House, LayoutGrid, MapPin, PackageCheck, PackageOpen, Receipt, Route as RouteIcon, ScanBarcode, Snowflake, Truck, Undo2, Users } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { AccountDto } from '@shared/contracts/accounts'
-import { can, meSchema, roleNames, type MeDto, type Permission, type WarehouseDto } from '@shared/contracts/warehousing'
+import { can, invoiceDetailSchema, invoiceSchema, meSchema, roleNames, type MeDto, type Permission, type WarehouseDto } from '@shared/contracts/warehousing'
 import { ActionError, button, Panel, plainButton, smallControl, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { VendorLayout, type VendorPage } from '../../../vendor/VendorLayout'
-import { partnerApi, post } from './api'
+import { InvoiceList } from '../Invoices'
+import { partnerApi, post, useWarehouseApi } from './api'
 import { ArrivalsPage, DispatchPage, PickingPage, WarehouseOrdersPage } from './Floor'
+import { JobsPage, LoadsPage } from './Loads'
 import { BoardPage, WarehouseContractsPage, WarehouseStockPage } from './Office'
 import { ContractsPage, SellerForm, SpacesPage } from './Seller'
 import { ProductsPage, SellerArrivalsPage, SellerStockPage } from './SellerGoods'
 import { SellerOrdersPage } from './SellerOrders'
+import { SellerColdPage, SellerCountsPage, SellerInvoicesPage, SellerJobsPage, SellerLoadsPage, SellerReturnsPage } from './SellerWork'
 import { PlacesPage, StaffPage, WarehouseForm } from './Setup'
+import { ColdPage, CountsPage, ReturnsPage, ShelvesPage } from './Work'
 
 const base = '/vendor/warehousing'
 const sellerBase = `${base}/seller`
@@ -23,12 +27,14 @@ const fetchMe = () => partnerApi('/me', meSchema)
 
 type Entry = [path: string, label: string, icon: VendorPage['icon'], needs?: Permission]
 const sellerPages: Entry[] = [
-  ['', 'Products', Boxes], ['orders', 'Orders', ClipboardList], ['arrivals', 'Send goods', PackageOpen], ['stock', 'Stock and movements', Grid2x2], ['spaces', 'Find space', MapPin], ['contracts', 'Contracts', FileText], ['business', 'Your business', Building2],
+  ['', 'Products', Boxes], ['orders', 'Orders', ClipboardList], ['arrivals', 'Send goods', PackageOpen], ['stock', 'Stock and movements', Grid2x2], ['returns', 'Returns', Undo2], ['loads', 'Move and collect', RouteIcon], ['jobs', 'Packing jobs', Gift], ['counts', 'Stock counts', ClipboardCheck], ['cold', 'Cold rooms', Snowflake],
+  ['spaces', 'Find space', MapPin], ['contracts', 'Contracts', FileText], ['invoices', 'Invoices', Receipt], ['business', 'Your business', Building2],
 ]
 const setupPages: Entry[] = [['places', 'Zones and bins', Grid2x2, 'view'], ['staff', 'Staff', Users, 'manage'], ['details', 'Warehouse details', Building2, 'view']]
 const warehousePages: Entry[] = [
   ['', 'What waits', House, 'view'], ['arrivals', 'Arrivals', PackageOpen, 'floor'], ['orders', 'Orders', ClipboardList, 'view'], ['picking', 'Pick and pack', ScanBarcode, 'floor'], ['dispatch', 'Dispatch', Truck, 'dispatch'], ['stock', 'Stock', Boxes, 'view'],
-  ['contracts', 'Contracts', FileText, 'manage'], ...setupPages,
+  ['returns', 'Returns', Undo2, 'floor'], ['loads', 'Transfers', RouteIcon, 'floor'], ['jobs', 'Packing jobs', Gift, 'floor'], ['counts', 'Stock counts', ClipboardCheck, 'floor'], ['shelves', 'Pick shelves', LayoutGrid, 'floor'], ['cold', 'Cold rooms', Snowflake, 'view'],
+  ['contracts', 'Contracts', FileText, 'manage'], ['invoices', 'Invoices', Receipt, 'manage'], ...setupPages,
 ]
 const linksOf = (root: string, entries: Entry[]): VendorPage[] => entries.map(([path, label, icon]) => ({ to: path ? `${root}/${path}` : root, label, icon }))
 
@@ -109,6 +115,12 @@ function SellerPages({ account, me, onSaved }: { account: AccountDto; me: MeDto;
       <Route path="stock" element={<SellerStockPage />} />
       <Route path="spaces" element={<SpacesPage onAsked={() => void navigate(`${sellerBase}/contracts`)} />} />
       <Route path="contracts" element={<ContractsPage account={account} />} />
+      <Route path="returns" element={<SellerReturnsPage />} />
+      <Route path="loads" element={<SellerLoadsPage />} />
+      <Route path="jobs" element={<SellerJobsPage />} />
+      <Route path="counts" element={<SellerCountsPage />} />
+      <Route path="cold" element={<SellerColdPage />} />
+      <Route path="invoices" element={<SellerInvoicesPage account={account} />} />
       <Route path="business" element={<SellerForm account={account} seller={me.seller} onSaved={onSaved} />} />
       <Route path="*" element={<Navigate to={sellerBase} replace />} />
     </Routes>
@@ -126,6 +138,8 @@ function WarehousePages({ warehouse, account, onSaved }: { warehouse: WarehouseD
         {isApproved && [
           page('arrivals', 'floor', <ArrivalsPage warehouse={warehouse} />), page('orders', 'view', <WarehouseOrdersPage warehouse={warehouse} />), page('picking', 'floor', <PickingPage warehouse={warehouse} />),
           page('dispatch', 'dispatch', <DispatchPage warehouse={warehouse} />), page('stock', 'view', <WarehouseStockPage warehouse={warehouse} />), page('contracts', 'manage', <WarehouseContractsPage warehouse={warehouse} />),
+          page('returns', 'floor', <ReturnsPage warehouse={warehouse} />), page('loads', 'floor', <LoadsPage warehouse={warehouse} />), page('jobs', 'floor', <JobsPage warehouse={warehouse} />), page('counts', 'floor', <CountsPage warehouse={warehouse} />),
+          page('shelves', 'floor', <ShelvesPage warehouse={warehouse} />), page('cold', 'view', <ColdPage warehouse={warehouse} />), page('invoices', 'manage', <WarehouseInvoicesPage warehouse={warehouse} />),
         ]}
         {page('places', 'view', <PlacesPage warehouse={warehouse} />)}
         {page('staff', 'manage', <StaffPage warehouse={warehouse} />)}
@@ -134,6 +148,13 @@ function WarehousePages({ warehouse, account, onSaved }: { warehouse: WarehouseD
       </Routes>
     </div>
   )
+}
+
+function WarehouseInvoicesPage({ warehouse }: { warehouse: WarehouseDto }) {
+  const api = useWarehouseApi(warehouse.id)
+  const load = useCallback(() => api('/invoices', z.array(invoiceSchema)), [api])
+  const loadOne = useCallback((id: string) => api(`/invoices/${id}`, invoiceDetailSchema), [api])
+  return <InvoiceList load={load} loadOne={loadOne} note="Made by itself when a month is over, from the work that was done. A paid invoice is on your balance." />
 }
 
 /** Not open yet: it waits for an admin, or was refused with a reason. */

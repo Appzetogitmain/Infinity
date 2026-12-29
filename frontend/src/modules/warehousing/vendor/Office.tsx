@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
+import { ClipboardCheck, ClipboardList, Gift, LayoutGrid, Mail, PackageCheck, PackageOpen, PackagePlus, PackageSearch, PauseCircle, Route as RouteIcon, ScanBarcode, TriangleAlert, Truck, Undo2, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
-  boardSchema, can, contractSchema, countTaskSchema, endContractSchema, movementSchema, quoteInputSchema, stockSchema, usageSchema, type BoardDto, type ContractDto, type CountTaskDto, type Permission, type StockDto,
+  boardSchema, can, conditionNames, conditions, contractSchema, countTaskSchema, endContractSchema, movementSchema, quoteInputSchema, reportInputSchema, stockSchema, usageSchema, type BoardDto, type ContractDto, type CountTaskDto, type Permission, type ReportInput, type StockDto,
 } from '@shared/contracts/warehousing'
-import { ActionError, box, button, card, Field, PillTabs, smallButton, useAction, Window } from '../../../admin/look'
+import { ActionError, box, button, card, Field, PillTabs, smallButton, tones, useAction, Window, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { AskWindow, dateTime, day, History, inForm, List, MovementList, rupees, StatusPill, toPaise, Two } from '../parts'
+import { AskWindow, dateTime, day, History, inForm, List, MovementList, rupees, StatusPill, toPaise, Two, unitsOf } from '../parts'
 import { post, useScanId, useWarehouseApi } from './api'
 import { read } from './forms'
-import { ContractLines, UsageTable } from './Seller'
+import { ContractLines, UsageTable, VisitForm } from './Seller'
 import { batchCell, stateCell, stockWords } from './SellerGoods'
 import type { WarehouseProps } from './Setup'
 
 /** The desk of the warehouse manager: what waits, contracts, and stock. */
 
-const tiles: [keyof BoardDto, label: string, page: string, needs: Permission][] = [
-  ['enquiries', 'Enquiries to answer', 'contracts', 'manage'], ['arrivals', 'Arrivals to count', 'arrivals', 'floor'], ['toPutAway', 'Arrivals to put away', 'arrivals', 'floor'], ['onHold', 'Orders on hold', 'orders', 'view'],
-  ['toPick', 'Orders to pick', 'picking', 'floor'], ['toPack', 'Orders being picked', 'picking', 'floor'], ['toDispatch', 'Orders to hand over', 'dispatch', 'dispatch'], ['toPutBack', 'Orders to put back', 'orders', 'floor'], ['toCount', 'Bins to count', 'stock', 'floor'],
+type Tile = [key: keyof BoardDto, label: string, page: string, needs: Permission, icon: LucideIcon, tone: Tone]
+const floor: Tile[] = [
+  ['enquiries', 'Enquiries to answer', 'contracts', 'manage', Mail, 'violet'], ['arrivals', 'Arrivals to count', 'arrivals', 'floor', PackageOpen, 'blue'], ['toPutAway', 'Arrivals to put away', 'arrivals', 'floor', PackagePlus, 'blue'], ['onHold', 'Orders on hold', 'orders', 'view', PauseCircle, 'red'],
+  ['toPick', 'Orders to pick', 'picking', 'floor', ScanBarcode, 'amber'], ['toPack', 'Orders being picked', 'picking', 'floor', PackageCheck, 'amber'], ['toDispatch', 'Orders to hand over', 'dispatch', 'dispatch', Truck, 'green'], ['toCount', 'Bins to count', 'stock', 'floor', ClipboardList, 'amber'],
+]
+const side: Tile[] = [
+  ['toPutBack', 'Orders that came back', 'orders', 'floor', Undo2, 'amber'], ['returns', 'Returned items to finish', 'returns', 'floor', PackageSearch, 'amber'], ['loads', 'Vehicles to load or unload', 'loads', 'floor', RouteIcon, 'blue'],
+  ['counts', 'Stock counts', 'counts', 'floor', ClipboardCheck, 'amber'], ['jobs', 'Packing jobs', 'jobs', 'floor', Gift, 'violet'], ['refills', 'Shelves to fill up', 'shelves', 'floor', LayoutGrid, 'green'],
 ]
 export function BoardPage({ warehouse }: WarehouseProps) {
   const api = useWarehouseApi(warehouse.id)
@@ -30,19 +36,42 @@ export function BoardPage({ warehouse }: WarehouseProps) {
   }, [reload])
   return (
     <LoadState {...state}>
-      {(board) => (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {tiles.filter(([, , , needs]) => can(warehouse.role, needs)).map(([key, label, page]) => (
-            <Link key={key} to={page} className={`${card} flex items-center justify-between p-5 hover:border-slate-400`}>
-              <span className="text-sm font-medium text-slate-600">{label}</span>
-              <span className={`text-2xl font-bold ${board[key] ? 'text-slate-900' : 'text-slate-300'}`}>{board[key]}</span>
-            </Link>
-          ))}
-        </div>
-      )}
+      {(board) => {
+        const mine = (tiles: Tile[]) => tiles.filter(([, , , needs]) => can(warehouse.role, needs))
+        const waiting = [...mine(floor), ...mine(side)].reduce((sum, [key]) => sum + board[key], 0)
+        return (
+          <div className="space-y-6">
+            <section className="rounded-2xl bg-slate-900 p-6 text-white">
+              <p className="text-sm text-slate-300">{warehouse.name}, {warehouse.city}</p>
+              <h2 className="mt-1 text-2xl font-bold">{waiting ? `${waiting} ${waiting === 1 ? 'job waits' : 'jobs wait'} for you` : 'All work is done'}</h2>
+              <p className="mt-1 text-sm text-slate-300">{waiting ? 'Choose a card to start. The numbers are new every half minute.' : 'New orders and arrivals show up here by themselves.'}</p>
+            </section>
+            {board.alarms > 0 && (
+              <Link to="cold" className="flex items-center gap-4 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-700 hover:border-rose-400">
+                <TriangleAlert className="size-6 shrink-0" /><span><b className="block">{board.alarms === 1 ? 'A cold room needs you' : `${board.alarms} alarms in the cold rooms`}</b><span className="text-sm">Goods can spoil. Look at it now.</span></span>
+              </Link>
+            )}
+            <Tiles title="On the floor" tiles={mine(floor)} board={board} />
+            <Tiles title="Also in the building" tiles={mine(side)} board={board} />
+          </div>
+        )
+      }}
     </LoadState>
   )
 }
+const Tiles = ({ title, tiles, board }: { title: string; tiles: Tile[]; board: BoardDto }) => tiles.length > 0 && (
+  <section className="space-y-3">
+    <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {tiles.map(([key, label, page, , Icon, tone]) => (
+        <Link key={key} to={page} className={`${card} flex items-start justify-between gap-3 p-5 transition hover:-translate-y-0.5 hover:border-slate-400`}>
+          <span><span className={`block text-3xl font-bold ${board[key] ? 'text-slate-900' : 'text-slate-300'}`}>{board[key]}</span><span className="mt-1 block text-sm font-medium text-slate-600">{label}</span></span>
+          <span className={`rounded-xl border p-2.5 ${tones[board[key] ? tone : 'grey']}`}><Icon className="size-5" /></span>
+        </Link>
+      ))}
+    </div>
+  </section>
+)
 
 /* ---------- Contracts ---------- */
 
@@ -59,8 +88,8 @@ export function WarehouseContractsPage({ warehouse }: WarehouseProps) {
             <List
               rows={rows} label="Seller or goods" empty="No enquiries yet" words={(row) => `${row.seller.businessName} ${row.goods}`} columns={['Seller', 'Goods', 'Space', 'Time', 'Status', '']}
               cells={(row) => [
-                <Two top={row.seller.businessName} bottom={`${row.seller.contactName}, +91 ${row.seller.phone}`} />, row.goods, <Two top={`${row.units} pallet places`} bottom={row.zoneName} />, `${day(row.startDay)} – ${day(row.endDay) || 'until notice'}`,
-                <div className="space-y-1"><StatusPill value={row.status} />{row.duePaise > 0 && <p className="text-xs text-slate-500">Accepted, waits for the deposit</p>}</div>, <button type="button" className={smallButton} onClick={() => setOpenId(row.id)}>{row.status === 'enquiry' ? 'Quote' : 'Open'}</button>,
+                <Two top={row.seller.businessName} bottom={`${row.seller.contactName}, +91 ${row.seller.phone}`} />, row.goods, <Two top={unitsOf(row)} bottom={row.zoneName} />, `${day(row.startDay)} – ${day(row.endDay) || 'until notice'}`,
+                <div className="space-y-1"><StatusPill value={row.status} />{row.duePaise > 0 && <p className="text-xs text-slate-500">{row.status === 'quoted' ? 'Accepted, waits for the deposit' : `${rupees(row.duePaise)} not paid yet`}</p>}</div>, <button type="button" className={smallButton} onClick={() => setOpenId(row.id)}>{row.status === 'enquiry' ? 'Quote' : 'Open'}</button>,
               ]}
             />
             {open && <ManageContract key={`${open.id}${open.status}`} warehouse={warehouse} contract={open} onChanged={state.reload} onClose={() => setOpenId(undefined)} />}
@@ -82,9 +111,11 @@ function ManageContract({ warehouse, contract, onChanged, onClose }: WarehousePr
   const { run, busy, error } = useAction()
   const [asking, setAsking] = useState<Asking>()
   const [isEnding, setEnding] = useState(false)
+  const [reporting, setReporting] = useState<'entry' | 'exit'>()
   const at = `/contracts/${contract.id}`
   const { status } = contract
   if (status === 'enquiry' && !asking) return <QuoteWindow warehouse={warehouse} contract={contract} onClose={onClose} onDecline={() => setAsking(asks.decline)} onDone={onChanged} />
+  if (reporting) return <ReportWindow warehouse={warehouse} contract={contract} when={reporting} onClose={() => setReporting(undefined)} onDone={onChanged} />
   if (isEnding) return <EndWindow warehouse={warehouse} contract={contract} onClose={() => setEnding(false)} onDone={onChanged} />
   if (asking) return <AskWindow title={asking.title} note={asking.note} submit={asking.title} onClose={() => setAsking(undefined)} onSend={async (reason) => { await api(`${at}/${asking.path}`, contractSchema, post({ reason })); await onChanged() }} />
   const ask = (path: Asking['path']) => <button type="button" className={smallButton} onClick={() => setAsking(asks[path])}>{asks[path].title}</button>
@@ -93,12 +124,15 @@ function ManageContract({ warehouse, contract, onChanged, onClose }: WarehousePr
       <StatusPill value={status} />
       {status === 'quoted' && contract.quoteUntil && <p className="text-slate-600">{contract.isAccepted ? 'The seller agreed and still has to pay the deposit.' : 'Waiting for the seller.'} The space is kept until {dateTime(contract.quoteUntil)}.</p>}
       <ContractLines contract={contract} />
+      {contract.kind !== 'storage' && status === 'quoted' && <VisitAnswer warehouse={warehouse} contract={contract} onDone={onChanged} />}
       <ActionError error={error} />
       <div className="flex flex-wrap gap-3">
         {status === 'quoted' && ask('decline')}
         {status === 'active' && ask('suspend')}
         {status === 'suspended' && <button type="button" className={smallButton} disabled={busy} onClick={() => void run(async () => { await api(`${at}/resume`, contractSchema, post()); await onChanged() })}>Continue this contract</button>}
         {(status === 'active' || status === 'suspended') && ask('notice')}
+        {contract.kind !== 'storage' && ['active', 'suspended', 'notice_given'].includes(status) && !contract.entryReport && <button type="button" className={smallButton} onClick={() => setReporting('entry')}>Write the condition at the start</button>}
+        {contract.entryReport && status === 'notice_given' && !contract.exitReport && <button type="button" className={smallButton} onClick={() => setReporting('exit')}>Write the condition at the end</button>}
         {status === 'notice_given' && <button type="button" className={button} onClick={() => setEnding(true)}>Close and give the deposit back</button>}
       </div>
       <h3 className="font-bold">History</h3>
@@ -108,7 +142,45 @@ function ManageContract({ warehouse, contract, onChanged, onClose }: WarehousePr
   )
 }
 
-const quoteFields = [['storagePaise', 'Storage, for a place and day'], ['handlingPaise', 'Handling, for each unit received'], ['orderPaise', 'Each order, with one item'], ['itemPaise', 'Each further item'], ['depositPaise', 'Deposit']] as const
+/** Agrees to the time the seller asked for, or names another one. */
+function VisitAnswer({ warehouse, contract, onDone }: WarehouseProps & { contract: ContractDto; onDone: () => Promise<unknown> }) {
+  const api = useWarehouseApi(warehouse.id)
+  const { run, busy, error } = useAction()
+  const send = (at: string) => run(async () => { await api(`/contracts/${contract.id}/visit`, contractSchema, post({ at })); await onDone() })
+  return (
+    <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4">
+      {contract.visitAt && !contract.isVisitSet && <div className="flex flex-wrap items-center justify-between gap-3"><p>The seller wants to come on <b>{dateTime(contract.visitAt)}</b>.</p><button type="button" className={button} disabled={busy} onClick={() => void send(contract.visitAt!)}>That is fine</button></div>}
+      <VisitForm label="Set this time" onSend={send} />
+      <ActionError error={error} />
+    </div>
+  )
+}
+
+/** The condition of a rented space, item by item. At the end the same items are looked at again. */
+function ReportWindow({ warehouse, contract, when, onClose, onDone }: WarehouseProps & { contract: ContractDto; when: 'entry' | 'exit'; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const api = useWarehouseApi(warehouse.id)
+  const { run, busy, error } = useAction()
+  const [items, setItems] = useState<ReportInput['items']>(() => contract.entryReport?.map((one) => ({ ...one, note: '' })) ?? ['Floor', 'Walls', 'Shutter and locks', 'Lights'].map((item) => ({ item, condition: 'good' as const, note: '' })))
+  const set = (index: number, change: Partial<ReportInput['items'][number]>) => setItems((now) => now.map((one, i) => (i === index ? { ...one, ...change } : one)))
+  const save = async () => {
+    if (await run(async () => { await api(`/contracts/${contract.id}/report`, contractSchema, post(read(reportInputSchema, { when, items }))); await onDone() })) onClose()
+  }
+  return (
+    <Window wide title={when === 'entry' ? 'Condition at the start' : 'Condition at the end'} note={`${contract.zoneName}, ${contract.seller.businessName}. Look at it together. Both sides can read it, and it cannot be changed later.`} onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : 'Save'} isBlocked={busy}>
+      {items.map(({ item, condition, note }, index) => (
+        <div key={index} className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_3fr]">
+          <Field label="Item"><input className={box} disabled={when === 'exit'} value={item} onChange={(e) => set(index, { item: e.target.value })} /></Field>
+          <Field label="Condition"><select className={box} value={condition} onChange={(e) => set(index, { condition: e.target.value as typeof condition })}>{conditions.map((one) => <option key={one} value={one}>{conditionNames[one]}</option>)}</select></Field>
+          <Field label="Note"><input className={box} maxLength={300} value={note} onChange={(e) => set(index, { note: e.target.value })} /></Field>
+        </div>
+      ))}
+      {when === 'entry' && <button type="button" className={smallButton} onClick={() => setItems([...items, { item: '', condition: 'good', note: '' }])}>One more item</button>}
+      <ActionError error={error} />
+    </Window>
+  )
+}
+
+const quoteFields = [['storagePaise', 'Each place, rack or space and day'], ['handlingPaise', 'Handling, for each unit received'], ['orderPaise', 'Each order, with one item'], ['itemPaise', 'Each further item'], ['depositPaise', 'Deposit']] as const
 function QuoteWindow({ warehouse, contract, onClose, onDecline, onDone }: WarehouseProps & { contract: ContractDto; onClose: () => void; onDecline: () => void; onDone: () => Promise<unknown> }) {
   const api = useWarehouseApi(warehouse.id)
   const { run, busy, error } = useAction()
@@ -122,6 +194,7 @@ function QuoteWindow({ warehouse, contract, onClose, onDecline, onDone }: Wareho
   return (
     <Window wide title={`Quote for ${contract.seller.businessName}`} note={`${contract.seller.contactName} · +91 ${contract.seller.phone}`} onClose={onClose} onSubmit={() => void send()} submit={busy ? 'Sending…' : 'Send quote'} isBlocked={busy}>
       <ContractLines contract={contract} />
+      {contract.kind !== 'storage' && <VisitAnswer warehouse={warehouse} contract={contract} onDone={onDone} />}
       <div className="grid gap-4 sm:grid-cols-3">
         {quoteFields.map(([name, label]) => <Field key={name} label={`${label}, ₹`}><input type="number" min={0} step="0.01" className={box} value={amounts[name]} onChange={(e) => setAmounts({ ...amounts, [name]: e.target.value })} /></Field>)}
         <Field label="Notice, in days"><input type="number" min={0} max={365} className={box} value={noticeDays} onChange={(e) => setNotice(e.target.value)} /></Field>

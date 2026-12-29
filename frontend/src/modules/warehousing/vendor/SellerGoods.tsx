@@ -8,7 +8,7 @@ import { ActionError, AddButton, box, button, Field, IconButton, Pill, PillTabs,
 import { LoadState } from '../../../shell/Page'
 import { photoUrl } from '../../../shell/session'
 import { useLoad } from '../../../shell/useLoad'
-import { AskWindow, dateTime, day, History, Line, List, MovementList, StatusPill, Two } from '../parts'
+import { AskWindow, dateTime, day, fromTenths, History, Line, List, MovementList, StatusPill, toTenths, Two } from '../parts'
 import { post, sellerApi } from './api'
 import { read } from './forms'
 
@@ -31,9 +31,9 @@ export function ProductsPage() {
             <List
               rows={products} label="SKU, name or barcode" empty="Add the products you want to store" words={(row) => `${row.sku} ${row.name} ${row.barcode}`} tools={<AddButton label="Add product" onClick={() => setEditing('new')} />}
               note="Available is what is on hand, less what is reserved for orders, less what is damaged, blocked or expired."
-              columns={['Product', 'Kind', 'On hand', 'Reserved', 'Blocked', 'Available', '']}
+              columns={['Product', 'Kind', 'On hand', 'Reserved', 'Blocked', 'On the road', 'Available', '']}
               cells={(row) => [
-                <Two top={row.sku} bottom={row.name} />, goodsNames[row.goodsType], row.onHand, row.reserved, row.blocked,
+                <Two top={row.sku} bottom={row.name} />, goodsNames[row.goodsType], row.onHand, row.reserved, row.blocked, row.inTransit,
                 <div className="flex items-center gap-2"><b>{row.available}</b>{row.isLow && <Pill tone="red">Low</Pill>}{!row.isActive && <Pill>Off</Pill>}</div>, <IconButton icon={Pencil} label={`Change ${row.sku}`} onClick={() => setEditing(row)} />,
               ]}
             />
@@ -47,10 +47,11 @@ export function ProductsPage() {
 
 function ProductWindow({ product, onClose, onSaved }: { product?: ProductDto; onClose: () => void; onSaved: (products: ProductDto[]) => void }) {
   const { run, busy, error } = useAction()
-  const [values, setValues] = useState<ProductInput>(product ?? { sku: '', name: '', barcode: '', goodsType: 'general', hasExpiry: false, unitGrams: 0, lowStockAt: 0, isActive: true })
+  const [values, setValues] = useState<ProductInput>(product ?? { sku: '', name: '', barcode: '', goodsType: 'general', hasExpiry: false, unitGrams: 0, lowStockAt: 0, isActive: true, isHygiene: false, safetyStock: 0, maxTenths: null })
+  const [warmest, setWarmest] = useState(fromTenths(product?.maxTenths))
   const set = (change: Partial<ProductInput>) => setValues((now) => ({ ...now, ...change }))
   const save = async () => {
-    const isDone = await run(async () => onSaved(await sellerApi(product ? `/products/${product.id}` : '/products', z.array(productSchema), { method: product ? 'PUT' : 'POST', body: read(productInputSchema, values) })))
+    const isDone = await run(async () => onSaved(await sellerApi(product ? `/products/${product.id}` : '/products', z.array(productSchema), { method: product ? 'PUT' : 'POST', body: read(productInputSchema, { ...values, maxTenths: toTenths(warmest) }) })))
     if (isDone) onClose()
   }
   return (
@@ -62,8 +63,11 @@ function ProductWindow({ product, onClose, onSaved }: { product?: ProductDto; on
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Weight of one, in grams" note="Used to check parcels. 0: not known."><input type="number" min={0} className={box} value={values.unitGrams} onChange={(e) => set({ unitGrams: Number(e.target.value) })} /></Field>
         <Field label="Low stock at" note="0: no mark."><input type="number" min={0} className={box} value={values.lowStockAt} onChange={(e) => set({ lowStockAt: Number(e.target.value) })} /></Field>
+        <Field label="Keep back from other shops" note={product ? `Offer at most ${product.forChannels} in all shops together.` : 'So two shops never sell the last one.'}><input type="number" min={0} className={box} value={values.safetyStock} onChange={(e) => set({ safetyStock: Number(e.target.value) })} /></Field>
+        <Field label="Must stay below, in °C" note="Only for cold goods. Then only a cold room takes it."><input type="number" step="0.1" className={box} value={warmest} onChange={(e) => setWarmest(e.target.value)} /></Field>
       </div>
       <div className="flex items-center justify-between">It has an expiry date <Switch label="It has an expiry date" on={values.hasExpiry} onChange={(hasExpiry) => set({ hasExpiry })} /></div>
+      <div className="flex items-center justify-between">Hygiene item: a return is never sold again <Switch label="Hygiene item" on={values.isHygiene === true} onChange={(isHygiene) => set({ isHygiene })} /></div>
       <div className="flex items-center justify-between">Active <Switch label="Active" on={values.isActive} onChange={(isActive) => set({ isActive })} /></div>
       <ActionError error={error} />
     </Window>
@@ -105,7 +109,7 @@ export function SellerStockPage() {
 const fetchInbounds = () => sellerApi('/inbounds', z.array(inboundSchema))
 const fetchPlan = async () => {
   const [contracts, products] = await Promise.all([sellerApi('/contracts', z.array(contractSchema)), fetchProducts()])
-  return { contracts: contracts.filter(({ status }) => status === 'active' || status === 'notice_given'), products: products.filter(({ isActive }) => isActive) }
+  return { contracts: contracts.filter(({ status, kind }) => kind === 'storage' && (status === 'active' || status === 'notice_given')), products: products.filter(({ isActive }) => isActive) }
 }
 
 /** Planned beside counted, for both sides. */

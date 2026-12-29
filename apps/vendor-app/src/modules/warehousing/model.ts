@@ -1,6 +1,9 @@
-import type { InboundDto, OrderDto, PickListDto, StockState } from '@shared/contracts/warehousing'
+import type { InboundDto, OrderDto, PickListDto, StockState, ZoneKind } from '@shared/contracts/warehousing'
 
 /** The rules of the Warehousing screens. Nothing here draws or asks the server, so it can be tested on its own. */
+
+/** The web panel, for the work that needs a big screen. */
+export const WEB = 'infinitysuperapp.com/vendor'
 
 /** One scan. It keeps its number, so the server counts it once however often the phone sends it. */
 export type Scan = {
@@ -65,6 +68,16 @@ export const isPacked = (boxes: readonly Box[], lines: OrderDto['lines']) =>
 
 /** "2.5" kg → 2500. 0 when it is no weight. */
 export const toGrams = (kg: string) => (/^\d{1,4}([.,]\d{1,3})?$/.test(kg.trim()) ? Math.round(Number(kg.trim().replace(',', '.')) * 1000) : 0)
+/** What is rented by the day: pallet places, whole racks, or one closed space. */
+const rented = { rack: ['rack', 'racks'], space: ['space', 'spaces'], storage: ['pallet place', 'pallet places'] } as const
+export const unitsOf = (kind: ZoneKind, units: number) => `${units} ${rented[kind][units === 1 ? 0 : 1]}`
+export const unitName = (kind: ZoneKind, isMany = true) => rented[kind][isMany ? 1 : 0]
+/** "4.5" or "-18" degrees → tenths of a degree. Undefined when it is no temperature. */
+export const toTenths = (text: string) => (/^[-−]?\d{1,2}([.,]\d)?$/.test(text.trim()) ? Math.round(Number(text.trim().replace(',', '.').replace('−', '-')) * 10) : undefined)
+/** "49.50" → 4950 paise. Undefined when it is no amount. */
+export const toPaise = (text: string) => (/^\d{1,6}([.,]\d{1,2})?$/.test(text.trim()) ? Math.round(Number(text.trim().replace(',', '.')) * 100) : undefined)
+/** "49.50" rupees and 4950 paise. */
+export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: paise % 100 ? 2 : 0 })}`
 export const toCount = (text: string) => (/^\d{1,7}$/.test(text.trim()) ? Number(text.trim()) : 0)
 /** "31122027" typed as numbers becomes "31-12-2027". */
 export const maskDay = (text: string) => {
@@ -77,4 +90,9 @@ export function toDay(text: string) {
   const iso = `${year}-${month}-${day}`
   return year && !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso ? iso : undefined
 }
+/** "2026-12-29" of today and the days after it, in India. */
+export const dayFromNow = (days: number, now = Date.now()) => new Date(now + 19_800_000 + days * 86_400_000).toISOString().slice(0, 10)
+/** "29 Dec", or "29 Dec, 4:30 pm" for a time. */
+export const niceDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC', year: 'numeric' })
+export const niceTime = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', hour: 'numeric', minute: '2-digit', month: 'short' })
 export const showDay = (iso: string) => iso.split('-').reverse().join('-')

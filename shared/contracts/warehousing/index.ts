@@ -47,25 +47,29 @@ const permissions = {
 export type Permission = keyof typeof permissions
 export const can = (role: Role, permission: Permission) => (permissions[permission] as readonly Role[]).includes(role)
 
-export const movementReasons = ['received', 'moved', 'picked', 'put_back', 'damaged', 'corrected'] as const
+export const movementReasons = ['received', 'moved', 'picked', 'put_back', 'damaged', 'corrected', 'loaded', 'unloaded', 'packed', 'made', 'repaired', 'sent_back', 'disposed'] as const
 export const reasonNames: Record<(typeof movementReasons)[number], string> = {
   received: 'Received', moved: 'Moved', picked: 'Picked', put_back: 'Put back', damaged: 'Marked damaged', corrected: 'Corrected',
+  loaded: 'Loaded on a vehicle', unloaded: 'Received from a warehouse', packed: 'Packed into a set', made: 'Made as a set', repaired: 'Repaired', sent_back: 'Sent back to the seller', disposed: 'Disposed of',
 }
 export const stockStates = ['good', 'damaged'] as const
 export type StockState = (typeof stockStates)[number]
 
 /* ---------- Pieces ---------- */
 
-const text = (max: number, min = 0, problem = 'This is too short.') => z.string().trim().min(min, problem).max(max)
+export const text = (max: number, min = 0, problem = 'This is too short.') => z.string().trim().min(min, problem).max(max)
 export const daySchema = z.iso.date('Enter a day.')
-const phoneSchema = z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.')
+export const phoneSchema = z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.')
 const pincodeSchema = z.string().trim().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit PIN code.')
 const paiseSchema = z.number('Enter an amount.').int().min(0, 'The amount cannot be below zero.').max(1_000_000_000)
-const countSchema = z.number('Enter a number.').int('Enter a whole number.').min(1, 'Enter at least 1.').max(1_000_000)
-const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{0,39}$/, 'Use letters, numbers, dots and dashes only.')
+export const countSchema = z.number('Enter a number.').int('Enter a whole number.').min(1, 'Enter at least 1.').max(1_000_000)
+export const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{0,39}$/, 'Use letters, numbers, dots and dashes only.')
 /** Made by the phone for each scan. A scan that is sent twice counts once. */
-const scanIdSchema = z.uuid()
-const reasonSchema = text(300, 3, 'Enter a reason.')
+export const scanIdSchema = z.uuid()
+export const reasonSchema = text(300, 3, 'Enter a reason.')
+export const binCode = codeSchema
+/** The path of a photo that this module saved. */
+export const goodsPhoto = z.string().startsWith('/files/public/warehousing/')
 export const giveReasonSchema = z.object({ reason: reasonSchema })
 const at = z.iso.datetime()
 const eventSchema = z.object({ status: z.string(), at, reason: z.string() })
@@ -114,15 +118,22 @@ export const staffSchema = staffInputSchema.extend({ id: z.uuid(), status: z.enu
 export type StaffDto = z.infer<typeof staffSchema>
 export const inviteSchema = z.object({ id: z.uuid(), role: z.enum(roles), warehouseName: z.string() })
 
+export const zoneKinds = ['storage', 'space', 'rack'] as const
+export type ZoneKind = (typeof zoneKinds)[number]
+export const zoneKindNames: Record<ZoneKind, string> = { storage: 'Storage with our team', space: 'Space to rent', rack: 'Rack to rent' }
 export const zoneInputSchema = z.object({
   code: codeSchema, name: text(80, 2, 'Enter a name.'),
   /** How many pallet places it has. This is what is rented out. */
   units: countSchema, goods: z.array(z.enum(storableGoods)).min(1, 'Choose the goods this zone accepts.'),
   /** For one pallet place and one day, shown to sellers. A quote can differ. */
   ratePaise: paiseSchema, isActive: z.boolean().default(true),
-})
+  /** "storage" with the work of the warehouse. "space" and "rack" are rented without it. */ kind: z.enum(zoneKinds).default('storage'),
+  /** A cold room keeps this range, in tenths of a degree. Empty: not controlled. */ minTenths: z.number().int().min(-1000).max(1000).nullable().default(null), maxTenths: z.number().int().min(-1000).max(1000).nullable().default(null),
+  areaSqft: z.number().int().min(0).max(10_000_000).default(0), heightFt: z.number().int().min(0).max(500).default(0), docks: z.number().int().min(0).max(500).default(0), photos: z.array(goodsPhoto).max(8).default([]),
+  rules: text(1000).default(''), accessHours: text(120).default(''),
+}).refine(({ minTenths, maxTenths }) => (minTenths === null) === (maxTenths === null) && (minTenths ?? 0) <= (maxTenths ?? 0), { path: ['maxTenths'], message: 'Enter both temperatures, the lower one first.' })
 export type ZoneInput = z.infer<typeof zoneInputSchema>
-export const zoneSchema = zoneInputSchema.extend({ id: z.uuid(), unitsFree: z.number(), bins: z.number() })
+export const zoneSchema = zoneInputSchema.safeExtend({ id: z.uuid(), unitsFree: z.number(), bins: z.number(), hasSensor: z.boolean() })
 export type ZoneDto = z.infer<typeof zoneSchema>
 
 /** Makes the bins of some racks at once: rack A, 3 levels, 5 places → A-01-1 … A-03-5. */
@@ -137,9 +148,12 @@ export type BinDto = z.infer<typeof binSchema>
 
 /* ---------- Storage contract ---------- */
 
+const spaceShape = {
+  kind: z.enum(zoneKinds), minTenths: z.number().nullable(), maxTenths: z.number().nullable(), areaSqft: z.number(), heightFt: z.number(), docks: z.number(), photos: z.array(z.string()), rules: z.string(), accessHours: z.string(),
+}
 export const spaceSchema = z.object({
   warehouse: z.object({ id: z.uuid(), name: z.string(), about: z.string(), addressLine: z.string(), city: z.string(), state: z.string(), pincode: z.string(), isOurs: z.boolean() }),
-  zones: z.array(z.object({ id: z.uuid(), name: z.string(), unitsFree: z.number(), goods: z.array(z.enum(goodsTypes)), ratePaise: z.number() })),
+  zones: z.array(z.object({ id: z.uuid(), name: z.string(), unitsFree: z.number(), goods: z.array(z.enum(goodsTypes)), ratePaise: z.number(), ...spaceShape })),
 })
 export type SpaceDto = z.infer<typeof spaceSchema>
 
@@ -164,27 +178,52 @@ export const endContractSchema = z.object({ duesPaise: paiseSchema, note: text(3
   .refine(({ duesPaise, note }) => !duesPaise || note.length >= 3, { path: ['note'], message: 'Say what is kept from the deposit.' })
 export type EndContract = z.infer<typeof endContractSchema>
 
+/** Rented without work: a visit first, people with access, and a report at the start and the end. */
+export const visitSchema = z.object({ at })
+export const accessSchema = z.object({ people: z.array(z.object({ name: text(80, 2, 'Enter a name.'), phone: phoneSchema })).max(50) })
+export const conditions = ['good', 'worn', 'damaged', 'missing'] as const
+export const conditionNames: Record<(typeof conditions)[number], string> = { good: 'Good', worn: 'Worn', damaged: 'Damaged', missing: 'Missing' }
+const reportSchema = z.array(z.object({ item: text(80, 2, 'Name the item.'), condition: z.enum(conditions), note: text(300).default('') })).min(1, 'Add at least one item.').max(100)
+export const reportInputSchema = z.object({ when: z.enum(['entry', 'exit']), items: reportSchema })
+export type ReportInput = z.infer<typeof reportInputSchema>
+export const moreUnitsSchema = z.object({ units: countSchema })
 export const contractSchema = z.object({
+  kind: z.enum(zoneKinds), visitAt: at.nullable(), /** The warehouse has agreed to the time. */ isVisitSet: z.boolean(), /** Empty after the last day. */ people: accessSchema.shape.people, entryReport: reportSchema.nullable(), exitReport: reportSchema.nullable(),
   id: z.uuid(), status: z.enum(contractStates), warehouse: z.object({ id: z.uuid(), name: z.string(), city: z.string(), phone: z.string() }), zoneName: z.string(),
   seller: z.object({ id: z.uuid(), businessName: z.string(), contactName: z.string(), phone: z.string() }),
   goodsType: z.enum(goodsTypes), goods: z.string(), units: z.number(), startDay: daySchema, endDay: daySchema.nullable(), ...ratesShape,
   depositPaise: z.number(), paidPaise: z.number(), noticeDays: z.number(), terms: z.string(), quoteUntil: at.nullable(), isAccepted: z.boolean(),
-  /** What the seller has to pay now to start. */ duePaise: z.number(), noticeEndsOn: daySchema.nullable(), duesPaise: z.number(), duesNote: z.string(), returnedPaise: z.number(),
+  /** What the seller has to pay now: the deposit to start, later the open invoices. */ duePaise: z.number(), noticeEndsOn: daySchema.nullable(), duesPaise: z.number(), duesNote: z.string(), returnedPaise: z.number(),
   createdAt: at, history: z.array(eventSchema),
 })
 export type ContractDto = z.infer<typeof contractSchema>
 export const usageSchema = z.array(z.object({ day: daySchema, units: z.number(), binsUsed: z.number(), items: z.number() }))
+
+/** What the seller owes for a month. There is no tax on it yet: finance has to say how. */
+export const invoiceSchema = z.object({
+  id: z.uuid(), code: z.string(), contractId: z.uuid(), warehouseName: z.string(), sellerName: z.string(), firstDay: daySchema, lastDay: daySchema,
+  placeDays: z.number(), unitsReceived: z.number(), orders: z.number(), extraItems: z.number(),
+  storagePaise: z.number(), handlingPaise: z.number(), ordersPaise: z.number(), itemsPaise: z.number(), packedUnits: z.number(), packingPaise: z.number(), totalPaise: z.number(), paidAt: at.nullable(), createdAt: at,
+})
+export type InvoiceDto = z.infer<typeof invoiceSchema>
+/** The events behind the numbers of an invoice. */
+export const invoiceDetailSchema = invoiceSchema.extend({
+  days: z.array(z.object({ day: daySchema, units: z.number() })), arrivals: z.array(z.object({ code: z.string(), units: z.number() })), sent: z.array(z.object({ externalId: z.string(), items: z.number() })),
+  packed: z.array(z.object({ code: z.string(), units: z.number(), paise: z.number() })),
+})
+export type InvoiceDetailDto = z.infer<typeof invoiceDetailSchema>
 
 /* ---------- Products and stock ---------- */
 
 export const productInputSchema = z.object({
   sku: codeSchema, name: text(160, 2, 'Enter the name of the product.'), /** What the scanner reads. Empty: the SKU. */ barcode: z.string().trim().max(64).default(''),
   goodsType: z.enum(storableGoods), hasExpiry: z.boolean().default(false), /** 0: not known. */ unitGrams: z.number().int().min(0).max(5_000_000), lowStockAt: z.number().int().min(0).max(1_000_000).default(0),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean().default(true), /** A return never goes back on sale. */ isHygiene: z.boolean().default(false), /** Not offered to other shops, so two of them never sell the last one. */ safetyStock: z.number().int().min(0).max(1_000_000).default(0),
+  /** The warmest it may get, in tenths of a degree. Then only a cold room takes it. */ maxTenths: z.number().int().min(-1000).max(1000).nullable().default(null),
 })
 export type ProductInput = z.infer<typeof productInputSchema>
 export const productSchema = productInputSchema.extend({
-  id: z.uuid(), onHand: z.number(), reserved: z.number(), /** Damaged, in a blocked batch or expired. */ blocked: z.number(), /** On hand, less reserved, less blocked. */ available: z.number(), isLow: z.boolean(),
+  id: z.uuid(), onHand: z.number(), reserved: z.number(), /** Damaged, in a blocked batch or expired. */ blocked: z.number(), /** On hand, less reserved, less blocked. */ available: z.number(), isLow: z.boolean(), /** On a vehicle between two warehouses. */ inTransit: z.number(), /** Available less the safety stock. */ forChannels: z.number(),
 })
 export type ProductDto = z.infer<typeof productSchema>
 
@@ -215,7 +254,8 @@ export const inboundInputSchema = z.object({
 export type InboundInput = z.infer<typeof inboundInputSchema>
 export const countLineSchema = z.object({
   scanId: scanIdSchema, /** The barcode or the SKU. */ code: text(64, 1, 'Scan or type the product.'), batch: z.string().trim().toUpperCase().max(40).default(''), expiresOn: daySchema.nullable().default(null),
-  good: z.number().int().min(0).max(1_000_000), damaged: z.number().int().min(0).max(1_000_000), photos: z.array(z.string().startsWith('/files/public/warehousing/')).max(5).default([]),
+  good: z.number().int().min(0).max(1_000_000), damaged: z.number().int().min(0).max(1_000_000), photos: z.array(goodsPhoto).max(5).default([]),
+  /** What the thermometer says. Needed for goods that must stay cold. */ tenths: z.number().int().min(-1000).max(1000).nullable().default(null),
 }).refine(({ good, damaged }) => good + damaged > 0, { path: ['good'], message: 'Enter how many you counted.' })
   .refine(({ damaged, photos }) => !damaged || photos.length > 0, { path: ['photos'], message: 'Add a photo of the damage.' })
 export type CountLine = z.infer<typeof countLineSchema>
@@ -244,7 +284,7 @@ export const shipToSchema = z.object(shipShape)
 export type ShipTo = z.infer<typeof shipToSchema>
 export const orderInputSchema = z.object({
   channel: text(40, 1).default('Manual'), /** The seller's own order number. It is unique for each seller and channel. */ externalId: text(50, 1, 'Enter the order number.'),
-  shipTo: shipToSchema, isUrgent: z.boolean().default(false), note: text(300).default(''),
+  shipTo: shipToSchema, isUrgent: z.boolean().default(false), /** Several warehouses may send their parts. */ canSplit: z.boolean().default(false), note: text(300).default(''),
   lines: z.array(z.object({ sku: codeSchema, quantity: countSchema.max(10_000) })).min(1, 'Add at least one product.').max(50),
 }).refine(({ lines }) => new Set(lines.map(({ sku }) => sku)).size === lines.length, { path: ['lines'], message: 'Each product can be there once.' })
 export type OrderInput = z.infer<typeof orderInputSchema>
@@ -258,7 +298,7 @@ export type ImportResult = z.infer<typeof importResultSchema>
 export const parcelSchema = z.object({ id: z.uuid(), code: z.string(), box: z.string(), grams: z.number(), items: z.array(z.object({ sku: z.string(), quantity: z.number() })), dispatchId: z.uuid().nullable() })
 export type ParcelDto = z.infer<typeof parcelSchema>
 export const orderSchema = z.object({
-  id: z.uuid(), status: z.enum(orderStates), channel: z.string(), externalId: z.string(), sellerName: z.string(), warehouse: z.object({ id: z.uuid(), name: z.string() }).nullable(), shipTo: shipToSchema, isUrgent: z.boolean(), note: z.string(),
+  id: z.uuid(), status: z.enum(orderStates), channel: z.string(), externalId: z.string(), sellerName: z.string(), warehouse: z.object({ id: z.uuid(), name: z.string() }).nullable(), shipTo: shipToSchema, isUrgent: z.boolean(), canSplit: z.boolean(), /** The order this part was taken from. */ splitFrom: z.string(), note: z.string(),
   /** Why it waits, and who has to act. */ holdReason: z.string(), heldFor: z.enum(['', 'seller', 'warehouse']),
   lines: z.array(z.object({ id: z.uuid(), sku: z.string(), barcode: z.string(), name: z.string(), quantity: z.number(), picked: z.number() })),
   /** Items that were taken out and must go back into bins. */ toPutBack: z.array(z.object({ allocationId: z.uuid(), sku: z.string(), name: z.string(), batch: z.string(), bin: z.string(), quantity: z.number() })),
@@ -307,5 +347,6 @@ export const meSchema = z.object({ seller: sellerSchema.nullable(), warehouses: 
 export type MeDto = z.infer<typeof meSchema>
 export const boardSchema = z.object({
   enquiries: z.number(), arrivals: z.number(), toPutAway: z.number(), onHold: z.number(), toPick: z.number(), toPack: z.number(), toDispatch: z.number(), toCount: z.number(), toPutBack: z.number(),
+  returns: z.number(), counts: z.number(), loads: z.number(), jobs: z.number(), alarms: z.number(), refills: z.number(),
 })
 export type BoardDto = z.infer<typeof boardSchema>

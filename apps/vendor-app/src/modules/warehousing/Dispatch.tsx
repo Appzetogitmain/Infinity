@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
 import { dispatchSchema, orderSchema } from '@shared/contracts/warehousing'
 import type { OrderDto } from '@shared/contracts/warehousing'
-import { Truck } from 'lucide-react-native'
+import { CircleCheckBig, MapPin, Package, Truck } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Box, Button, Card, Empty, Failed, Fill, Heading, Input, Link, Loading, Page, Row, Strong, Tag, Text } from '../../ui'
+import { Button, Card, Empty, Failed, Input, Link, Loading, Page, Row, Tag, Text } from '../../ui'
 import { useLoad } from '../../useLoad'
+import { Figures, Result, RowCard, Section } from './look'
 import { toCount } from './model'
 import { CodeInput, pathOf, useAct, useBack } from './parts'
 import type { WarehouseProps } from './parts'
@@ -31,12 +32,9 @@ export function Dispatch({ warehouse, onOpen }: WarehouseProps & { onOpen: (id: 
         <Button busy={busy} disabled={carrier.trim().length < 2} label="Start loading" onPress={start} />
       </Card>
       {data.lists.filter(({ handedAt }) => !handedAt).map((list) => (
-        <Box key={list.id} onPress={() => onOpen(list.id)}>
-          <Row><Fill><Strong>{list.carrier}</Strong></Fill><Tag label="Being loaded" tone="warning" /></Row>
-          <Text tone="muted">{`${list.code}, ${list.parcels.length} parcels`}</Text>
-        </Box>
+        <RowCard icon={Truck} ink="amber" key={list.id} onPress={() => onOpen(list.id)} right={<Tag label="Being loaded" tone="warning" />} sub={`${list.parcels.length} parcels · ${list.vehicle || list.code}`} title={list.carrier} />
       ))}
-      {data.sent.length > 0 && <Heading>On the way</Heading>}
+      {data.sent.length > 0 && <Section note="Write down who received it, or why it comes back." title="On the way" />}
       {data.sent.map((order) => <SentCard key={order.id} onDone={reload} order={order} path={path} />)}
       {!data.lists.length && !data.sent.length && <Empty icon={Truck}>Packed parcels leave from here.</Empty>}
     </>
@@ -52,9 +50,7 @@ function SentCard({ order, path, onDone }: { order: OrderDto; path: string; onDo
     await onDone()
   })
   return (
-    <Box>
-      <Strong>{`Order ${order.externalId}`}</Strong>
-      <Text tone="muted">{`${order.shipTo.name}, ${order.shipTo.city}. ${order.carrier}`}</Text>
+    <RowCard icon={MapPin} ink="blue" sub={`${order.shipTo.name}, ${order.shipTo.city} · ${order.carrier}`} title={`Order ${order.externalId}`}>
       {outcome ? (
         <>
           <Input autoFocus label={outcome === 'delivered' ? 'Who received it?' : 'Why does it come back?'} maxLength={300} onChangeText={setNote} value={note} />
@@ -62,7 +58,7 @@ function SentCard({ order, path, onDone }: { order: OrderDto; path: string; onDo
           <Link label="Not now" onPress={() => setOutcome(undefined)} />
         </>
       ) : <Row><Link label="Delivered" onPress={() => setOutcome('delivered')} /><Link danger label="It comes back" onPress={() => setOutcome('returning')} /></Row>}
-    </Box>
+    </RowCard>
   )
 }
 
@@ -83,17 +79,16 @@ export function LoadPage({ id, warehouse, onBack }: WarehouseProps & { id: strin
   })
   const load = (parcel: string) => void send('scan', { code: parcel }).then(() => setCode(''))
   if (list.handedAt) {
-    return <Page onBack={onBack} title={list.carrier}><Box><Strong>Handed over</Strong><Text tone="muted">{`${list.parcels.length} parcels to ${list.handedTo}. The sellers are told.`}</Text></Box><Button label="Back" onPress={onBack} /></Page>
+    return <Page onBack={onBack} title={list.carrier}><Result icon={CircleCheckBig} sub={`${list.parcels.length} parcels to ${list.handedTo}. The sellers are told.`} title="Handed over"><Button label="Back to dispatch" onPress={onBack} /></Result></Page>
   }
   return (
     <Page onBack={onBack} onRefresh={reload} title={list.carrier}>
-      <Card title={`${list.parcels.length} parcels loaded`}>
+      <Figures figures={[['parcels', String(list.parcels.length)], ['weight', `${(list.parcels.reduce((sum, { grams }) => sum + grams, 0) / 1000).toLocaleString('en-IN')} kg`], ['vehicle', list.vehicle || '–']]} />
+      <Card title="Load a parcel">
         <CodeInput autoFocus label="Scan a parcel" onChange={setCode} onDone={load} value={code} />
         <Button busy={busy} disabled={!code.trim()} label="Load" onPress={() => load(code)} />
-        {list.parcels.map((parcel) => (
-          <Row key={parcel.id}><Fill><Text>{`${parcel.code}, ${parcel.city}`}</Text></Fill><Link disabled={busy} label="Take off" onPress={() => void send(`parcels/${parcel.id}/remove`)} /></Row>
-        ))}
       </Card>
+      {list.parcels.map((parcel) => <RowCard icon={Package} ink="green" key={parcel.id} right={<Link disabled={busy} label="Take off" onPress={() => void send(`parcels/${parcel.id}/remove`)} />} sub={`Order ${parcel.externalId} · ${parcel.city}`} title={parcel.code} />)}
       {list.parcels.length > 0 && (
         <Card title="Hand over">
           <Text tone="muted">Count the parcels together with the carrier.</Text>

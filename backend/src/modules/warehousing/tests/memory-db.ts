@@ -101,6 +101,8 @@ export function memoryDb() {
       (uniques[name] ?? []).some((columns) => columns.every((column) => one[column] != null) && all().some((row) => columns.every((column) => plain(row[column]) === plain(one[column]))))
     const create = ({ data, include }: Args) => {
       // Each row is a little later than the one before, so the order is certain.
+      // It follows a calendar that the test moves.
+      if (Math.abs(Date.now() - clock) > 3_600_000) clock = Date.now()
       const row = { id: randomUUID(), ...defaultsOf(name), createdAt: new Date(clock++), ...data } as Row
       if (name === 'order') row.totalPaise = BigInt(row.totalPaise as number)
       if (isThere(row)) throw Object.assign(new Error(`${name} has this row already`), { code: 'P2002' })

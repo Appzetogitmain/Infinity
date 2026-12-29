@@ -23,6 +23,8 @@ export const addDays = (day: string, count: number) => new Date(Date.parse(`${da
 /** A "date" column holds the day at midnight UTC. */
 export const dateOf = (day: string) => new Date(`${day}T00:00:00Z`)
 export const dayOf = (date: Date) => date.toISOString().slice(0, 10)
+/** When a day in India begins. */
+export const startOf = (day: string) => new Date(dateOf(day).getTime() - 330 * 60_000)
 export const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000)
 
 /** A number for a label, such as "P-4820193375". Unique in the table, and hard to guess. */

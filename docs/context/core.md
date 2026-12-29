@@ -40,6 +40,7 @@
 
 ## Log
 
+- 2026-12-29, warehousing developer: 13 more tables in `warehousing.prisma`, with the migration `20270108090000_warehousing_release_2`. It only adds, and has not run on `infinity_dev`. Money for storage invoices goes to the partner with `postEntry` (`warehousing.invoice`). Needs the head's review.
 - 2026-12-29, warehousing developer: partners can pay for an order (`/payments`, `/payments/wallet`, `/payments/confirm`) and read their balance (`GET /wallet`), for the deposit of a storage contract. They still cannot withdraw. 21 new tables in `warehousing.prisma` and three relation lines on `Order`. The migration `20270107090000_warehousing` only adds, and has not run on any database. New job `warehousing.sweep`. Needs the head's review.
 - 2026-12-29, shubhamjamliya: `shared/contracts/mobility`: a fare can have `rule.outstation.commission` (optional). Without it the ride commission is kept. Needs the head's review.
 - 2026-12-29, shubhamjamliya: what a captain earns for a delivery is one rule for every module (`getCaptainPay()` in `core/settings/captain-pay.ts`, `GET`/`PUT /admin/captain-pay`, `shared/contracts/captain-pay.ts`, kept in `app_settings`). A new delivery service must use it. Until it is saved, each module uses its own settings. Needs the head's review.

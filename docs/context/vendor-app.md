@@ -25,7 +25,7 @@
 - New order sound, for restaurant and grocery: `src/useRing.ts` plays the sound chosen in the developer panel (`GET /sounds/order`, asked every minute) in a loop with vibration, until the order is answered, opened or the alert is closed. Without an answer it plays the sound in the app. Android: the `OrderSound` module (`OrderSoundPackage.kt`), which follows the ringer mode and keeps the downloaded sound; the browser preview does it in `web/react-native.js`. The grocery alert now shows over every page and no longer stops after a minute.
 - Delivery partner (`src/Rider.tsx`, `src/riderModel.ts`): an accepted order that nobody took has "Resend to delivery partner" on its card and page, with a 30 second countdown. Once one takes it, their name, vehicle number and a call button show instead. A grocery store can still deliver an order itself while no partner has it.
 - Splash (`src/Splash.tsx`): the infinity road lights up with 💸 flying round it once and to the top right corner (`src/FlyingMoney.tsx`), then "infinity VENDOR" and "Run your business, Get new orders, Earn more", with a sound on Android (`SplashSound` module). The first page loads behind it, so no spinner follows. Artwork and sound: `design/vendor/splash.mjs`.
-- Warehouse (`src/modules/warehousing`): the work on the floor of a warehouse. Its state is in [modules/M09-warehousing.md](modules/M09-warehousing.md).
+- Warehouse (`src/modules/warehousing`): the work of a warehouse, and the pages of a seller who stores goods. Its state is in [modules/M09-warehousing.md](modules/M09-warehousing.md).
 - A browser preview for trying it on a PC: `npm run web`, port 5175
 - `npm test` runs every `src/**/*.test.mjs`: the model tests of the sign-up, Food, Grocery, Pet Care and Beauty.
 
@@ -57,6 +57,7 @@
 
 ## Log
 
+- 2026-12-29, warehousing developer: Warehousing has the seller's pages, returns, counts, transfers, packing jobs, cold rooms and pick shelves. Seen in the browser preview, not on a phone.
 - 2026-12-29, warehousing developer: Warehousing opens a module (`src/modules/warehousing`). `src/signup/load.ts` asks `/warehousing/partner/warehouses` and `/invites` when the app opens; a server without the module counts as none. Seen in the browser preview, not on a phone. No new package.
 - 2026-12-29, shubhamjamliya: the login screens show the **Restaurant & partner logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.
 - 2026-12-29, shubhamjamliya: the login screens show the logo saved in the admin (`src/BrandLogo.tsx`). The splash and the phone icon are still built in. Needs the server deployed and a new build.

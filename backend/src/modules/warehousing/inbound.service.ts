@@ -84,6 +84,7 @@ export async function plan(seller: WarehouseSeller, { contractId, expectedAt, li
   const contract = await db.warehouseContract.findFirst({ where: { orderId: contractId, sellerId: seller.id }, include: { order: true, zone: true } })
   if (!contract) throw ApiError.notFound('Contract')
   if (!['active', 'notice_given'].includes(contract.order.status)) throw ApiError.conflict('Goods can be sent only while the contract runs.', 'CONTRACT_NOT_ACTIVE')
+  if (contract.zone.kind !== 'storage') throw ApiError.conflict('This is rented space. You bring and fetch the goods there yourself.', 'RENTED_SPACE')
   const arrival = new Date(expectedAt)
   if (arrival < hoursAgo(1)) throw ApiError.validation({ expectedAt: 'Choose a time that is still to come.' })
   if (today(arrival) < dayOf(contract.startDay)) throw ApiError.validation({ expectedAt: 'The contract has not started on that day.' })
@@ -136,12 +137,17 @@ export async function startCheck(warehouseId: string, actorId: string, id: strin
 }
 
 /** Adds what was counted. The person does not have to know what was planned: the difference shows at the end. */
-export async function count(warehouseId: string, actorId: string, id: string, { scanId, code, batch, expiresOn, good, damaged, photos }: CountLine) {
+export async function count(warehouseId: string, actorId: string, id: string, { scanId, code, batch, expiresOn, good, damaged, photos, tenths }: CountLine) {
   const { sellerId } = await find({ warehouseId }, id)
   const product = (await db.warehouseProduct.findMany({ where: { sellerId } })).find((one) => isCodeOf(one, code))
   if (!product) throw ApiError.conflict('This seller has no product with this code.', 'UNKNOWN_CODE')
   if (product.hasExpiry && !expiresOn) throw ApiError.validation({ expiresOn: 'Enter the expiry date on the pack.' })
   if (expiresOn && expiresOn <= today() && good) throw ApiError.validation({ expiresOn: 'This has expired. Count it as damaged.' })
+  if (product.maxTenths !== null && good) {
+    if (tenths === null) throw ApiError.validation({ tenths: 'Measure the temperature of these goods.' })
+    // Counted as damaged they wait for the answer of the seller, and no order gets them.
+    if (tenths > product.maxTenths) throw ApiError.validation({ tenths: `Too warm: at most ${product.maxTenths / 10} °C. Count them as damaged, and the seller decides.` })
+  }
   const batchCode = batch || (product.hasExpiry ? `EXP-${expiresOn}` : '')
   await db.$transaction(async (tx) => {
     if (!(await isNewScan(tx, scanId, actorId))) return

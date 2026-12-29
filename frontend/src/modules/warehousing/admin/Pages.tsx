@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
-import { adminWarehouseSchema, contractSchema, movementSchema, ownWarehouseInputSchema, stockSchema, type AdminWarehouseDto, type ContractDto } from '@shared/contracts/warehousing'
+import { adminWarehouseSchema, contractSchema, invoiceDetailSchema, invoiceSchema, movementSchema, ownWarehouseInputSchema, stockSchema, type AdminWarehouseDto, type ContractDto } from '@shared/contracts/warehousing'
 import { ActionError, AddButton, control, Pill, PillTabs, rowButton, smallButton, Switch, useAction, Window, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { adminSession } from '../../../shell/session'
 import { useLoad } from '../../../shell/useLoad'
-import { AskWindow, dateTime, day, History, Line, List, MovementList, rupees, StatusPill, TextFields, Two, warehouseFields, type Fields } from '../parts'
+import { InvoiceList } from '../Invoices'
+import { AskWindow, dateTime, day, History, Line, List, MovementList, rupees, StatusPill, TextFields, Two, unitName, unitsOf, warehouseFields, type Fields } from '../parts'
 
 /** What an admin does for Warehousing: approve buildings, run those of Infinity, and look into disputes. */
 
@@ -74,6 +75,10 @@ function AddOurs({ onClose, onSaved }: { onClose: () => void; onSaved: (rows: Ad
   )
 }
 
+const fetchInvoices = () => api('/invoices', z.array(invoiceSchema))
+const fetchInvoice = (id: string) => api(`/invoices/${id}`, invoiceDetailSchema)
+export const InvoicesPage = () => <InvoiceList load={fetchInvoices} loadOne={fetchInvoice} note="What sellers owe for each month. The money of a paid invoice is in the Payments pages." />
+
 const fetchContracts = () => api('/contracts', z.array(contractSchema))
 export function ContractsPage() {
   const state = useLoad(fetchContracts)
@@ -85,7 +90,7 @@ export function ContractsPage() {
           <List
             rows={rows} label="Seller or warehouse" empty="No contracts yet" note="Infinity keeps the deposits until a contract ends." words={(row) => `${row.seller.businessName} ${row.warehouse.name} ${row.goods}`} columns={['Seller', 'Warehouse', 'Space', 'Time', 'Deposit paid', 'Status', '']}
             cells={(row) => [
-              <Two top={row.seller.businessName} bottom={`+91 ${row.seller.phone}`} />, <Two top={row.warehouse.name} bottom={row.warehouse.city} />, <Two top={`${row.units} pallet places`} bottom={row.zoneName} />, `${day(row.startDay)} – ${day(row.endDay) || 'until notice'}`, rupees(row.paidPaise), <StatusPill value={row.status} />,
+              <Two top={row.seller.businessName} bottom={`+91 ${row.seller.phone}`} />, <Two top={row.warehouse.name} bottom={row.warehouse.city} />, <Two top={unitsOf(row)} bottom={row.zoneName} />, `${day(row.startDay)} – ${day(row.endDay) || 'until notice'}`, rupees(row.paidPaise), <StatusPill value={row.status} />,
               <button type="button" className={smallButton} onClick={() => setOpen(row)}>Open</button>,
             ]}
           />
@@ -93,7 +98,7 @@ export function ContractsPage() {
             <Window wide title={`${open.seller.businessName} at ${open.warehouse.name}`} onClose={() => setOpen(undefined)}>
               <StatusPill value={open.status} />
               <Line label="Goods">{open.goods}</Line>
-              <Line label="Storage, a pallet place and day">{rupees(open.storagePaise)}</Line>
+              <Line label={`A ${unitName(open.kind, false)} and day`}>{rupees(open.storagePaise)}</Line>
               <Line label="Deposit">{rupees(open.depositPaise)}</Line>
               <Line label="Notice">{open.noticeDays} days</Line>
               {open.status === 'ended' && <Line label="Given back / kept">{rupees(open.returnedPaise)} / {rupees(open.duesPaise)} {open.duesNote}</Line>}

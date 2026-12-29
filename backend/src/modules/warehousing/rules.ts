@@ -30,7 +30,6 @@ export function picksFrom(needs: readonly Need[], stock: readonly Free[]): Pick[
 
 /**
  * One warehouse for the whole order: the first in the list that has everything. The list says which one is preferred.
- * An order is never split, because the seller has not allowed it.
  */
 export function chooseWarehouse(needs: readonly Need[], stock: readonly Free[], warehouses: readonly string[]) {
   for (const warehouseId of warehouses) {
@@ -38,6 +37,37 @@ export function chooseWarehouse(needs: readonly Need[], stock: readonly Free[], 
     if (picks) return { warehouseId, picks }
   }
   return undefined
+}
+
+/**
+ * What each warehouse can send when none has everything: the preferred one gives all it can. Undefined when even together
+ * it is not enough. Only for orders whose seller allows several parcels from several places.
+ */
+export function splitOver(needs: readonly Need[], stock: readonly Free[], warehouses: readonly string[]) {
+  const open = new Map(needs.map(({ lineId, quantity }) => [lineId, quantity]))
+  const parts = warehouses.map((warehouseId) => ({
+    warehouseId,
+    lines: needs.flatMap(({ lineId, productId }) => {
+      const here = stock.filter((one) => one.warehouseId === warehouseId && one.productId === productId).reduce((sum, { free }) => sum + Math.max(0, free), 0)
+      const quantity = Math.min(open.get(lineId)!, here)
+      open.set(lineId, open.get(lineId)! - quantity)
+      return quantity ? [{ lineId, productId, quantity }] : []
+    }),
+  })).filter(({ lines }) => lines.length)
+  return [...open.values()].some(Boolean) ? undefined : parts
+}
+
+/** Shares what is there in the proportion of what each one wants. Together never more than there is, and nobody gets more than wanted. */
+export function fairShares(wanted: readonly number[], available: number) {
+  const total = wanted.reduce((sum, one) => sum + one, 0)
+  if (total <= available) return [...wanted]
+  const exact = wanted.map((one) => (one * Math.max(0, available)) / total)
+  const shares = exact.map(Math.floor)
+  // What rounding left over goes to those who lost the most by it.
+  const order = exact.map((one, index) => ({ index, lost: one - Math.floor(one) })).sort((a, b) => b.lost - a.lost || a.index - b.index)
+  let left = Math.max(0, available) - shares.reduce((sum, one) => sum + one, 0)
+  for (const { index } of order) if (left-- > 0) shares[index]!++
+  return shares
 }
 
 /** The nearest first, as far as the addresses tell: the same PIN code, then the same area, city and state. */

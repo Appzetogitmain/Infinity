@@ -1,4 +1,4 @@
-import { QUOTE_DAYS, type ContractDto, type ContractState, type EndContract, type EnquiryInput, type QuoteInput } from '@contracts/warehousing'
+import { QUOTE_DAYS, type ContractDto, type ContractState, type EndContract, type EnquiryInput, type QuoteInput, type ReportInput, type ZoneKind } from '@contracts/warehousing'
 import { logger } from '@/config/logger'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -7,6 +7,7 @@ import { postEntry } from '@/core/payments/wallet'
 import type { Prisma, WarehouseContract, WarehouseSeller } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, alreadyMoved, dateOf, dayOf, history, module, tellSeller, tellWarehouse, today, type Tx } from './common'
+import * as invoices from './invoices.service'
 import { unitsTaken } from './rules'
 import { lockZone, reservedIn } from './warehouses.service'
 import { contractFlow as flow } from './warehousing.flow'
@@ -14,13 +15,20 @@ import { contractFlow as flow } from './warehousing.flow'
 /** Renting space: enquiry, quote, deposit, use and end. The deposit stays with Infinity until the contract ends. */
 
 export type Scope = { sellerId: string } | { warehouseId: string }
-const parts = { order: { include: { events: true } }, warehouse: true, zone: true, seller: true } as const satisfies Prisma.WarehouseContractInclude
+const parts = { order: { include: { events: true } }, warehouse: true, zone: true, seller: true, invoices: { where: { paidAt: null } } } as const satisfies Prisma.WarehouseContractInclude
 type Row = Prisma.WarehouseContractGetPayload<{ include: typeof parts }>
 
 /** What has to be paid before the contract starts. */
-const dueOf = ({ order, acceptedAt, depositPaise, paidPaise }: Row) => (order.status === 'quoted' && acceptedAt ? depositPaise - paidPaise : 0)
+const depositOf = ({ order, acceptedAt, depositPaise, paidPaise }: Row) => (order.status === 'quoted' && acceptedAt ? depositPaise - paidPaise : 0)
+/** The deposit first, and later the invoices that are open. */
+const dueOf = (row: Row) => depositOf(row) + row.invoices.reduce((sum, { totalPaise }) => sum + totalPaise, 0)
 
+const running = ['active', 'suspended', 'notice_given']
+/** After the last day nobody of the tenant may enter. */
+const hasAccess = ({ order, noticeEndsOn, endDay }: Row) => running.includes(order.status) && [noticeEndsOn, endDay].every((day) => !day || dayOf(day) >= today())
+type Report = ReportInput['items'] | null
 const dto = (row: Row): ContractDto => ({
+  kind: row.zone.kind as ZoneKind, visitAt: row.visitAt?.toISOString() ?? null, isVisitSet: row.isVisitSet, people: hasAccess(row) ? ((row.people ?? []) as ContractDto['people']) : [], entryReport: row.entryReport as Report, exitReport: row.exitReport as Report,
   id: row.orderId, status: row.order.status as ContractState, warehouse: { id: row.warehouseId, name: row.warehouse.name, city: row.warehouse.city, phone: row.warehouse.phone }, zoneName: row.zone.name,
   seller: { id: row.sellerId, businessName: row.seller.businessName, contactName: row.seller.contactName, phone: row.seller.phone },
   goodsType: row.goodsType as ContractDto['goodsType'], goods: row.goods, units: row.units, startDay: dayOf(row.startDay), endDay: row.endDay && dayOf(row.endDay),
@@ -118,21 +126,27 @@ export async function decline(scope: Scope, actorId: string, id: string, reason:
   return get(scope, id)
 }
 
-/* ---------- The deposit, through core payments ---------- */
+/* ---------- The deposit and the invoices, through core payments ---------- */
 
-export async function depositDue(tx: Tx, id: string) {
+export async function amountDue(tx: Tx, id: string) {
   const row = await tx.warehouseContract.findUniqueOrThrow({ where: { orderId: id }, include: parts })
   const due = dueOf(row)
-  if (!due || !row.quoteUntil || row.quoteUntil <= new Date()) throw ApiError.conflict('There is nothing to pay for this contract now.', 'NOT_PAYABLE')
+  const hasEnded = row.order.status === 'quoted' && (!row.quoteUntil || row.quoteUntil <= new Date())
+  if (!due || hasEnded) throw ApiError.conflict('There is nothing to pay for this contract now.', 'NOT_PAYABLE')
   return due
 }
 
 /** False sends the money to the seller's balance: it came twice, too late, or the space is gone. */
-export async function onDepositPaid(tx: Tx, id: string, amountPaise: number) {
+export async function onPaid(tx: Tx, id: string, amountPaise: number) {
   // A decline that happens now waits here, and then sees the money.
-  await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`
+  await invoices.lockContract(tx, id)
   const row = await tx.warehouseContract.findUniqueOrThrow({ where: { orderId: id }, include: parts })
-  if (dueOf(row) !== amountPaise) return false
+  if (row.order.status !== 'quoted') {
+    const paid = invoices.paidWith(await invoices.unpaid(tx, id), amountPaise)
+    if (paid) await invoices.settle(tx, paid, row.warehouse.ownerId)
+    return paid !== undefined
+  }
+  if (depositOf(row) !== amountPaise) return false
   if (!row.quoteUntil || row.quoteUntil <= new Date()) {
     try {
       await makeRoom(tx, row)
@@ -149,7 +163,7 @@ export async function onDepositPaid(tx: Tx, id: string, amountPaise: number) {
 /** The payment and the status are saved one after the other: reading the contract, or the sweep, does the second part. */
 export async function settlePaid(id: string) {
   const row = await db.warehouseContract.findUnique({ where: { orderId: id }, include: parts })
-  if (!row || row.order.status !== 'quoted' || !row.acceptedAt || dueOf(row)) return
+  if (!row || row.order.status !== 'quoted' || !row.acceptedAt || depositOf(row)) return
   // Without a deposit nothing was paid, so the quote itself must still stand.
   if (!row.paidPaise && (!row.quoteUntil || row.quoteUntil <= new Date())) return
   await move({ id, to: 'active' }).then(() => tellWarehouse(row.warehouseId, id, 'A storage contract started', `${row.seller.businessName}, ${row.units} pallet places.`)).catch(alreadyMoved)
@@ -177,18 +191,34 @@ export async function giveNotice(scope: Scope, actorId: string, id: string, reas
   return get(scope, id)
 }
 
-/** The goods are gone, what is owed is kept from the deposit, and the rest goes to the seller's balance. */
+/** The goods are gone. The last invoice is written, the deposit pays what is open and what else is owed, and the rest goes to the seller's balance. */
 export async function end(warehouseId: string, actorId: string, id: string, { duesPaise, note }: EndContract) {
-  const { warehouse, seller } = await find({ warehouseId }, id)
+  const { warehouse, seller, zone } = await find({ warehouseId }, id)
   await move({
     id, to: 'ended', actorId, reason: note || undefined,
-    save: async (tx, { sellerId, paidPaise }) => {
-      if (duesPaise > paidPaise) throw ApiError.validation({ duesPaise: 'This is more than the deposit.' })
+    save: async (tx, contract) => {
+      const { sellerId, paidPaise } = contract
       // With a second contract in the same building the goods may belong to that one.
       const others = await tx.warehouseContract.count({ where: { sellerId, warehouseId, orderId: { not: id }, order: { status: { in: ['active', 'suspended', 'notice_given'] } } } })
       if (!others && (await tx.warehouseStock.count({ where: { warehouseId, quantity: { gt: 0 }, product: { sellerId } } }))) throw ApiError.conflict('Goods of this seller are still in the bins.', 'GOODS_REMAIN')
       if (await tx.warehouseInbound.count({ where: { contractId: id, order: { status: { in: ['planned', 'arrived', 'checking', 'difference_found', 'put_away'] } } } })) throw ApiError.conflict('An arrival of this contract is still open.', 'ARRIVAL_OPEN')
-      const returnedPaise = paidPaise - duesPaise
+      if (zone.kind !== 'storage' && contract.entryReport && !contract.exitReport) throw ApiError.conflict('Write the report of the exit first. The deposit follows it.', 'REPORT_MISSING')
+      if (!others && (await tx.warehouseLoad.count({ where: { sellerId, OR: [{ warehouseId }, { toWarehouseId: warehouseId }], status: { in: ['requested', 'loading', 'in_transit', 'arrived'] } } }))) throw ApiError.conflict('A vehicle with goods of this seller is still on its way.', 'LOADS_OPEN')
+      if (await tx.warehouseJob.count({ where: { contractId: id, status: { in: ['requested', 'sample', 'approved'] } } })) throw ApiError.conflict('A packing job of this contract is not finished.', 'JOBS_OPEN')
+      if (await tx.warehouseOrder.count({ where: { contractId: id, order: { status: { in: ['allocated', 'picking', 'packed'] } } } })) throw ApiError.conflict('Orders of this contract are not sent yet.', 'ORDERS_OPEN')
+      const first = await invoices.nextDay(tx, contract)
+      if (first <= today()) await invoices.bill(tx, contract, first, today())
+      // The oldest first, and only whole ones. What the deposit does not cover stays open, and the seller can still pay it.
+      let left = paidPaise
+      const covered = []
+      for (const invoice of await invoices.unpaid(tx, id)) {
+        if (invoice.totalPaise > left) break
+        covered.push(invoice)
+        left -= invoice.totalPaise
+      }
+      if (duesPaise > left) throw ApiError.validation({ duesPaise: `Only ₹${left / 100} of the deposit is left after the invoices.` })
+      await invoices.settle(tx, covered, warehouse.ownerId)
+      const returnedPaise = left - duesPaise
       await postEntry(tx, { accountId: seller.accountId, amountPaise: returnedPaise, kind: 'refund', reference: `warehousing.deposit:${id}`, note: 'Storage deposit' })
       // What a warehouse of Infinity keeps stays with Infinity.
       if (warehouse.ownerId) await postEntry(tx, { accountId: warehouse.ownerId, amountPaise: duesPaise, kind: 'warehousing.dues', reference: `warehousing.dues:${id}`, note: note.slice(0, 200) })
@@ -197,6 +227,62 @@ export async function end(warehouseId: string, actorId: string, id: string, { du
   })
   await recordAudit(actorId, 'warehousing.contract.end', 'order', id, { duesPaise, note })
   tellSeller(seller.id, id, 'Your storage contract has ended', 'What is left of the deposit is in your Infinity balance.')
+  return get({ warehouseId }, id)
+}
+
+/** More places at the rate of the contract, when the zone has them. They count from today. */
+export async function addUnits(sellerId: string, actorId: string, id: string, more: number) {
+  const { warehouseId, seller } = await find({ sellerId }, id)
+  await db.$transaction(async (tx) => {
+    await invoices.lockContract(tx, id)
+    const row = await tx.warehouseContract.findUniqueOrThrow({ where: { orderId: id }, include: { order: true } })
+    if (row.order.status !== 'active') throw ApiError.conflict('This works only while the contract runs.', 'CONTRACT_NOT_ACTIVE')
+    await makeRoom(tx, { ...row, units: row.units + more })
+    await tx.warehouseContract.update({ where: { orderId: id }, data: { units: { increment: more } } })
+    await tx.warehouseUsage.updateMany({ where: { contractId: id, day: dateOf(today()) }, data: { units: { increment: more } } })
+  })
+  await recordAudit(actorId, 'warehousing.contract.more', 'order', id, { more })
+  tellWarehouse(warehouseId, `${id}:more`, 'A seller took more space', `${seller.businessName}, ${more} more pallet places.`)
+  return get({ sellerId }, id)
+}
+
+/* ---------- Rented space: visit, access and condition ---------- */
+
+async function rented(scope: Scope, id: string, statuses: readonly string[]) {
+  const row = await find(scope, id)
+  if (row.zone.kind === 'storage') throw ApiError.conflict('This is only for rented space.', 'NOT_RENTED')
+  if (!statuses.includes(row.order.status)) throw ApiError.conflict('This is not possible at this step of the contract.', 'INVALID_TRANSITION')
+  return row
+}
+/** The seller asks for a time. The same time sent back by the warehouse confirms it, another one is a new proposal. */
+export async function visit(scope: Scope, id: string, at: string) {
+  const row = await rented(scope, id, ['enquiry', 'quoted'])
+  const visitAt = new Date(at)
+  if (visitAt < new Date()) throw ApiError.validation({ at: 'Choose a time that is still to come.' })
+  const isVisitSet = 'warehouseId' in scope
+  await db.warehouseContract.update({ where: { orderId: id }, data: { visitAt, isVisitSet } })
+  const when = visitAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
+  if (isVisitSet) tellSeller(row.sellerId, `${id}:visit:${at}`, 'Your visit is confirmed', `${row.warehouse.name}, ${when}.`)
+  else tellWarehouse(row.warehouseId, `${id}:visit:${at}`, 'Somebody wants to see your space', `${row.seller.businessName}, ${when}.`)
+  return get(scope, id)
+}
+export async function setPeople(sellerId: string, actorId: string, id: string, people: ContractDto['people']) {
+  if (!hasAccess(await rented({ sellerId }, id, running))) throw ApiError.conflict('The last day is over.', 'ACCESS_ENDED')
+  await db.warehouseContract.update({ where: { orderId: id }, data: { people } })
+  await recordAudit(actorId, 'warehousing.contract.access', 'order', id, { people: people.length })
+  return get({ sellerId }, id)
+}
+/** What the place looks like. The report of the exit answers every item of the first one. */
+export async function report(warehouseId: string, actorId: string, id: string, { when, items }: ReportInput) {
+  const row = await rented({ warehouseId }, id, running)
+  if (when === 'exit') {
+    const missing = ((row.entryReport ?? []) as ReportInput['items']).filter(({ item }) => !items.some((one) => one.item === item))
+    if (!row.entryReport) throw ApiError.conflict('There is no report of the start.', 'REPORT_MISSING')
+    if (missing.length) throw ApiError.validation({ items: `Also check: ${missing.map(({ item }) => item).join(', ')}.` })
+  } else if (row.entryReport) throw ApiError.conflict('The report of the start is already saved.', 'ALREADY_SAVED')
+  await db.warehouseContract.update({ where: { orderId: id }, data: when === 'entry' ? { entryReport: items } : { exitReport: items } })
+  await recordAudit(actorId, `warehousing.contract.report.${when}`, 'order', id, { items: items.length })
+  tellSeller(row.sellerId, `${id}:${when}`, when === 'entry' ? 'Your space is handed over' : 'Your space was checked at the end', 'Read the report in Warehousing.')
   return get({ warehouseId }, id)
 }
 

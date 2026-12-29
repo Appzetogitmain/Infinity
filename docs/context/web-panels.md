@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, warehousing developer: Warehousing has invoices, returns, counts, transfers, packing jobs, cold rooms and renting. Admin has Storage Invoices.
 - 2026-12-29, warehousing developer: the vendor panel is for more than one business now. After the login a partner chooses Fitness or Warehousing (`/vendor/businesses`), and the last choice opens again. `vendorApi` takes a `key` for `Idempotency-Key`. New package `qrcode-generator`, for labels: run `npm install`. Note: `Window` in `admin/look.tsx` is a form itself, so never put a form inside it; the page then reloads.
 - 2026-12-29, shubhamjamliya: Global > **Ride Commission** has three tables, Ride, Parcel and Outstation, each with the fare and the commission. **Change** opens a popup.
 - 2026-12-29, shubhamjamliya: Global has the heading **Captain Commission**: **Ride Commission** (the Taxi page, one commission for each fare) and **Delivery Commission** (one for every service, the fields of the old Food page). The pay pages of Food and Grocery and the field in Beauty Settings are gone. On a PC Delivery Commission works only after the server is deployed.

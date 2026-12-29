@@ -3,13 +3,18 @@ import { BackHandler, NativeModules, StyleSheet, Text as NativeText, View } from
 import { ApiRequestError } from '@shared/contracts/http'
 import { stateNames } from '@shared/contracts/warehousing'
 import type { WarehouseDto } from '@shared/contracts/warehousing'
-import { QrCode } from 'lucide-react-native'
+import { ImagePlus, QrCode } from 'lucide-react-native'
+import type { z } from 'zod'
+import { photoUrl } from '../../api'
+import { choosePhoto, uploadPhoto } from '../../photo'
 import { colors } from '../../theme'
-import { Button, Fill, Input, Row, Sheet, Tag, Text, useSay } from '../../ui'
+import { Button, Failed, Fill, Input, Loading, Row, Sheet, Tag, Text, Thumb, useSay } from '../../ui'
 import { messageOf, useBusy } from '../../useLoad'
 
 export type WarehouseProps = { warehouse: WarehouseDto }
 export const pathOf = ({ id }: WarehouseDto) => `/warehousing/partner/warehouses/${id}`
+
+export const sellerPath = '/warehousing/partner/seller'
 
 /** The back button of the phone. The page that opened last gets it first. */
 export function useBack(onBack: (() => void) | undefined) {
@@ -47,7 +52,8 @@ export function useAct() {
 }
 
 type State = keyof typeof stateNames
-const tones: Partial<Record<State, 'success' | 'warning' | 'danger' | 'info'>> = {
+const tones: Partial<Record<State, 'neutral' | 'success' | 'warning' | 'danger' | 'info'>> = {
+  active: 'success', declined: 'neutral', enquiry: 'warning', notice_given: 'warning', quoted: 'info', suspended: 'danger',
   allocated: 'info', arrived: 'info', cancelled: 'danger', checking: 'info', closed: 'success', delivered: 'success', difference_found: 'danger', dispatched: 'info', on_hold: 'danger', packed: 'info', picking: 'info', planned: 'warning', put_away: 'warning',
   received: 'warning', rejected: 'danger', returning: 'warning',
 }
@@ -77,6 +83,27 @@ export function CodeInput({ label, value, onChange, onDone, autoFocus = false }:
   )
 }
 
+/** The fields of a form, checked with the rules that the server uses. */
+export function useForm<T extends z.ZodType>(schema: T, start: Record<string, unknown>) {
+  const [values, setValues] = useState(start)
+  const [problems, setProblems] = useState<Record<string, string>>({})
+  const set = useCallback((change: Record<string, unknown>) => setValues((now) => ({ ...now, ...change })), [])
+  /** The checked values, or undefined with a message at each wrong field. */
+  const check = (): z.output<T> | undefined => {
+    const checked = schema.safeParse(values)
+    setProblems(checked.success ? {} : Object.fromEntries(checked.error.issues.map(({ path, message }) => [path.join('.'), message]).reverse()))
+    return checked.success ? checked.data : undefined
+  }
+  return { check, problems, set, values }
+}
+export type Form = Omit<ReturnType<typeof useForm>, 'check'>
+const numeric = ['phone', 'pincode']
+/** One text field for each name. */
+export const Fields = ({ form: { values, problems, set }, fields, tall }: { form: Form; fields: readonly (readonly [name: string, label: string])[]; tall?: string }) =>
+  fields.map(([name, label]) => (
+    <Input error={problems[name]} key={name} keyboardType={numeric.includes(name) ? 'number-pad' : name === 'email' ? 'email-address' : 'default'} label={label} multiline={name === tall} onChangeText={(text) => set({ [name]: text })} value={typeof values[name] === 'string' ? values[name] : ''} />
+  ))
+
 /** Asks for a few words before something is done. */
 export function WordsSheet({ title, note, label = 'Reason', action, busy, onClose, onSend }: { title: string; note: string; label?: string; action: string; busy: boolean; onClose: () => void; onSend: (text: string) => void }) {
   const [text, setText] = useState('')
@@ -87,6 +114,19 @@ export function WordsSheet({ title, note, label = 'Reason', action, busy, onClos
       <Button busy={busy} disabled={text.trim().length < 3} label={action} onPress={() => onSend(text.trim())} />
     </Sheet>
   )
+}
+
+/** What stands there until the answer of the server is here. */
+export const Wait = ({ error, reload }: { error: string | undefined; reload: () => Promise<unknown> }) => (error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />)
+
+/** Takes or chooses one photo and gives its path. */
+export function PhotoField({ label, value, onChange }: { label: string; value: string; onChange: (path: string) => void }) {
+  const { act, busy } = useAct()
+  const add = () => void act(async () => {
+    const photo = await choosePhoto()
+    if (photo) onChange(await uploadPhoto('/warehousing/partner/photos', photo))
+  })
+  return <Row>{value ? <Thumb icon={ImagePlus} image={photoUrl(value)} size={52} /> : null}<Fill><Button busy={busy} icon={ImagePlus} label={value ? 'Change the photo' : label} onPress={add} tone="soft" /></Fill></Row>
 }
 
 /** The bin to walk to, readable from an arm's length. */

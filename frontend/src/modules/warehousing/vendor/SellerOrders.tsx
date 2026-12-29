@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { z } from 'zod'
-import { Trash2, Upload } from 'lucide-react'
+import { Download, Trash2, Upload } from 'lucide-react'
 import {
   IMPORT_ROWS, importColumns, importInputSchema, importResultSchema, orderInputSchema, orderSchema, orderStates, productSchema, shipToSchema, stateNames, type ImportResult, type OrderDto, type OrderState, type ProductDto,
 } from '@shared/contracts/warehousing'
@@ -39,6 +39,7 @@ export function OrderDetails({ order }: { order: OrderDto }) {
       <OrderStatus order={order} />
       <div>
         <Line label="Ship to">{shipTo.name}, +91 {shipTo.phone}<br />{shipTo.address}, {shipTo.city}, {shipTo.state} {shipTo.pincode}</Line>
+        {order.splitFrom && <Line label="Part of">Order {order.splitFrom}, sent from two or more warehouses</Line>}
         <Line label="Warehouse">{order.warehouse?.name ?? 'Not chosen yet'}</Line>
         {order.lines.map((line) => <Line key={line.id} label={`${line.sku}, ${line.name}`}>{line.quantity}{order.status === 'picking' && ` (${line.picked} picked)`}</Line>)}
         {order.parcels.map((parcel) => <Line key={parcel.id} label={`Parcel ${parcel.code}`}>{parcel.box}, {kilos(parcel.grams)}: {parcel.items.map(({ sku, quantity }) => `${quantity} × ${sku}`).join(', ')}</Line>)}
@@ -65,7 +66,7 @@ export function SellerOrdersPage() {
           <>
             <List
               rows={orders.filter((row) => !status || row.status === status)} label="Order, name or SKU" empty="No orders yet" words={orderWords} columns={['Order', 'Ship to', 'Items', 'Status', '']}
-              tools={<><StatusFilter value={status} onChange={setStatus} /><button type="button" className={plainButton} onClick={() => setAdding('file')}><Upload className="size-4" /> Import a file</button><AddButton label="New order" onClick={() => setAdding('one')} /></>}
+              tools={<><StatusFilter value={status} onChange={setStatus} /><button type="button" className={plainButton} disabled={!orders.some(({ parcels }) => parcels.length)} onClick={() => downloadCsv('infinity-tracking', ['Order', 'Channel', 'Status', 'Carrier', 'Parcel'], orders.flatMap((row) => row.parcels.map(({ code }) => [row.externalId, row.channel, stateNames[row.status], row.carrier, code])))}><Download className="size-4" /> Tracking file</button><button type="button" className={plainButton} onClick={() => setAdding('file')}><Upload className="size-4" /> Import a file</button><AddButton label="New order" onClick={() => setAdding('one')} /></>}
               cells={(row) => [<Two top={row.externalId} bottom={`${row.channel} · ${dateTime(row.createdAt)}${row.isUrgent ? ' · Urgent' : ''}`} />, <Two top={row.shipTo.name} bottom={`${row.shipTo.city} ${row.shipTo.pincode}`} />, itemsOf(row), <OrderStatus order={row} />, <button type="button" className={smallButton} onClick={() => setOpenId(row.id)}>Open</button>]}
             />
             {adding === 'one' && <NewOrder onClose={() => setAdding(undefined)} onDone={done} />}
@@ -115,13 +116,14 @@ function NewOrderForm({ products, onClose, onDone }: { products: ProductDto[]; o
   const [externalId, setExternalId] = useState('')
   const [ship, setShip] = useState<Record<string, string>>({})
   const [isUrgent, setUrgent] = useState(false)
+  const [canSplit, setSplit] = useState(false)
   const [note, setNote] = useState('')
   const [lines, setLines] = useState([{ sku: '', quantity: '1' }])
   const setLine = (index: number, change: object) => setLines((now) => now.map((line, i) => (i === index ? { ...line, ...change } : line)))
   const send = () => run(async () => {
     const chosen = lines.filter(({ sku }) => sku).map(({ sku, quantity }) => ({ sku, quantity: Number(quantity) }))
     const blank = Object.fromEntries(shipFields.map(([name]) => [name, '']))
-    await sellerApi('/orders', orderSchema, post(read(orderInputSchema, { externalId, shipTo: { ...blank, ...ship }, isUrgent, note, lines: chosen })))
+    await sellerApi('/orders', orderSchema, post(read(orderInputSchema, { externalId, shipTo: { ...blank, ...ship }, isUrgent, canSplit, note, lines: chosen })))
     await onDone()
   })
   return (
@@ -138,6 +140,7 @@ function NewOrderForm({ products, onClose, onDone }: { products: ProductDto[]; o
       <TextFields fields={shipFields} values={ship} onChange={setShip} />
       <Field label="Note for the warehouse" note="Not required"><input className={box} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       <div className="flex items-center justify-between">Urgent: the warehouse picks it first <Switch label="Urgent" on={isUrgent} onChange={setUrgent} /></div>
+      <div className="flex items-center justify-between">Send it from several warehouses when one does not have everything <Switch label="Several warehouses" on={canSplit} onChange={setSplit} /></div>
       <ActionError error={error} />
     </Window>
   )

@@ -4,7 +4,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { dayOf, type Tx } from './common'
+import { dateOf, dayOf, tellSeller, today, type Tx } from './common'
 import { binFor, isNewScan, isSellable, lockProducts, post } from './stock'
 
 /** Products, what is where, and the changes people make by hand. */
@@ -15,14 +15,16 @@ const MAX_PRODUCTS = 5_000
 
 export async function products(sellerId: string): Promise<ProductDto[]> {
   const rows = await db.warehouseProduct.findMany({ where: { sellerId }, include: { stock: { where: { quantity: { gt: 0 } }, include: { batch: true, bin: true } } }, orderBy: { createdAt: 'desc' } })
-  return rows.map(({ id, sku, name, barcode, goodsType, hasExpiry, unitGrams, lowStockAt, isActive, stock }) => {
+  const moving = await db.warehouseLoadLine.findMany({ where: { isPlan: false, load: { sellerId, status: { in: ['loading', 'in_transit', 'arrived'] } } } })
+  return rows.map(({ id, sku, name, barcode, goodsType, hasExpiry, unitGrams, lowStockAt, isActive, isHygiene, safetyStock, maxTenths, stock }) => {
     const sum = (list: typeof stock, field: 'quantity' | 'reserved') => list.reduce((total, one) => total + one[field], 0)
     const good = stock.filter(({ state, batch }) => state === 'good' && isSellable(batch))
     const onHand = sum(stock, 'quantity')
     const available = sum(good, 'quantity') - sum(good, 'reserved')
     const reserved = sum(stock, 'reserved')
     return {
-      id, sku, name, barcode, goodsType: goodsType as ProductDto['goodsType'], hasExpiry, unitGrams, lowStockAt, isActive, onHand, reserved, blocked: onHand - reserved - available, available, isLow: isActive && lowStockAt > 0 && available <= lowStockAt,
+      id, sku, name, barcode, goodsType: goodsType as ProductDto['goodsType'], hasExpiry, unitGrams, lowStockAt, isActive, isHygiene, safetyStock, maxTenths, onHand, reserved, blocked: onHand - reserved - available, available, isLow: isActive && lowStockAt > 0 && available <= lowStockAt,
+      inTransit: moving.filter(({ productId }) => productId === id).reduce((sum, one) => sum + one.loaded - one.received - one.lost - one.returned, 0), forChannels: Math.max(0, available - safetyStock),
     }
   })
 }
@@ -42,6 +44,20 @@ export async function saveProduct(sellerId: string, id: string | null, input: Pr
   if (id) await db.warehouseProduct.update({ where: { id }, data: input })
   else await db.warehouseProduct.create({ data: { ...input, sellerId } })
   return products(sellerId)
+}
+
+/** One message a day, from nine in the morning, with everything that runs low. */
+export async function tellLowStock() {
+  const day = today()
+  if (new Date(Date.now() + 330 * 60_000).getUTCHours() < 9) return
+  const isDue = { OR: [{ lowStockToldOn: null }, { lowStockToldOn: { lt: dateOf(day) } }] }
+  for (const { id } of await db.warehouseSeller.findMany({ where: { ...isDue, products: { some: { lowStockAt: { gt: 0 } } } }, take: 200 })) {
+    const { count } = await db.warehouseSeller.updateMany({ where: { id, ...isDue }, data: { lowStockToldOn: dateOf(day) } })
+    const low = count ? (await products(id)).filter(({ isLow }) => isLow) : []
+    if (!low.length) continue
+    const names = low.slice(0, 5).map(({ sku, available }) => `${sku} (${available} left)`).join(', ')
+    tellSeller(id, `low:${day}`, low.length === 1 ? 'A product runs low' : `${low.length} products run low`, low.length > 5 ? `${names} and ${low.length - 5} more.` : `${names}.`)
+  }
 }
 
 /* ---------- What is where ---------- */

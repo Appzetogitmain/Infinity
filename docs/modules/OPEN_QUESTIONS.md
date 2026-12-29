@@ -43,9 +43,12 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M06: Healthcare & Medical
 
-- [ ] Are prescriptions and records stored by us or only linked from partner systems?
-- [ ] Which medical features are in scope for MVP? (Suggest discovery + appointment booking only)
+- [x] Are prescriptions and records stored by us or only linked from partner systems?
+  - 2026-12-29: neither in the first release. No prescription or record is stored. To be decided again after compliance is clear. Told by the healthcare developer.
+- [x] Which medical features are in scope for MVP? (Suggest discovery + appointment booking only)
+  - 2026-12-29: discovery and appointment booking, with checked doctor registrations and emergency numbers. Told by the healthcare developer. The PM still has to confirm it.
 - [ ] Compliance sign-off owner and timeline?
+  - 2026-12-29: not decided. The module stays hidden from customers until somebody signs off.
 
 ## M07: Fitness & Sports
 

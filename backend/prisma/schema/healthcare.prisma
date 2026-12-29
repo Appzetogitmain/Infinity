@@ -1,0 +1,135 @@
+/// Healthcare & Medical (M06), first release. Money is whole paise. No symptoms, prescriptions or records are kept.
+
+model HealthPlace {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  /// The partner account that owns it.
+  ownerId            String              @map("owner_id") @db.Uuid
+  /// "clinic" or "hospital".
+  kind               String
+  name               String
+  about              String              @default("")
+  phone              String
+  addressLine        String              @map("address_line")
+  area               String              @default("")
+  city               String
+  state              String
+  pincode            String
+  latitude           Float
+  longitude          Float
+  registrationNumber String              @map("registration_number")
+  photos             String[]            @default([])
+  /// Checked against weekHoursSchema and dayExceptionsSchema.
+  hours              Json
+  exceptions         Json                @default("[]")
+  autoConfirm        Boolean             @default(false) @map("auto_confirm")
+  isTakingBookings   Boolean             @default(true) @map("is_taking_bookings")
+  /// The switch of the admin.
+  isActive           Boolean             @default(true) @map("is_active")
+  /// "pending", "approved" or "rejected".
+  status             String              @default("pending")
+  rejectionReason    String              @default("") @map("rejection_reason")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  doctors            HealthDoctor[]
+  appointments       HealthAppointment[]
+
+  @@index([ownerId])
+  @@index([status, latitude])
+  @@map("health_places")
+}
+
+model HealthDoctor {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  placeId            String              @map("place_id") @db.Uuid
+  place              HealthPlace         @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  name               String
+  photo              String              @default("")
+  specialties        String[]
+  qualification      String
+  council            String
+  registrationNumber String              @map("registration_number")
+  experienceYears    Int                 @map("experience_years")
+  languages          String[]            @default([])
+  about              String              @default("")
+  feePaise           Int                 @map("fee_paise")
+  minutes            Int
+  /// Empty: the opening hours of the place.
+  hours              Json?
+  exceptions         Json                @default("[]")
+  isActive           Boolean             @default(true) @map("is_active")
+  /// Hidden until an admin has checked the registration.
+  status             String              @default("pending")
+  rejectionReason    String              @default("") @map("rejection_reason")
+  ratingSum          Int                 @default(0) @map("rating_sum")
+  ratingCount        Int                 @default(0) @map("rating_count")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointments       HealthAppointment[]
+  reviews            HealthReview[]
+
+  @@index([placeId])
+  @@index([status])
+  @@map("health_doctors")
+}
+
+model HealthAppointment {
+  orderId         String        @id @map("order_id") @db.Uuid
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  number          String        @unique
+  placeId         String        @map("place_id") @db.Uuid
+  place           HealthPlace   @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  doctorId        String        @map("doctor_id") @db.Uuid
+  doctor          HealthDoctor  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  patientName     String        @map("patient_name")
+  patientAge      Int           @map("patient_age")
+  patientPhone    String        @map("patient_phone")
+  startAt         DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt           DateTime      @map("end_at") @db.Timestamptz(3)
+  /// "online" or "clinic".
+  payBy           String        @map("pay_by")
+  /// Through the app, and at the desk.
+  paidPaise       Int           @default(0) @map("paid_paise")
+  collectedPaise  Int           @default(0) @map("collected_paise")
+  collectedBy     String        @default("") @map("collected_by")
+  refundPaise     Int           @default(0) @map("refund_paise")
+  commissionPaise Int           @default(0) @map("commission_paise")
+  /// The rules on the day of booking.
+  commissionBps   Int           @map("commission_bps")
+  freeCancelHours Int           @map("free_cancel_hours")
+  lateFeeBps      Int           @map("late_fee_bps")
+  /// Until when somebody must pay or answer.
+  answerBy        DateTime?     @map("answer_by") @db.Timestamptz(3)
+  reason          String        @default("")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  review          HealthReview?
+
+  @@index([placeId, startAt])
+  @@index([doctorId, startAt])
+  @@index([answerBy])
+  @@map("health_appointments")
+}
+
+model HealthReview {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  appointmentId String            @unique @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  doctorId      String            @map("doctor_id") @db.Uuid
+  doctor        HealthDoctor      @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  customerId    String            @map("customer_id") @db.Uuid
+  rating        Int
+  comment       String            @default("")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([doctorId, createdAt])
+  @@map("health_reviews")
+}
+
+model HealthSetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("health_settings")
+}

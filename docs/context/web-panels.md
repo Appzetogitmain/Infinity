@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-29, rituRajsinghchouhan: Healthcare has its own admin pages and is no longer in `basicModules.ts`.
 - 2026-12-29, shubhamjamliya: In Food and Grocery "Delivery Fee" is now **User Side Delivery Fee**. Food's read-only **Payment Gateway Settings** page is removed; the keys are set in the developer panel.
 - 2026-12-29, shubhamjamliya: The Grocery admin menu has the heading **Finance Management**, with a new **Seller Settlements** page like the restaurant one.
 - 2026-12-29, shubhamjamliya: The Food admin menu has the heading **Finance Management**: Restaurant Commissions, Platform Rates & Fees, Delivery Fee (the old "User Side"), Restaurant Settlements and Withdrawal Requests. The pages and their addresses are the same.

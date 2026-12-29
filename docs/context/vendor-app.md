@@ -57,6 +57,7 @@
 
 ## Log
 
+- 2026-12-29, rituRajsinghchouhan: Healthcare opens for approved partners (`partners.tsx`, `signup/model.ts`, `signup/load.ts`), and its requests can be accepted from the card over other apps.
 - 2026-12-29, for shubhamjamliya: the browser preview (`npm run web`) asks the live server. To try routes that are not deployed, start it with `API_TARGET=http://localhost:5000`.
 - 2026-12-29, ratneshranve: "Laundry & Lifestyle" opens its module (`src/modules/laundry`) and no longer waits for the sign-up: like Fitness, the shop is filled in while the papers are checked. It uses the scanner of `Desk`. On `feature/M12-laundry`, no new package.
 - 2026-12-29, warehousing developer: Warehousing has the seller's pages, returns, counts, transfers, packing jobs, cold rooms and pick shelves. Seen in the browser preview, not on a phone.

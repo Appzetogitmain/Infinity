@@ -41,6 +41,7 @@
 
 ## Log
 
+- 2026-12-29, rituRajsinghchouhan: Healthcare: new `healthcare.prisma` with 5 tables, one relation line on `Order` (`health`) and the job `healthcare.sweep`. The migration `20270109090000_healthcare` only adds, and has not run on any database. Nothing in `src/core` changed. Needs the head's review.
 - 2026-12-29, shubhamjamliya: one captain wallet for every job, with a cash limit and a smallest withdrawal that an admin sets. Run the migration `20270107090000_captain_wallet` with the next deploy.
 - 2026-12-29, warehousing developer: 13 more tables in `warehousing.prisma`, with the migration `20270108090000_warehousing_release_2`. It only adds, and has not run on `infinity_dev`. Money for storage invoices goes to the partner with `postEntry` (`warehousing.invoice`). Needs the head's review.
 - 2026-12-29, warehousing developer: partners can pay for an order (`/payments`, `/payments/wallet`, `/payments/confirm`) and read their balance (`GET /wallet`), for the deposit of a storage contract. They still cannot withdraw. 21 new tables in `warehousing.prisma` and three relation lines on `Order`. The migration `20270107090000_warehousing` only adds, and has not run on any database. New job `warehousing.sweep`. Needs the head's review.

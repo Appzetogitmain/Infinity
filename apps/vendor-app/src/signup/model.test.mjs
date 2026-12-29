@@ -16,7 +16,7 @@ test('opens only a business that is built and allowed', () => {
   assert.equal(canOpen({ service: 'restaurant', state: 'running' }), true)
   assert.equal(canOpen({ service: 'seller', state: 'approved' }), true)
   assert.equal(canOpen({ service: 'seller', state: 'pending' }), false)
-  assert.equal(canOpen({ service: 'healthcare', state: 'approved' }), false)
+  assert.equal(canOpen({ service: 'repairs', state: 'approved' }), false)
 })
 
 test('opens Fitness while its papers are checked, and does not call it running yet', () => {

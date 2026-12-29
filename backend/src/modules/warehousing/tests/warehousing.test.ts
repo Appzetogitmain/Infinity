@@ -165,6 +165,17 @@ describe('who sees and does what', () => {
     await ok('mona', 'post', `${W}/staff/${staff.find(({ name }) => name === 'pia')!.id}/remove`)
     expect((await call('pia', 'get', `${W}/board`)).status).toBe(404)
   })
+  it('takes back the invitations of a warehouse that was rejected, until it is sent again', async () => {
+    const { id } = await ok('eve', 'post', '/partner/warehouses', { name: 'North Store', contactName: 'Eve', phone: phones.eve, ...place })
+    await ok('eve', 'post', `/partner/warehouses/${id}/staff`, { phone: phones.pia, name: 'pia', role: 'picker' })
+    const [invite] = await ok('pia', 'get', '/partner/invites')
+    await ok('admin', 'post', `/admin/warehouses/${id}/decision`, { decision: 'reject', reason: 'The address is wrong' })
+    expect(await ok('pia', 'get', '/partner/invites')).toEqual([])
+    expect((await call('pia', 'post', `/partner/invites/${invite.id}/accept`)).status).toBe(404)
+    await ok('eve', 'put', `/partner/warehouses/${id}`, { name: 'North Store', contactName: 'Eve', phone: phones.eve, ...place, address: '9 New Road' })
+    expect(await ok('pia', 'get', '/partner/invites')).toHaveLength(1)
+  })
+
   it('runs a warehouse of Infinity through its manager', async () => {
     const all = c.adminWarehouseSchema.array().parse(await ok('admin', 'post', '/admin/warehouses', { name: 'Infinity Hub', contactName: 'Hub', phone: phones.eve, ...place, managerName: 'Eve', managerPhone: phones.eve }))
     const ours = all.find(({ isOurs }) => isOurs)!

@@ -25,6 +25,7 @@ Owner: Dev 2 · Folder: `laundry` · [Spec](../../modules/M12-laundry.md) · [St
 
 ## Log
 
+- 2026-12-29, Ankit: merged into `main`. The counter sale test failed on GitHub only because the clock of Prisma was 6 ms ahead of the sweep; the tests wait 0.1 second before each sweep now. The payout code did not change.
 - 2026-12-29, ratneshranve: `npm run dev` of the backend stopped at the start on this branch, because the Laundry contracts used `export *`. They name everything now, and a test keeps it so.
 - 2026-12-29, ratneshranve: built the module after the operating guide of the business: 26 tables, API, three apps and admin panel. Captains get a new kind of job, `laundry`, with two journeys for one order. Nothing of other modules behaves differently.
 - 2026-12-23, Ankit: created this file from the state of the code.

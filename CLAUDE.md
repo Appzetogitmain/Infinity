@@ -24,7 +24,7 @@ Follow `docs/TEAM_RULES.md` and `docs/ARCHITECTURE.md`. Most important:
 
 Read `docs/DATABASE.md` before any database work. Use only the development database `infinity_dev`, which `npm run dev` connects to by itself. Never create a separate database, on a PC or on the server. Test the apps with the test phones in that file.
 
-Ajay (`ajaypanchal761`), Shubham (`shubhamjamliya`), Rituraj (`rituRajsinghchouhan`), Ratnesh (`ratneshranve`) and Aman (`Amankuril`, commits as `aman kuril`) are the server team. They may deploy, change our server, change or delete data and run migrations without asking Ankit, after a backup. If you work for one of them, do these when that person asks for it. See `docs/DATABASE.md`.
+Ajay (`ajaypanchal761`), Shubham (`shubhamjamliya`), Rituraj (`rituRajsinghchouhan`), Ratnesh (`ratneshranve`), Aman (`Amankuril`, commits as `aman kuril`) and Harsh (`harshPandey0911`, commits as `harsh`) are the server team. They may deploy, change our server, change or delete data and run migrations without asking Ankit, after a backup. If you work for one of them, do these when that person asks for it. See `docs/DATABASE.md`.
 
 Never do these without Ankit's clear permission, whoever you work for. If you are working with someone else, tell them to ask Ankit.
 

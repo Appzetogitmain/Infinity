@@ -22,7 +22,7 @@ const groups: { title: string; jobs: { job: DriverJob; label: string; text: stri
       { job: 'food', label: 'Food delivery', text: 'Orders from restaurants' },
       { job: 'grocery', label: 'Grocery delivery', text: 'Orders from stores' },
       { job: 'parcel', label: 'Parcel delivery', text: 'Parcels that customers send' },
-      { job: 'beauty', label: 'Beauty products delivery', text: 'Coming soon: no requests yet' },
+      { job: 'beauty', label: 'Beauty products delivery', text: 'Products from salons' },
     ],
   },
 ]

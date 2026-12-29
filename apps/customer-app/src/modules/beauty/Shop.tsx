@@ -1,15 +1,16 @@
 import { useCallback, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { buySchema, saleSchema, shopSchema } from '@shared/contracts/beauty'
 import type { SalonDto } from '@shared/contracts/beauty'
 import type { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
-import { payOnline } from '../../kit/pay'
+import { AddMoney } from '../../AddMoney'
+import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
-import { dateOf, percent, savingOf, showDay } from './model'
-import { Button, Chip, Chips, Failed, Footer, Header, Notice, Option, Photo, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed } from './parts'
+import { dateOf, kmBetween, percent, savingOf, showDay } from './model'
+import { BillCard, Button, Chip, Chips, Failed, Footer, Header, Label, Notice, Option, Photo, Press, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed, useWide } from './parts'
 import { useAction, useBeauty } from './store'
 
 const tabs = [['plans', 'Packages'], ['products', 'Products'], ['courses', 'Courses']] as const
@@ -19,15 +20,20 @@ type WithoutSalon<T> = T extends unknown ? Omit<T, 'salonId'> : never
 
 /** Packages, memberships, products and courses of one salon. `pick` is the one the customer already chose. */
 export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 'name'>; start?: Tab | undefined; pick?: string | undefined }) {
-  const { back, open, reset, user } = useBeauty()
+  const { back, book, open, reset, user } = useBeauty()
   const { busy, error, run } = useAction()
   const load = useCallback(() => api(`/beauty/salons/${salon.id}/shop`, shopSchema), [salon.id])
   const { data: shop, error: problem, reload } = useLoad(load, 0, `beauty-shop-${salon.id}`)
   const [picked, setTab] = useState(start)
   const [chosenId, setChosen] = useState(pick ?? '')
   const [cart, setCart] = useState<Record<string, number>>(pick && start === 'products' ? { [pick]: 1 } : {})
-  const [payBy, setPayBy] = useState<'online' | 'salon'>('salon')
+  const [payBy, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  const [adding, setAdding] = useState(false)
+  const wallet = useLoad(fetchWallet)
+  const balance = wallet.data?.balancePaise
+  const [wantsHome, setHome] = useState(true)
   const insets = useSafeAreaInsets()
+  const side = Math.min(84, Math.round(useWide() * 0.2))
   const [today] = useState(() => dateOf(Date.now()))
   /** The same order sent again has the same key, so it is never bought twice. */
   const sent = useRef({ body: '', key: '' })
@@ -35,7 +41,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
   if (!shop) {
     return (
       <>
-        <Header onBack={back} title={salon.name} />
+        <Header onBack={back} title="Shop" />
         {problem ? <Failed error={problem} onRetry={() => void reload()} /> : <SkeletonList heights={[120, 120, 120]} />}
       </>
     )
@@ -43,7 +49,12 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
   const filled = tabs.filter(([id]) => shop[id].length > 0)
   const tab = picked ?? filled[0]?.[0]
   const lines = shop.products.flatMap(({ id, pricePaise }) => (cart[id] ? [{ paise: pricePaise * cart[id], productId: id, quantity: cart[id] }] : []))
-  const cartPaise = lines.reduce((sum, { paise }) => sum + paise, 0)
+  const { delivery } = shop
+  const address = book?.address
+  const isFar = delivery && address ? kmBetween(delivery.location, address.location) > delivery.radiusKm : false
+  const isHome = delivery !== null && wantsHome
+  const goodsPaise = lines.reduce((sum, { paise }) => sum + paise, 0)
+  const cartPaise = goodsPaise + (isHome ? delivery.feePaise : 0)
 
   const buy = async (order: WithoutSalon<z.input<typeof buySchema>>) => {
     const worked = await run(async () => {
@@ -52,7 +63,11 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
       if (sent.current.body !== asText) sent.current = { body: asText, key: newId() }
       const sale = await api('/beauty/sales', saleSchema, { body, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
       // It is kept for some minutes. A payment that is not finished can be tried again on the next page.
-      if (sale.status === 'awaiting_payment') await payOnline(sale.id, user.phone).catch(() => {})
+      if (sale.status === 'awaiting_payment') {
+        // Packages and courses have no choice of their own: only a product order can pick the wallet.
+        const fromWallet = payBy === 'wallet' && order.kind === 'product'
+        await (fromWallet ? payFromBalance(sale.id) : payOnline(sale.id, user.phone)).catch(() => {})
+      }
       reset({ id: sale.id, name: 'purchase' })
     })
     if (!worked) await reload() // the price, stock or seats may have changed
@@ -60,8 +75,9 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
 
   return (
     <>
-      <Header onBack={back} title={salon.name} />
+      <Header onBack={back} title="Shop" />
       <ScrollView contentContainerStyle={box.content}>
+        <Words style={text.title}>{salon.name}</Words>
         {filled.length > 1 && <Chips>{filled.map(([id, label]) => <Chip key={id} label={label} on={id === tab} onPress={() => setTab(id)} />)}</Chips>}
         {!filled.length && <Notice body="This salon has no packages, products or courses now." icon={icons.store} title="Nothing here yet" />}
         {tab !== 'products' && error !== '' && <Words style={text.error}>{error}</Words>}
@@ -74,7 +90,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
               <Words style={text.strong}>{rupees(plan.pricePaise)}</Words>
             </View>
             <Words style={text.small}>{plan.kind === 'membership' ? 'Membership' : 'Package'} · {plan.validDays} days from today{savingOf(plan) ? ` · you save ${rupees(savingOf(plan))}` : ''}</Words>
-            {plan.description ? <Words>{plan.description}</Words> : null}
+            <Story>{plan.description}</Story>
             {plan.sessions.map((session) => <Words key={`${session.serviceId} ${session.optionId}`}>{session.count} × {session.name} ({session.option})</Words>)}
             {plan.discountBps > 0 && <Words style={styles.good}>{percent(plan.discountBps)} off all other services</Words>}
             {chosenId === plan.id ? (
@@ -92,24 +108,61 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
           const quantity = cart[product.id] ?? 0
           const step = (by: number) => setCart({ ...cart, [product.id]: Math.min(product.stock, 20, Math.max(0, quantity + by)) })
           return (
-            <View key={product.id} style={[box.card, box.row]}>
-              <Photo icon={icons.bag} style={styles.photo} uri={product.image} />
-              <View style={box.fill}>
+            <View key={product.id} style={[box.card, styles.product]}>
+              <Photo icon={icons.bag} style={[styles.photo, { height: side, width: side }]} uri={product.image} />
+              <View style={styles.words}>
                 <Words style={text.strong}>{product.name}</Words>
-                <Words style={text.small}>{[product.brand, product.size].filter(Boolean).join(' · ')}</Words>
-                <Words>{rupees(product.pricePaise)}</Words>
-                {product.description ? <Words style={text.small}>{product.description}</Words> : null}
+                {product.brand || product.size ? <Words style={text.small}>{[product.brand, product.size].filter(Boolean).join(', ')}</Words> : null}
+                <Story>{product.description}</Story>
+                <View style={[box.between, styles.end]}>
+                  <Words style={styles.price}>{rupees(product.pricePaise)}</Words>
+                  {quantity ? (
+                    <Stepper name={product.name} onStep={step} quantity={quantity} />
+                  ) : product.stock ? (
+                    <Press accessibilityLabel={`Add ${product.name}`} hitSlop={6} onPress={() => step(1)} style={styles.add}><Label style={styles.addText}>Add</Label></Press>
+                  ) : (
+                    <Words style={text.small}>Sold out</Words>
+                  )}
+                </View>
               </View>
-              {quantity ? <Stepper name={product.name} onStep={step} quantity={quantity} /> : product.stock ? <TextLink label="Add" onPress={() => step(1)} /> : <Words style={text.small}>Sold out</Words>}
             </View>
           )
         })}
         {tab === 'products' && lines.length > 0 && (
+          <>
+            {delivery && (
+              <View accessibilityRole="radiogroup" style={box.card}>
+                <Words style={text.strong}>How do you want to get it?</Words>
+                <Option label="Deliver to my home" on={isHome} onPress={() => setHome(true)} price={delivery.feePaise ? `+ ${rupees(delivery.feePaise)}` : 'Free'} role="radio" />
+                <Option label="I collect it at the salon" on={!isHome} onPress={() => setHome(false)} role="radio" />
+                {isHome && (
+                  <>
+                    <Words>{address ? [address.line, address.landmark, address.city].filter(Boolean).join(', ') : 'Where should it be delivered?'}</Words>
+                    {isFar && <Words style={text.error}>This address is too far. Home delivery is possible up to {delivery.radiusKm} km from the salon.</Words>}
+                    <TextLink label={address ? 'Change the address' : 'Add your address'} onPress={() => open({ name: 'addresses' })} />
+                </>
+              )}
+            </View>
+          )}
           <View accessibilityRole="radiogroup" style={box.card}>
-            <Words style={text.strong}>Collect it at the salon. How do you want to pay?</Words>
-            <Option label="When I collect it" on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
+            <Words style={text.strong}>{isHome ? 'How do you want to pay?' : 'Collect it at the salon. How do you want to pay?'}</Words>
+            <Option label={isHome ? 'Cash when it is delivered' : 'When I collect it'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
             <Option label="Online now" on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
+            <Option
+              label={balance === undefined ? 'From my wallet' : `From my wallet (${rupees(balance)})`}
+              on={payBy === 'wallet'}
+              onPress={() => setPayBy('wallet')}
+              role="radio"
+            />
+            {payBy === 'wallet' && balance !== undefined && balance < cartPaise && (
+              <>
+                <Words style={text.small}>Not enough money in your wallet.</Words>
+                <TextLink label="Add money" onPress={() => setAdding(true)} />
+              </>
+            )}
           </View>
+          {isHome && delivery.feePaise > 0 && <BillCard lines={[['Products', goodsPaise], ['Delivery', delivery.feePaise]]} total="Total" totalPaise={cartPaise} />}
+          </>
         )}
 
         {tab === 'courses' && shop.courses.map((course) => (
@@ -120,7 +173,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
               <Words style={text.strong}>{course.pricePaise ? rupees(course.pricePaise) : 'Free'}</Words>
             </View>
             <Words>{showDay(course.startDate, today)} – {showDay(course.endDate, today)}{course.timing ? ` · ${course.timing}` : ''}</Words>
-            {course.description ? <Words>{course.description}</Words> : null}
+            <Story>{course.description}</Story>
             {course.certificate ? <Words>Certificate: {course.certificate}</Words> : null}
             <Words style={text.small}>{course.seatsLeft ? `${course.seatsLeft} of ${course.seats} seats left` : 'This course is full.'}</Words>
             {course.seatsLeft > 0 && course.startDate > today && (chosenId === course.id ? (
@@ -141,19 +194,41 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
           <Footer problem={error}>
             <Button
               busy={busy}
-              label={`${payBy === 'online' ? 'Pay' : 'Order'} · ${rupees(cartPaise)}`}
-              onPress={() => void buy({ expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy })}
+              disabled={(isHome && (!address || isFar)) || (payBy === 'wallet' && balance !== undefined && balance < cartPaise)}
+              label={`${payBy === 'salon' ? 'Order' : 'Pay'} · ${rupees(cartPaise)}`}
+              onPress={() => void buy({ address: isHome && address ? address : null, expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy: payBy === 'wallet' ? 'online' : payBy })}
             />
           </Footer>
         </SafeAreaInsetsContext>
       )}
+      {adding && <AddMoney onAdded={wallet.reload} onClose={() => setAdding(false)} />}
     </>
+  )
+}
+
+/** The words of the salon: two lines, and all of them after a tap. */
+function Story({ children }: { children: string }) {
+  const [isOpen, setOpen] = useState(false)
+  if (!children) return null
+  const isLong = children.length > 90
+  return (
+    <View>
+      <Text maxFontSizeMultiplier={1.2} numberOfLines={isOpen || !isLong ? undefined : 2} style={styles.story}>{children}</Text>
+      {isLong && <TextLink label={isOpen ? 'Show less' : 'Read more'} onPress={() => setOpen(!isOpen)} />}
+    </View>
   )
 }
 
 const styles = themed(() => ({
   good: { color: color.success },
-  photo: { alignItems: 'center', backgroundColor: color.field, borderRadius: 14, height: 64, justifyContent: 'center', width: 64 },
+  photo: { alignItems: 'center', backgroundColor: color.field, borderRadius: 12, justifyContent: 'center' },
+  product: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
+  words: { flex: 1, gap: 4 },
+  end: { marginTop: 4, minHeight: 36 },
+  price: { color: color.text, fontSize: 15.5, fontWeight: '700' },
+  add: { alignItems: 'center', backgroundColor: color.brand, borderRadius: 10, height: 36, justifyContent: 'center', minWidth: 72, paddingHorizontal: 14 },
+  addText: { color: color.white, fontSize: 14, fontWeight: '700' },
   shrink: { flexShrink: 1 },
+  story: { color: color.text, fontSize: 13, lineHeight: 18 },
   wide: { alignItems: 'center', aspectRatio: 2.4, backgroundColor: color.field, borderRadius: 14, justifyContent: 'center', width: '100%' },
 }))

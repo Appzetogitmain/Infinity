@@ -1,13 +1,20 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { appointmentSchema, marketSchema, salonDaySchema, saleSchema, slotListSchema } from '@contracts/beauty'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { appointmentSchema, marketSchema, salonDaySchema, saleSchema, shopItemSchema, shopSchema, slotListSchema } from '@contracts/beauty'
+import { beautyDeliverySchema } from '@contracts/beauty/delivery'
 import { weekdays } from '@contracts/booking'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
 import { addDays, dateOf } from '@/core/booking/hours'
+
+// These tests ask more often than one address may in a minute.
+vi.mock('@/middleware/rateLimiter', () => {
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next()
+  return { apiLimiter: pass, loginLimiter: pass }
+})
 
 type Auth = Record<string, string>
 const call = (method: 'get' | 'post' | 'put' | 'patch', path: string, auth: Auth = {}, body?: object) => {
@@ -226,6 +233,67 @@ describe('Beauty packages, products, courses, home and laser', () => {
     expect(saleSchema.parse(done.body.data)).toMatchObject({ status: 'completed', paidPaise: 30_000, duePaise: 0 })
   })
 
+  it('brings a product home with a delivery partner, who takes the cash', async () => {
+    const before = (await call('get', '/admin/settings', admin).expect(200)).body.data
+    const settings = { ...before, deliveryKm: 5, deliveryFeePaise: 4_000, riderPayPaise: 3_000, productBps: 1_000 }
+    const product = await call('post', `${base()}/products`, owner, { name: 'Serum', pricePaise: 30_000, stock: 2 }).expect(201)
+    const near = { line: '2 Test Road', city: 'Indore', pincode: '452001', location: { latitude: 22.73, longitude: 75.86 } }
+    const order = { kind: 'product', payBy: 'salon', expectedTotalPaise: 34_000, address: near, lines: [{ productId: product.body.data.id, quantity: 1 }] }
+    await call('put', '/admin/settings', admin, { ...before, deliveryKm: 0 }).expect(200)
+    await buy(customer, order).expect(409)
+    await call('put', '/admin/settings', admin, settings).expect(200)
+    await buy(customer, { ...order, address: { ...near, location: { latitude: 23, longitude: 75.86 } } }).expect(409)
+
+    const captain = async (services: string[]) => {
+      const auth = await login('driver')
+      const accountId = await accountIdOf(auth)
+      await db.driver.create({
+        data: {
+          accountId, vehicleType: 'scooter', vehicleNumber: 'MP09TEST', status: 'approved', services, isOnline: true,
+          latitude: 22.72, longitude: 75.86, locatedAt: new Date(),
+        },
+      })
+      return auth
+    }
+    const [rider, second, foodOnly] = [await captain(['beauty']), await captain(['beauty']), await captain(['food'])]
+    const sale = saleSchema.parse((await buy(customer, order).expect(201)).body.data)
+    const code = sale.delivery!.code!
+    const offered = async (auth: Auth) =>
+      beautyDeliverySchema.array().parse((await call('get', '/driver/offers', auth).expect(200)).body.data).find(({ id }) => id === sale.id)
+    expect(await offered(rider)).toBeUndefined()
+    const packed = await call('post', `${base()}/sales/${sale.id}/ready`, owner).expect(200)
+    expect(saleSchema.parse(packed.body.data).delivery).toMatchObject({ code: null, rider: null })
+    expect(await offered(rider)).toMatchObject({ status: 'ready_for_pickup', cashPaise: 34_000, riderPayPaise: 3_000, customer: { phone: null } })
+    await call('get', '/driver/offers', foodOnly).expect(403)
+
+    const path = `/driver/orders/${sale.id}`
+    const answers = await Promise.all([call('post', `${path}/accept`, rider), call('post', `${path}/accept`, second)])
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    const [winner, loser] = answers[0]!.status === 200 ? [rider, second] : [second, rider]
+    await call('get', path, loser).expect(404)
+    // Given back at the salon: the other one can take it.
+    await call('post', `${path}/status`, winner, { to: 'reached_pickup' }).expect(200)
+    await call('post', `${path}/release`, winner, { reason: 'My bike broke down' }).expect(200)
+    expect(await offered(winner)).toBeUndefined()
+    await call('post', `${path}/accept`, loser).expect(200)
+
+    await call('post', `${base()}/sales/${sale.id}/hand-over`, owner, { paidBy: 'cash', otp: code }).expect(409)
+    await call('post', `${path}/status`, loser, { to: 'picked_up' }).expect(409)
+    for (const to of ['reached_pickup', 'picked_up']) await call('post', `${path}/status`, loser, { to }).expect(200)
+    await call('post', `/sales/${sale.id}/cancel`, customer, {}).expect(409)
+    await call('post', `${base()}/sales/${sale.id}/cancel`, owner, { reason: 'Changed my mind' }).expect(409)
+    await call('post', `${path}/status`, loser, { to: 'reached_drop' }).expect(200)
+    await call('post', `${path}/status`, loser, { to: 'delivered', otp: code === '0000' ? '1111' : '0000' }).expect(400)
+    const money = await balance(owner)
+    const done = await call('post', `${path}/status`, loser, { to: 'delivered', otp: code }).expect(200)
+    expect(beautyDeliverySchema.parse(done.body.data)).toMatchObject({ status: 'delivered', cashPaise: 34_000 })
+    // The whole price less 10%. The delivery charge is not the salon's.
+    expect((await balance(owner)) - money).toBe(27_000)
+    const seen = saleSchema.parse((await call('get', `/sales/${sale.id}`, customer).expect(200)).body.data)
+    expect(seen).toMatchObject({ status: 'completed', duePaise: 0, delivery: { code: null } })
+    await call('put', '/admin/settings', admin, before).expect(200)
+  })
+
   it('shows what the salons near a customer sell, and nothing that is switched off', async () => {
     const add = async (name: string, isActive: boolean) =>
       (await call('post', `${base()}/products`, owner, { name, pricePaise: 20_000, stock: 3, isActive }).expect(201)).body.data.id as string
@@ -238,6 +306,18 @@ describe('Beauty packages, products, courses, home and laser', () => {
     expect(ids).not.toContain(hidden)
     expect(near.salons.map(({ id }) => id)).toContain(salonId)
     expect((await read(25)).products.map(({ id }) => id)).not.toContain(shown)
+  })
+
+  it('lets an admin, and nobody else, write what a product is', async () => {
+    const { id } = (await call('post', `${base()}/products`, owner, { name: 'Face wash', pricePaise: 20_000, stock: 3 }).expect(201)).body.data
+    const change = { description: 'For oily skin.' }
+    await call('patch', `/admin/items/product/${id}`, owner, change).expect(401)
+    await call('patch', `/admin/items/course/${id}`, admin, change).expect(404)
+    await call('patch', `/admin/items/product/${id}`, admin, change).expect(200)
+    const { products } = shopSchema.parse((await call('get', `/salons/${salonId}/shop`).expect(200)).body.data)
+    expect(products.find((product) => product.id === id)?.description).toBe('For oily skin.')
+    const items = shopItemSchema.array().parse((await call('get', '/admin/items', admin).expect(200)).body.data)
+    expect(items.find((item) => item.id === id)).toMatchObject({ kind: 'product', salonName: 'Test Salon' })
   })
 
   it('gives the last seat of a course to one person', async () => {

@@ -1,3 +1,4 @@
+import type { DeliveryService } from '@contracts/accounts'
 import { db } from '../../config/database'
 import { boxAround, metersBetween, type Point } from '../location/geo'
 
@@ -13,7 +14,7 @@ type Search = {
 }
 
 /** The accounts of approved, online drivers near a place who take this job, whatever they drive. For delivery requests. */
-export async function onlineDriversNear(around: Point, radiusKm: number, job: 'food' | 'grocery', maxAgeMs = FRESH_MS) {
+export async function onlineDriversNear(around: Point, radiusKm: number, job: DeliveryService, maxAgeMs = FRESH_MS) {
   const rows = await db.driver.findMany({
     where: {
       status: 'approved',

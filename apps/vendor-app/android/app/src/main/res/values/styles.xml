@@ -4,6 +4,8 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- The colour of the animated splash (src/Splash.tsx), until it starts. -->
         <item name="android:windowBackground">@color/splash_background</item>
+        <!-- `accent` of src/theme.ts, for the phone's own dialogs such as the clock. -->
+        <item name="colorAccent">#C2410C</item>
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
     </style>
 

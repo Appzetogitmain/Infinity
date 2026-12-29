@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import type { BeautyReviewDto, PlanDto, SalonDto, ServiceDto, StaffDto } from '@shared/contracts/beauty'
 import { rupees } from '../../kit/format'
 import { dateOf, duration, initialsOf, levelNames, minutesOf, percent, servesNames, showDay } from './model'
-import { Icon, Label, Photo, Press, Words, box, color, icons, serif, text } from './parts'
+import { Icon, Label, Photo, Press, Words, box, color, icons, serif, text, useWide } from './parts'
 
 /** The parts of the page of one salon. */
 
@@ -19,7 +19,7 @@ export function Pass({ plans, onPress }: { plans: PlanDto[]; onPress: () => void
         <Words style={styles.passNote}>
           {best.discountBps > 0 ? `Also ${percent(best.discountBps)} off other services, for ${best.validDays} days` : `Use it within ${best.validDays} days`}
         </Words>
-        <Label style={styles.passMore}>{others ? `View all ${plans.length} packages` : 'View package'}</Label>
+        <Words style={styles.passMore}>{others ? `View all ${plans.length} packages` : 'View package'}</Words>
       </View>
       <View style={styles.tear}>
         <View style={[styles.hole, styles.holeTop]} />
@@ -44,6 +44,9 @@ export function ServiceCard({ service, services, salon, canBook, isPicked, isFul
   isFull: boolean
   onPress: () => void
 }) {
+  // The photo leaves enough room for the words on a small phone.
+  const wide = useWide()
+  const side = Math.min(118, Math.round(wide * 0.28))
   const from = Math.min(...service.options.map(({ pricePaise }) => pricePaise))
   const minutes = Math.min(...service.options.map(({ id: optionId }) => minutesOf({ addonIds: [], optionId, service })))
   const parts = service.comboOf.map((part) => services.find((one) => one.id === part)?.name).filter(Boolean)
@@ -52,49 +55,60 @@ export function ServiceCard({ service, services, salon, canBook, isPicked, isFul
     salon.serves === 'all' && service.forWhom !== 'all' && servesNames[service.forWhom],
     service.advanceBps > 0 && `${percent(service.advanceBps)} is paid when booking`,
   ].filter((note) => typeof note === 'string')
+  const about = (
+    <>
+      {service.description ? <Words style={styles.note}>{service.description}</Words> : null}
+      {notes.map((note) => <Words key={note} style={styles.note}>{note}</Words>)}
+    </>
+  )
+  // There the words stand under the photo, over the whole card.
+  const isSmall = wide < 360
   return (
     <View style={styles.service}>
-      <View style={styles.serviceText}>
-        <Words style={styles.serviceName}>{service.name}</Words>
-        <View style={styles.priceRow}>
-          <Icon size={15} source={icons.clock} tint={color.gold} />
-          <Label style={styles.minutes}>{duration(minutes)}</Label>
-          <View style={styles.spot} />
-          <Label style={styles.price}>{service.options.length > 1 ? 'From ' : ''}{rupees(from)}</Label>
+      <View style={styles.serviceTop}>
+        <View style={styles.serviceText}>
+          <Words style={styles.serviceName}>{service.name}</Words>
+          <View style={styles.priceRow}>
+            <View style={styles.time}>
+              <Icon size={15} source={icons.clock} tint={color.gold} />
+              <Label style={styles.minutes}>{duration(minutes)}</Label>
+            </View>
+            <Label style={styles.price}>{service.options.length > 1 ? 'From ' : ''}{rupees(from)}</Label>
+          </View>
+          {!isSmall && about}
+          {salon.offersHome && service.isAtHome && (
+            <View style={styles.home}>
+              <Icon size={13} source={icons.house} tint={color.brand} />
+              <Label style={styles.homeText}>At home too</Label>
+            </View>
+          )}
+          {service.needsPatchTest && (
+            <View style={styles.warn}>
+              <Icon size={14} source={icons.info} tint={color.goldInk} />
+              <Words style={styles.warnText}>Needs a patch test at the salon before</Words>
+            </View>
+          )}
         </View>
-        {service.description ? <Words style={styles.note}>{service.description}</Words> : null}
-        {notes.map((note) => <Words key={note} style={styles.note}>{note}</Words>)}
-        {salon.offersHome && service.isAtHome && (
-          <View style={styles.home}>
-            <Icon size={13} source={icons.house} tint={color.brand} />
-            <Label style={styles.homeText}>At home too</Label>
-          </View>
-        )}
-        {service.needsPatchTest && (
-          <View style={styles.warn}>
-            <Icon size={14} source={icons.info} tint={color.goldInk} />
-            <Words style={styles.warnText}>Needs a patch test at the salon before</Words>
-          </View>
-        )}
+        <View style={service.image ? { height: side, width: side } : styles.side}>
+          {service.image ? <Photo icon={icons.store} style={[styles.servicePhoto, { height: side, width: side }]} uri={service.image} /> : null}
+          {canBook ? (
+            <Press
+              accessibilityLabel={isPicked ? `Remove ${service.name}` : `Add ${service.name}`}
+              bounce
+              disabled={!isPicked && isFull}
+              hitSlop={6}
+              onPress={onPress}
+              style={[styles.add, service.image ? styles.addOnPhoto : null, isPicked && styles.added]}
+            >
+              {!isPicked && <Icon size={14} source={icons.plus} tint={color.goldOn} />}
+              <Label style={[styles.addText, isPicked && styles.addedText]}>{isPicked ? 'Remove' : 'Add'}</Label>
+            </Press>
+          ) : (
+            <Label style={[text.small, service.image ? styles.notNow : null]}>Not now</Label>
+          )}
+        </View>
       </View>
-      <View style={service.image ? styles.sidePhoto : styles.side}>
-        {service.image ? <Photo icon={icons.store} style={styles.servicePhoto} uri={service.image} /> : null}
-        {canBook ? (
-          <Press
-            accessibilityLabel={isPicked ? `Remove ${service.name}` : `Add ${service.name}`}
-            bounce
-            disabled={!isPicked && isFull}
-            hitSlop={6}
-            onPress={onPress}
-            style={[styles.add, service.image ? styles.addOnPhoto : null, isPicked && styles.added]}
-          >
-            {!isPicked && <Icon size={14} source={icons.plus} tint={color.goldOn} />}
-            <Label style={[styles.addText, isPicked && styles.addedText]}>{isPicked ? 'Remove' : 'Add'}</Label>
-          </Press>
-        ) : (
-          <Label style={[text.small, service.image ? styles.notNow : null]}>Not now</Label>
-        )}
-      </View>
+      {isSmall && (service.description !== '' || notes.length > 0) && <View style={styles.under}>{about}</View>}
     </View>
   )
 }
@@ -110,7 +124,7 @@ export const People = ({ staff }: { staff: StaffDto[] }) => (
           ) : (
             <View style={[styles.face, styles.noFace]}><Label style={styles.initials}>{initialsOf(one.name)}</Label></View>
           )}
-          <Label adjustsFontSizeToFit={false} style={styles.personName}>{one.name}</Label>
+          <Words style={styles.personName}>{one.name}</Words>
           <Label style={text.small}>{levelNames[one.level]}</Label>
           {one.about ? <Words style={text.small}>{one.about}</Words> : null}
         </View>
@@ -130,7 +144,7 @@ export function Reviews({ reviews, salon, today }: { reviews: BeautyReviewDto[];
       {(all ? reviews : reviews.slice(0, 3)).map((review, i) => (
         <View key={review.id} style={[styles.review, i > 0 && styles.line]}>
           <View style={box.between}>
-            <Label style={styles.personName}>{review.customerName}</Label>
+            <Words style={[styles.personName, styles.shrink]}>{review.customerName}</Words>
             <Label style={text.small}>{showDay(dateOf(review.createdAt), today)}</Label>
           </View>
           <View accessibilityLabel={`${review.rating} of 5 stars`} accessible style={styles.stars}>
@@ -163,11 +177,13 @@ const styles = StyleSheet.create({
   passNow: { color: color.white, fontSize: 21, fontWeight: '700' },
 
   line: { borderTopColor: color.edge, borderTopWidth: 1 },
-  service: { backgroundColor: color.white, borderColor: color.edge, borderRadius: 14, borderWidth: 1, boxShadow: '0px 2px 6px #5C46141F', flexDirection: 'row', gap: 14, padding: 14 },
+  service: { backgroundColor: color.white, borderColor: color.edge, borderRadius: 14, borderWidth: 1, boxShadow: '0px 2px 6px #5C46141F', gap: 10, padding: 14 },
+  serviceTop: { flexDirection: 'row', gap: 14 },
+  under: { gap: 6 },
   serviceText: { flex: 1, gap: 6 },
   serviceName: { color: color.text, fontSize: 16.5, fontWeight: '700', lineHeight: 22 },
-  priceRow: { alignItems: 'center', flexDirection: 'row', gap: 6 },
-  spot: { backgroundColor: color.gold, borderRadius: 2, height: 4, marginHorizontal: 2, width: 4 },
+  priceRow: { alignItems: 'center', columnGap: 12, flexDirection: 'row', flexWrap: 'wrap', rowGap: 3 },
+  time: { alignItems: 'center', flexDirection: 'row', gap: 6 },
   price: { color: color.deep, fontSize: 15, fontWeight: '700' },
   minutes: { color: color.sub, fontSize: 13.5 },
   note: { color: color.sub, fontSize: 13.5, lineHeight: 19 },
@@ -176,8 +192,7 @@ const styles = StyleSheet.create({
   warn: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: color.sand, borderRadius: 7, flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingVertical: 5 },
   warnText: { color: color.goldInk, flexShrink: 1, fontSize: 12.5, fontWeight: '600', lineHeight: 17 },
   side: { justifyContent: 'center' },
-  sidePhoto: { height: 118, width: 118 },
-  servicePhoto: { alignItems: 'center', backgroundColor: color.field, borderRadius: 12, height: 118, justifyContent: 'center', width: 118 },
+  servicePhoto: { alignItems: 'center', backgroundColor: color.field, borderRadius: 12, justifyContent: 'center' },
   add: { alignItems: 'center', backgroundColor: color.deep, borderColor: color.gold, borderRadius: 9, borderWidth: 1.5, flexDirection: 'row', gap: 5, height: 36, justifyContent: 'center', minWidth: 76, paddingHorizontal: 10 },
   addOnPhoto: { bottom: 7, position: 'absolute', right: 7 },
   added: { backgroundColor: color.white },
@@ -194,7 +209,8 @@ const styles = StyleSheet.create({
   face: { alignItems: 'center', backgroundColor: color.field, borderRadius: 14, height: 124, justifyContent: 'center', marginBottom: 6, width: 112 },
   noFace: { backgroundColor: color.sand },
   initials: { color: color.goldInk, fontSize: 30, fontWeight: '600' },
-  personName: { color: color.text, fontSize: 14.5, fontWeight: '600' },
+  personName: { color: color.text, fontSize: 14.5, fontWeight: '600', lineHeight: 19 },
+  shrink: { flexShrink: 1 },
   review: { gap: 6, paddingVertical: 14 },
   stars: { flexDirection: 'row', gap: 2 },
   comment: { color: color.text, fontSize: 14, lineHeight: 21 },

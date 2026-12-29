@@ -16,6 +16,7 @@ import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
+import { balanceOf, lockWallet, postEntry } from '@/core/payments/wallet'
 import { readyDriver } from '@/core/partners-kyc/drivers'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
@@ -215,7 +216,8 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
   if (totalPaise !== input.expectedTotalPaise) {
     throw ApiError.conflict('Prices changed since you opened your cart. Please check the new total.', 'PRICE_CHANGED')
   }
-  if (settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
+  const byWallet = input.paymentMethod === 'wallet'
+  if (!byWallet && settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
     throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')
   }
 
@@ -228,6 +230,8 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
     totalPaise,
     idempotencyKey,
     alsoSave: async (tx, order) => {
+      // In the same transaction as the order: no order is left unpaid, and no money is taken without one.
+      if (byWallet) await payByWallet(tx, customer.id, order.id, totalPaise)
       if (coupon) await useCoupon(tx, coupon.id, { customerId: customer.id, restaurantId: restaurant.id, itemsPaise })
       await tx.foodOrder.create({
         data: {
@@ -243,7 +247,7 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
           bill: quote.bill,
           couponId: coupon?.id,
           paymentMethod: input.paymentMethod,
-          paymentStatus: 'due',
+          paymentStatus: byWallet ? 'paid' : 'due',
           deliveryOtp: String(randomInt(10_000)).padStart(4, '0'),
           commissionBps: restaurant.commissionBps,
           cancelPolicy: settings.cancelPolicy,
@@ -259,6 +263,14 @@ export async function place(customer: Account, input: PlaceFoodOrder, idempotenc
   })
   void tellRestaurant(id)
   return get(customerScope(customer.id), id)
+}
+
+async function payByWallet(tx: Prisma.TransactionClient, accountId: string, orderId: string, totalPaise: number) {
+  await lockWallet(tx, accountId)
+  if ((await balanceOf(accountId, tx)) < totalPaise) {
+    throw ApiError.conflict('Your wallet balance is too low. Add money first.', 'BALANCE_TOO_LOW')
+  }
+  await postEntry(tx, { accountId, amountPaise: -totalPaise, kind: 'payment', reference: `food-pay:${orderId}` })
 }
 
 /**
@@ -338,7 +350,17 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
         await tx.foodOrder.update({ where: { orderId: id }, data: { deliveredAt: now, paymentStatus: 'paid' } })
       }
       if (isCancelled(to)) {
-        await tx.foodOrder.update({ where: { orderId: id }, data: { paymentStatus: 'not_needed' } })
+        const isRefund = row.paymentMethod === 'wallet'
+        if (isRefund) {
+          // The reference is unique, so an order is given back only once.
+          await postEntry(tx, {
+            accountId: order.customerId,
+            amountPaise: Number(order.totalPaise),
+            kind: 'refund',
+            reference: `food-refund:${id}`,
+          })
+        }
+        await tx.foodOrder.update({ where: { orderId: id }, data: { paymentStatus: isRefund ? 'refunded' : 'not_needed' } })
         if (row.couponId) {
           await tx.foodCoupon.update({ where: { id: row.couponId }, data: { usedCount: { decrement: 1 } } })
         }

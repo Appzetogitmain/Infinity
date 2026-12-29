@@ -11,7 +11,7 @@ import { HISTORY_DAYS } from './useOrders'
 import type { History } from './useOrders'
 
 const periods = [['1', 'Today'], ['7', '7 days'], [String(HISTORY_DAYS), `${HISTORY_DAYS} days`]] as const
-const payWords: Record<string, string> = { cash: 'Cash on delivery' }
+const payWords: Record<string, string> = { cash: 'Cash on delivery', wallet: 'Paid from wallet' }
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /**

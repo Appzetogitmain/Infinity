@@ -34,6 +34,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>The photos you choose are shown to customers on the page of your restaurant.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is saved as the place of your restaurant.</string>
 	<key>UILaunchStoryboardName</key>

@@ -50,6 +50,8 @@ model FoodRestaurant {
   orders            FoodOrder[]
   coupons           FoodCoupon[]
   reviews           FoodReview[]
+  dining            FoodDining?
+  tableBookings     FoodTableBooking[]
 
   @@index([ownerId])
   @@index([status, city])

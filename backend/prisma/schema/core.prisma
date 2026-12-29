@@ -47,6 +47,7 @@ model Order {
   petBooking     PetBooking?
   petWalk        PetWalk?
   petStay        PetStay?
+  table          FoodTableBooking?
   petPack        PetPack?
   petSitting     PetSitting?
   petTrip        PetTrip?
@@ -57,6 +58,7 @@ model Order {
   fitnessBooking FitnessBooking?
   fitnessMember  FitnessMembership?
   fitnessPackage FitnessPackage?
+  homeService    HomeServiceBooking?
 
   @@unique([customerId, idempotencyKey])
   @@index([module, status, createdAt])

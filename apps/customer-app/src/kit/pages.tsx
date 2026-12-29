@@ -31,12 +31,15 @@ export function Stack<Route extends { name: string; id?: string }>({
   onClose,
   first,
   show,
+  isStill = false,
 }: {
   pages: Route[]
   back: () => void
   onClose: () => void
   first: (isInFront: boolean) => ReactNode
   show: (page: Route, isInFront: boolean) => ReactNode
+  /** Pages do not slide in. */
+  isStill?: boolean
 }) {
   const depth = pages.length
 
@@ -59,7 +62,7 @@ export function Stack<Route extends { name: string; id?: string }>({
         {first(depth === 0)}
       </View>
       {pages.map((page, i) => (
-        <Page key={`${i}-${page.name}-${page.id ?? ''}`}>
+        <Page isStill={isStill} key={`${i}-${page.name}-${page.id ?? ''}`}>
           <View aria-hidden={i < depth - 1} style={styles.fill}>
             {show(page, i === depth - 1)}
           </View>

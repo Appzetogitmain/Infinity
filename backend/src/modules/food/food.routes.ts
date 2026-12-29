@@ -12,6 +12,7 @@ import * as categories from './categories.service'
 import { changed, nextVersion } from './changes'
 import { getContent, saveContent } from './content.service'
 import * as coupons from './coupons.service'
+import { diningAdminRoutes, diningCustomerRoutes, diningPartnerRoutes } from './dining.routes'
 import { documentAdminRoutes, documentDriverRoutes, documentPartnerRoutes } from './documents.routes'
 import * as feed from './feed.service'
 import { financeAdminRoutes } from './finance.routes'
@@ -64,6 +65,7 @@ const customerRoutes = Router()
   .get('/brands', send(() => brands.browse()))
   .use(zonePublicRoutes)
   .use(menuPublicRoutes)
+  .use(diningCustomerRoutes)
   .use(['/quote', '/orders', '/favorites'], requireAccount('customer'))
   .get('/favorites', send((_req, res) => feed.favorites(accountOf(res).id)))
   .put('/favorites', send((req, res) => feed.saveFavorite(accountOf(res).id, parse(c.favoriteSchema, req.body))))
@@ -113,6 +115,7 @@ const partnerRoutes = Router()
   .use('/restaurants/:restaurantId', ownsRestaurant)
   .use('/restaurants/:restaurantId', documentPartnerRoutes)
   .use('/restaurants/:restaurantId', withdrawalPartnerRoutes)
+  .use('/restaurants/:restaurantId', diningPartnerRoutes)
   .put(
     '/restaurants/:restaurantId',
     send((req, res) => restaurants.resubmit(accountOf(res).id, shop(req), parse(c.createRestaurantSchema, req.body)))
@@ -209,6 +212,7 @@ const adminRoutes = Router()
   .use(restaurantAdminRoutes)
   .use(financeAdminRoutes)
   .use(withdrawalAdminRoutes)
+  .use(diningAdminRoutes)
   .use(menuAdminRoutes)
   .use(orderDeskAdminRoutes)
   .use(peopleAdminRoutes)

@@ -1,13 +1,22 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { foodCustomerSchema, foodOrderSchema, foodReportSchema, foodSettingsSchema, menuSchema, quoteSchema } from '@contracts/food'
+import { adminDiningSchema, diningPlaceSchema, tableBookingSchema, tableTimeSchema } from '@contracts/food/dining'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
+import { markPaid } from '@/core/payments/payments'
 import { cancelUnanswered } from '../orders.service'
+import { indianDay } from '../withdrawals'
+
+// These tests ask more often than one address may in a minute.
+vi.mock('@/middleware/rateLimiter', () => {
+  const pass = (_req: unknown, _res: unknown, next: () => void) => next()
+  return { apiLimiter: pass, loginLimiter: pass }
+})
 
 type Auth = { Authorization: string }
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
@@ -15,6 +24,8 @@ const call = (method: Method, path: string, auth?: Auth, body?: object) => {
   const sent = request(app)[method](`/api/v1/food${path}`).set(auth ?? {})
   return body ? sent.send(body) : sent
 }
+/** The wallet is one for all modules, so it is not under /food. */
+const wallets = (path: string, auth: Auth) => request(app).get(`/api/v1${path}`).set(auth)
 const expiresAt = new Date(Date.now() + 3_600_000)
 
 async function signIn(role: string): Promise<Auth & { id: string }> {
@@ -167,6 +178,27 @@ describe('food', () => {
     await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(200)
     expect((await quote()).lines[0]!.pricePaise).toBe(30_000)
     await call('post', `/admin/items/${itemId}/decision`, admin, { decision: 'approve' }).expect(409)
+  })
+
+  it('takes the money from the wallet and gives it back when the order is cancelled', async () => {
+    const eater = await signIn('customer')
+    const balance = async () => (await wallets('/wallet', only(eater)).expect(200)).body.data.balancePaise as number
+    const byWallet = () => place(only(eater), { paymentMethod: 'wallet' })
+    expect((await byWallet()).body.code).toBe('BALANCE_TOO_LOW')
+
+    await request(app).post(`/api/v1/admin/wallets/${eater.id}/adjustments`).set(admin).set('Idempotency-Key', randomUUID())
+      .send({ amountPaise: 100_000, note: 'Test money' }).expect(201)
+    const order = foodOrderSchema.parse((await byWallet()).body.data)
+    expect(order).toMatchObject({ paymentMethod: 'wallet', paymentStatus: 'paid' })
+    expect(await balance()).toBe(100_000 - order.bill.totalPaise)
+
+    const cancelled = await call('post', `/orders/${order.id}/cancel`, only(eater), {}).expect(200)
+    expect(cancelled.body.data.paymentStatus).toBe('refunded')
+    expect(await balance()).toBe(100_000)
+
+    const { phone } = await db.account.findUniqueOrThrow({ where: { id: eater.id } })
+    const listed = await wallets(`/admin/wallets?search=${phone}`, admin).expect(200)
+    expect(listed.body.data).toMatchObject({ total: 1, rows: [{ id: eater.id, balancePaise: 100_000 }] })
   })
 
   it('delivers an order from the cart to the door and splits the money', async () => {
@@ -331,5 +363,118 @@ describe('food', () => {
     const order = (await call('get', `/orders/${id}`, customer).expect(200)).body.data
     expect(order).toMatchObject({ status: 'cancelled_by_admin', paymentStatus: 'not_needed' })
     expect((await call('get', '/admin/summary', admin).expect(200)).body.data.delivered).toBeGreaterThan(0)
+  })
+
+  describe('a table at the restaurant', () => {
+    const date = indianDay(Date.now() + 86_400_000)
+    const check = async (guests: number, time: string) =>
+      tableTimeSchema.parse((await call('get', `/dining/${restaurantId}/time?date=${date}&time=${time}&guests=${guests}`).expect(200)).body.data)
+    const book = (startsAt: string, guests: number, key: string = randomUUID()) =>
+      call('post', '/dining/bookings', customer, { restaurantId, startsAt, guests }).set('Idempotency-Key', key)
+    const table = (id: string, method: Method, action: string, body?: object) => call(method, `${shop}/dining/bookings/${id}/${action}`, owner, body)
+
+    it('is locked until an admin approves the request with a commission', async () => {
+      const answer = (body: object) => call('post', `/admin/dining/${restaurantId}/answer`, admin, body)
+      const access = async () => (await call('get', `${shop}/dining`, owner).expect(200)).body.data.access
+      expect(await access()).toBe('locked')
+      await call('patch', `${shop}/dining`, owner, { seats: 4 }).expect(403)
+      await answer({ to: 'approved', commissionBps: 1_000 }).expect(409)
+      await call('post', `${shop}/dining/request`, owner).expect(200)
+      await answer({ to: 'rejected', reason: 'No seating area' }).expect(200)
+      expect((await call('get', `${shop}/dining`, owner)).body.data).toMatchObject({ access: 'rejected', rejectReason: 'No seating area' })
+      await call('post', `${shop}/dining/request`, owner).expect(200)
+      await call('patch', `/admin/dining/${restaurantId}`, admin, { isAllowed: true }).expect(404)
+      expect((await answer({ to: 'approved', commissionBps: 1_000 }).expect(200)).body.data).toMatchObject({ access: 'approved', ownCommissionBps: 1_000 })
+      await answer({ to: 'rejected', reason: 'Too late' }).expect(409)
+      await call('post', `${shop}/dining/request`, owner).expect(200)
+      expect(await access()).toBe('approved')
+    })
+
+    it('is offered once the owner has filled in the details, and never booked twice', async () => {
+      await call('patch', `${shop}/dining`, owner, { isEnabled: true }).expect(422)
+      await call('get', `/dining/${restaurantId}`).expect(404)
+      await call('patch', `${shop}/dining`, owner, { openTime: '11:00', closeTime: '23:00', seats: 4, isEnabled: true }).expect(200)
+      expect(diningPlaceSchema.parse((await call('get', `/dining/${restaurantId}`).expect(200)).body.data).dining.seats).toBe(4)
+      expect((await call('get', `/dining?latitude=${here.latitude}&longitude=${here.longitude}`).expect(200)).body.data.length).toBeGreaterThan(0)
+
+      const first = (await check(3, '12:10')).startsAt!
+      expect(await check(5, '12:10')).toMatchObject({ startsAt: null })
+      expect((await check(1, '09:00')).problem).toContain('Choose a time from')
+      // Two people ask for the last seats in the same moment.
+      const answers = await Promise.all([book(first, 3), book(first, 3)])
+      expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+      expect((await check(3, '12:10')).startsAt).toBeNull()
+      expect((await check(1, '12:10')).startsAt).toBe(first)
+
+      const key = randomUUID()
+      const ids = [await book(first, 1, key), await book(first, 1, key)].map(({ body }) => body.data.id)
+      expect(ids[0]).toBe(ids[1])
+      await call('post', `/dining/bookings/${ids[0]}/cancel`, customer).expect(200)
+      // Twelve hours later the restaurant is closed.
+      await book(new Date(Date.parse(first) + 12 * 3_600_000).toISOString(), 1).expect(422)
+    })
+
+    it('is billed, paid once, and counted for the restaurant', async () => {
+      const bill = (...prices: number[]) => ({ items: prices.map((pricePaise, i) => ({ name: `Dish ${i + 1}`, pricePaise })) })
+      await call('put', '/admin/dining/settings', admin, { gstBps: 500 }).expect(200)
+      expect((await call('get', `${shop}/dining`, owner).expect(200)).body.data.gstBps).toBe(500)
+      const late = (await check(1, '22:00')).startsAt!
+      const { id } = tableBookingSchema.parse((await book(late, 1).expect(201)).body.data)
+      await table(id, 'put', 'bill', bill(20_000)).expect(409)
+      expect((await call('get', `/dining/bookings/${id}`, customer).expect(200)).body.data.status).toBe('confirmed')
+      await db.foodTableBooking.update({ where: { orderId: id }, data: { startsAt: new Date() } })
+      await table(id, 'put', 'bill', bill(10_000)).expect(200)
+      const billed = tableBookingSchema.parse((await table(id, 'put', 'bill', bill(15_000, 5_000)).expect(200)).body.data)
+      expect(billed).toMatchObject({ status: 'billed', payment: 'due', bill: { ...bill(15_000, 5_000), totalPaise: 21_000 } })
+      await call('post', `/dining/bookings/${id}/review`, customer, { rating: 5 }).expect(409)
+
+      const { customerId } = await db.order.findUniqueOrThrow({ where: { id } })
+      await db.walletEntry.create({ data: { accountId: customerId, amountPaise: 50_000, kind: 'top_up', reference: randomUUID() } })
+      const pay = () => request(app).post('/api/v1/payments/wallet').set(customer).send({ orderId: id })
+      // An online payment of a bill that was changed in the meantime goes to the balance, and does not pay the new bill.
+      await db.payment.create({ data: { accountId: customerId, orderId: id, amountPaise: 10_500, providerOrderId: `late-${id}` } })
+      await markPaid(`late-${id}`, `pay-${id}`)
+      await pay().expect(200)
+      expect((await call('get', `/dining/bookings/${id}`, customer).expect(200)).body.data).toMatchObject({ payment: 'paid', paymentMethod: 'wallet' })
+      expect((await pay()).status).toBeGreaterThanOrEqual(400)
+      await table(id, 'post', 'paid').expect(409)
+      await table(id, 'put', 'bill', bill(30_000)).expect(409)
+      await table(id, 'post', 'status', { to: 'cancelled_by_restaurant', reason: 'Too late' }).expect(409)
+      const spent = await db.walletEntry.aggregate({ where: { accountId: customerId }, _sum: { amountPaise: true } })
+      expect(spent._sum.amountPaise).toBe(39_500)
+
+      await call('post', `/dining/bookings/${id}/review`, customer, { rating: 5, comment: 'Lovely' }).expect(201)
+      await call('post', `/dining/bookings/${id}/review`, customer, { rating: 1 }).expect(409)
+      const rows = z.array(adminDiningSchema).parse((await call('get', '/admin/dining', admin).expect(200)).body.data)
+      // 10% of the total bill is ours.
+      expect(rows.find((row) => row.restaurantId === restaurantId)).toMatchObject({ rating: 5, ratingCount: 1, paidBills: 1, settlementPaise: 18_900 })
+      await call('put', `/admin/dining/bookings/${id}/review-hidden`, admin, { isHidden: true }).expect(200)
+      expect((await call('get', `/dining/${restaurantId}`)).body.data.dining.ratingCount).toBe(0)
+    })
+
+    it('says whether a bill was paid online or at the restaurant', async () => {
+      const billed = async () => {
+        const { id } = (await book((await check(1, '22:00')).startsAt!, 1).expect(201)).body.data
+        await db.foodTableBooking.update({ where: { orderId: id }, data: { startsAt: new Date() } })
+        await table(id, 'put', 'bill', { items: [{ name: 'Thali', pricePaise: 20_000 }] }).expect(200)
+        return id as string
+      }
+      const online = await billed()
+      const { customerId } = await db.order.findUniqueOrThrow({ where: { id: online } })
+      await db.payment.create({ data: { accountId: customerId, orderId: online, amountPaise: 21_000, providerOrderId: `now-${online}` } })
+      await markPaid(`now-${online}`, `pay-${online}`)
+      expect((await call('get', `/dining/bookings/${online}`, customer)).body.data).toMatchObject({ payment: 'paid', paymentMethod: 'online' })
+      const cash = await billed()
+      expect((await table(cash, 'post', 'paid').expect(200)).body.data).toMatchObject({ payment: 'paid', paymentMethod: 'cash' })
+    })
+
+    it('is seen only by its customer, cancelled by the restaurant, and paused by an admin', async () => {
+      const { id } = (await book((await check(1, '22:00')).startsAt!, 1).expect(201)).body.data
+      await table(id, 'post', 'status', { to: 'cancelled_by_restaurant', reason: 'All tables are full' }).expect(200)
+      expect((await call('get', `/dining/bookings/${id}`, customer).expect(200)).body.data).toMatchObject({ status: 'cancelled_by_restaurant', reason: 'All tables are full' })
+      await call('get', `/dining/bookings/${id}`, only(await signIn('customer'))).expect(404)
+      await call('patch', `/admin/dining/${restaurantId}`, admin, { isAllowed: false }).expect(200)
+      await call('get', `/dining/${restaurantId}`).expect(404)
+    })
   })
 })

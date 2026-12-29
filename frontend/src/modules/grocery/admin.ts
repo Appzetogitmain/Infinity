@@ -30,7 +30,6 @@ import {
 import { ExpenseReportPage, OrderReportPage, SellerSalesPage, TaxReportPage, TransactionReportPage } from './admin/Reports'
 import { SafetyPage } from './admin/Safety'
 import { FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
-import { SubscribersPage } from './admin/Subscribers'
 import { CommissionPage, SellerApprovalsPage, SellerReviewsPage, SignUpDocumentsPage, StoresPage } from './admin/Stores'
 
 /* Pages copied from the Aodo Quick Commerce admin. A page with `Content` is connected to the API. */
@@ -52,9 +51,6 @@ export const groceryCaptainPages = {
   cashLimit: DeliveryCashLimitPage,
   orderHelp: supportPage({ module: 'grocery', kind: 'order_help', title: 'Grocery Order Help' }),
 }
-
-/** The pages about customers. They are in Global > Customers, because one account orders from every module. */
-export const groceryCustomerPages = { subscribers: SubscribersPage }
 
 /** Shown in Global > Safety & SOS. */
 export const grocerySafetyPage = SafetyPage

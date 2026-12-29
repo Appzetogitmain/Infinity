@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { appointmentSchema, bookVisitSchema, saleSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { SalonDto, ServiceCategory, SlotDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
-import { payOnline } from '../../kit/pay'
+import { AddMoney } from '../../AddMoney'
+import { fetchWallet, payFromBalance, payOnline } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, nameOf, percent, plansFor, showWhen, toItem } from './model'
 import type { Choice } from './model'
@@ -28,7 +29,11 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
   const [isForChild, setChild] = useState(false)
   const [adultPresent, setAdult] = useState(false)
   const [mayKeepNotes, setKeep] = useState(false)
-  const [payBy, setPayBy] = useState<'online' | 'salon'>('salon')
+  const [payBy, setPayBy] = useState<'online' | 'salon' | 'wallet'>('salon')
+  const [adding, setAdding] = useState(false)
+  const wallet = useLoad(fetchWallet)
+  const balance = wallet.data?.balancePaise
+  const isShort = payBy === 'wallet' && balance !== undefined && slot !== undefined && balance < slot.totalPaise
   const [isHome, setHome] = useState(false)
   const [saleId, setSale] = useState<string | null>(null)
   const loadSales = useCallback(() => api(`/beauty/sales?kind=plan&status=active&salonId=${salon.id}`, salesSchema), [salon.id])
@@ -61,7 +66,7 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
     const worked = await run(async () => {
       if (isForChild && !adultPresent) throw new Error('An adult must be with the child.')
       const body = bookVisitSchema.parse({
-        adultPresent, health, isForChild, items: picks.map(toItem), mayKeepNotes, note, payBy, place, saleId, salonId: salon.id,
+        adultPresent, health, payBy: payBy === 'wallet' ? 'online' : payBy, isForChild, items: picks.map(toItem), mayKeepNotes, note, place, saleId, salonId: salon.id,
         address: isHome ? address : null,
         expectedTotalPaise: slot.totalPaise,
         startAt: slot.startAt,
@@ -70,7 +75,9 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
       if (sent.current.body !== text) sent.current = { body: text, key: newId() }
       const visit = await api('/beauty/appointments', appointmentSchema, { body, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
       // The time is held. A payment that is not finished can be tried again on the page of the visit.
-      if (visit.status === 'awaiting_payment') await payOnline(visit.id, user.phone).catch(() => {})
+      if (visit.status === 'awaiting_payment') {
+        await (payBy === 'wallet' ? payFromBalance(visit.id) : payOnline(visit.id, user.phone)).catch(() => {})
+      }
       reset({ id: visit.id, name: 'visit' })
     })
     if (worked || (isForChild && !adultPresent) || (isHome && !address)) return
@@ -79,14 +86,15 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
   }
 
   const advancePaise = slot?.advancePaise ?? 0
-  const nowPaise = !slot ? 0 : payBy === 'online' ? slot.totalPaise : advancePaise
+  const nowPaise = !slot ? 0 : payBy !== 'salon' ? slot.totalPaise : advancePaise
   const later = isHome ? 'at the visit' : 'at the salon'
 
   return (
     <>
-      <Header onBack={back} title={salon.name} />
+      <Header onBack={back} title="Book your visit" />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled">
         <View style={box.card}>
+          <Words style={text.title}>{salon.name}</Words>
           {picks.map((pick) => (
             <View key={pick.service.id}>
               <Words style={text.strong}>{pick.service.name}</Words>
@@ -148,6 +156,18 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
                 <Words style={text.strong}>How do you want to pay?</Words>
                 <Option label={advancePaise ? `${rupees(advancePaise)} now, the rest ${later}` : isHome ? 'At the visit' : 'At the salon'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />
                 <Option label={advancePaise ? 'Everything now' : 'Online now'} on={payBy === 'online'} onPress={() => setPayBy('online')} role="radio" />
+                <Option
+                  label={balance === undefined ? 'Everything from my wallet' : `Everything from my wallet (${rupees(balance)})`}
+                  on={payBy === 'wallet'}
+                  onPress={() => setPayBy('wallet')}
+                  role="radio"
+                />
+                {isShort && (
+                  <>
+                    <Words style={text.small}>Not enough money in your wallet.</Words>
+                    <TextLink label="Add money" onPress={() => setAdding(true)} />
+                  </>
+                )}
                 {advancePaise > 0 && (
                   <Words style={text.small}>
                     {freeDays ? `Cancel free of charge until ${freeDays} days before. After that the salon keeps the advance.` : 'If you cancel late, the salon keeps the advance.'}
@@ -168,13 +188,17 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
         )}
       </ScrollView>
       <Footer problem={error}>
+        {slot && <Words style={[text.strong, styles.when]}>{showWhen(slot.startAt, today)}</Words>}
         <Button
           busy={busy}
-          disabled={!slot || (isHome && !address)}
-          label={slot ? `Book ${showWhen(slot.startAt, today)} · ${rupees(slot.totalPaise)}` : 'Choose a time'}
+          disabled={!slot || isShort || (isHome && !address)}
+          label={slot ? `Book for ${rupees(slot.totalPaise)}` : 'Choose a time'}
           onPress={() => void book()}
         />
       </Footer>
+      {adding && <AddMoney onAdded={wallet.reload} onClose={() => setAdding(false)} />}
     </>
   )
 }
+
+const styles = StyleSheet.create({ when: { textAlign: 'center' } })

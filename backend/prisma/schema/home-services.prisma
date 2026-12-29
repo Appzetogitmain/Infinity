@@ -1,0 +1,418 @@
+/// Home Service & Repairs (M04). Money is whole paise.
+
+model HomeServiceCategory {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  name         String                @unique
+  image        String                @default("")
+  badge        String                @default("")
+  /// The wide picture at the top of its page.
+  bannerImage  String                @default("") @map("banner_image")
+  description  String                @default("")
+  isActive     Boolean               @default(true) @map("is_active")
+  isComingSoon Boolean               @default(false) @map("is_coming_soon")
+  sortOrder    Int                   @default(0) @map("sort_order")
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  groups       HomeServiceGroup[]
+  services     HomeServiceItem[]
+  banners      HomeServiceBanner[]
+  /// Set when the category is shown inside a box, such as "Electrician / Plumber", and not on its own.
+  parentId     String?               @map("parent_id") @db.Uuid
+  parent       HomeServiceCategory?  @relation("homeServiceBox", fields: [parentId], references: [id], onDelete: SetNull)
+  children     HomeServiceCategory[] @relation("homeServiceBox")
+
+  @@map("home_service_categories")
+}
+
+/// A heading inside a category, such as "Fans" under Electrical.
+model HomeServiceGroup {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  categoryId String              @map("category_id") @db.Uuid
+  category   HomeServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name       String
+  image      String              @default("")
+  isActive   Boolean             @default(true) @map("is_active")
+  sortOrder  Int                 @default(0) @map("sort_order")
+  services   HomeServiceItem[]
+
+  @@unique([categoryId, name])
+  @@map("home_service_groups")
+}
+
+/// A service that can be booked.
+model HomeServiceItem {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  categoryId         String              @map("category_id") @db.Uuid
+  category           HomeServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  groupId            String?             @map("group_id") @db.Uuid
+  group              HomeServiceGroup?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  name               String
+  description        String              @default("")
+  image              String              @default("")
+  pricePaise         Int                 @map("price_paise")
+  originalPricePaise Int                 @default(0) @map("original_price_paise")
+  durationMinutes    Int                 @default(0) @map("duration_minutes")
+  includes           String[]            @default([])
+  isActive           Boolean             @default(true) @map("is_active")
+  isPopular          Boolean             @default(false) @map("is_popular")
+  sortOrder          Int                 @default(0) @map("sort_order")
+  ratingSum          Int                 @default(0) @map("rating_sum")
+  ratingCount        Int                 @default(0) @map("rating_count")
+  /// Options with their own price, sections of the page, visits and minutes: hsDetailsSchema in the contracts.
+  details            Json                @default("{}")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([categoryId, sortOrder])
+  @@map("home_service_items")
+}
+
+model HomeServiceBanner {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  title      String               @default("")
+  image      String
+  categoryId String?              @map("category_id") @db.Uuid
+  category   HomeServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  isActive   Boolean              @default(true) @map("is_active")
+  sortOrder  Int                  @default(0) @map("sort_order")
+
+  @@map("home_service_banners")
+}
+
+/// A partner who does the visits. The vendor side will link an account to it.
+model HomeServiceProfessional {
+  id                 String                   @id @default(uuid(7)) @db.Uuid
+  name               String
+  phone              String                   @unique
+  categoryIds        String[]                 @default([]) @map("category_ids") @db.Uuid
+  isActive           Boolean                  @default(true) @map("is_active")
+  /// The partner account that logs in to the Vendor app. Without one an admin only assigns by hand.
+  accountId          String?                  @unique @map("account_id") @db.Uuid
+  photo              String                   @default("")
+  city               String                   @default("")
+  /// The switch in the Vendor app: only then new jobs are offered.
+  isOnline           Boolean                  @default(false) @map("is_online")
+  latitude           Float?
+  longitude          Float?
+  locationAt         DateTime?                @map("location_at") @db.Timestamptz(3)
+  /// 1 is the best, 3 is where everyone starts. Each has its own commission when levels are on.
+  level              Int                      @default(3)
+  /// Each accepted job takes some when credits are on. A running subscription needs none.
+  credits            Int                      @default(0)
+  subscriptionEndsAt DateTime?                @map("subscription_ends_at") @db.Timestamptz(3)
+  /// The zones they work in. None means every zone.
+  zoneIds            String[]                 @default([]) @map("zone_ids") @db.Uuid
+  /// Of the last training test, in percent.
+  trainingScore      Int?                     @map("training_score")
+  trainedAt          DateTime?                @map("trained_at") @db.Timestamptz(3)
+  workers            HomeServiceWorker[]
+  leaves             HomeServiceLeave[]
+  creditEntries      HomeServiceCreditEntry[]
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  bookings           HomeServiceBooking[]
+
+  @@map("home_service_professionals")
+}
+
+/// What an order of this module keeps beside the shared `orders` row.
+model HomeServiceBooking {
+  orderId        String                   @id @map("order_id") @db.Uuid
+  order          Order                    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  contactName    String                   @map("contact_name")
+  phone          String
+  address        Json
+  note           String                   @default("")
+  scheduledAt    DateTime                 @map("scheduled_at") @db.Timestamptz(3)
+  paymentMethod  String                   @map("payment_method")
+  paidAt         DateTime?                @map("paid_at") @db.Timestamptz(3)
+  /// The services as they were when booked, so a later price change does not alter the booking.
+  items          Json
+  itemsPaise     Int                      @map("items_paise")
+  savingsPaise   Int                      @default(0) @map("savings_paise")
+  visitFeePaise  Int                      @default(0) @map("visit_fee_paise")
+  professionalId String?                  @map("professional_id") @db.Uuid
+  professional   HomeServiceProfessional? @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  cancelReason   String                   @default("") @map("cancel_reason")
+  rating         Int?
+  review         String                   @default("")
+  couponCode     String                   @default("") @map("coupon_code")
+  discountPaise  Int                      @default(0) @map("discount_paise")
+  /// The customer tells the professional these: one to start the work, one when it is done.
+  startCode      String                   @default("") @map("start_code")
+  doneCode       String                   @default("") @map("done_code")
+
+  isInstant       Boolean  @default(false) @map("is_instant")
+  instantFeePaise Int      @default(0) @map("instant_fee_paise")
+  /// Part of the total taken from the customer's balance when booking.
+  walletPaise     Int      @default(0) @map("wallet_paise")
+  /// Work the professional added at the visit: hsExtraSchema. "none", "asked", "accepted" or "refused".
+  extras          Json     @default("[]")
+  extrasPaise     Int      @default(0) @map("extras_paise")
+  extrasStatus    String   @default("none") @map("extras_status")
+  /// Professionals who refused it or gave it back. They are not asked again.
+  refusedBy       String[] @default([]) @map("refused_by") @db.Uuid
+
+  zoneId         String?            @map("zone_id") @db.Uuid
+  /// The plan that paid for some of it, and how much.
+  planPurchaseId String?            @map("plan_purchase_id") @db.Uuid
+  planPaise      Int                @default(0) @map("plan_paise")
+  /// The helper the professional sends.
+  workerId       String?            @map("worker_id") @db.Uuid
+  worker         HomeServiceWorker? @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  /// The admin who booked it for the customer.
+  bookedBy       String?            @map("booked_by") @db.Uuid
+  creditsUsed    Int                @default(0) @map("credits_used")
+
+  @@index([planPurchaseId])
+  @@index([couponCode])
+  @@index([scheduledAt])
+  @@index([professionalId])
+  @@map("home_service_bookings")
+}
+
+/// One row: opening hours, fees and ways to pay.
+model HomeServiceSettings {
+  id        String   @id @default("default")
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("home_service_settings")
+}
+
+model HomeServiceCoupon {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  code             String    @unique
+  title            String    @default("")
+  /// Either a share of the services, or a fixed amount. The other one is 0.
+  percent          Int       @default(0)
+  flatPaise        Int       @default(0) @map("flat_paise")
+  /// The most a share can take off. 0 means no limit.
+  maxDiscountPaise Int       @default(0) @map("max_discount_paise")
+  minItemsPaise    Int       @default(0) @map("min_items_paise")
+  /// How often one customer can use it. 0 means any number of times.
+  perCustomer      Int       @default(1) @map("per_customer")
+  isActive         Boolean   @default(true) @map("is_active")
+  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("home_service_coupons")
+}
+
+/// The code a customer gives to friends.
+model HomeServiceReferralCode {
+  accountId String @id @map("account_id") @db.Uuid
+  code      String @unique
+
+  @@map("home_service_referral_codes")
+}
+
+/// A customer who came with a friend's code. Rewarded once, after the first finished booking.
+model HomeServiceReferral {
+  refereeId  String    @id @map("referee_id") @db.Uuid
+  referrerId String    @map("referrer_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  rewardedAt DateTime? @map("rewarded_at") @db.Timestamptz(3)
+
+  @@index([referrerId])
+  @@map("home_service_referrals")
+}
+
+/// A professional asks for money from the balance. An admin sends it by hand and marks it.
+model HomeServiceWithdrawal {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  professionalId String    @map("professional_id") @db.Uuid
+  accountId      String    @map("account_id") @db.Uuid
+  amountPaise    Int       @map("amount_paise")
+  /// UPI or bank details, encrypted with ENCRYPTION_KEY.
+  payTo          String    @map("pay_to")
+  /// "asked", "paid" or "refused".
+  status         String    @default("asked")
+  note           String    @default("")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  answeredAt     DateTime? @map("answered_at") @db.Timestamptz(3)
+
+  @@index([professionalId])
+  @@index([status, createdAt])
+  @@map("home_service_withdrawals")
+}
+
+/// An area on the map where visits can be booked. Without any zone the list of cities in the settings counts.
+model HomeServiceZone {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  name          String  @unique
+  /// The corners: [{ latitude, longitude }].
+  polygon       Json
+  isActive      Boolean @default(true) @map("is_active")
+  isComingSoon  Boolean @default(false) @map("is_coming_soon")
+  isPaused      Boolean @default(false) @map("is_paused")
+  pausedMessage String  @default("") @map("paused_message")
+  cashEnabled   Boolean @default(true) @map("cash_enabled")
+  onlineEnabled Boolean @default(true) @map("online_enabled")
+  /// Prices that differ here, in paise: { "<service>": 9900, "<service>:<option>": 6900 }.
+  prices        Json    @default("{}")
+  sortOrder     Int     @default(0) @map("sort_order")
+
+  @@map("home_service_zones")
+}
+
+/// A membership for customers: some services are free while it runs.
+model HomeServicePlan {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  name           String   @unique
+  tagline        String   @default("")
+  description    String   @default("")
+  pricePaise     Int      @map("price_paise")
+  days           Int
+  freeServiceIds String[] @default([]) @map("free_service_ids") @db.Uuid
+  /// How often each free service can be booked in the time of the plan.
+  usesEach       Int      @default(1) @map("uses_each")
+  freeVisits     Boolean  @default(false) @map("free_visits")
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+
+  @@map("home_service_plans")
+}
+
+/// A plan as it was when bought, so a later change does not alter it.
+model HomeServicePlanPurchase {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  planId         String   @map("plan_id") @db.Uuid
+  name           String
+  paidPaise      Int      @map("paid_paise")
+  freeServiceIds String[] @default([]) @map("free_service_ids") @db.Uuid
+  usesEach       Int      @map("uses_each")
+  freeVisits     Boolean  @map("free_visits")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  endsAt         DateTime @map("ends_at") @db.Timestamptz(3)
+
+  @@index([accountId, endsAt])
+  @@map("home_service_plan_purchases")
+}
+
+/// A code that puts money in the balance of a customer, once for each.
+model HomeServiceVoucher {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  code        String    @unique
+  amountPaise Int       @map("amount_paise")
+  /// How many customers can use it.
+  uses        Int
+  used        Int       @default(0)
+  isActive    Boolean   @default(true) @map("is_active")
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("home_service_vouchers")
+}
+
+/// What a professional can buy from the balance: "credits" for jobs, or a "subscription" for some days.
+model HomeServicePack {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  kind        String
+  name        String
+  description String  @default("")
+  pricePaise  Int     @map("price_paise")
+  credits     Int     @default(0)
+  days        Int     @default(0)
+  isActive    Boolean @default(true) @map("is_active")
+  sortOrder   Int     @default(0) @map("sort_order")
+
+  @@map("home_service_packs")
+}
+
+model HomeServiceCreditEntry {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  professionalId String                  @map("professional_id") @db.Uuid
+  professional   HomeServiceProfessional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  amount         Int
+  title          String
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([professionalId, createdAt])
+  @@map("home_service_credit_entries")
+}
+
+/// Someone who works for a professional. They have no login: the professional sends them to a job.
+model HomeServiceWorker {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  professionalId String                  @map("professional_id") @db.Uuid
+  professional   HomeServiceProfessional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  name           String
+  phone          String
+  isActive       Boolean                 @default(true) @map("is_active")
+  bookings       HomeServiceBooking[]
+
+  @@index([professionalId])
+  @@map("home_service_workers")
+}
+
+/// A professional asks to be away. "asked", "approved" or "refused".
+model HomeServiceLeave {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  professionalId String                  @map("professional_id") @db.Uuid
+  professional   HomeServiceProfessional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  startsAt       DateTime                @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime                @map("ends_at") @db.Timestamptz(3)
+  reason         String                  @default("")
+  status         String                  @default("asked")
+  note           String                  @default("")
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([professionalId, endsAt])
+  @@index([status, createdAt])
+  @@map("home_service_leaves")
+}
+
+/// The training of professionals: videos to watch, then a test.
+model HomeServiceVideo {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  title       String
+  description String  @default("")
+  url         String
+  isActive    Boolean @default(true) @map("is_active")
+  sortOrder   Int     @default(0) @map("sort_order")
+
+  @@map("home_service_videos")
+}
+
+model HomeServiceQuestion {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  text      String
+  options   String[]
+  /// The place of the right answer in `options`.
+  answer    Int
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+
+  @@map("home_service_questions")
+}
+
+/// Somebody pressed the emergency button.
+model HomeServiceAlert {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  /// "customer" or "partner".
+  role       String
+  orderId    String?   @map("order_id") @db.Uuid
+  latitude   Float?
+  longitude  Float?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  note       String    @default("")
+
+  @@index([resolvedAt, createdAt])
+  @@map("home_service_alerts")
+}
+
+/// A message from the admin to all customers of this module, or to all its professionals.
+model HomeServiceNotice {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// "customers" or "professionals".
+  audience  String
+  title     String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([audience, createdAt])
+  @@map("home_service_notices")
+}

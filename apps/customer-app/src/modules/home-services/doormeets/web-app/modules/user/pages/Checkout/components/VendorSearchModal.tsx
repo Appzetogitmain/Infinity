@@ -1,0 +1,406 @@
+/* eslint-disable */
+// @ts-nocheck -- a screen file of Doormeets as it is there; its data comes from ../bridge
+import { W } from '../../../../../../web/elements';
+import { window } from '../../../../../../web/dom';
+import React, { useEffect, useState, useRef } from 'react';
+import { themeColors } from '../../../../../theme';
+import { FiClock, FiStar, FiChevronRight, FiCheck, FiX, FiUser, FiAlertCircle } from '../../../../../../web/icons';
+import { getCancelCountdownSeconds } from '../../../../../utils/timeSlotUtils';
+
+const VendorSearchModal = ({
+  isOpen,
+  onClose,
+  currentStep,
+  // A specific reason for the FAILED state (e.g. the admin's zone-paused message, or a
+  // zone/category/pricing rejection from the server). Falls back to the generic "No Partners"
+  // copy below when not supplied (socket-driven no_vendors/cancelled/rejected without a message).
+  failureMessage,
+  acceptedVendor,
+  onRetry,
+  bids = [],
+  onSelectBid,
+  onWait,
+  onCancelSearch,
+  bookingDeadline,
+  bookingCreatedAt, // Used to drive the same 3-minute Cancel-window as BookingDetails/the backend
+  maxSearchTimeMinutes = 10, // Total search time from settings (default 10 min)
+  // The OTHER bookings created by the same multi-category checkout. This modal only ever tracks
+  // the first one; these are listed so the customer can see the rest are being worked on too
+  // rather than assuming only one of their categories was booked. Empty for a single booking.
+  backgroundBookings = []
+}) => {
+  const [dots, setDots] = useState('.');
+  const [timeLeft, setTimeLeft] = useState('');
+  const [searchTimeLeft, setSearchTimeLeft] = useState('');
+  const [viewMode, setViewMode] = useState('searching'); // 'searching' | 'single_quote' | 'multi_quote'
+  const [activeBidIndex, setActiveBidIndex] = useState(0);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelLoading, setCancelLoading] = useState(false);
+  const searchStartRef = useRef(null);
+
+  // Track search start time
+  useEffect(() => {
+    if (isOpen && (currentStep === 'searching' || currentStep === 'waiting')) {
+      if (!searchStartRef.current) {
+        searchStartRef.current = Date.now();
+      }
+    }
+    if (!isOpen) {
+      searchStartRef.current = null;
+    }
+  }, [isOpen, currentStep]);
+
+  // Sync viewMode with bids and currentStep
+  useEffect(() => {
+    if (currentStep === 'searching' || currentStep === 'waiting') {
+      if (bids.length === 0) {
+        setViewMode('searching');
+      } else if (bids.length === 1 && viewMode !== 'multi_quote') {
+        setViewMode('single_quote');
+      }
+    }
+  }, [bids.length, currentStep]);
+
+  // Animation for searching dots
+  useEffect(() => {
+    if (isOpen && viewMode === 'searching') {
+      const interval = setInterval(() => {
+        setDots(prev => prev.length >= 3 ? '.' : prev + '.');
+      }, 500);
+      return () => clearInterval(interval);
+    }
+  }, [isOpen, viewMode]);
+
+  // Total search time countdown
+  useEffect(() => {
+    if (!isOpen || (currentStep !== 'searching' && currentStep !== 'waiting')) return;
+
+    const totalSearchMs = maxSearchTimeMinutes * 60 * 1000;
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const startTime = searchStartRef.current || now;
+      const elapsed = now - startTime;
+      const remaining = totalSearchMs - elapsed;
+
+      if (remaining <= 0) {
+        setSearchTimeLeft('00:00');
+        clearInterval(interval);
+      } else {
+        const mins = Math.floor(remaining / 60000);
+        const secs = Math.floor((remaining % 60000) / 1000);
+        setSearchTimeLeft(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isOpen, currentStep, maxSearchTimeMinutes]);
+
+  // Timer Countdown for multi-quote deadline
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const interval = setInterval(() => {
+      const now = new Date().getTime();
+      const targetTime = viewMode === 'multi_quote' ? (bookingDeadline || Date.now() + 300000) : (Date.now() + 60000);
+      const end = new Date(targetTime).getTime();
+      const diff = end - now;
+
+      if (diff <= 0) {
+        setTimeLeft('00:00');
+        clearInterval(interval);
+      } else {
+        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const secs = Math.floor((diff % (1000 * 60)) / 1000);
+        setTimeLeft(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isOpen, bookingDeadline, viewMode]);
+
+  // Same 3-minute self-cancel window enforced everywhere else (BookingDetails page, and
+  // server-side in userBookingController.js's cancelBooking) — previously this "Cancel Search"
+  // button had no time limit at all and stayed visible indefinitely. `null` (createdAt not yet
+  // known) deliberately fails OPEN — button stays visible, same as the old unconditional
+  // behavior — only a real elapsed 3-minute reading hides it.
+  const [cancelCountdown, setCancelCountdown] = useState(null);
+  useEffect(() => {
+    if (!isOpen || !bookingCreatedAt) return;
+    const tick = () => setCancelCountdown(getCancelCountdownSeconds(bookingCreatedAt));
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [isOpen, bookingCreatedAt]);
+  const canStillCancel = cancelCountdown === null || cancelCountdown > 0;
+
+  const handleCancelClick = () => {
+    setShowCancelConfirm(true);
+  };
+
+  const handleConfirmCancel = async () => {
+    setCancelLoading(true);
+    try {
+      if (onCancelSearch) {
+        await onCancelSearch();
+      }
+    } finally {
+      setCancelLoading(false);
+      setShowCancelConfirm(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  const currentBid = bids[activeBidIndex] || bids[0];
+  const isSearching = currentStep === 'searching' || currentStep === 'waiting';
+
+  return (
+    <W.div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-all duration-300">
+      <W.div className="rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden transform transition-all relative border" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)' }}>
+
+        {/* Close/Minimize Button */}
+        <W.button
+          onClick={onClose}
+          className="absolute top-6 right-6 z-30 p-2 rounded-full transition-all active:scale-95 border"
+          style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+        >
+          <FiX strokeWidth={3} />
+        </W.button>
+
+        {/* SEARCHING: just a plain line of text */}
+        {isSearching && viewMode === 'searching' && (
+          <W.div className="flex flex-col items-center justify-center px-6 py-10 text-center">
+            <W.span className="w-7 h-7 rounded-full border-2 border-gray-200 animate-spin mb-4" style={{ borderTopColor: themeColors.brand.teal }} />
+            <W.p className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Searching for nearby partners{dots}</W.p>
+            <W.p className="mt-1 text-xs text-gray-400">This usually takes about a minute. Please keep this screen open.</W.p>
+
+            {/* Other categories of the same checkout */}
+            {backgroundBookings.length > 0 && (
+              <W.div className="w-full mt-5 text-left rounded-xl border px-4 py-3" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
+                <W.p className="text-[11px] font-semibold text-gray-400 mb-1.5">Also booking ({backgroundBookings.length})</W.p>
+                <W.div className="space-y-1">
+                  {backgroundBookings.map((b) => {
+                    const status = String(b.status || '').toLowerCase();
+                    const done = status === 'accepted' || status === 'assigned';
+                    const failed = status === 'no_vendors' || status === 'cancelled' || status === 'rejected';
+                    return (
+                      <W.div key={b._id} className="flex items-center justify-between gap-3 text-xs">
+                        <W.span className="truncate" style={{ color: 'var(--text-secondary)' }}>{b.serviceCategory || b.serviceName || 'Service'}</W.span>
+                        <W.span className={`shrink-0 font-semibold ${done ? 'text-emerald-600' : failed ? 'text-red-500' : 'text-gray-400'}`}>{done ? 'Accepted' : failed ? 'Needs admin' : 'Searching'}</W.span>
+                      </W.div>
+                    );
+                  })}
+                </W.div>
+              </W.div>
+            )}
+
+            {/* Cancel — hidden automatically 3 minutes after the booking was created */}
+            {canStillCancel && (
+              <W.button onClick={handleCancelClick} className="mt-6 text-xs font-semibold text-red-500 hover:text-red-600 underline underline-offset-2">
+                Cancel search{cancelCountdown != null ? ` (${Math.floor(cancelCountdown / 60)}:${(cancelCountdown % 60).toString().padStart(2, '0')})` : ''}
+              </W.button>
+            )}
+          </W.div>
+        )}
+
+        {/* SINGLE QUOTE VIEW (SS1 style) */}
+        {isSearching && viewMode === 'single_quote' && currentBid && (
+          <W.div className="flex flex-col">
+            <W.div className="h-44 bg-gradient-to-br from-[#7C3AED] to-[#5B21B6] flex flex-col items-center justify-center p-6 text-white relative">
+              <W.div className="w-16 h-16 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center mb-4 border border-white/30 shadow-xl">
+                <W.span className="text-3xl font-normal text-white">₹</W.span>
+              </W.div>
+              <W.h3 className="text-2xl font-normal italic tracking-tight">New Quote Received!</W.h3>
+              <W.p className="text-[10px] font-normal uppercase tracking-widest text-white/77 mt-1">Partner is ready to work</W.p>
+            </W.div>
+
+            <W.div className="px-8 pt-10 pb-8 -mt-6 rounded-t-[2.5rem] relative z-10" style={{ backgroundColor: 'var(--card-bg)' }}>
+              <W.div className="rounded-[2rem] p-5 flex items-center gap-4 border mb-6" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
+                <W.div className="w-14 h-14 rounded-2xl flex items-center justify-center text-[#7C3AED] shadow-sm border" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)' }}><FiUser className="w-7 h-7" /></W.div>
+                <W.div>
+                  <W.h4 className="font-semibold text-lg leading-none" style={{ color: 'var(--text-primary)' }}>{currentBid.businessName}</W.h4>
+                  <W.div className="flex items-center gap-2 mt-2">
+                    {currentBid.rating > 0 && (
+                      <W.span className="flex items-center gap-1 text-xs font-normal text-yellow-500"><FiStar className="fill-current" /> {currentBid.rating}</W.span>
+                    )}
+                    <W.span className="text-[10px] font-normal text-gray-400 uppercase tracking-widest border-l pl-2 border-gray-200">Verified Expert</W.span>
+                  </W.div>
+                </W.div>
+              </W.div>
+
+              <W.div className="text-center mb-8">
+                <W.p className="text-[10px] font-normal text-gray-400 uppercase tracking-[0.2em] mb-2">Service Charge</W.p>
+                <W.div className="flex items-center justify-center gap-2">
+                  <W.span className="text-5xl font-normal text-[#7C3AED] tracking-tighter">₹{currentBid.price}</W.span>
+                  <W.span className="px-3 py-1 bg-indigo-50 text-[#7C3AED] text-[10px] font-normal uppercase rounded-full">Total</W.span>
+                </W.div>
+              </W.div>
+
+              {/* ACTION BUTTONS GRID */}
+              <W.div className="space-y-3">
+                <W.div className="grid grid-cols-2 gap-3">
+                  <W.button 
+                    onClick={() => onRetry()} 
+                    className="py-4 bg-[#FFF1F1] text-[#FF4D4D] rounded-2xl font-normal text-xs uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center"
+                  >
+                    Decline
+                  </W.button>
+                  <W.button 
+                    onClick={() => {
+                      if (onWait) onWait();
+                      setViewMode('multi_quote');
+                    }}
+                    className="py-4 bg-teal-50 text-teal-600 rounded-2xl font-normal text-xs uppercase tracking-widest border border-teal-100 transition-all active:scale-95 flex items-center justify-center"
+                  >
+                    Wait (5 min)
+                  </W.button>
+                </W.div>
+                <W.button 
+                  onClick={() => onSelectBid(currentBid.bidId || currentBid.id)}
+                  className="w-full py-5 bg-[#4F46E5] text-white rounded-2xl font-normal text-xs uppercase tracking-widest shadow-xl shadow-indigo-500/30 transition-all active:scale-95"
+                >
+                  Accept & Book
+                </W.button>
+              </W.div>
+            </W.div>
+          </W.div>
+        )}
+
+        {/* MULTI QUOTE VIEW */}
+        {isSearching && viewMode === 'multi_quote' && (
+          <W.div className="flex flex-col pt-12 pb-8 px-6 min-h-[520px]">
+            <W.div className="text-center mb-6">
+              <W.h3 className="text-2xl font-normal mb-1 italic" style={{ color: 'var(--text-primary)' }}>Choice is Yours</W.h3>
+              <W.div className="flex items-center justify-center gap-2 text-teal-600 font-normal text-xs uppercase tracking-widest">
+                <FiClock className="animate-pulse" />
+                <W.span>Expires in {timeLeft}</W.span>
+              </W.div>
+            </W.div>
+            <W.div className="flex-1 overflow-y-auto pr-1 -mr-1 custom-scrollbar">
+              <W.div className="space-y-4 pb-4">
+                {bids.map((bid, index) => (
+                  <W.div key={bid.id || index} className="group p-4 rounded-[2rem] border transition-all duration-300 relative overflow-hidden" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
+                    <W.div className="flex items-center gap-4 relative z-10">
+                      <W.div className="w-12 h-12 rounded-2xl bg-[#4F46E5] flex items-center justify-center text-white font-normal text-lg">{bid.businessName?.charAt(0)}</W.div>
+                      <W.div className="flex-1 min-w-0">
+                        <W.h4 className="font-semibold text-sm truncate" style={{ color: 'var(--text-primary)' }}>{bid.businessName}</W.h4>
+                        {bid.rating > 0 && (
+                          <W.div className="flex items-center gap-3 mt-1">
+                            <W.span className="flex items-center gap-1 text-[10px] font-normal text-yellow-500"><FiStar className="fill-current" /> {bid.rating}</W.span>
+                          </W.div>
+                        )}
+                      </W.div>
+                      <W.div className="text-right">
+                        <W.div className="text-sm font-normal" style={{ color: 'var(--text-primary)' }}>₹{bid.price}</W.div>
+                        <W.button onClick={() => onSelectBid(bid.bidId || bid.id)} className="mt-1 text-[9px] font-normal uppercase text-teal-600 hover:text-teal-700 flex items-center gap-1">Book <FiChevronRight /></W.button>
+                      </W.div>
+                    </W.div>
+                  </W.div>
+                ))}
+              </W.div>
+            </W.div>
+          </W.div>
+        )}
+
+        {/* ACCEPTED STATE */}
+        {currentStep === 'accepted' && acceptedVendor && (
+          <W.div className="flex flex-col items-center pt-14 pb-10 px-8 w-full h-full min-h-[480px]" style={{ backgroundColor: 'var(--card-bg)' }}>
+            <W.div className="w-24 h-24 rounded-[2.5rem] flex items-center justify-center mb-8 shadow-2xl shadow-teal-500/20 bg-gradient-to-br from-teal-500 to-emerald-600"><FiCheck className="w-12 h-12 text-white" strokeWidth={3} /></W.div>
+            <W.h3 className="text-3xl font-normal mb-2 italic uppercase" style={{ color: 'var(--text-primary)' }}>Booked!</W.h3>
+            <W.p className="text-gray-400 text-[10px] text-center mb-10 px-4 font-normal uppercase tracking-widest leading-loose">Preparing for your service</W.p>
+            <W.div className="w-full rounded-[2.5rem] p-6 border mb-10 relative overflow-hidden" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
+              <W.div className="relative z-10">
+                <W.h4 className="font-semibold text-xl mb-1" style={{ color: 'var(--text-primary)' }}>{acceptedVendor.businessName}</W.h4>
+                <W.div className="flex items-center gap-2 mt-3"><W.span className="px-3 py-1 rounded-full border text-[10px] font-normal text-teal-600 uppercase" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)' }}>Confirmed</W.span></W.div>
+              </W.div>
+            </W.div>
+            <W.button onClick={onClose} className="w-full py-5 bg-black text-white rounded-[2rem] font-normal text-xs uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95">Go to Details</W.button>
+          </W.div>
+        )}
+
+        {/* FAILED STATE — two tones: a deliberate business rejection (admin paused ordering,
+            zone/category/pricing not available) reads as a calm "come back later" notice, while
+            a genuine "nobody was free" reads as the original alert-red failure. */}
+        {currentStep === 'failed' && (
+          <W.div className="flex flex-col items-center pt-14 pb-10 px-8 w-full h-full min-h-[480px]" style={{ backgroundColor: 'var(--card-bg)' }}>
+            <W.div
+              className={`w-24 h-24 rounded-[2.5rem] flex items-center justify-center mb-7 shadow-2xl bg-gradient-to-br ${
+                failureMessage
+                  ? 'from-amber-400 to-orange-500 shadow-amber-500/20'
+                  : 'from-red-500 to-rose-600 shadow-red-500/20'
+              }`}
+            >
+              {failureMessage
+                ? <FiClock className="w-11 h-11 text-white" strokeWidth={2.5} />
+                : <FiX className="w-12 h-12 text-white" strokeWidth={3} />}
+            </W.div>
+
+            <W.h3 className="text-3xl font-normal mb-2 italic uppercase text-center" style={{ color: 'var(--text-primary)' }}>
+              {failureMessage ? 'Temporarily Unavailable' : 'No Partners!'}
+            </W.h3>
+
+            {failureMessage ? (
+              <W.p className="text-sm text-center mb-10 px-4 font-medium leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {failureMessage}
+              </W.p>
+            ) : (
+              <>
+                <W.p className="text-gray-400 text-[10px] font-normal uppercase tracking-[0.2em] mb-7 text-center">
+                  Nobody nearby could take this right now
+                </W.p>
+                <W.p className="text-xs text-center mb-10 px-4 font-normal leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  We couldn't find any available professionals for your request at the moment.
+                </W.p>
+              </>
+            )}
+
+            <W.div className="w-full space-y-3">
+              <W.button
+                onClick={() => {
+                  onClose();
+                  setTimeout(() => window.location.reload(), 500);
+                }}
+                className="w-full py-5 bg-black text-white rounded-[2rem] font-normal text-xs uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95"
+              >
+                {failureMessage ? 'Okay, Got It' : 'Back to Details'}
+              </W.button>
+            </W.div>
+          </W.div>
+        )}
+
+        {/* CANCEL CONFIRM OVERLAY */}
+        {showCancelConfirm && (
+          <W.div className="absolute inset-0 z-40 flex flex-col items-center justify-center backdrop-blur-sm rounded-[2.5rem] px-8 py-10" style={{ backgroundColor: 'var(--card-bg)' }}>
+            <W.div className="w-16 h-16 rounded-full flex items-center justify-center mb-5" style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)' }}>
+              <FiAlertCircle className="w-8 h-8 text-red-500" />
+            </W.div>
+            <W.h3 className="text-xl font-bold mb-2 text-center" style={{ color: 'var(--text-primary)' }}>Cancel Search?</W.h3>
+            <W.p className="text-sm text-center mb-8 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Your booking request will be cancelled and you'll be returned to checkout.
+            </W.p>
+            <W.div className="w-full space-y-3">
+              <W.button
+                onClick={handleConfirmCancel}
+                disabled={cancelLoading}
+                className="w-full py-4 bg-red-500 text-white rounded-2xl font-semibold text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-60"
+              >
+                {cancelLoading ? 'Cancelling...' : 'Yes, Cancel Search'}
+              </W.button>
+              <W.button
+                onClick={() => setShowCancelConfirm(false)}
+                className="w-full py-4 rounded-2xl font-semibold text-sm uppercase tracking-wider transition-all active:scale-95 border"
+                style={{ backgroundColor: 'var(--background)', color: 'var(--text-primary)', borderColor: 'var(--border)' }}
+              >
+                Keep Searching
+              </W.button>
+            </W.div>
+          </W.div>
+        )}
+
+      </W.div>
+    </W.div>
+  );
+};
+
+export default VendorSearchModal;

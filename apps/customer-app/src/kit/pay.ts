@@ -1,6 +1,6 @@
 import RazorpayCheckout from 'react-native-razorpay'
 import { z } from 'zod'
-import { paymentStartSchema } from '@shared/contracts/payments'
+import { paymentStartSchema, walletSchema } from '@shared/contracts/payments'
 import type { PaymentStart } from '@shared/contracts/payments'
 import { api } from '../api'
 
@@ -33,6 +33,9 @@ export const payOnline = async (orderId: string, phone: string) => pay(await sta
 
 export const payFromBalance = (orderId: string) =>
   api('/payments/wallet', z.null(), { body: { orderId }, method: 'POST' })
+
+/** The one wallet of the customer: its balance and latest entries. Every module pays from it. */
+export const fetchWallet = () => api('/wallet', walletSchema)
 
 export const addMoney = async (amountPaise: number, phone: string) =>
   pay(await api('/payments/top-up', paymentStartSchema, { body: { amountPaise }, method: 'POST' }), phone)

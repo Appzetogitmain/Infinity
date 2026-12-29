@@ -15,7 +15,7 @@ const bag = require('../images/bag.png') as number
 const pin = require('../images/pin.png') as number
 const pinLine = require('../images/pin-line.png') as number
 
-/** Delivery requests of Food and Grocery, the longest waiting first. */
+/** Delivery requests of Food, Grocery and Beauty, the longest waiting first. */
 export function DeliveryOffers({
   deliveries,
   from,

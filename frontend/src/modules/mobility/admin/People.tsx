@@ -17,7 +17,15 @@ const rated = (rating: number | null) => (rating === null ? 'None yet' : `${rati
 /* ---------- Drivers ---------- */
 
 /** Balance and history of one person, and cash that was handed in. */
-export function Wallet({ person, onClose, onChanged }: { person: { id: string; name: string }; onClose: () => void; onChanged: () => Promise<unknown> }) {
+export function Wallet({
+  person, onClose, onChanged, addLabel = 'Cash received (+)', note = 'Below zero is what a driver owes from cash rides',
+}: {
+  person: { id: string; name: string }
+  onClose: () => void
+  onChanged: () => Promise<unknown>
+  addLabel?: string
+  note?: string
+}) {
   const { id } = person
   const fetchWallet = useCallback(() => adminSession.request(`/wallets/${id}`, walletSchema), [id])
   const state = useLoad(fetchWallet)
@@ -38,7 +46,7 @@ export function Wallet({ person, onClose, onChanged }: { person: { id: string; n
     if (saved) form.reset()
   }
   return (
-    <Section title={`Balance of ${person.name || 'this person'}`} note="Below zero is what a driver owes from cash rides">
+    <Section title={`Balance of ${person.name || 'this person'}`} note={note}>
       <LoadState {...state}>
         {(wallet) => (
           <>
@@ -46,7 +54,7 @@ export function Wallet({ person, onClose, onChanged }: { person: { id: string; n
             <form onSubmit={add} className="flex flex-wrap items-end gap-3">
               <Field label="Change">
                 <select name="direction" className={control}>
-                  <option value="add">Cash received (+)</option>
+                  <option value="add">{addLabel}</option>
                   <option value="take">Take off (−)</option>
                 </select>
               </Field>

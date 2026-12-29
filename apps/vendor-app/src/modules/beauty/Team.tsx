@@ -2,48 +2,61 @@ import { useState } from 'react'
 import { chairInputSchema, chairSchema, placeKinds, ownedStaffSchema, staffAvailabilitySchema, staffInputSchema, staffLevels } from '@shared/contracts/beauty'
 import type { ChairDto, OwnedStaffDto, StaffInput } from '@shared/contracts/beauty'
 import { Armchair, DoorOpen, UserRound } from 'lucide-react-native'
-import { api, photoUrl } from '../../api'
-import { Box, Button, Card, Choices, Empty, Fill, Heading, Input, Link, Page, Row, Sheet, Strong, Tag, Text, Thumb, useSay } from '../../ui'
+import { api } from '../../api'
+import { Box, Button, Card, Choices, Empty, Fill, Input, Link, Page, Row, Segment, Sheet, Tag, Text, useSay } from '../../ui'
 import { salonPath } from './data'
 import type { Setup } from './data'
+import { List, ListRow, SaveBar } from './look'
 import { addDays, fromForm, levelNames, plural, showDay, toForm } from './model'
 import { DayStepper, HoursEditor, problemsIn, ToggleRow, useAct, useToday } from './parts'
 import { Photos, usePhotos } from './Photos'
 
+const parts = { places: 'Chairs and rooms', staff: 'Staff' } as const
+export type TeamPart = keyof typeof parts
+
 /** The people and the chairs. Both are needed for every booking. */
-export function Team({ setup, onStaff, onChair }: { setup: Setup; onStaff: (staff?: OwnedStaffDto) => void; onChair: (chair?: ChairDto) => void }) {
+export function Team({ setup, part, today, onPart, onStaff, onChair }: {
+  setup: Setup
+  part: TeamPart
+  today: string
+  onPart: (part: TeamPart) => void
+  onStaff: (staff: OwnedStaffDto) => void
+  onChair: (chair: ChairDto) => void
+}) {
+  const { staff, chairs } = setup
+  const isOffToday = (one: OwnedStaffDto) => one.exceptions.some(({ date, slots }) => date === today && !slots.length)
   return (
     <>
-      <Heading>Staff</Heading>
-      {setup.staff.length === 0 && <Empty icon={UserRound}>Add the people who work in your salon, and what each of them can do.</Empty>}
-      {setup.staff.map((one) => (
-        <Box key={one.id} onPress={() => onStaff(one)}>
-          <Row>
-            <Thumb icon={UserRound} image={photoUrl(one.photo)} radius={24} size={48} />
-            <Fill>
-              <Strong>{one.name}</Strong>
-              <Text size="caption" tone="muted">{levelNames[one.level]} · {plural(one.serviceIds.length, 'service')}</Text>
-            </Fill>
-            {!one.isActive ? <Tag label="Off" /> : one.serviceIds.length === 0 ? <Tag label="No services" tone="warning" /> : null}
-          </Row>
-        </Box>
-      ))}
-      <Button label="Add a person" onPress={() => onStaff()} tone="soft" />
-      <Heading>Chairs and rooms</Heading>
-      <Text size="caption" tone="muted">Two visits at the same time need two of them. Spa and laser are only booked in a room, skin care and bridal in both.</Text>
-      {setup.chairs.map((chair) => (
-        <Box key={chair.id} onPress={() => onChair(chair)}>
-          <Row>
-            <Thumb icon={chair.kind === 'room' ? DoorOpen : Armchair} image="" size={40} />
-            <Fill>
-              <Strong>{chair.name}</Strong>
-              <Text size="caption" tone="muted">{kindNames[chair.kind]}</Text>
-            </Fill>
-            {!chair.isActive && <Tag label="Off" />}
-          </Row>
-        </Box>
-      ))}
-      <Button label="Add a chair or room" onPress={() => onChair()} tone="soft" />
+      <Segment onChange={onPart} options={[['staff', parts.staff, staff.length], ['places', parts.places, chairs.length]]} value={part} />
+      {part === 'staff' ? (
+        staff.length === 0 ? <Empty icon={UserRound}>Add the people who work in your salon, and what each of them can do.</Empty> : (
+          <List>
+            {staff.map((one) => (
+              <ListRow
+                image={one.photo}
+                isOff={!one.isActive}
+                key={one.id}
+                onPress={() => onStaff(one)}
+                person
+                sub={`${levelNames[one.level]}, ${plural(one.serviceIds.length, 'service')}`}
+                tag={!one.isActive ? <Tag label="Left" /> : one.serviceIds.length === 0 ? <Tag label="No services" tone="warning" /> : isOffToday(one) ? <Tag label="Off today" tone="info" /> : undefined}
+                title={one.name}
+              />
+            ))}
+          </List>
+        )
+      ) : (
+        <>
+          <Text size="caption" tone="muted">Two visits at the same time need two places. Spa and laser are only booked in a room, skin care and bridal in both.</Text>
+          {chairs.length === 0 ? <Empty icon={Armchair}>Add your first chair or room.</Empty> : (
+            <List>
+              {chairs.map((chair) => (
+                <ListRow icon={chair.kind === 'room' ? DoorOpen : Armchair} isOff={!chair.isActive} key={chair.id} onPress={() => onChair(chair)} sub={kindNames[chair.kind]} tag={!chair.isActive && <Tag label="Off" />} title={chair.name} />
+              ))}
+            </List>
+          )}
+        </>
+      )}
     </>
   )
 }
@@ -115,7 +128,7 @@ export function StaffForm({ salonId, staff, setup, onBack, onDone }: { salonId: 
   const known = setup.services.map(({ id, name: label }) => [id, label] as const)
 
   return (
-    <Page onBack={onBack} title={staff ? staff.name : 'New staff member'}>
+    <Page bar={<SaveBar busy={busy} disabled={photo.busy} onPress={() => void send()} />} onBack={onBack} title={staff ? staff.name : 'New staff member'}>
       <Input error={errors.name} label="Name" maxLength={80} onChangeText={setName} value={name} />
       <Choices label="Gender" onPress={setGender} options={genderOptions} value={gender} />
       {errors.gender ? <Text size="caption" tone="danger">{errors.gender}</Text> : null}
@@ -156,7 +169,6 @@ export function StaffForm({ salonId, staff, setup, onBack, onDone }: { salonId: 
       <Box>
         <ToggleRow onChange={setActive} title="Works here" value={isActive} />
       </Box>
-      <Button busy={busy} disabled={photo.busy} label="Save" onPress={() => void send()} />
     </Page>
   )
 }

@@ -19,14 +19,18 @@ import { languages } from './languages'
 import { LanguageScreen } from './LanguageScreen'
 import { privacy, terms } from './legal'
 import { LegalScreen } from './LegalScreen'
+import { FoodOrdersPage } from './modules/food'
 import { Popup } from './Popup'
 import { RevealScreen, Under, rise } from './RevealScreen'
 import { themes } from './theme'
 import type { ThemeName } from './theme'
 import { Button, Icon, Label, color, theme, themed, tone } from './ui'
 import { WalletScreen } from './WalletScreen'
+import { rupees } from './kit/format'
+import { fetchWallet } from './kit/pay'
+import { useLoad } from './kit/useLoad'
 
-type Page = 'about' | 'edit' | 'language' | 'notifications' | 'privacy' | 'terms' | 'wallet'
+type Page = 'about' | 'edit' | 'language' | 'notifications' | 'orders' | 'privacy' | 'terms' | 'wallet'
 
 type Row = {
   icon: number
@@ -41,7 +45,7 @@ type Row = {
 const soon = (label: string) => Alert.alert(t(label), t('Coming soon.'))
 
 const activity: Row[] = [
-  { icon: require('./images/orders.png'), label: 'Orders & bookings' },
+  { icon: require('./images/orders.png'), label: 'Orders & bookings', page: 'orders' },
   { icon: require('./images/pin.png'), label: 'Saved addresses' },
   { icon: require('./images/card.png'), label: 'Payment methods' },
   { icon: require('./images/coupon.png'), label: 'Coupons & offers' },
@@ -84,7 +88,11 @@ export function ProfileScreen({
     if (name === 'notifications') onNotifications(event)
     else setPage({ name, from: { x: pageX, y: pageY } })
   }
-  const closePage = () => setPage(undefined)
+  const wallet = useLoad(fetchWallet)
+  const closePage = () => {
+    setPage(undefined)
+    void wallet.reload() // money may have been added
+  }
 
   return (
     <>
@@ -117,7 +125,7 @@ export function ProfileScreen({
                     icon={require('./images/wallet.png')}
                     label="My Wallet"
                     onPress={(event) => open('wallet', event)}
-                    value="₹0"
+                    value={wallet.data ? rupees(wallet.data.balancePaise) : '…'}
                   />
                   <Tile
                     icon={require('./images/gift.png')}
@@ -202,6 +210,7 @@ export function ProfileScreen({
           onPick={(code) => onSave({ ...user, language: code })}
         />
       )}
+      {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} user={user} />}
       {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
       {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
       {page?.name === 'terms' && (

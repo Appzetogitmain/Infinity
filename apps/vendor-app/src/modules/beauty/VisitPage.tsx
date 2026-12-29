@@ -2,14 +2,15 @@ import { useCallback, useState } from 'react'
 import { Linking } from 'react-native'
 import { appointmentSchema, clientNoteSchema, slotListSchema } from '@shared/contracts/beauty'
 import type { AppointmentDto, AppointmentItemDto, SalonStep, VisitItem } from '@shared/contracts/beauty'
-import { CalendarClock, MapPin, NotebookPen, Phone } from 'lucide-react-native'
+import { CalendarClock, CircleX, MapPin, NotebookPen, Phone, UserX } from 'lucide-react-native'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Box, Button, Card, Choices, Failed, Fill, Heading, Input, Link, Loading, Page, Row, Sheet, Strong, Tag, Text, useNow, useSay } from '../../ui'
+import { Box, Button, Card, Choices, Failed, Fill, Heading, Input, Link, Loading, MenuRow, Page, Row, Sheet, Strong, Tag, Text, useNow, useSay } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { salonPath } from './data'
 import type { Setup } from './data'
-import { addDays, canBill, canPropose, dateOf, isLive, isWaiting, rupees, showDay, showTime, statusNames, statusTone, toList } from './model'
+import { Avatar, Steps, Tile, Tiles } from './look'
+import { addDays, canBill, canPropose, dateOf, isLive, isWaiting, rupees, showDay, showTime, statusNames, statusTone, stepOf, toList, visitSteps } from './model'
 import { DayStepper, ReasonSheet, ToggleRow, useAct, useToday } from './parts'
 import { ItemPicker } from './Picker'
 
@@ -61,6 +62,26 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
   const isToday = dateOf(visit.startAt) === today
   const canDrop = canPropose(status)
   const { address } = visit
+  const steps = stepOf(status)
+  const facts = [visit.isWalkIn && 'Walk-in', visit.isRepair && 'Free repair', visit.isForChild && 'Child with an adult', address && 'At their home'].filter(Boolean).join(', ')
+  const canCancel = status === 'confirmed' || status === 'on_the_way' || status === 'checked_in'
+
+  /** The next thing to do, always at the bottom of the screen. */
+  const bar = isWaiting(visit) ? (
+    <Row>
+      <Fill><Button disabled={busy} label={status === 'requested' ? 'Decline' : 'Cancel visit'} onPress={() => setOpen({ name: status === 'requested' ? 'decline' : 'cancel' })} tone="danger" /></Fill>
+      <Fill><Button busy={busy} label={status === 'requested' ? 'Accept' : 'Accept time'} onPress={() => step({ to: 'confirmed' })} /></Fill>
+    </Row>
+  ) : status === 'confirmed' && isToday ? (
+    <Button busy={busy} label={address ? 'I am on the way' : 'Customer has arrived'} onPress={() => step({ to: address ? 'on_the_way' : 'checked_in' })} />
+  ) : status === 'on_the_way' ? (
+    <Button busy={busy} label="I am at the customer" onPress={() => step({ to: 'checked_in' })} />
+  ) : status === 'in_service' ? (
+    <>
+      {!canBill(visit) && <Text size="caption" tone="muted">Finish every service first, or take it off.</Text>}
+      <Button disabled={!canBill(visit) || busy} label={visit.duePaise ? `Collect ${rupees(visit.duePaise)}` : 'Close the bill'} onPress={() => setOpen({ name: 'bill' })} />
+    </>
+  ) : undefined
 
   const overlay = () => {
     if (!open) return undefined
@@ -96,40 +117,33 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
   }
 
   return (
-    <Page onBack={onBack} onRefresh={reload} overlay={overlay()} title={`#${visit.number}`}>
+    <Page bar={bar} onBack={onBack} onRefresh={reload} overlay={overlay()} title={`Visit #${visit.number}`}>
       <Box>
         <Row>
-          <Fill><Strong>{showDay(dateOf(visit.startAt), today)}, {showTime(visit.startAt)} – {showTime(visit.endAt)}</Strong></Fill>
+          <Avatar name={visit.customer.name} size={48} />
+          <Fill>
+            <Strong>{visit.customer.name || 'Customer'}</Strong>
+            {facts ? <Text size="caption" tone="muted">{facts}</Text> : null}
+          </Fill>
           <Tag label={statusNames[status]} tone={statusTone(status)} />
         </Row>
-        <Text>{visit.customer.name || 'Customer'}{visit.isWalkIn ? ' · Walk-in' : ''}{visit.isRepair ? ' · Free repair' : ''}{visit.isForChild ? ' · Child with an adult' : ''}</Text>
-        {address && <Text>At home: {[address.line, address.landmark, address.city, address.pincode].filter(Boolean).join(', ')}</Text>}
+        <Text size="title">{showTime(visit.startAt)} to {showTime(visit.endAt)}</Text>
+        <Text tone="muted">{showDay(dateOf(visit.startAt), today)}</Text>
+        {steps !== undefined && <Steps at={steps} names={address ? ['Booked', 'Arrived', 'Working', 'Paid'] : visitSteps} />}
+        {address && <Text>{[address.line, address.landmark, address.city, address.pincode].filter(Boolean).join(', ')}</Text>}
         {visit.answerBy && isWaiting(visit) && <Text tone="danger">Answer by {showTime(visit.answerBy)}, or it is cancelled.</Text>}
         {status === 'rescheduled' && visit.movedBy === 'salon' && <Text tone="muted">Waiting for the customer to accept the new time.</Text>}
         {visit.reason ? <Text tone="muted">Reason: {visit.reason}</Text> : null}
         {visit.note ? <Text tone="muted">Note: {visit.note}</Text> : null}
-        <Row>
-          {visit.customer.phone ? <Button icon={Phone} label="Call" onPress={() => void Linking.openURL(`tel:+91${visit.customer.phone}`)} tone="soft" /> : null}
-          {address && <Button icon={MapPin} label="Map" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${address.location.latitude},${address.location.longitude}`)} tone="soft" />}
-          {visit.mayKeepNotes && <Button icon={NotebookPen} label="Notes" onPress={() => setOpen({ name: 'note' })} tone="soft" />}
-        </Row>
       </Box>
-
-      {isWaiting(visit) && (
-        <>
-          <Button busy={busy} label={status === 'requested' ? 'Accept' : 'Accept the new time'} onPress={() => step({ to: 'confirmed' })} />
-          <Button disabled={busy} label={status === 'requested' ? 'Decline' : 'Cancel the visit'} onPress={() => setOpen({ name: status === 'requested' ? 'decline' : 'cancel' })} tone="danger" />
-        </>
+      {(visit.customer.phone || address || visit.mayKeepNotes || status === 'confirmed') && (
+        <Tiles>
+          {visit.customer.phone ? <Tile icon={Phone} label="Call" onPress={() => void Linking.openURL(`tel:+91${visit.customer.phone}`)} /> : null}
+          {address && <Tile icon={MapPin} label="Map" onPress={() => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${address.location.latitude},${address.location.longitude}`)} />}
+          {visit.mayKeepNotes && <Tile icon={NotebookPen} label="Notes" onPress={() => setOpen({ name: 'note' })} />}
+          {status === 'confirmed' && <Tile icon={CalendarClock} label="Move" onPress={() => setOpen({ name: 'move' })} />}
+        </Tiles>
       )}
-      {status === 'confirmed' && (
-        <>
-          {isToday && <Button busy={busy} label={address ? 'I am on the way' : 'Customer has arrived'} onPress={() => step({ to: address ? 'on_the_way' : 'checked_in' })} />}
-          <Button disabled={busy} icon={CalendarClock} label="Another time or person" onPress={() => setOpen({ name: 'move' })} tone="soft" />
-          {Date.parse(visit.startAt) < now && <Button disabled={busy} label="Customer did not come" onPress={() => step({ to: 'no_show' })} tone="danger" />}
-        </>
-      )}
-
-      {status === 'on_the_way' && <Button busy={busy} label="I am at the customer" onPress={() => step({ to: 'checked_in' })} />}
 
       <HealthCard visit={visit} />
 
@@ -144,8 +158,8 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
               <Fill><Strong>{item.name}</Strong></Fill>
               <Tag label={label} tone={tone} />
             </Row>
-            <Text size="caption" tone="muted">{[item.option, ...item.addons].join(', ')} · {rupees(item.pricePaise)}{item.isFromPlan ? ' · paid with a package' : ''}</Text>
-            <Text size="caption" tone="muted">{showTime(item.startAt)} – {showTime(item.endAt)} · {item.staff.name}{item.chair ? ` · ${item.chair}` : ''}</Text>
+            <Text size="caption" tone="muted">{[item.option, ...item.addons].join(', ')}, {rupees(item.pricePaise)}{item.isFromPlan ? ', paid with a package' : ''}</Text>
+            <Text size="caption" tone="muted">{showTime(item.startAt)} to {showTime(item.endAt)}, {item.staff.name}{item.chair ? `, ${item.chair}` : ''}</Text>
             {item.allergyWarnings.length > 0 && <Text tone="danger">Allergy: this service uses {item.allergyWarnings.join(', ')}.</Text>}
             {item.needsPatchTest && <Text size="caption" tone={needsTest ? 'danger' : 'muted'}>Patch test: {item.patchTest ? patchNames[item.patchTest.result] : 'not done yet'}</Text>}
             {item.state === 'planned' && canDrop && (
@@ -179,13 +193,12 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
         {visit.duePaise > 0 && <Row><Fill><Text>To collect</Text></Fill><Strong>{rupees(visit.duePaise)}</Strong></Row>}
         {visit.refundPaise > 0 && <Row><Fill><Text tone="muted">Paid back</Text></Fill><Text tone="muted">{rupees(visit.refundPaise)}</Text></Row>}
       </Card>
-      {status === 'in_service' && (
-        <>
-          <Button disabled={!canBill(visit) || busy} label="Close the bill" onPress={() => setOpen({ name: 'bill' })} />
-          {!canBill(visit) && <Text size="caption" tone="muted">Finish every service first, or take it off.</Text>}
-        </>
+      {canCancel && (
+        <Box>
+          {status === 'confirmed' && Date.parse(visit.startAt) < now && <MenuRow danger icon={UserX} onPress={() => { if (!busy) step({ to: 'no_show' }) }} title="Customer did not come" />}
+          <MenuRow danger icon={CircleX} onPress={() => setOpen({ name: 'cancel' })} title="Cancel this visit" />
+        </Box>
       )}
-      {(status === 'confirmed' || status === 'on_the_way' || status === 'checked_in') && <Link danger disabled={busy} label="Cancel this visit" onPress={() => setOpen({ name: 'cancel' })} />}
     </Page>
   )
 }

@@ -25,7 +25,9 @@ const emptyText: Record<OrderTab, string> = {
 }
 
 /** Orders in four tabs on the top bar, each with its count: New, Preparing, Ready and Past. The next step is on every card. */
-export function Orders({ shop, orders, live, isComplete, tab, now, onTab, onOpen, onOnline }: {
+export function Orders({ action, shop, orders, live, isComplete, tab, now, onTab, onOpen, onOnline }: {
+  /** The button at the right end of the title. */
+  action: ReactNode
   shop: OwnedRestaurantDto
   /** The live orders and those of the last 30 days, newest first. */
   orders: FoodOrderDto[]
@@ -49,6 +51,7 @@ export function Orders({ shop, orders, live, isComplete, tab, now, onTab, onOpen
 
   return (
     <Page
+      action={action}
       flush
       onRefresh={live.reload}
       overlay={reject.sheet}
@@ -126,7 +129,7 @@ const Money = ({ label, paise, bold = false }: { label: string; paise: number; b
   </Row>
 )
 
-const payWords: Record<string, string> = { cash: 'Cash on delivery' }
+const payWords: Record<string, string> = { cash: 'Cash on delivery', wallet: 'Paid from wallet' }
 
 /**
  * One order in full: its stage and the steps it has been through, the customer, the delivery partner, every dish with its

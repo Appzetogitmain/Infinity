@@ -88,7 +88,7 @@ export const foodAdmin: ModuleAdmin = {
     ['ORDER MANAGEMENT', ['Orders']],
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
-    ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
+    ['RESTAURANT MANAGEMENT', ['Restaurants', 'Delivery Zones']],
     ['FINANCE MANAGEMENT', ['Restaurant Commissions', 'Platform Rates & Fees', 'User Side Delivery Fee', 'Restaurant Settlements', 'Withdrawal Requests']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
@@ -108,6 +108,7 @@ export const foodAdmin: ModuleAdmin = {
     { slug: 'delivery-fee/user', label: 'User Side Delivery Fee', icon: Bike, Content: UserDeliveryFeePage },
     { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', icon: Wallet, Content: RestaurantSettlementsPage },
     { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', icon: HandCoins, Content: WithdrawalRequestsPage },
+    { slug: 'zone-setup', label: 'Delivery Zones', icon: Map, Content: DeliveryZonesPage },
   ],
   groups: [
     {
@@ -189,13 +190,6 @@ export const foodAdmin: ModuleAdmin = {
         { slug: 'coupons', label: 'Coupons & Discounts', Content: CouponsPage },
         { slug: 'cashback', label: 'Cashback Offers', Content: CashbackPage },
         { slug: 'referral-settings', label: 'Refer & Earn', Content: ReferralPage },
-      ],
-    },
-    {
-      label: 'Zones & Pricing',
-      icon: Map,
-      pages: [
-        { slug: 'zone-setup', label: 'Delivery Zones', Content: DeliveryZonesPage },
       ],
     },
     {

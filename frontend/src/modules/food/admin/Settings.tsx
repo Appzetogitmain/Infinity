@@ -125,40 +125,6 @@ export const UserDeliveryFeePage = () => (
   </SettingsForm>
 )
 
-/* ---------- Delivery Fee Management: Delivery Men ---------- */
-
-const readCommission = ({ cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
-  ...now,
-  delivery: { ...now.delivery, rider: { basePaise: cents('rBase'), includedKm: count('rKm'), perKmPaise: cents('rPerKm') } },
-  riderIncentive: { isEnabled: has('bonusOn'), minOrderPaise: cents('bonusMin'), bps: cents('bonus') },
-})
-
-export const DeliveryCommissionPage = () => (
-  <SettingsForm note="The commission a delivery boy earns for a Food order." save="Save Commission" read={readCommission}>
-    {(s) => (
-      <>
-        <Panel title="Commission for each order" note="Set apart from the delivery fee of the customer. A tip goes to the delivery boy on top.">
-          <Grid>
-            <Num label="Base commission (₹)" name="rBase" value={inForm(s.delivery.rider.basePaise)} />
-            <Num label="Kilometres in the base" name="rKm" value={s.delivery.rider.includedKm} max={100} />
-            <Num label="Per km after that (₹)" name="rPerKm" value={inForm(s.delivery.rider.perKmPaise)} />
-          </Grid>
-        </Panel>
-        <Panel
-          title="Extra on big orders"
-          note="When the food reaches the threshold, the delivery boy gets an extra payout: a percentage of the food."
-          action={<Check label="Enable Incentive" name="bonusOn" value={s.riderIncentive.isEnabled} />}
-        >
-          <Grid>
-            <Num label="Order Amount Threshold (₹)" name="bonusMin" value={inForm(s.riderIncentive.minOrderPaise)} />
-            <Num label="Incentive Percentage (%)" name="bonus" value={inForm(s.riderIncentive.bps)} max={100} />
-          </Grid>
-        </Panel>
-      </>
-    )}
-  </SettingsForm>
-)
-
 /* ---------- Platform Fees & Limits ---------- */
 
 const readFees = ({ text, cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({

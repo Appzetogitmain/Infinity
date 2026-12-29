@@ -1,5 +1,7 @@
+import { deliveryPayOf } from '@contracts/captain-pay'
 import type { Cart, FoodSettings, Quote, SoldLine } from '@contracts/food'
 import { db } from '@/config/database'
+import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { FoodCoupon, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { computeBill, share } from './bill'
@@ -93,8 +95,9 @@ async function readLines(cart: Cart, settings: FoodSettings, restaurantIncludesG
 
 /** Everything the customer sees before "Place order", and exactly what the order is made from. */
 export async function priceCart(customerId: string, cart: Cart) {
-  const [settings, restaurant, coupon] = await Promise.all([
+  const [settings, captainPay, restaurant, coupon] = await Promise.all([
     getSettings(),
+    getCaptainPay(),
     db.foodRestaurant.findFirst({ where: { id: cart.restaurantId, status: 'approved', isActive: true } }),
     cart.couponCode ? db.foodCoupon.findUnique({ where: { code: cart.couponCode } }) : null,
   ])
@@ -134,8 +137,11 @@ export async function priceCart(customerId: string, cart: Cart) {
     platformFeeGstBps: settings.platformFeeGstBps,
   })
 
-  const incentive =
-    riderIncentive.isEnabled && itemsPaise >= riderIncentive.minOrderPaise ? share(itemsPaise, riderIncentive.bps) : 0
+  // The one rule of Global > Captain Commission, once it is saved. Until then, Food's own.
+  const captainPaise = captainPay.delivery
+    ? deliveryPayOf(captainPay.delivery, km, itemsPaise)
+    : trip.riderPaise +
+      (riderIncentive.isEnabled && itemsPaise >= riderIncentive.minOrderPaise ? share(itemsPaise, riderIncentive.bps) : 0)
   const radius = radiusOf(restaurant, settings.maxRadiusKm)
   const isApplied = Boolean(couponAnswer?.discountPaise)
 
@@ -155,7 +161,7 @@ export async function priceCart(customerId: string, cart: Cart) {
     coupon: isApplied ? coupon : null,
     itemsPaise,
     /** The tip is all the driver's. The waived delivery fee is paid by the platform, not the driver. */
-    riderPayPaise: trip.riderPaise + incentive + cart.tipPaise,
+    riderPayPaise: captainPaise + cart.tipPaise,
     ...priced,
   }
 }

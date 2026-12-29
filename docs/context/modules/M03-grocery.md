@@ -20,7 +20,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Next
 
-- A record of the cash partners hold and what they are paid (the pay per order is set on Grocery > Delivery Fee Management > Delivery Men)
+- A record of the cash partners hold and what they are paid (the pay per order is set on Global > Captain Commission > Delivery Commission)
 - Try the save, approve and delete buttons of the admin pages with a real admin login
 - Online payment: save the Razorpay keys and the webhook secret in the developer panel, then try a payment, a cancelled payment and a refund on a phone. It was only tested with unit tests
 - Give "Your orders", "Saved" and the list of all stores a place in the Customer app: no button opens them now
@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved (by distance); until then Grocery's own amount. The page **Delivery Fee Management > Delivery Men** is gone.
 - 2026-12-29, shubhamjamliya: connected the seven Grocery admin features that nothing used: coupons, both campaigns, cashback, feedback, seller withdrawals and their methods. The bill has new fields (`discountPaise`, `couponCode`, `cashbackPaise`, `cashbackOfferId`); no migration. The apps call the live server, so they need a deploy.
 - 2026-12-29, shubhamjamliya: removed the admin pages Sign-up Documents, Seller Approvals and Seller Complaints, and `/grocery/admin/sign-up-documents`. Sellers send papers through the shared Vendor App Documents; a new store is approved in All Sellers > Pending. Needs a deploy.
 - 2026-12-29, shubhamjamliya: removed "Store Setup & Settings" and `/grocery/admin/business`: the company details come from Global > Settings > Business Setup.

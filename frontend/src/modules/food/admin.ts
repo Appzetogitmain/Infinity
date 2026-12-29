@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { Bike, IndianRupee,
+import { IndianRupee,
   Activity, ChartNoAxesCombined, CreditCard, LayoutDashboard, Map,
   Megaphone, ShoppingBag, Store, Utensils, UtensilsCrossed, Wallet,
 } from 'lucide-react'
@@ -34,7 +34,7 @@ import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
-import { CancellationPage, DeliveryCommissionPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
+import { CancellationPage, FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
 import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
@@ -95,7 +95,7 @@ export const foodAdmin: ModuleAdmin = {
     ['FOOD MANAGEMENT', ['Menu & Food']],
     ['DINING MANAGEMENT', ['Dining']],
     ['RESTAURANT MANAGEMENT', ['Restaurants', 'Zones & Pricing']],
-    ['DELIVERY FEE MANAGEMENT', ['User Side', 'Delivery Men']],
+    ['DELIVERY FEE MANAGEMENT', ['User Side']],
     ['TRANSACTION MANAGEMENT', ['Payments', 'Finance & Settlements']],
     ['PROMOTIONS MANAGEMENT', ['Marketing & Promotions']],
     ['REPORT MANAGEMENT', ['Reports & Analytics']],
@@ -110,7 +110,6 @@ export const foodAdmin: ModuleAdmin = {
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },
     { slug: 'delivery-fee/user', label: 'User Side', icon: IndianRupee, Content: UserDeliveryFeePage },
-    { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', icon: Bike, Content: DeliveryCommissionPage },
   ],
   groups: [
     {

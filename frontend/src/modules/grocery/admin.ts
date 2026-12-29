@@ -10,7 +10,7 @@ import {
 } from './admin/Catalog'
 import { FeedbackPage } from './admin/Feedback'
 import {
-  DeliveryCashLimitPage, DeliveryCommissionPage,
+  DeliveryCashLimitPage,
 } from './admin/DeliveryMoney'
 import {
   AllPaymentsPage, AssignedOrdersPage, CancellationRequestsPage, CancelledOrdersPage, FailedPaymentsPage, OfflinePaymentsPage,
@@ -152,7 +152,6 @@ export const groceryAdmin: ModuleAdmin = {
       icon: Bike,
       pages: [
         { slug: 'delivery-fee/user', label: 'User Side', Content: UserDeliveryFeePage },
-        { slug: 'delivery-fee/delivery-men', label: 'Delivery Men', Content: DeliveryCommissionPage },
       ],
     },
     {

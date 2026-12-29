@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import type { z } from 'zod'
+import { deliveryPayOf } from '@contracts/captain-pay'
 import type {
   Address,
   Bill,
@@ -19,6 +20,7 @@ import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
 import { postEntry } from '@/core/payments/wallet'
+import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { getLimits } from './delivery.service'
@@ -261,7 +263,9 @@ export async function place(customer: Account, input: PlaceGroceryOrder, idempot
   if (isCash && settings.cashLimitPaise && totalPaise > settings.cashLimitPaise) {
     throw ApiError.conflict(`Cash on delivery is available up to Rs ${settings.cashLimitPaise / 100}.`, 'CASH_LIMIT')
   }
-  const { riderPayPaise } = await getLimits()
+  // The one rule of Global > Captain Commission, once it is saved. Until then, Grocery's own amount.
+  const { delivery } = await getCaptainPay()
+  const riderPayPaise = delivery ? deliveryPayOf(delivery, quote.distanceKm, itemsPaise) : (await getLimits()).riderPayPaise
 
   const { id } = await createOrder({
     module,

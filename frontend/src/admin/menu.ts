@@ -1,5 +1,5 @@
 import {
-  Banknote, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History,
+  Banknote, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -45,6 +45,14 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/captains/performance', label: 'Performance & Ratings', icon: Star },
       { to: '/admin/captains/cash-collection', label: 'Cash Collection', icon: Banknote },
       { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
+    ],
+  },
+  // One rule for every service: what captains get.
+  {
+    heading: 'Captain Commission',
+    links: [
+      { to: '/admin/captains/ride-commission', label: 'Ride Commission', icon: IndianRupee },
+      { to: '/admin/captains/delivery-commission', label: 'Delivery Commission', icon: Package },
     ],
   },
   {

@@ -29,10 +29,7 @@ function moduleSections(admin: ModuleAdmin, name: string): Section[] {
     items: pages.map((p) => ({ to: pathOf(admin.id, p.slug), label: p.label })),
   }))
   if (!admin.headings) {
-    const groups = admin.listGroups
-      ? folders.map((folder) => ({ heading: folder.label, entries: [{ ...folder, listed: true }] }))
-      : [{ heading: name, entries: folders }]
-    return [{ heading: '', entries: top }, ...groups]
+    return [{ heading: '', entries: top }, { heading: name, entries: folders }]
   }
 
   const all: Entry[] = [...top, ...folders]

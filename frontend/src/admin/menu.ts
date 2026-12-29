@@ -34,6 +34,7 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
   },
   {
     heading: 'Captain Management',
+    closedIcon: Bike,
     links: [
       { to: '/admin/captains', label: 'All Captains', icon: Bike },
       { to: '/admin/captains/requests', label: 'Joining Requests', icon: UserCheck },

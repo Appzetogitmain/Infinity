@@ -52,7 +52,6 @@ export const grocerySafetyPage = SafetyPage
 
 export const groceryAdmin: ModuleAdmin = {
   id: 'grocery',
-  listGroups: true,
   links: [
     {
       slug: '',

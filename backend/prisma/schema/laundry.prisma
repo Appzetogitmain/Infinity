@@ -1,0 +1,689 @@
+/// Laundry & Lifestyle (M12). Money is whole paise, weight is grams, and a quantity is in thousandths of its unit.
+/// A "day" column is a day in India. Services, units and stages are in shared/contracts/laundry.
+
+/// One shop or branch. An owner can have several.
+model LaundryShop {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  /// The partner account that manages it.
+  ownerId         String                @map("owner_id") @db.Uuid
+  name            String
+  about           String                @default("")
+  ownerName       String                @map("owner_name")
+  phone           String
+  addressLine     String                @map("address_line")
+  area            String                @default("")
+  city            String
+  state           String
+  pincode         String
+  latitude        Float
+  longitude       Float
+  photos          String[]              @default([])
+  /// "09:00"
+  openTime        String                @default("09:00") @map("open_time")
+  closeTime       String                @default("20:00") @map("close_time")
+  /// 0 is Sunday.
+  daysOff         Int[]                 @default([]) @map("days_off")
+  radiusKm        Int                   @default(8) @map("radius_km")
+  /// Who drives: "infinity", "own" or "counter".
+  pickupBy        String                @default("infinity") @map("pickup_by")
+  returnBy        String                @default("infinity") @map("return_by")
+  takesSelfDrop   Boolean               @default(true) @map("takes_self_drop")
+  takesCash       Boolean               @default(true) @map("takes_cash")
+  isEco           Boolean               @default(false) @map("is_eco")
+  pickupPaise     Int                   @default(3000) @map("pickup_paise")
+  returnPaise     Int                   @default(3000) @map("return_paise")
+  /// No fee for the journeys from this amount. 0: always a fee.
+  freeFromPaise   Int                   @default(0) @map("free_from_paise")
+  minimumPaise    Int                   @default(0) @map("minimum_paise")
+  /// 0: no limit.
+  ordersPerWindow Int                   @default(6) @map("orders_per_window")
+  gramsPerDay     Int                   @default(0) @map("grams_per_day")
+  /// Kept free for a customer who does not know the weight.
+  guessGrams      Int                   @default(5000) @map("guess_grams")
+  expressBps      Int                   @default(0) @map("express_bps")
+  expressHours    Int                   @default(0) @map("express_hours")
+  /// What each wish costs: { "stain_treatment": 2000 }. One that is not in it is not offered.
+  preferences     Json                  @default("{}")
+  damagePolicy    String                @default("") @map("damage_policy")
+  /// The stars of all its reviews added up, and how many there are.
+  ratingSum       Int                   @default(0) @map("rating_sum")
+  ratingCount     Int                   @default(0) @map("rating_count")
+  /// Customers see it. Only ever true for an approved shop.
+  isActive        Boolean               @default(false) @map("is_active")
+  /// "draft", "pending", "approved", "rejected" or "suspended".
+  approvalStatus  String                @default("draft") @map("approval_status")
+  rejectionReason String                @default("") @map("rejection_reason")
+  requestedAt     DateTime?             @map("requested_at") @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  services        LaundryService[]
+  rates           LaundryRate[]
+  closures        LaundryClosure[]
+  staff           LaundryStaff[]
+  orders          LaundryOrder[]
+  plans           LaundryPlan[]
+  subscriptions   LaundrySubscription[]
+  coupons         LaundryCoupon[]
+  payouts         LaundryPayout[]
+  receipts        LaundryReceipt[]
+  reviews         LaundryReview[]
+  favourites      LaundryFavourite[]
+
+  @@index([ownerId])
+  @@index([isActive])
+  @@map("laundry_shops")
+}
+
+/// A service that a shop offers. Sold only when it is on and approved.
+model LaundryService {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  shopId          String      @map("shop_id") @db.Uuid
+  shop            LaundryShop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  service         String
+  isOn            Boolean     @default(true) @map("is_on")
+  /// "pending", "approved" or "rejected".
+  approvalStatus  String      @default("pending") @map("approval_status")
+  rejectionReason String      @default("") @map("rejection_reason")
+  /// "shop" and "home".
+  places          String[]    @default(["shop"])
+  hours           Int         @default(48)
+  /// Null: the rate of the settings. 1200 is 12%.
+  commissionBps   Int?        @map("commission_bps")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([shopId, service])
+  @@map("laundry_services")
+}
+
+/// A price of a shop. An order keeps a copy, so a change never reaches an order that was made before.
+model LaundryRate {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  shopId       String        @map("shop_id") @db.Uuid
+  shop         LaundryShop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  service      String
+  name         String
+  /// "men", "ethnic", ... or "any".
+  group        String        @default("any")
+  unit         String
+  pricePaise   Int           @map("price_paise")
+  expressPaise Int           @default(0) @map("express_paise")
+  minimum      Int           @default(0)
+  isActive     Boolean       @default(true) @map("is_active")
+  sortOrder    Int           @default(0) @map("sort_order")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  items        LaundryItem[]
+
+  @@index([shopId, service])
+  @@map("laundry_rates")
+}
+
+model LaundryClosure {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  shopId    String      @map("shop_id") @db.Uuid
+  shop      LaundryShop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  day       DateTime    @db.Date
+  reason    String      @default("")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([shopId, day])
+  @@map("laundry_closures")
+}
+
+/// Someone who works at a shop. They log in to the Vendor app with their own phone.
+model LaundryStaff {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  shopId    String      @map("shop_id") @db.Uuid
+  shop      LaundryShop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  phone     String
+  name      String
+  role      String
+  /// "invited", "active" or "removed".
+  status    String      @default("invited")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([shopId, phone])
+  @@index([phone])
+  @@map("laundry_staff")
+}
+
+model LaundryOrder {
+  orderId         String               @id @map("order_id") @db.Uuid
+  order           Order                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// "LND10245"
+  number          String               @unique
+  shopId          String               @map("shop_id") @db.Uuid
+  shop            LaundryShop          @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  /// "app" or "counter".
+  origin          String               @default("app")
+  /// "collect": things are collected or dropped off. "visit": someone comes to the customer.
+  kind            String               @default("collect")
+  /// "infinity", "own" or "counter", as the shop had it when the order was made.
+  pickupBy        String               @map("pickup_by")
+  returnBy        String               @map("return_by")
+  /// Name and phone of someone without the app, at the counter.
+  guestName       String               @default("") @map("guest_name")
+  guestPhone      String               @default("") @map("guest_phone")
+  pickupAddress   Json?                @map("pickup_address")
+  returnAddress   Json?                @map("return_address")
+  /// The collection or the visit.
+  startAt         DateTime             @map("start_at") @db.Timestamptz(3)
+  /// The return that was promised, and the first promise.
+  dueAt           DateTime             @map("due_at") @db.Timestamptz(3)
+  firstDueAt      DateTime             @map("first_due_at") @db.Timestamptz(3)
+  isExpress       Boolean              @default(false) @map("is_express")
+  expressBps      Int                  @default(0) @map("express_bps")
+  /// False: the customer did not know the weight, so the bill needs a yes.
+  isFirm          Boolean              @default(true) @map("is_firm")
+  bags            Int                  @default(1)
+  /// Weight that is kept free in the shop.
+  grams           Int                  @default(0)
+  preferences     String[]             @default([])
+  preferencePaise Int                  @default(0) @map("preference_paise")
+  note            String               @default("")
+  photos          String[]             @default([])
+  /// The most a professional may spend for a concierge task.
+  spendLimitPaise Int                  @default(0) @map("spend_limit_paise")
+  spentPaise      Int                  @default(0) @map("spent_paise")
+  servicePaise    Int                  @map("service_paise")
+  pickupPaise     Int                  @default(0) @map("pickup_paise")
+  returnPaise     Int                  @default(0) @map("return_paise")
+  platformPaise   Int                  @default(0) @map("platform_paise")
+  discountPaise   Int                  @default(0) @map("discount_paise")
+  /// What a plan paid for. It is not part of the bill.
+  coveredPaise    Int                  @default(0) @map("covered_paise")
+  estimatePaise   Int                  @map("estimate_paise")
+  /// "online" or "cash".
+  payBy           String               @default("online") @map("pay_by")
+  paidPaise       Int                  @default(0) @map("paid_paise")
+  /// Of it, what the shop took itself. It is never paid out by us.
+  offlinePaise    Int                  @default(0) @map("offline_paise")
+  refundPaise     Int                  @default(0) @map("refund_paise")
+  commissionBps   Int                  @default(0) @map("commission_bps")
+  tripFeePaise    Int                  @default(0) @map("trip_fee_paise")
+  /// Shown to the customer and typed by the professional before the work.
+  startCode       String               @default("") @map("start_code")
+  subscriptionId  String?              @map("subscription_id") @db.Uuid
+  subscription    LaundrySubscription? @relation(fields: [subscriptionId], references: [orderId], onDelete: Restrict)
+  /// The order that is washed again free of charge.
+  rewashOfId      String?              @map("rewash_of_id") @db.Uuid
+  rewashOf        LaundryOrder?        @relation("LaundryRewash", fields: [rewashOfId], references: [orderId], onDelete: Restrict)
+  rewashes        LaundryOrder[]       @relation("LaundryRewash")
+  assignedStaffId String?              @map("assigned_staff_id") @db.Uuid
+  hasSplitConsent Boolean              @default(false) @map("has_split_consent")
+  /// The last reminder that was sent for the state it is in.
+  remindedAt      DateTime?            @map("reminded_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  items           LaundryItem[]
+  bagList         LaundryBag[]
+  weighings       LaundryWeighing[]
+  quotes          LaundryQuote[]
+  tasks           LaundryTask[]
+  handovers       LaundryHandover[]
+  workLogs        LaundryWorkLog[]
+  appointments    LaundryAppointment[]
+  claims          LaundryClaim[]
+  receipts        LaundryReceipt[]
+  planUses        LaundryPlanUse[]
+  couponUse       LaundryCouponUse?
+  review          LaundryReview?
+
+  @@index([shopId, startAt])
+  @@index([shopId, dueAt])
+  @@index([subscriptionId])
+  @@map("laundry_orders")
+}
+
+/// A line of an order: 5 kg of clothes, or one blazer with its own tag.
+model LaundryItem {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  orderId      String           @map("order_id") @db.Uuid
+  order        LaundryOrder     @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  /// The price it was made from. Null: the shop wrote its own line.
+  rateId       String?          @map("rate_id") @db.Uuid
+  rate         LaundryRate?     @relation(fields: [rateId], references: [id], onDelete: SetNull)
+  service      String
+  name         String
+  unit         String
+  /// A copy of the price when the order was made.
+  pricePaise   Int              @map("price_paise")
+  expressPaise Int              @default(0) @map("express_paise")
+  minimum      Int              @default(0)
+  /// What the customer said and what the shop found.
+  declared     Int
+  accepted     Int?
+  /// Pieces that came in, were packed, go back as they came or are missing.
+  received     Int              @default(0)
+  packed       Int              @default(0)
+  returned     Int              @default(0)
+  missing      Int              @default(0)
+  linePaise    Int              @map("line_paise")
+  coveredBy    Int              @default(0) @map("covered_by")
+  tag          String           @default("")
+  color        String           @default("")
+  material     String           @default("")
+  condition    String           @default("")
+  photos       String[]         @default([])
+  /// Laces, straps, a veil: { "name": "Laces", "count": 2 }
+  components   Json             @default("[]")
+  /// False: it cannot be done safely, or the customer said no. It goes back as it came.
+  isAccepted   Boolean          @default(true) @map("is_accepted")
+  refusal      String           @default("")
+  stage        String           @default("waiting")
+  isRework     Boolean          @default(false) @map("is_rework")
+  staffId      String?          @map("staff_id") @db.Uuid
+  bagId        String?          @map("bag_id") @db.Uuid
+  bag          LaundryBag?      @relation(fields: [bagId], references: [id], onDelete: SetNull)
+  dueAt        DateTime?        @map("due_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  workLogs     LaundryWorkLog[]
+
+  @@index([orderId])
+  @@index([bagId])
+  @@map("laundry_items")
+}
+
+model LaundryBag {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  orderId   String        @map("order_id") @db.Uuid
+  order     LaundryOrder  @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  /// "B01", unique in its order.
+  code      String
+  /// "in": as it came. "out": packed for the return.
+  kind      String        @default("in")
+  /// "customer", "rider" or "shop". Only a handover changes it.
+  holder    String        @default("customer")
+  holderId  String?       @map("holder_id") @db.Uuid
+  rack      String        @default("")
+  isMissing Boolean       @default(false) @map("is_missing")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  items     LaundryItem[]
+
+  @@unique([orderId, code])
+  @@map("laundry_bags")
+}
+
+/// Every reading of the scale. A second reading never replaces the first.
+model LaundryWeighing {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  order      LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  itemId     String       @map("item_id") @db.Uuid
+  grossGrams Int          @map("gross_grams")
+  tareGrams  Int          @map("tare_grams")
+  photo      String       @default("")
+  byId       String       @map("by_id") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@map("laundry_weighings")
+}
+
+/// What the shop asks for after the inspection. A new version replaces the one before, and an old one cannot be approved.
+model LaundryQuote {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  order      LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  version    Int
+  lines      Json
+  bill       Json
+  oldPaise   Int          @map("old_paise")
+  totalPaise Int          @map("total_paise")
+  dueAt      DateTime     @map("due_at") @db.Timestamptz(3)
+  reason     String       @default("")
+  risk       String       @default("")
+  photos     String[]     @default([])
+  /// "sent", "approved", "superseded" or "rejected".
+  status     String       @default("sent")
+  madeBy     String       @map("made_by") @db.Uuid
+  /// Empty: it was the same work at the same price, so the first yes counts.
+  answeredBy String?      @map("answered_by") @db.Uuid
+  answer     String       @default("")
+  answeredAt DateTime?    @map("answered_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([orderId, version])
+  @@map("laundry_quotes")
+}
+
+/// One journey, or one attempt of it. A second attempt is a new row.
+model LaundryTask {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  order      LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  /// "pickup" or "return".
+  leg        String
+  attempt    Int          @default(1)
+  /// "infinity": a captain. "own": someone of the shop.
+  by         String
+  driverId   String?      @map("driver_id") @db.Uuid
+  staffId    String?      @map("staff_id") @db.Uuid
+  /// "open", "assigned", "arrived", "carrying", "done", "failed" or "cancelled".
+  status     String       @default("open")
+  /// The customer reads it, the rider types it. Each journey has its own.
+  code       String
+  wrongCodes Int          @default(0) @map("wrong_codes")
+  bagCodes   String[]     @default([]) @map("bag_codes")
+  windowAt   DateTime     @map("window_at") @db.Timestamptz(3)
+  payPaise   Int          @default(0) @map("pay_paise")
+  distanceKm Float        @default(0) @map("distance_km")
+  cashPaise  Int          @default(0) @map("cash_paise")
+  failReason String       @default("") @map("fail_reason")
+  proof      String       @default("")
+  assignedAt DateTime?    @map("assigned_at") @db.Timestamptz(3)
+  arrivedAt  DateTime?    @map("arrived_at") @db.Timestamptz(3)
+  doneAt     DateTime?    @map("done_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([orderId, leg, attempt])
+  @@index([driverId, status])
+  @@index([status, windowAt])
+  @@map("laundry_tasks")
+}
+
+/// Bags that changed hands. Rows are never edited.
+model LaundryHandover {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  order      LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  taskId     String?      @map("task_id") @db.Uuid
+  fromHolder String       @map("from_holder")
+  fromId     String?      @map("from_id") @db.Uuid
+  toHolder   String       @map("to_holder")
+  toId       String?      @map("to_id") @db.Uuid
+  bagCodes   String[]     @map("bag_codes")
+  /// "code", "scan", "counter" or "support".
+  proof      String
+  photo      String       @default("")
+  note       String       @default("")
+  latitude   Float?
+  longitude  Float?
+  /// The same handover sent twice is saved once.
+  operation  String       @unique
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("laundry_handovers")
+}
+
+/// What was done with a piece in the shop. Rows are never edited.
+model LaundryWorkLog {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  orderId   String       @map("order_id") @db.Uuid
+  order     LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  itemId    String       @map("item_id") @db.Uuid
+  item      LaundryItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  fromStage String       @map("from_stage")
+  toStage   String       @map("to_stage")
+  isRework  Boolean      @default(false) @map("is_rework")
+  note      String       @default("")
+  photo     String       @default("")
+  byId      String       @map("by_id") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("laundry_work_logs")
+}
+
+/// A plan that a shop sells, such as 30 kg and 8 pickups in 30 days.
+model LaundryPlan {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  shopId        String                @map("shop_id") @db.Uuid
+  shop          LaundryShop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  name          String
+  about         String                @default("")
+  pricePaise    Int                   @map("price_paise")
+  days          Int                   @default(30)
+  grams         Int                   @default(0)
+  pieces        Int                   @default(0)
+  pickups       Int                   @default(0)
+  extraKgPaise  Int                   @default(0) @map("extra_kg_paise")
+  maxPauseDays  Int                   @default(0) @map("max_pause_days")
+  isActive      Boolean               @default(true) @map("is_active")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  subscriptions LaundrySubscription[]
+
+  @@index([shopId])
+  @@map("laundry_plans")
+}
+
+/// A plan that a customer bought, with a copy of what it had. Its status is the status of its order.
+model LaundrySubscription {
+  orderId       String           @id @map("order_id") @db.Uuid
+  order         Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  planId        String           @map("plan_id") @db.Uuid
+  plan          LaundryPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  shopId        String           @map("shop_id") @db.Uuid
+  shop          LaundryShop      @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  customerId    String           @map("customer_id") @db.Uuid
+  name          String
+  grams         Int
+  pieces        Int
+  pickups       Int
+  extraKgPaise  Int              @map("extra_kg_paise")
+  startDay      DateTime         @map("start_day") @db.Date
+  endDay        DateTime         @map("end_day") @db.Date
+  maxPauseDays  Int              @default(0) @map("max_pause_days")
+  pausedFrom    DateTime?        @map("paused_from") @db.Date
+  pausedDays    Int              @default(0) @map("paused_days")
+  isPaid        Boolean          @default(false) @map("is_paid")
+  refundPaise   Int              @default(0) @map("refund_paise")
+  commissionBps Int              @default(0) @map("commission_bps")
+  isRenewal     Boolean          @default(false) @map("is_renewal")
+  /// The repeating pickup: 0 is Sunday. Empty: the customer books each one.
+  weekdays      Int[]            @default([])
+  hour          Int              @default(10)
+  address       Json?
+  /// Days the customer skipped, "2026-12-30".
+  skipped       String[]         @default([])
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  uses          LaundryPlanUse[]
+  orders        LaundryOrder[]
+
+  @@index([customerId])
+  @@index([shopId])
+  @@map("laundry_subscriptions")
+}
+
+/// What an order takes from a plan. One row for each order, so it can never be taken twice.
+model LaundryPlanUse {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  subscriptionId String              @map("subscription_id") @db.Uuid
+  subscription   LaundrySubscription @relation(fields: [subscriptionId], references: [orderId], onDelete: Restrict)
+  orderId        String              @map("order_id") @db.Uuid
+  order          LaundryOrder        @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  grams          Int                 @default(0)
+  pieces         Int                 @default(0)
+  pickups        Int                 @default(0)
+  /// "held", "used" or "released".
+  status         String              @default("held")
+  /// The day of a repeating pickup, so a job that runs twice makes one order.
+  day            DateTime?           @db.Date
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([subscriptionId, orderId])
+  @@unique([subscriptionId, day])
+  @@index([orderId])
+  @@map("laundry_plan_uses")
+}
+
+/// A coupon of a shop, or of Infinity when it has no shop. Who gives it pays for it.
+model LaundryCoupon {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  shopId       String?            @map("shop_id") @db.Uuid
+  shop         LaundryShop?       @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  code         String             @unique
+  percentBps   Int                @default(0) @map("percent_bps")
+  /// The amount, or the most that a percentage gives.
+  amountPaise  Int                @default(0) @map("amount_paise")
+  minimumPaise Int                @default(0) @map("minimum_paise")
+  fromDay      DateTime           @map("from_day") @db.Date
+  toDay        DateTime           @map("to_day") @db.Date
+  maxUses      Int                @map("max_uses")
+  isActive     Boolean            @default(true) @map("is_active")
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  uses         LaundryCouponUse[]
+
+  @@index([shopId])
+  @@map("laundry_coupons")
+}
+
+model LaundryCouponUse {
+  orderId    String        @id @map("order_id") @db.Uuid
+  order      LaundryOrder  @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  couponId   String        @map("coupon_id") @db.Uuid
+  coupon     LaundryCoupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  customerId String        @map("customer_id") @db.Uuid
+  isOurs     Boolean       @map("is_ours")
+  /// What it is worth now. A bill that gets smaller can make it smaller.
+  paise      Int
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([couponId])
+  @@map("laundry_coupon_uses")
+}
+
+/// A fitting or a measuring visit for tailoring.
+model LaundryAppointment {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  orderId   String       @map("order_id") @db.Uuid
+  order     LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  /// "measure" or "fitting".
+  kind      String
+  place     String       @default("shop")
+  startAt   DateTime     @map("start_at") @db.Timestamptz(3)
+  staffId   String?      @map("staff_id") @db.Uuid
+  /// "planned", "done", "missed" or "cancelled".
+  status    String       @default("planned")
+  /// Corrections that belong to the price that was agreed.
+  notes     String       @default("")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([startAt])
+  @@map("laundry_appointments")
+}
+
+/// Body measurements of a customer. A shop reads them only while the customer allows it.
+model LaundryMeasurement {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  label      String
+  /// "cm" or "in".
+  unit       String   @default("in")
+  values     Json
+  /// Shops that may read it.
+  sharedWith String[] @default([]) @map("shared_with") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([customerId])
+  @@map("laundry_measurements")
+}
+
+/// A problem with an order. The proof of that moment is copied into it.
+model LaundryClaim {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  number       String       @unique
+  orderId      String       @map("order_id") @db.Uuid
+  order        LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  customerId   String       @map("customer_id") @db.Uuid
+  problem      String
+  itemIds      String[]     @default([]) @map("item_ids") @db.Uuid
+  details      String
+  photos       String[]     @default([])
+  snapshot     Json
+  /// "open", "checking", "decided" or "closed".
+  status       String       @default("open")
+  shopAnswer   String       @default("") @map("shop_answer")
+  /// "return", "rewash", "correction", "refund", "compensation" or "rejected".
+  decision     String       @default("")
+  decisionNote String       @default("") @map("decision_note")
+  refundPaise  Int          @default(0) @map("refund_paise")
+  /// "shop" or "infinity": who pays for it.
+  paidBy       String       @default("shop") @map("paid_by")
+  ownerId      String?      @map("owner_id") @db.Uuid
+  nextUpdateAt DateTime     @map("next_update_at") @db.Timestamptz(3)
+  decidedBy    String?      @map("decided_by") @db.Uuid
+  decidedAt    DateTime?    @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([status, nextUpdateAt])
+  @@map("laundry_claims")
+}
+
+/// Money that the shop took itself: cash or its own UPI.
+model LaundryReceipt {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  orderId     String       @map("order_id") @db.Uuid
+  order       LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  shopId      String       @map("shop_id") @db.Uuid
+  shop        LaundryShop  @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  /// "cash" or "upi".
+  method      String
+  amountPaise Int          @map("amount_paise")
+  note        String       @default("")
+  takenBy     String       @map("taken_by") @db.Uuid
+  operation   String       @unique
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([shopId, createdAt])
+  @@index([orderId])
+  @@map("laundry_receipts")
+}
+
+/// Money we paid to a shop by bank or UPI.
+model LaundryPayout {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  shopId      String      @map("shop_id") @db.Uuid
+  shop        LaundryShop @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  amountPaise Int         @map("amount_paise")
+  reference   String
+  note        String      @default("")
+  paidBy      String      @map("paid_by") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([shopId, reference])
+  @@map("laundry_payouts")
+}
+
+model LaundryReview {
+  orderId    String       @id @map("order_id") @db.Uuid
+  order      LaundryOrder @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  shopId     String       @map("shop_id") @db.Uuid
+  shop       LaundryShop  @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  customerId String       @map("customer_id") @db.Uuid
+  stars      Int
+  text       String       @default("")
+  reply      String       @default("")
+  isHidden   Boolean      @default(false) @map("is_hidden")
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([shopId, createdAt])
+  @@map("laundry_reviews")
+}
+
+model LaundryFavourite {
+  customerId String      @map("customer_id") @db.Uuid
+  shopId     String      @map("shop_id") @db.Uuid
+  shop       LaundryShop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([customerId, shopId])
+  @@map("laundry_favourites")
+}
+
+/// One row, "all": fees, commissions, times and banners that an admin sets.
+model LaundrySetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("laundry_settings")
+}

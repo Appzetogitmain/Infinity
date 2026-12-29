@@ -4,6 +4,7 @@ import { walkMinutes } from '@shared/contracts/pet-care'
 import { petCareSettingsSchema, providerMoneySchema, settingPanels, type PetCareSettings, type ProviderMoney } from '@shared/contracts/pet-care/admin'
 import type { SettingField } from '@shared/contracts/pet-care/features'
 import { earningsSchema } from '@shared/contracts/pet-care/partner'
+import { CancelNumbers } from '../../../admin/cancelCard'
 import { ActionError, box, button, Cell, Field, Panel, SearchBox, smallButton, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
@@ -104,6 +105,43 @@ function PayoutWindow({ money, onClose, onPaid }: { money: ProviderMoney; onClos
 /* ---------- Settings ---------- */
 
 const fetchSettings = () => api('/settings', petCareSettingsSchema)
+
+/** On Global > Settings > Cancellation Rules. */
+export function PetCareCancellation() {
+  const state = useLoad(fetchSettings)
+  return (
+    <LoadState {...state}>
+      {(s) => (
+        <CancelNumbers
+          title="Pet Care"
+          note="A change applies to new bookings only. Clinics and groomers set their own late fee."
+          rules={[
+            { name: 'hours', label: 'Visits, walks and trips: free until (hours before)', value: s.freeCancelHours, max: 168 },
+            { name: 'walkFee', label: 'Kept from a late walk (₹)', value: inForm(s.walkVisitFeePaise), max: 100_000, step: 0.01 },
+            { name: 'transportFee', label: 'Kept from a late transport trip (₹)', value: inForm(s.transport.cancelFeePaise), max: 10_000, step: 0.01 },
+            { name: 'stayDays', label: 'Boarding and daycare: free until (days before)', value: s.stayFreeCancelDays, max: 60, note: 'Later, one night or day is kept.' },
+            { name: 'sittingDays', label: 'Pet sitting: free until (days before)', value: s.sitting.freeCancelDays, max: 60, note: 'Later, one visit is kept.' },
+          ]}
+          onSave={async (typed) => {
+            // Read again first, so what was changed on the Pet Care settings page is kept.
+            const now = await fetchSettings()
+            return api('/settings', petCareSettingsSchema, {
+              method: 'PUT',
+              body: {
+                ...now,
+                freeCancelHours: Number(typed('hours')),
+                walkVisitFeePaise: toPaise(typed('walkFee')),
+                stayFreeCancelDays: Number(typed('stayDays')),
+                transport: { ...now.transport, cancelFeePaise: toPaise(typed('transportFee')) },
+                sitting: { ...now.sitting, freeCancelDays: Number(typed('sittingDays')) },
+              },
+            })
+          }}
+        />
+      )}
+    </LoadState>
+  )
+}
 const Num = ({ label, name, value, note, ...limits }: { label: string; name: string; value: string | number; note?: string; min?: number; max?: number; step?: number }) => (
   <Field label={label} note={note}>
     <input name={name} type="number" required min={0} step={1} defaultValue={value} className={box} {...limits} />

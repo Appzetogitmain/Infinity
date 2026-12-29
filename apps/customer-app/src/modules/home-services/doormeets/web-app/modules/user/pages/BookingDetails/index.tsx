@@ -103,7 +103,7 @@ const RevisitRequestCard = ({ booking, onCreated }) => {
     if (!chosen.length) return;
     setUploading(true);
     try {
-      const { uploadToCloudinary } = await import('../../../../utils/cloudinaryUpload');
+      const { uploadToCloudinary } = await (async () => require('../../../../utils/cloudinaryUpload'))();
       const urls = await Promise.all(chosen.map((file) => uploadToCloudinary(file, 'revisit-requests')));
       setPhotos((prev) => [...prev, ...urls.filter(Boolean)].slice(0, 5));
     } catch (error) {
@@ -1355,11 +1355,11 @@ const BookingDetails = () => {
 
                 {/* Star Rating and Call Action (Only call icon, CARE text removed) */}
                 <W.div className="flex items-center justify-center gap-2.5">
-                  {/* Rating Pill */}
-                  <W.div className="inline-flex items-center gap-1.5 bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-1 rounded-full text-xs font-bold text-[#D97706] shadow-2xs">
+                  {/* Rating Pill: only a real rating is shown */}
+                  {partnerRating > 0 && <W.div className="inline-flex items-center gap-1.5 bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-1 rounded-full text-xs font-bold text-[#D97706] shadow-2xs">
                     <FiStar className="w-3.5 h-3.5 text-[#F59E0B] fill-[#F59E0B]" />
-                    <W.span>{partnerRating > 0 ? partnerRating.toFixed(1) : '5.0'}</W.span>
-                  </W.div>
+                    <W.span>{partnerRating.toFixed(1)}</W.span>
+                  </W.div>}
 
                   {/* Call Icon Button (Only Icon, No CARE text) */}
                   {(() => {
@@ -2718,7 +2718,7 @@ const BidsList = ({ bookingId, onAccept }) => {
 
   const loadBids = async () => {
     try {
-      const { bookingService } = await import('../../../../services/bookingService');
+      const { bookingService } = await (async () => require('../../../../services/bookingService'))();
       const response = await bookingService.getBids(bookingId);
       if (response.success) {
         setBids(response.bids || []);
@@ -2742,7 +2742,7 @@ const BidsList = ({ bookingId, onAccept }) => {
 
     setAcceptingId(bidId);
     try {
-      const { bookingService } = await import('../../../../services/bookingService');
+      const { bookingService } = await (async () => require('../../../../services/bookingService'))();
       const response = await bookingService.acceptBid(bidId);
       if (response.success) {
         toast.success('Quote accepted! Your booking is confirmed.');

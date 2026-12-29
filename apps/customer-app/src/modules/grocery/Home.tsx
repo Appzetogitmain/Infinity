@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, ScrollView, StyleSheet, View, useAnimatedValue, useWindowDimensions } from 'react-native'
 import type { Banner } from '../../kit/look'
+import { useLoad } from '../../kit/useLoad'
 import { Icon, Label } from '../../ui'
 import { ProductCardSkeleton } from './Cards'
 import { Deals } from './Deals'
@@ -10,6 +11,7 @@ import { groupAisles, mainAisles, offersOf, under } from './model'
 import type { Item } from './model'
 import { AislePicture, Banners, Failed, Later, Notice, Press, g, icons, wash } from './parts'
 import { Cards, Products, SIDE, Tiles, Title } from './Sections'
+import { fetchCampaigns } from './shelves'
 import { useShop } from './shop'
 import { useActions, useGrocery } from './store'
 import { allTab, artOf, tabOf } from './tabs'
@@ -81,6 +83,7 @@ function All({ mains, isPlain }: { mains: Mains; /** Without the offers: nothing
   const { banners, items, near, shelf } = useShop()
   const { open } = useActions()
   const { width } = useWindowDimensions()
+  const campaigns = useLoad(fetchCampaigns, 60_000, 'grocery:campaigns').data ?? []
   const groups = useMemo(() => groupAisles(mains.map((aisle) => ({ ...aisle, art: artOf(aisle.name) }))), [mains])
 
   const toStore = (id: string) => () => open({ id, name: 'store' })
@@ -103,6 +106,14 @@ function All({ mains, isPlain }: { mains: Mains; /** Without the offers: nothing
         <View style={[styles.banners, { minHeight: Math.round((width - 2 * SIDE) * BANNER) }]}>
           <Banners banners={strip} dots={false} ratio={BANNER} round={14} />
         </View>
+        {campaigns.map(({ id, title, endTime }) => (
+          <View key={id} style={styles.campaign}>
+            <Label adjustsFontSizeToFit={false} style={styles.campaignTitle}>
+              {title}
+            </Label>
+            <Label style={styles.campaignEnd}>Today until {endTime}</Label>
+          </View>
+        ))}
         {!isPlain && (
           <>
             <Deals mains={mains} />
@@ -245,6 +256,9 @@ function OneCategory({ tab, mains }: { tab: TopTab; mains: Mains }) {
 const styles = StyleSheet.create({
   whole: { height: '100%', width: '100%' },
   banners: { paddingHorizontal: SIDE, paddingTop: 10 },
+  campaign: { alignItems: 'center', backgroundColor: g.white, borderRadius: 12, flexDirection: 'row', gap: 8, marginHorizontal: SIDE, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  campaignTitle: { color: g.text, flex: 1, fontSize: 14, fontWeight: '800' },
+  campaignEnd: { color: g.sub, fontSize: 12, fontWeight: '600' },
   loading: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: SIDE, paddingTop: 20, rowGap: 22 },
 
   seenRow: { gap: 13, paddingHorizontal: SIDE },

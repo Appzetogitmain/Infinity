@@ -82,6 +82,7 @@ export async function report(days: DayRange): Promise<GroceryReport> {
         ${line('deliveryPaise')} AS "deliveryPaise", ${line('waivedDeliveryPaise')} AS "waivedDeliveryPaise",
         ${line('platformFeePaise')} AS "platformFeePaise", ${line('platformFeeGstPaise')} AS "platformFeeGstPaise",
         ${line('roundOffPaise')} AS "roundOffPaise", ${line('totalPaise')} AS "totalPaise",
+        ${line('discountPaise')} AS "discountPaise",
         ${sum(Prisma.sql`g.commission_paise`)} AS "commissionPaise"
       FROM grocery_orders g
       JOIN orders o ON o.id = g.order_id

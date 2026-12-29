@@ -45,6 +45,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the captain's pay for a product delivery comes from Global > Captain Commission once saved; until then the saved amount. The field left Beauty Settings.
 - 2026-12-28, shubhamjamliya: the app now offers the wallet when booking a visit and when buying products. The server is unchanged.
 - 2026-12-28, rituRajsinghchouhan: the Beauty pages of the Customer app no longer slide in, and their cards and banners fit every screen width. Next idea: zones made by an admin.
 - 2026-12-28, rituRajsinghchouhan: home delivery of products by captains (`delivery.service.ts`, `riders.ts`, `shared/contracts/beauty/delivery.ts`). Captains near the salon are asked when the salon marks an order as packed. The salon gets the whole price less commission, also when the captain took cash; the delivery charge stays with the platform, unless the salon brings the order itself. New migration `20270103090000_beauty_delivery` (only new columns), not applied: until it is, orders of packages, products and courses fail. Run `npx prisma generate` after pulling. The new integration case has not run yet.

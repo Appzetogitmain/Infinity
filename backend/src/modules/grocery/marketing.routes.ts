@@ -22,6 +22,7 @@ const cashback = (req: Request) => parse(c.cashbackInputSchema, req.body)
 
 /** What customers may see. Browsing needs no login: mounted with the customer routes of grocery.routes.ts. */
 export const marketingPublicRoutes = Router()
+  .get('/campaigns', send(() => marketing.liveCampaigns()))
   .get('/banners', send(() => marketing.liveBanners()))
   .get('/stores/:id/coupons', send((req) => marketing.offers(id(req))))
 

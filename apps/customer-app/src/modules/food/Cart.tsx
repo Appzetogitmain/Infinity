@@ -6,7 +6,7 @@ import { foodOrderSchema, quoteSchema } from '@shared/contracts/food'
 import type { Bill, Quote } from '@shared/contracts/food'
 import { AddMoney } from '../../AddMoney'
 import { api } from '../../api'
-import { addMoney, fetchWallet } from '../../kit/pay'
+import { addMoney, allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
 import { Appear, Icon, Label } from '../../ui'
 import { iconOf } from '../../kit/Addresses'
 import { fetchOffers } from './Restaurant'
@@ -122,7 +122,11 @@ function Checkout({ cart }: { cart: Cart }) {
   const [choosingCoupon, setChoosingCoupon] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [refused, setRefused] = useState('')
-  const [method, setMethod] = useState<'online' | 'wallet' | 'cash'>('online')
+  const modes = usePaymentModes()
+  // An online payment goes through the wallet, so the server refuses that order when the wallet is switched off.
+  const isOn = { cash: modes.cash, online: modes.online && modes.wallet, wallet: modes.wallet }
+  const [chosen, setMethod] = useState<'online' | 'wallet' | 'cash'>('online')
+  const method = allowedWay(chosen, ['online', 'wallet', 'cash'] as const, (way) => isOn[way])
   const [isTakeaway, setTakeaway] = useState(false)
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
@@ -132,7 +136,7 @@ function Checkout({ cart }: { cart: Cart }) {
 
   const coupon = isFresh ? quote?.coupon : undefined
   const problem = error || (isFresh ? quote?.problem : '') || ''
-  const isReady = isFresh && quote !== undefined && !problem && (!coupon || coupon.isApplied)
+  const isReady = isFresh && quote !== undefined && !problem && isOn[method] && (!coupon || coupon.isApplied)
 
   const place = async () => {
     if (!isReady || isShort || !body) return
@@ -265,20 +269,27 @@ function Checkout({ cart }: { cart: Cart }) {
     <View key="pay" style={styles.section}>
       <SectionTitle icon={icons.wallet} title="Payment method" />
       <View accessibilityRole="radiogroup">
-        <Option label="Online (UPI, card, net banking)" on={method === 'online'} onPress={() => setMethod('online')} role="radio" />
-        <Option
-          label={balance === undefined ? 'Wallet' : `Wallet (${rupees(balance)})`}
-          on={method === 'wallet'}
-          onPress={() => setMethod('wallet')}
-          role="radio"
-        />
+        {isOn.online && (
+          <Option label="Online (UPI, card, net banking)" on={method === 'online'} onPress={() => setMethod('online')} role="radio" />
+        )}
+        {isOn.wallet && (
+          <Option
+            label={balance === undefined ? 'Wallet' : `Wallet (${rupees(balance)})`}
+            on={method === 'wallet'}
+            onPress={() => setMethod('wallet')}
+            role="radio"
+          />
+        )}
         {isShort && (
           <>
             <Words style={text.error}>Not enough money in your wallet.</Words>
             <TextLink label="Add money" onPress={() => setAdding(true)} />
           </>
         )}
-        <Option label={isTakeaway ? 'Cash at the restaurant' : 'Cash on delivery'} on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />
+        {isOn.cash && (
+          <Option label={isTakeaway ? 'Cash at the restaurant' : 'Cash on delivery'} on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />
+        )}
+        {!isOn.wallet && !isOn.cash && <Words style={text.error}>There is no way to pay for food right now.</Words>}
       </View>
     </View>,
 

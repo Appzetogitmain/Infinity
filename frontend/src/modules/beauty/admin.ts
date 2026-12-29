@@ -8,6 +8,9 @@ import { SalonRequestsPage, SalonsPage } from './admin/Salons'
 import { SettingsPage } from './admin/Settings'
 import { DashboardPage, VisitsPage } from './admin/Visits'
 
+/** On Global > Settings > Cancellation Rules. */
+export { BeautyCancellation } from './admin/Settings'
+
 /* The menu of the Beauty admin. Every page reads the module's API. */
 export const beautyAdmin: ModuleAdmin = {
   id: 'beauty',

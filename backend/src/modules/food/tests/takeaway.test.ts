@@ -16,6 +16,10 @@ vi.mock('@/core/partners-kyc/drivers', () => ({
   readyDriver: async () => ({ vehicleType: 'scooter', latitude: 22.72, longitude: 75.86, locatedAt: new Date() }),
 }))
 vi.mock('../bulk.service', () => ({ bulkTerms: vi.fn(), refusedOrders: async () => new Set() }))
+// The shared rule for captains is saved, and has a base amount: a takeaway must not pay it.
+vi.mock('@/core/settings/captain-pay', () => ({
+  getCaptainPay: async () => ({ delivery: { basePaise: 4_500, includedKm: 3, perKmPaise: 600, incentive: { isEnabled: false, minOrderPaise: 0, bps: 0 } } }),
+}))
 vi.mock('../settings.service', () => ({
   getSettings: async () =>
     foodSettingsSchema.parse({

@@ -16,14 +16,18 @@ export function distanceKm(a: Point, b: Point) {
 export const share = (paise: number, bps: number) => Math.round((paise * bps) / 10_000)
 
 /** Every line of the bill. Only the total is rounded to a whole rupee, so the printed lines add up. */
-export function computeBill(settings: GrocerySettings, itemsPaise: number, savedPaise: number, km: number): Bill {
+/** What coupons and cashback offers add to a bill. */
+export type Extras = Pick<Bill, 'discountPaise' | 'couponCode' | 'cashbackPaise' | 'cashbackOfferId'>
+const noExtras: Extras = { discountPaise: 0, couponCode: '', cashbackPaise: 0, cashbackOfferId: '' }
+
+export function computeBill(settings: GrocerySettings, itemsPaise: number, savedPaise: number, km: number, extras = noExtras): Bill {
   const { basePaise, includedKm, perKmPaise, freeAbovePaise } = settings.delivery
   const fee = Math.round(basePaise + perKmPaise * Math.max(0, km - includedKm))
   const isFree = freeAbovePaise > 0 && itemsPaise >= freeAbovePaise
   const gstPaise = share(itemsPaise, settings.gstBps)
   const platformFeeGstPaise = share(settings.platformFeePaise, settings.platformFeeGstBps)
   const deliveryPaise = isFree ? 0 : fee
-  const exact = itemsPaise + gstPaise + deliveryPaise + settings.platformFeePaise + platformFeeGstPaise
+  const exact = itemsPaise + gstPaise + deliveryPaise + settings.platformFeePaise + platformFeeGstPaise - extras.discountPaise
   const totalPaise = Math.round(exact / 100) * 100
   return {
     itemsPaise,
@@ -35,6 +39,7 @@ export function computeBill(settings: GrocerySettings, itemsPaise: number, saved
     platformFeeGstPaise,
     roundOffPaise: totalPaise - exact,
     totalPaise,
+    ...extras,
   }
 }
 

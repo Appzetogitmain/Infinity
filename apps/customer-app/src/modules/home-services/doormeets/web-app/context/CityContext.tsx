@@ -24,7 +24,7 @@ export const CityProvider = ({ children }) => {
   const syncCityZone = async (city, { keepOwnLocation = false } = {}) => {
     if (!city || !city.name) return;
     try {
-      const { zoneService, publicCatalogService } = await import('../services/catalogService');
+      const { zoneService, publicCatalogService } = await (async () => require('../services/catalogService'))();
       const res = await zoneService.resolveByCity(city.name);
       // Checked after the request: GPS may have filled the location in while it was running.
       if (keepOwnLocation && hasOwnLocation()) return;

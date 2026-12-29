@@ -7,6 +7,7 @@ import type { Prisma } from '../../generated/prisma/client'
 import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { accountOf, requireAccount } from '../auth/accounts'
+import { assertPaymentMode } from '../settings/payment-modes'
 import { createProviderOrder, isPaymentSigned, isWebhookSigned } from './razorpay'
 import { balanceOf, lockWallet, postEntry } from './wallet'
 
@@ -32,6 +33,11 @@ async function ownOrder(customerId: string, orderId: string) {
   const order = await db.order.findFirst({ where: { id: orderId, customerId } })
   if (!order) throw ApiError.notFound('Order')
   return order
+}
+
+/** A way to pay that the admin switched off takes no new orders. What is already done must still be payable. */
+async function mustTake(mode: 'online' | 'wallet', status: string) {
+  if (status !== 'completed') await assertPaymentMode(mode)
 }
 
 async function start(accountId: string, amountPaise: number, orderId?: string): Promise<PaymentStart> {
@@ -60,7 +66,8 @@ export async function markPaid(providerOrderId: string, providerPaymentId: strin
 }
 
 async function payFromWallet(accountId: string, orderId: string) {
-  const { module } = await ownOrder(accountId, orderId)
+  const { module, status } = await ownOrder(accountId, orderId)
+  await mustTake('wallet', status)
   const payable = payableOf(module)
   await db.$transaction(async (tx) => {
     await lockWallet(tx, accountId)
@@ -75,15 +82,16 @@ async function payFromWallet(accountId: string, orderId: string) {
   })
 }
 
-/** Paying an order is for customers. Adding money is also for drivers, who pay what they owe from cash rides. */
+/** Customers pay their orders, and partners what they order from another business, such as storage. Adding money is also for drivers, who pay what they owe from cash rides. */
 export const paymentRoutes = Router()
-  .post('/', requireAccount('customer'), async (req, res) => {
+  .post('/', requireAccount('customer', 'partner'), async (req, res) => {
     const { orderId } = parse(payOrderSchema, req.body)
     const { id } = accountOf(res)
-    const { module } = await ownOrder(id, orderId)
+    const { module, status } = await ownOrder(id, orderId)
+    await mustTake('online', status)
     res.status(201).json({ success: true, data: await start(id, await payableOf(module).amountDue(db, orderId), orderId) })
   })
-  .post('/wallet', requireAccount('customer'), async (req, res) => {
+  .post('/wallet', requireAccount('customer', 'partner'), async (req, res) => {
     await payFromWallet(accountOf(res).id, parse(payOrderSchema, req.body).orderId)
     res.json({ success: true, data: null })
   })
@@ -91,7 +99,7 @@ export const paymentRoutes = Router()
     const { amountPaise } = parse(topUpSchema, req.body)
     res.status(201).json({ success: true, data: await start(accountOf(res).id, amountPaise) })
   })
-  .post('/confirm', requireAccount('customer', 'driver'), async (req, res) => {
+  .post('/confirm', requireAccount('customer', 'driver', 'partner'), async (req, res) => {
     const { providerOrderId, providerPaymentId, signature } = parse(confirmPaymentSchema, req.body)
     const mine = await db.payment.findFirst({ where: { providerOrderId, accountId: accountOf(res).id } })
     if (!mine) throw ApiError.notFound('Payment')

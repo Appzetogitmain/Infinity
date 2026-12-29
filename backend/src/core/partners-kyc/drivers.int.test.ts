@@ -67,7 +67,7 @@ describe('driver applications', () => {
   it('lets one captain hold ride and delivery jobs together, as they choose', async () => {
     const seen = async () => driverSchema.parse((await call('get', '/driver', driverToken).expect(200)).body.data)
     // A new captain starts with every job.
-    expect(await seen()).toMatchObject({ services: ['ride', 'parcel', 'outstation'], deliveries: ['food', 'grocery', 'beauty'] })
+    expect(await seen()).toMatchObject({ services: ['ride', 'parcel', 'outstation'], deliveries: ['food', 'grocery', 'beauty', 'laundry'] })
 
     await call('put', '/driver/jobs', driverToken, { jobs: ['food', 'ride', 'food'] }).expect(200)
     expect(await seen()).toMatchObject({ services: ['ride'], deliveries: ['food'] })

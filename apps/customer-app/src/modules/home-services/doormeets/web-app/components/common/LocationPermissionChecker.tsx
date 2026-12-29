@@ -25,7 +25,7 @@ const syncZoneToBackend = (lat, lng) => {
 
 const syncZoneForLocation = async (lat, lng) => {
     try {
-        const { zoneService, publicCatalogService } = await import('../../services/catalogService');
+        const { zoneService, publicCatalogService } = await (async () => require('../../services/catalogService'))();
         const zRes = await zoneService.resolveByCoordinates(lat, lng);
         const oldZoneId = localStorage.getItem('user_zone_id');
         if (zRes.success && zRes.zone && zRes.zone.id) {

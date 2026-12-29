@@ -8,7 +8,7 @@ import { api } from '../../api'
 import type { User } from '../../auth'
 import { rupees } from '../../kit/format'
 import { locate } from '../../kit/location'
-import { payFromBalance, payOnline } from '../../kit/pay'
+import { allowedWay, payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { incidentWords } from './model'
 import { Btn, Field, Line, Option, Pick, Sheet, Stars, Words, box, text } from './parts'
@@ -56,18 +56,20 @@ const fetchWallet = () => api('/wallet', walletSchema)
 export function PaySheet({ orderId, duePaise, user, isOnlineOnly = false, onClose, onDone }: Props & { orderId: string; duePaise: number; user: User; isOnlineOnly?: boolean }) {
   const { data: wallet } = useLoad(fetchWallet)
   const balance = wallet?.balancePaise ?? 0
-  const [way, setWay] = useState<'online' | 'wallet'>('online')
+  const modes = usePaymentModes()
+  const [chosen, setWay] = useState<'online' | 'wallet'>('online')
+  const way = allowedWay(chosen, ['online', 'wallet'] as const, (one) => modes[one])
   const { busy, error, send } = useSend(onDone, onClose)
   const hasEnough = balance >= duePaise
   return (
     <Sheet
-      footer={<Btn busy={busy} label={`Pay ${rupees(duePaise)}`} onPress={() => void send(() => (way === 'wallet' ? payFromBalance(orderId) : payOnline(orderId, user.phone)))} />}
+      footer={<Btn busy={busy} disabled={!modes[way]} label={`Pay ${rupees(duePaise)}`} onPress={() => void send(() => (way === 'wallet' ? payFromBalance(orderId) : payOnline(orderId, user.phone)))} />}
       onClose={onClose}
       title="How do you want to pay?"
     >
-      <Option label="UPI, card or netbanking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />
-      {hasEnough && <Option label={`My wallet, it has ${rupees(balance)}`} on={way === 'wallet'} onPress={() => setWay('wallet')} role="radio" />}
-      {!isOnlineOnly && <Words style={text.small}>You can also pay in cash when you meet.</Words>}
+      {modes.online && <Option label="UPI, card or netbanking" on={way === 'online'} onPress={() => setWay('online')} role="radio" />}
+      {modes.wallet && hasEnough && <Option label={`My wallet, it has ${rupees(balance)}`} on={way === 'wallet'} onPress={() => setWay('wallet')} role="radio" />}
+      {!isOnlineOnly && modes.cash && <Words style={text.small}>You can also pay in cash when you meet.</Words>}
       {problem(error)}
     </Sheet>
   )

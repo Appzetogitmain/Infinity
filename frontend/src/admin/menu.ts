@@ -1,5 +1,5 @@
 import {
-  Banknote, BadgeCheck, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History,
+  Banknote, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -22,7 +22,8 @@ export const links: AdminLink[] = [
  * Pages of the whole platform (client scope, section 8), under the headings of the sidebar. Only what every
  * module shares is here: partners and orders belong to one module and are in its menu.
  */
-export const sections: { heading: string; links: AdminLink[] }[] = [
+/** `closedIcon`: a long list, kept closed behind one button with this icon until it is opened. */
+export const sections: { heading: string; links: AdminLink[]; closedIcon?: LucideIcon }[] = [
   {
     heading: 'Customers',
     links: [
@@ -47,6 +48,14 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/captains/settlements', label: 'Captain Payouts', icon: HandCoins },
     ],
   },
+  // What captains get. Rides: each fare has its commission. Deliveries: one rule for every service.
+  {
+    heading: 'Captain Commission',
+    links: [
+      { to: '/admin/captains/ride-commission', label: 'Ride Commission', icon: IndianRupee },
+      { to: '/admin/captains/delivery-commission', label: 'Delivery Commission', icon: Package },
+    ],
+  },
   {
     heading: 'Staff',
     links: [
@@ -62,16 +71,10 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
       { to: '/admin/safety', label: 'Safety & SOS', icon: Siren },
     ],
   },
-  {
-    heading: 'Setup',
-    links: [
-      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
-      { ...page('Notifications'), icon: Bell },
-    ],
-  },
   // These lists are the pages in sharedPages.tsx: the address is made from the label in both.
   {
     heading: 'Content & Policies',
+    closedIcon: Newspaper,
     links: [
       { to: '/admin/content/about-us', label: 'About Us', icon: Newspaper },
       { to: '/admin/content/terms-conditions', label: 'Terms & Conditions', icon: Newspaper },
@@ -91,10 +94,10 @@ export const sections: { heading: string; links: AdminLink[] }[] = [
     heading: 'Settings',
     links: [
       { to: '/admin/settings/business-setup', label: 'Business Setup', icon: Building2 },
-      { to: '/admin/settings/brand-contact', label: 'Brand & Contact', icon: BadgeCheck },
+      { to: '/admin/categories', label: 'Modules Toggle', icon: Tags },
+      { to: '/admin/settings/payment-modes', label: 'Payment Modes', icon: Wallet },
+      { to: '/admin/notifications', label: 'Broadcast Notifications', icon: Bell },
       { to: '/admin/settings/cancellation-rules', label: 'Cancellation Rules', icon: RotateCcw },
-      { to: '/admin/settings/push-messages', label: 'Push Messages', icon: Bell },
-      { to: '/admin/settings/notification-templates', label: 'Notification Templates', icon: MessageSquare },
     ],
   },
 ]

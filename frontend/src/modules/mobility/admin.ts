@@ -6,9 +6,8 @@ import { DashboardPage, EarningsPage, FleetMapPage, HeatMapPage } from './admin/
 import { NegativeBalancePage, PassengersPage, RatingsPage, WithdrawalsPage } from './admin/People'
 import {
   AirportsPage, AppServicesPage, BannersPage, CancelReasonsPage, CashSettingsPage, CitiesPage, FaresPage, GoodsTypesPage, InsurancePage, OutstationFaresPage, OwnPricePage, ParcelFeesPage,
-  RiderCommissionPage,
   PromosPage, QuickMessagesPage, ReferralSettingsPage, RentalStoresPage, RentalVehiclesPage, RideRulesPage, SafetySettingsPage, SurgePage, TicketCategoriesPage,
-  VehicleTypesPage, ZonesPage,
+  VehicleTypesPage, ZonesPage, RiderCommissionPage,
 } from './admin/Pricing'
 import { RentalQuotesPage, RentalRequestsPage, SosPage, TicketsPage } from './admin/Support'
 import { AllTripsPage, CancelledTripsPage, OngoingTripsPage, OutstationTripsPage, ParcelsPage, ScheduledTripsPage } from './admin/Trips'
@@ -20,7 +19,11 @@ export const mobilityCaptainPages = {
   owing: NegativeBalancePage,
   cashSettings: CashSettingsPage,
   withdrawals: WithdrawalsPage,
+  commission: RiderCommissionPage,
 }
+
+/** On Global > Settings > Cancellation Rules. */
+export { RideCancellation } from './admin/Pricing'
 
 /* The menu of the Aodo Taxi admin. A page without `Content` has no backend yet and says so. */
 /** The pages about customers who ride. They are in Global > Customers. */
@@ -93,7 +96,6 @@ export const mobilityAdmin: ModuleAdmin = {
         { slug: 'pricing/fares', label: 'User Side: Ride Fares', Content: FaresPage },
         { slug: 'pricing/parcel-fees', label: 'User Side: Parcel Fees', Content: ParcelFeesPage },
         { slug: 'pricing/outstation', label: 'User Side: Outstation', Content: OutstationFaresPage },
-        { slug: 'pricing/rider-commission', label: 'Riders: Commission', Content: RiderCommissionPage },
       ],
     },
     {

@@ -2,6 +2,7 @@ import { Boxes, ChevronDown, ChevronLeft, ChevronRight, Search, Settings, X } fr
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import logo from './infinity-logo.webp'
+import { useLogo } from '../shell/brand'
 import { links, moduleNames, sections, type AdminGroup, type AdminLink } from './menu'
 import type { ModuleAdmin } from './moduleAdmin'
 import { lookOf, ModuleSwitcher } from './ModuleSwitcher'
@@ -62,6 +63,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   // The group last opened or closed, and the page it was done on. One group is open at a time.
   const [choice, setChoice] = useState<{ label: string; path: string }>()
   const narrow = collapsed && !open
+  const uploaded = useLogo()
   const activeModule = modules.find((m) => `${pathname}/`.startsWith(`${pathOf(m.id, '')}/`))
   const brand = activeModule ? `Infinity ${moduleNames[activeModule.id] ?? activeModule.name}` : 'Infinity'
   const text = narrow ? '' : query.trim().toLowerCase()
@@ -84,7 +86,12 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const NarrowIcon = activeModule ? lookOf(activeModule.id).icon : Settings
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
-    ? [{ heading: '', entries: links }, ...sections.map((section) => ({ heading: section.heading, entries: section.links }))]
+    ? [
+        { heading: '', entries: links },
+        ...sections.map(({ heading, links: pages, closedIcon }) =>
+          closedIcon ? { heading: '', entries: [{ label: heading, icon: closedIcon, items: pages }] } : { heading, entries: pages }
+        ),
+      ]
     : admin
       ? moduleSections(admin, activeModule.name)
       : [{ heading: '', entries: [{ to: pathOf(activeModule.id, ''), label: activeModule.name, icon: Boxes }] }]
@@ -184,7 +191,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
       <div className="shrink-0 border-b border-neutral-700/60 p-3">
         <div className={`mb-3 flex items-center ${narrow ? 'flex-col gap-2' : 'justify-between'}`}>
           <Link to="/admin" onClick={onClose} title="Infinity" className={`flex min-w-0 items-center gap-2 rounded-lg ${narrow ? '' : 'flex-1'} focus-visible:outline-2 focus-visible:outline-white`}>
-            <img src={logo} alt="" className="w-11 shrink-0" />
+            <img src={uploaded || logo} alt="" className="max-h-11 w-11 shrink-0 object-contain" />
             {!narrow && (
               <span className="min-w-0 flex-1 text-center">
                 <span className="block truncate text-xl leading-tight font-extrabold tracking-tight">{brand}</span>
@@ -261,7 +268,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
           </div>
         )}
         {shown.map(({ heading, entries }, index) => (
-          <div key={heading || 'top'} className={index ? 'mt-4 border-t border-neutral-800/60 pt-4' : ''}>
+          <div key={heading || entries[0]?.label} className={index ? 'mt-4 border-t border-neutral-800/60 pt-4' : ''}>
             {!narrow && heading && <p className="mb-2 px-3 py-2 text-base font-semibold text-neutral-300">{heading}</p>}
             <div className="space-y-0.5">
               {entries.map((entry) => ('items' in entry ? renderGroup(entry) : renderLink(entry)))}

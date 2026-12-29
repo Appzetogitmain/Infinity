@@ -44,6 +44,7 @@ import {
 import { leaveModule } from '../../../../../web/navigate';
 import { MdAccountBalanceWallet } from '../../../../../web/icons';
 import NotificationBell from '../../components/common/NotificationBell';
+import BottomNav from '../../components/layout/BottomNav';
 import Logo from '../../../../components/common/Logo';
 
 const PROFILE_CACHE_KEY = 'user:profile';
@@ -746,6 +747,7 @@ const Account = () => {
           </motion.div>
         </W.div>
       )}
+      {!showSOSModal && <BottomNav />}
     </W.div>
   );
 };

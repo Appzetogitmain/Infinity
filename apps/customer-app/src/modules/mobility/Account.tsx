@@ -34,6 +34,7 @@ const entryNames: Record<string, string> = {
   payment: 'Paid',
   referral: 'Reward for an invitation',
   refund: 'Money back',
+  cashback: 'Cashback',
   topup: 'Money added',
 }
 const fetchWallet = () => api('/wallet', walletSchema)

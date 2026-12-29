@@ -228,10 +228,11 @@ export const cartSchema = z.object({
     .min(1, 'Your cart is empty.')
     .max(60, 'An order can have at most 60 different products.')
     .refine((lines) => new Set(lines.map((l) => l.packId)).size === lines.length, 'A product is listed twice.'),
+  couponCode: z.string().trim().toUpperCase().max(20).optional(),
 })
 export type Cart = z.infer<typeof cartSchema>
 
-/** items + gst + delivery + platformFee + platformFeeGst + roundOff = total. */
+/** items + gst + delivery + platformFee + platformFeeGst - discount + roundOff = total. */
 export const billSchema = z.object({
   itemsPaise: paiseSchema,
   /** How much less than the MRP the items cost. Already taken off. */
@@ -243,6 +244,12 @@ export const billSchema = z.object({
   platformFeeGstPaise: paiseSchema,
   roundOffPaise: z.number().int(),
   totalPaise: paiseSchema,
+  /** Taken off by a coupon. The platform bears it: the store's part is counted from the items. */
+  discountPaise: paiseSchema.default(0),
+  couponCode: z.string().default(''),
+  /** Goes to the customer's wallet when the order is delivered. */
+  cashbackPaise: paiseSchema.default(0),
+  cashbackOfferId: z.string().default(''),
 })
 export type Bill = z.infer<typeof billSchema>
 
@@ -262,6 +269,8 @@ export const quoteSchema = z.object({
   distanceKm: z.number(),
   /** Empty when the order can be placed. */
   problem: z.string(),
+  /** What became of the coupon code that was sent. Empty when none was. */
+  coupon: z.object({ code: z.string(), isApplied: z.boolean(), message: z.string() }).nullable().default(null),
 })
 export type Quote = z.infer<typeof quoteSchema>
 

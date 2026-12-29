@@ -58,11 +58,14 @@ Admin pages. All are connected, under `/grocery/admin`:
 - **Sellers and catalog** (`sellers.routes.ts`): approve or reject a seller, sign-up documents, categories, and products made by an admin. A product that a seller adds or changes waits for an admin (`product-approval.ts`); customers see only approved ones.
 - **Stock:** units on hand for each pack size, a low mark, a history, and a sheet to download and upload. An empty count sells without a limit.
 - **Price Adjustment:** moves the price and the MRP of many products together, after a preview, and can be reverted until a newer run covers the same products.
-- **Seller withdrawals:** a seller asks through the API (`/partner/stores/:storeId/withdrawals`) and an admin approves, rejects or marks it paid. The Vendor app has no page for it yet.
+- **Seller withdrawals:** a seller asks in the Vendor app (More > Payouts, `/partner/stores/:storeId/withdrawals`) and an admin approves, rejects or marks it paid. The money itself is paid outside the app.
 - **Customers:** blocking one blocks the account in the whole app, not only in Grocery.
-- **Saved, but without effect yet:** coupons, campaigns and cashback (the cart, checkout and app do not read them), delivery cash limits, sign-up documents (the Vendor app does not ask for them).
+- **Coupons:** the customer types or picks a code in the cart (`couponCode` on `/quote` and `/orders`). The platform bears it: the store's part and the commission are counted from the items. A cancelled order gives the use back.
+- **Campaigns:** a product campaign sells its pack at the campaign price while it runs, and the store's part is counted from that price. A basic campaign only shows its title on the app home (`GET /grocery/campaigns`).
+- **Cashback:** the best running offer is noted on the bill and goes to the customer's wallet when the order is delivered.
+- **Saved, but without effect yet:** delivery cash limits.
 - **Banners** show on the first page of Grocery in the Customer app, after the app's own first one. Best size: 1080 × 492. Without any, the app shows its own.
-- **Subscribers, feedback and safety reports** have an API but no app page that sends them.
+- **Feedback** is sent from the Customer app (Your orders) and the Vendor app (More). **Subscribers and safety reports** have an API but no app page that sends them.
 - **Delivery money pages** are empty, because stores deliver their own orders.
 
 Admin lists and reports are read from the orders, stores and customers that exist:

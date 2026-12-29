@@ -40,11 +40,16 @@ function leaveOn401(error: unknown): never {
   throw error
 }
 
-type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown }
+type Options = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
+  body?: unknown
+  /** The same for each try of one request, so a repeated try does not do it twice. */
+  key?: string
+}
 
 /** Calls the API as the signed-in partner. Error messages can be shown as they are. */
-export const vendorApi = <T extends z.ZodType>(path: string, schema: T, options: Options = {}): Promise<z.infer<T>> =>
-  client(path, schema, { ...options, headers: authorization() }).catch(leaveOn401)
+export const vendorApi = <T extends z.ZodType>(path: string, schema: T, { key, ...options }: Options = {}): Promise<z.infer<T>> =>
+  client(path, schema, { ...options, headers: { ...authorization(), ...(key ? { 'Idempotency-Key': key } : {}) } }).catch(leaveOn401)
 
 /** Sends a photo in the field "file" and gives the path to save. The API client only sends JSON. */
 export async function vendorUpload(path: string, file: File) {

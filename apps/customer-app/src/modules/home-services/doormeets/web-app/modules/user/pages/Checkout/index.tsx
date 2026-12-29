@@ -30,6 +30,8 @@ import { useCart } from '../../../../context/CartContext';
 import { useSocket } from '../../../../context/SocketContext';
 import useOnlinePaymentDisabled from '../../../../hooks/useOnlinePaymentDisabled';
 import LiveBookingCard from '../../components/booking/LiveBookingCard';
+import BottomNav from '../../components/layout/BottomNav';
+import LogoLoader from '../../../../components/common/LogoLoader';
 import { generateDynamicSlots, filterSlotsByNotice } from '../../../../utils/timeSlotUtils';
 import { isInstantBookingEnabledForZone } from '../../../../utils/instantBookingAvailability';
 import { useCity } from '../../../../context/CityContext';
@@ -992,7 +994,7 @@ const Checkout = () => {
           id: data.vendor.id,
           name: data.vendor.name || 'Partner',
           businessName: data.vendor.businessName || 'Service Partner',
-          rating: 4.8,
+          rating: data.vendor.rating || null,
           distance: 'Nearby',
           estimatedTime: '15-20 mins',
           price: bookingRequest.amount
@@ -1763,7 +1765,7 @@ const Checkout = () => {
         localStorage.setItem('user_lat', locationObj.lat);
         localStorage.setItem('user_lng', locationObj.lng);
         try {
-          const { zoneService } = await import('../../../../services/catalogService');
+          const { zoneService } = await (async () => require('../../../../services/catalogService'))();
           const zRes = await zoneService.resolveByCoordinates(locationObj.lat, locationObj.lng, effectiveCity);
           if (zRes.success && zRes.zone && zRes.zone.id) {
             localStorage.setItem('user_zone_id', zRes.zone.id);
@@ -1776,7 +1778,7 @@ const Checkout = () => {
         }
       } else if (effectiveCity) {
         try {
-          const { zoneService } = await import('../../../../services/catalogService');
+          const { zoneService } = await (async () => require('../../../../services/catalogService'))();
           const zRes = await zoneService.resolveByCity(effectiveCity);
           if (zRes.success && zRes.zone && zRes.zone.id) {
             localStorage.setItem('user_zone_id', zRes.zone.id);
@@ -2363,14 +2365,7 @@ const Checkout = () => {
   };
 
   if (loading) {
-    return (
-      <W.div className="min-h-screen pb-32 flex items-center justify-center" style={{ backgroundColor: 'var(--background)' }}>
-        <W.div className="flex flex-col items-center">
-          <W.div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mb-4" style={{ borderColor: themeColors.button }}></W.div>
-          <W.p style={{ color: 'var(--text-secondary)' }}>Loading checkout details...</W.p>
-        </W.div>
-      </W.div>
-    );
+    return <LogoLoader />;
   }
 
   if (cartItems.length === 0 && currentStep === 'details' && !searchingVendors && !showVendorModal) {
@@ -2406,6 +2401,7 @@ const Checkout = () => {
             </W.button>
           </W.div>
         </W.main>
+        <BottomNav />
       </W.div>
     );
   }
@@ -2450,7 +2446,7 @@ const Checkout = () => {
   const handleFileUpload = async (fieldName, file) => {
     try {
       setUploadingFiles(prev => ({ ...prev, [fieldName]: true }));
-      const { uploadToCloudinary } = await import('../../../../utils/cloudinaryUpload');
+      const { uploadToCloudinary } = await (async () => require('../../../../utils/cloudinaryUpload'))();
       const url = await uploadToCloudinary(file, 'user_bookings');
       if (url) {
         setDynamicAnswers(prev => ({

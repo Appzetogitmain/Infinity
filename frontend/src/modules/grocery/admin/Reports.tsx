@@ -23,6 +23,7 @@ const columns: OrderColumn[] = [
   bill('Vat/Tax', (b) => b.gstPaise + b.platformFeeGstPaise),
   bill('Delivery Charge', (b) => b.deliveryPaise),
   bill('Platform Fee', (b) => b.platformFeePaise),
+  bill('Coupon Discount', (b) => b.discountPaise),
   bill('Order Amount', (b) => b.totalPaise),
   { label: 'Status', show: (o) => <StatusPill status={o.status} />, text: (o) => statusLabel(o.status) },
 ]
@@ -50,7 +51,7 @@ function useReportFilters() {
 
 const noSales: SalesSums = {
   orders: 0, units: 0, itemsPaise: 0, gstPaise: 0, deliveryPaise: 0, waivedDeliveryPaise: 0, platformFeePaise: 0,
-  platformFeeGstPaise: 0, roundOffPaise: 0, totalPaise: 0, commissionPaise: 0,
+  platformFeeGstPaise: 0, roundOffPaise: 0, discountPaise: 0, totalPaise: 0, commissionPaise: 0,
 }
 const transactionStats = (sums: SalesSums): Stat[] => [
   { label: 'Completed Transaction', value: rupees(sums.totalPaise), note: `${sums.orders.toLocaleString('en-IN')} delivered orders`, icon: CheckCircle, tone: 'green' },
@@ -122,6 +123,7 @@ const sellerColumns: Column<SellerSales>[] = [
   { label: 'Total Products', show: (s) => s.products },
   { label: 'Total Order', show: (s) => s.orders },
   amount('Total Order Amount', (s) => s.totalPaise),
+  amount('Total Coupon Discount', (s) => s.discountPaise),
   amount('Total Admin Commission', (s) => s.commissionPaise),
   amount('Total VAT/TAX', (s) => s.gstPaise + s.platformFeeGstPaise),
   { label: 'Average Ratings', show: (s) => (s.ratingCount ? `${s.rating} ★ (${s.ratingCount})` : 'Not rated yet') },

@@ -19,6 +19,7 @@ import { priceTrip } from './quote.service'
 import { rewardReferral } from './referral.service'
 import { dropOf, parts, pickupOf, priceOf, ruleOf, toDtos, type Viewer } from './rides.view'
 import { getSettings } from './settings.service'
+import { assertPaymentChoice } from '@/core/settings/payment-modes'
 
 const module = 'mobility'
 const OTP_TRIES = 5
@@ -115,6 +116,7 @@ export async function book(customerId: string, input: BookRide, idempotencyKey: 
   if (!rule.paymentMethods.includes(input.paymentMethod)) {
     throw ApiError.validation({ paymentMethod: 'This payment method is not accepted for this vehicle.' })
   }
+  await assertPaymentChoice(input.paymentMethod)
   const plan = input.insurancePlanId
     ? await db.taxiInsurancePlan.findFirst({ where: { id: input.insurancePlanId, isActive: true } })
     : null

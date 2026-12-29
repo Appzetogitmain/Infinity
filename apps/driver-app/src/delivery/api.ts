@@ -2,16 +2,19 @@ import { z } from 'zod'
 import { beautyDeliverySchema } from '@shared/contracts/beauty/delivery'
 import { foodOrderSchema } from '@shared/contracts/food'
 import { groceryOrderSchema } from '@shared/contracts/grocery'
+import { laundryTaskSchema } from '@shared/contracts/laundry/driver'
+import type { MoveTask, FailTask } from '@shared/contracts/laundry/driver'
 import { ApiRequestError } from '@shared/contracts/http'
 import { api } from '../api'
-import { businesses, fromBeauty, fromFood, fromGrocery, unavailable } from './model'
+import { businesses, fromBeauty, fromFood, fromGrocery, fromLaundry, unavailable } from './model'
 import type { Business, Delivery, RiderStatus } from './model'
 
-/** The rider API of Food, Grocery and Beauty has the same shape. Only the address and the order differ. */
+/** The rider API of all businesses has the same shape. Only the address and the order differ, and the steps of Laundry. */
 const sides = {
   beauty: { one: beautyDeliverySchema.transform(fromBeauty), root: '/beauty/driver' },
   food: { one: foodOrderSchema.transform(fromFood), root: '/food/driver' },
   grocery: { one: groceryOrderSchema.transform(fromGrocery), root: '/grocery/driver' },
+  laundry: { one: laundryTaskSchema.transform(fromLaundry), root: '/laundry/driver' },
 } satisfies Record<Business, { one: z.ZodType<Delivery>; root: string }>
 
 const one = (business: Business): z.ZodType<Delivery> => sides[business].one
@@ -64,3 +67,10 @@ export const moveOrder = ({ business, id }: Ref, to: RiderStatus, otp?: string) 
 /** Gives it back before pickup. */
 export const releaseOrder = ({ business, id }: Ref, reason: string) =>
   api(`${root(business)}/orders/${id}/release`, z.unknown(), { body: { reason }, method: 'POST' })
+
+/** A step of a laundry journey: at the door, the bags with their labels and the code, or the handover. */
+export const moveLaundry = ({ id }: Pick<Delivery, 'id'>, body: MoveTask) =>
+  api(`${root('laundry')}/orders/${id}/move`, one('laundry'), { body, method: 'POST' })
+/** It did not work out. With the bags the journey goes on, back to the shop; without them it ends here. */
+export const failLaundry = ({ id }: Pick<Delivery, 'id'>, reason: FailTask['reason'], note: string) =>
+  api(`${root('laundry')}/orders/${id}/fail`, one('laundry').nullable(), { body: { note, reason }, method: 'POST' })

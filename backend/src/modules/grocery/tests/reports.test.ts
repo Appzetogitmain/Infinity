@@ -81,6 +81,7 @@ describe('report totals', () => {
       platformFeePaise: 1_000,
       platformFeeGstPaise: 180,
       roundOffPaise: 20,
+      discountPaise: 0,
       totalPaise: 89_300,
       commissionPaise: 11_300,
     })

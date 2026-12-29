@@ -9,6 +9,9 @@ import { adminCustomerRoutes } from '../customers/customers.routes'
 import { adminDriverRoutes } from '../partners-kyc/drivers'
 import { adminPartnerRoutes } from '../partners-kyc/partners.routes'
 import { adminWalletRoutes, adminWithdrawalRoutes } from '../payments/withdrawals'
+import { businessSetupRoutes } from '../settings/business'
+import { captainPayRoutes } from '../settings/captain-pay'
+import { adminPaymentModesRoutes } from '../settings/payment-modes'
 import { getModuleFlags, getModuleVisibility, setModulesShown } from '../settings/module-flags'
 import { requireOwner } from '../staff/staff.access'
 
@@ -20,6 +23,9 @@ export const adminRoutes = Router()
   .use('/partners', requireStaff('admin'), adminPartnerRoutes)
   .use('/withdrawals', requireStaff('admin'), adminWithdrawalRoutes)
   .use('/wallets', requireStaff('admin'), adminWalletRoutes)
+  .use('/business-setup', requireStaff('admin'), businessSetupRoutes)
+  .use('/captain-pay', requireStaff('admin'), captainPayRoutes)
+  .use('/payment-modes', requireStaff('admin'), adminPaymentModesRoutes)
   .get('/modules', requireStaff('admin'), async (_req, res) => {
     res.json({ success: true, data: await getModuleVisibility() })
   })

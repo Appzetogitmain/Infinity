@@ -102,7 +102,7 @@ function Summary({
     { title: 'Pending orders', value: valueOf('Pending'), helper: 'Not on the way yet', icon: Clock, colour: 'red', to: pageOf('orders/pending') },
     { title: 'Completed orders', value: valueOf('Delivered'), helper: 'Successfully delivered', icon: CheckCircle, colour: 'emerald', to: pageOf('orders/delivered') },
     { title: 'Total sellers', value: now.stores, helper: 'Approved sellers', icon: Store, colour: 'blue', to: pageOf('stores') },
-    { title: 'Seller request pending', value: now.storeRequests, helper: 'Awaiting approval', icon: UserCheck, colour: 'orange', to: pageOf('stores/joining-request') },
+    { title: 'Seller request pending', value: now.storeRequests, helper: 'Awaiting approval', icon: UserCheck, colour: 'orange', to: pageOf('stores') },
     { title: 'Total delivery partners', value: now.drivers, helper: 'Approved, for every module', icon: Truck, colour: 'indigo', to: pageOf('delivery-partners') },
     { title: 'Delivery request pending', value: now.driverRequests, helper: 'Awaiting verification', icon: Clock, colour: 'yellow', to: pageOf('delivery-partners/join-request') },
     { title: 'Total products', value: now.products, helper: 'Approved products', icon: Package, colour: 'purple', to: pageOf('products') },

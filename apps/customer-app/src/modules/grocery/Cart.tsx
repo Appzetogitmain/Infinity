@@ -11,10 +11,11 @@ import { iconOf } from '../../kit/Addresses'
 import type { SavedAddress } from '../../kit/addressBook'
 import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
-import { fetchWallet, pay, payFromBalance, startPayment } from '../../kit/pay'
+import { allowedWay, fetchWallet, pay, payFromBalance, startPayment, usePaymentModes } from '../../kit/pay'
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { ProductRow } from './Cards'
+import { Coupons } from './Coupons'
 import { canBuy, countOf, isUnpaid, stepLine, totalOf } from './model'
 import type { Cart } from './model'
 import { Bone, Btn, Header, Photo, Press, Stepper, Tile, Words, box, g, icons, letters, text } from './parts'
@@ -58,10 +59,14 @@ export function CartPage() {
 }
 
 /** Asks the server for the bill whenever something in the order changes. */
-function useQuote(cart: Cart, address: SavedAddress | undefined) {
+function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: string) {
   const body = useMemo(
-    () => ({ lines: cart.lines.map(({ packId, quantity }) => ({ packId, quantity })), storeId: cart.storeId }),
-    [cart]
+    () => ({
+      lines: cart.lines.map(({ packId, quantity }) => ({ packId, quantity })),
+      storeId: cart.storeId,
+      ...(couponCode && { couponCode }),
+    }),
+    [cart, couponCode]
   )
   const [answer, setAnswer] = useState<{ ask: unknown; quote?: Quote; error?: string }>()
 
@@ -105,12 +110,12 @@ const ways = [
 type Way = (typeof ways)[number]['id']
 
 /** The ways to pay. They open upwards, out of the bar at the bottom. */
-const Ways = ({ way, balance, onPick }: { way: Way; balance: number | undefined; onPick: (way: Way) => void }) => (
+const Ways = ({ way, shown, balance, onPick }: { way: Way; shown: typeof ways[number][]; balance: number | undefined; onPick: (way: Way) => void }) => (
   <View accessibilityRole="radiogroup" style={styles.ways}>
-    {ways.map(({ icon, id, name }, i) => {
+    {shown.map(({ icon, id, name }, i) => {
       const label = id === 'wallet' && balance !== undefined ? `${name} (${rupees(balance)})` : name
       return (
-        <Appear delay={(ways.length - 1 - i) * 40} key={id}>
+        <Appear delay={(shown.length - 1 - i) * 40} key={id}>
           <Press
             accessibilityLabel={label}
             accessibilityRole="radio"
@@ -135,16 +140,19 @@ function Checkout({ cart }: { cart: Cart }) {
   const [note, setNote] = useState('')
   const [placing, setPlacing] = useState(false)
   const [isPaying, setPaying] = useState(false)
-  const [way, setWay] = useState<Way>('cash')
+  const modes = usePaymentModes()
+  const [chosen, setWay] = useState<Way>('cash')
+  const way = allowedWay<Way>(chosen, ['cash', 'wallet', 'online'], (one) => modes[one])
   const wayName = ways.find(({ id }) => id === way)!.name
   const [refused, setRefused] = useState('')
-  const { body, error, isFresh, quote, refresh } = useQuote(cart, address)
+  const [code, setCode] = useState('')
+  const { body, error, isFresh, quote, refresh } = useQuote(cart, address, code)
   const problem = error || (isFresh ? quote?.problem : '') || ''
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
   const balance = wallet.data?.balancePaise
   const isShort = way === 'wallet' && balance !== undefined && quote !== undefined && balance < quote.bill.totalPaise
-  const isReady = isFresh && quote !== undefined && !problem && !isShort
+  const isReady = isFresh && quote !== undefined && !problem && !isShort && modes[way]
 
   const place = async () => {
     if (!isReady || !address) return
@@ -154,6 +162,8 @@ function Checkout({ cart }: { cart: Cart }) {
       const order = await api('/grocery/orders', groceryOrderSchema, {
         body: {
           ...body,
+          // A code that gives nothing stays out, so it does not stop the order.
+          couponCode: quote.coupon?.isApplied ? quote.coupon.code : undefined,
           address,
           customerName: user.name,
           expectedTotalPaise: quote.bill.totalPaise,
@@ -268,6 +278,20 @@ function Checkout({ cart }: { cart: Cart }) {
       </View>,
     ],
     [
+      'coupon',
+      address && (
+        <Coupons
+          answer={isFresh ? quote?.coupon : undefined}
+          code={code}
+          onCode={(next) => {
+            setCode(next)
+            setRefused('')
+          }}
+          storeId={cart.storeId}
+        />
+      ),
+    ],
+    [
       'bill',
       !address ? (
         <View style={[box.card, styles.card]}>
@@ -339,6 +363,7 @@ function Checkout({ cart }: { cart: Cart }) {
             </Press>
             {isPaying && (
               <Ways
+                shown={ways.filter(({ id }) => modes[id])}
                 balance={balance}
                 onPick={(next) => {
                   setWay(next)
@@ -411,6 +436,7 @@ export function BillCard({ bill, isOld = false }: { bill: Bill; isOld?: boolean 
     ['Platform fee', icons.bag, bill.platformFeePaise, true],
     ['GST', icons.percent, bill.gstPaise + bill.platformFeeGstPaise, true],
     ['Delivery charge', icons.bike, bill.deliveryPaise],
+    [`Coupon ${bill.couponCode}`, icons.percent, -bill.discountPaise],
     ['Round off', icons.tag, bill.roundOffPaise],
   ]
   return (
@@ -442,6 +468,11 @@ export function BillCard({ bill, isOld = false }: { bill: Bill; isOld?: boolean 
           <Label style={styles.total}>Grand total</Label>
           <Label style={[styles.billAmount, styles.total]}>{rupees(bill.totalPaise)}</Label>
         </View>
+        {bill.cashbackPaise > 0 && (
+          <Label adjustsFontSizeToFit={false} style={styles.free}>
+            {rupees(bill.cashbackPaise)} cashback to your wallet after delivery
+          </Label>
+        )}
       </View>
     </View>
   )

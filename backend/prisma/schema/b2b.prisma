@@ -1,0 +1,281 @@
+/// B2B Procurement (M10). Money is whole paise. Prices are for one unit, before GST.
+
+model B2bCategory {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  name        String       @unique
+  image       String       @default("")
+  description String       @default("")
+  isActive    Boolean      @default(true) @map("is_active")
+  sortOrder   Int          @default(0) @map("sort_order")
+  products    B2bProduct[]
+  banners     B2bBanner[]
+  rfqs        B2bRfq[]
+
+  @@map("b2b_categories")
+}
+
+model B2bBanner {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  title      String       @default("")
+  subtitle   String       @default("")
+  image      String
+  categoryId String?      @map("category_id") @db.Uuid
+  category   B2bCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  isActive   Boolean      @default(true) @map("is_active")
+  sortOrder  Int          @default(0) @map("sort_order")
+
+  @@map("b2b_banners")
+}
+
+/// One row, "default": b2bSettingsSchema in the contracts.
+model B2bSettings {
+  id    String @id @default("default")
+  value Json
+
+  @@map("b2b_settings")
+}
+
+/// The business of a customer account.
+model B2bBuyer {
+  accountId       String     @id @map("account_id") @db.Uuid
+  phone           String
+  companyName     String     @map("company_name")
+  gstin           String
+  businessType    String     @map("business_type")
+  contactName     String     @map("contact_name")
+  email           String     @default("")
+  /// b2bAddressSchema
+  address         Json
+  /// "pending", "approved" or "rejected".
+  status          String     @default("pending")
+  rejectionReason String     @default("") @map("rejection_reason")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  rfqs            B2bRfq[]
+  orders          B2bOrder[]
+
+  @@index([status, createdAt])
+  @@map("b2b_buyers")
+}
+
+/// A partner whose sign-up for B2B an admin approved. Made when they first open the app.
+model B2bSupplier {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  accountId         String              @unique @map("account_id") @db.Uuid
+  phone             String
+  name              String
+  about             String              @default("")
+  logo              String              @default("")
+  gstin             String              @default("")
+  /// b2bAddressSchema. Null until the supplier has completed their profile.
+  address           Json?
+  city              String              @default("")
+  isActive          Boolean             @default(true) @map("is_active")
+  isFeatured        Boolean             @default(false) @map("is_featured")
+  /// Null: the share of the settings.
+  commissionPercent Float?              @map("commission_percent")
+  ratingSum         Int                 @default(0) @map("rating_sum")
+  ratingCount       Int                 @default(0) @map("rating_count")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  products          B2bProduct[]
+  orders            B2bOrder[]
+  invitations       B2bRfqSupplier[]
+  quotes            B2bQuote[]
+  invoiceCounters   B2bInvoiceCounter[]
+  withdrawals       B2bWithdrawal[]
+
+  @@map("b2b_suppliers")
+}
+
+model B2bProduct {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  supplierId      String      @map("supplier_id") @db.Uuid
+  supplier        B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  categoryId      String      @map("category_id") @db.Uuid
+  category        B2bCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name            String
+  brand           String      @default("")
+  description     String      @default("")
+  images          String[]    @default([])
+  unit            String
+  moq             Int
+  pricePaise      Int         @map("price_paise")
+  /// [{ minQuantity, pricePaise }], the smallest quantity first.
+  tiers           Json        @default("[]")
+  gstPercent      Int         @map("gst_percent")
+  hsn             String
+  stock           Int
+  leadDays        Int         @default(3) @map("lead_days")
+  /// [{ label, value }]
+  specs           Json        @default("[]")
+  /// The supplier's own switch.
+  isActive        Boolean     @default(true) @map("is_active")
+  isFeatured      Boolean     @default(false) @map("is_featured")
+  /// "pending", "approved" or "rejected".
+  status          String      @default("pending")
+  rejectionReason String      @default("") @map("rejection_reason")
+  soldCount       Int         @default(0) @map("sold_count")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([categoryId, status, isActive])
+  @@index([supplierId])
+  @@index([status, createdAt])
+  @@map("b2b_products")
+}
+
+/// A request for quotation.
+model B2bRfq {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  serial           Int              @unique @default(autoincrement())
+  buyerId          String           @map("buyer_id") @db.Uuid
+  buyer            B2bBuyer         @relation(fields: [buyerId], references: [accountId], onDelete: Restrict)
+  categoryId       String           @map("category_id") @db.Uuid
+  category         B2bCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  productId        String?          @map("product_id") @db.Uuid
+  title            String
+  details          String           @default("")
+  quantity         Int
+  unit             String
+  targetPricePaise Int?             @map("target_price_paise")
+  /// b2bAddressSchema
+  deliverTo        Json             @map("deliver_to")
+  closesAt         DateTime         @map("closes_at") @db.Timestamptz(3)
+  /// "open", "awarded" or "closed".
+  status           String           @default("open")
+  orderId          String?          @unique @map("order_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  suppliers        B2bRfqSupplier[]
+  quotes           B2bQuote[]
+
+  @@index([buyerId, createdAt])
+  @@map("b2b_rfqs")
+}
+
+/// A supplier the buyer asked.
+model B2bRfqSupplier {
+  rfqId      String      @map("rfq_id") @db.Uuid
+  rfq        B2bRfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplierId String      @map("supplier_id") @db.Uuid
+  supplier   B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  isDeclined Boolean     @default(false) @map("is_declined")
+
+  @@id([rfqId, supplierId])
+  @@index([supplierId])
+  @@map("b2b_rfq_suppliers")
+}
+
+/// The quotation of one supplier, with the price that counts now. Its offers are the history.
+model B2bQuote {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  rfqId        String      @map("rfq_id") @db.Uuid
+  rfq          B2bRfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplierId   String      @map("supplier_id") @db.Uuid
+  supplier     B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  pricePaise   Int         @map("price_paise")
+  gstPercent   Int         @map("gst_percent")
+  hsn          String
+  freightPaise Int         @default(0) @map("freight_paise")
+  leadDays     Int         @map("lead_days")
+  validUntil   DateTime    @map("valid_until") @db.Timestamptz(3)
+  /// What the buyer asked for last. Null when the supplier has answered it.
+  counterPaise Int?        @map("counter_paise")
+  /// "sent", "accepted" or "rejected".
+  status       String      @default("sent")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  offers       B2bOffer[]
+
+  @@unique([rfqId, supplierId])
+  @@map("b2b_quotes")
+}
+
+/// One step of a negotiation. Rows are never edited.
+model B2bOffer {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  quoteId    String   @map("quote_id") @db.Uuid
+  quote      B2bQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  /// "buyer" or "supplier".
+  by         String
+  pricePaise Int?     @map("price_paise")
+  message    String   @default("")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([quoteId, createdAt])
+  @@map("b2b_offers")
+}
+
+/// A purchase order: what an order of this module keeps beside the shared `orders` row.
+model B2bOrder {
+  orderId           String      @id @map("order_id") @db.Uuid
+  order             Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  serial            Int         @unique @default(autoincrement())
+  buyerId           String      @map("buyer_id") @db.Uuid
+  buyer             B2bBuyer    @relation(fields: [buyerId], references: [accountId], onDelete: Restrict)
+  supplierId        String      @map("supplier_id") @db.Uuid
+  supplier          B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  quoteId           String?     @unique @map("quote_id") @db.Uuid
+  /// Both parties as they were on the day of the order, for the invoice.
+  buyerParty        Json        @map("buyer_party")
+  supplierParty     Json        @map("supplier_party")
+  deliverTo         Json        @map("deliver_to")
+  /// b2bLineSchema[]
+  lines             Json
+  goodsPaise        Int         @map("goods_paise")
+  gstPaise          Int         @map("gst_paise")
+  freightPaise      Int         @default(0) @map("freight_paise")
+  commissionPaise   Int         @map("commission_paise")
+  poReference       String      @default("") @map("po_reference")
+  note              String      @default("")
+  /// "online" or "bank_transfer".
+  paymentMethod     String      @map("payment_method")
+  payBy             DateTime?   @map("pay_by") @db.Timestamptz(3)
+  paidAt            DateTime?   @map("paid_at") @db.Timestamptz(3)
+  /// "none", "submitted" or "rejected".
+  transferStatus    String      @default("none") @map("transfer_status")
+  transferReference String      @default("") @map("transfer_reference")
+  transport         String      @default("")
+  trackingNumber    String      @default("") @map("tracking_number")
+  dispatchedAt      DateTime?   @map("dispatched_at") @db.Timestamptz(3)
+  deliveredAt       DateTime?   @map("delivered_at") @db.Timestamptz(3)
+  invoiceNumber     String      @default("") @map("invoice_number")
+  invoiceDate       DateTime?   @map("invoice_date") @db.Timestamptz(3)
+  cancelReason      String      @default("") @map("cancel_reason")
+  rating            Int?
+  review            String      @default("")
+
+  @@index([buyerId])
+  @@index([supplierId])
+  @@index([transferStatus])
+  @@map("b2b_orders")
+}
+
+/// GST asks for invoice numbers without gaps, for each supplier and financial year.
+model B2bInvoiceCounter {
+  supplierId String      @map("supplier_id") @db.Uuid
+  supplier   B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// Such as "26-27".
+  year       String
+  last       Int         @default(0)
+
+  @@id([supplierId, year])
+  @@map("b2b_invoice_counters")
+}
+
+model B2bWithdrawal {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  supplierId  String      @map("supplier_id") @db.Uuid
+  supplier    B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  amountPaise Int         @map("amount_paise")
+  /// UPI or bank details, encrypted with ENCRYPTION_KEY.
+  payTo       String      @map("pay_to")
+  /// "asked", "paid" or "refused".
+  status      String      @default("asked")
+  note        String      @default("")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  answeredAt  DateTime?   @map("answered_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([supplierId])
+  @@map("b2b_withdrawals")
+}

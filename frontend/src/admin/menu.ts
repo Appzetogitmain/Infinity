@@ -1,5 +1,5 @@
 import {
-  Banknote, BarChart3, Bell, Bike, Building2, Car, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
+  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -30,7 +30,6 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
       { to: '/admin/customers', label: 'All Customers', icon: Users },
       { to: '/admin/customers/blocked', label: 'Blocked Customers', icon: UserX },
       { to: '/admin/customers/wallets', label: 'Customer Wallets', icon: Wallet },
-      { to: '/admin/customers/ride-balances', label: 'Ride Passengers', icon: Car },
     ],
   },
   {

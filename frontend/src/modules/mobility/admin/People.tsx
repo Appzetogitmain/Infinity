@@ -1,10 +1,10 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import { passengerSchema, reviewSchema } from '@shared/contracts/mobility'
+import { reviewSchema } from '@shared/contracts/mobility'
 import { walletSchema } from '@shared/contracts/payments'
 import { Section } from '../../../admin/ui'
 import {
-  ActionError, button, control, DataTable, dateTime, Field, rupees, smallButton, toPaise, Two, useAction, words,
+  ActionError, button, control, DataTable, dateTime, Field, rupees, smallButton, toPaise, useAction, words,
 } from '../../../admin/kit'
 import { LoadState } from '../../../shell/Page'
 import { adminSession } from '../../../shell/session'
@@ -15,7 +15,7 @@ import { api } from './api'
 
 /** Balance and history of one person, and cash that was handed in. */
 export function Wallet({
-  person, onClose, onChanged, addLabel = 'Cash received (+)', note = 'Below zero is what a driver owes from cash rides',
+  person, onClose, onChanged, addLabel = 'Cash received (+)', note = 'Below zero is cash they hold for us',
 }: {
   person: { id: string; name: string }
   onClose: () => void
@@ -91,33 +91,3 @@ export function RatingsPage() {
     </LoadState>
   )
 }
-
-/* ---------- Passengers ---------- */
-
-const fetchPassengers = () => api('/passengers', z.array(passengerSchema))
-export function PassengersPage() {
-  const state = useLoad(fetchPassengers)
-  const [open, setOpen] = useState<{ id: string; name: string }>()
-  return (
-    <LoadState {...state}>
-      {(passengers) => (
-        <>
-          {open && <Wallet key={open.id} person={open} onClose={() => setOpen(undefined)} onChanged={state.reload} />}
-          <DataTable
-            columns={['Passenger', 'Rides', 'Cancelled', 'Spent', 'Owes', 'Balance', 'Last ride', 'Action']}
-            rows={passengers.map((one) => ({
-              key: one.id, search: `${one.name} ${one.phone}`,
-              cells: [
-                <Two top={one.name || 'No name'} bottom={one.phone} />, one.rides, one.cancelled, rupees(one.spentPaise), rupees(one.duePaise),
-                rupees(one.balancePaise), dateTime(one.lastRideAt),
-                <button type="button" className={smallButton} onClick={() => setOpen(one)}>Balance</button>,
-              ],
-            }))}
-          />
-        </>
-      )}
-    </LoadState>
-  )
-}
-
-/* ---------- Withdrawals ---------- */

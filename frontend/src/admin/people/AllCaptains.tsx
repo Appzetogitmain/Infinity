@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { driverSchema, type Decision, type DriverDto, type DriverJob } from '@shared/contracts/accounts'
 import { deliveryPartnerSchema, type DeliveryPartnerDto } from '@shared/contracts/food/people'
 import { taxiDriverSchema, type TaxiDriverDto } from '@shared/contracts/mobility'
+import { captainWalletsSchema } from '@shared/contracts/payments'
 import { PartnerWindow } from '../../modules/food/admin/DriverWindows'
 import { api as foodApi } from '../../modules/food/admin/parts'
 import { ExportButtons } from '../../modules/food/admin/PersonParts'
@@ -20,24 +21,26 @@ const jobLabels: Record<DriverJob, string> = {
 const jobsOf = (driver: DriverDto): DriverJob[] => [...driver.deliveries, ...driver.services]
 
 /** One captain with what each kind of work knows about them. A part is missing while its module is switched off. */
-type Captain = { driver: DriverDto; delivery?: DeliveryPartnerDto; ride?: TaxiDriverDto }
+type Captain = { driver: DriverDto; delivery?: DeliveryPartnerDto; ride?: TaxiDriverDto; balancePaise: number }
 
 const fetchCaptains = async () => {
-  const [drivers, deliveries, rides] = await Promise.all([
+  const [drivers, deliveries, rides, wallets] = await Promise.all([
     adminSession.request('/drivers?status=approved', z.array(driverSchema)),
     foodApi('/people/delivery-partners?status=approved', z.array(deliveryPartnerSchema)).catch(() => undefined),
     taxiApi('/drivers', z.array(taxiDriverSchema)).catch(() => undefined),
+    adminSession.request('/captain-wallets', captainWalletsSchema),
   ])
   const captains: Captain[] = drivers.map((driver) => ({
     driver,
     delivery: deliveries?.find((one) => one.accountId === driver.accountId),
     ride: rides?.find((one) => one.id === driver.accountId),
+    balancePaise: wallets.rows.find((one) => one.id === driver.accountId)?.balancePaise ?? 0,
   }))
   return { captains, missing: [!deliveries && 'Food delivery', !rides && 'Ride'].filter(Boolean).join(' and ') }
 }
 
 type Presence = 'all' | 'online' | 'offline'
-const orDash = (value: number | undefined, show: (value: number) => string = String) => (value === undefined ? '—' : show(value))
+const orDash = (value: number | undefined) => (value === undefined ? '—' : value)
 
 /** Every approved captain, once, whatever jobs they do. */
 export function AllCaptains() {
@@ -97,16 +100,15 @@ function Captains({ captains, missing, reload }: { captains: Captain[]; missing:
         <ExportButtons
           title="Captains"
           file="captains"
-          columns={['Name', 'Phone', 'Vehicle', 'Jobs', 'Rides', 'Food deliveries', 'Ride wallet (Rs)', 'Delivery cash in hand (Rs)', 'Status']}
-          rows={found.map(({ driver, delivery, ride }) => [
+          columns={['Name', 'Phone', 'Vehicle', 'Jobs', 'Rides', 'Food deliveries', 'Wallet (Rs, minus is cash held)', 'Status']}
+          rows={found.map(({ driver, delivery, ride, balancePaise }) => [
             driver.name,
             driver.phone,
             driver.vehicleNumber,
             jobsOf(driver).map((one) => jobLabels[one]).join(', '),
             ride?.completed ?? '',
             delivery?.deliveries ?? '',
-            ride ? ride.balancePaise / 100 : '',
-            delivery ? delivery.owesPaise / 100 : '',
+            balancePaise / 100,
             driver.isOnline ? 'Online' : 'Offline',
           ])}
         />
@@ -114,12 +116,12 @@ function Captains({ captains, missing, reload }: { captains: Captain[]; missing:
       <ActionError error={error} />
       {paying && <Wallet key={paying.id} person={paying} onClose={() => setPaying(undefined)} onChanged={reload} />}
       <TableCard
-        columns={['Captain', 'Jobs', 'Now', 'Rides', 'Food deliveries', 'Ride wallet', 'Delivery cash in hand', { label: 'Action', className: 'text-right' }]}
+        columns={['Captain', 'Jobs', 'Now', 'Rides', 'Food deliveries', 'Wallet', { label: 'Action', className: 'text-right' }]}
         isEmpty={!found.length}
         empty="No captains found"
         footer={pager}
       >
-        {shown.map(({ driver, delivery, ride }) => (
+        {shown.map(({ driver, delivery, ride, balancePaise }) => (
           <tr key={driver.accountId}>
             <Cell>
               <Two top={driver.name || 'No name yet'} bottom={`${driver.phone} · ${words(driver.vehicleType)} ${driver.vehicleNumber}`} />
@@ -144,8 +146,12 @@ function Captains({ captains, missing, reload }: { captains: Captain[]; missing:
               <Two top={orDash(ride?.completed)} bottom={<span className="whitespace-nowrap">{ride ? (ride.rating === null ? 'Not rated' : `${ride.rating.toFixed(1)} of 5`) : ''}</span>} />
             </Cell>
             <Cell>{orDash(delivery?.deliveries)}</Cell>
-            <Cell>{orDash(ride?.balancePaise, rupees)}</Cell>
-            <Cell>{orDash(delivery?.owesPaise, rupees)}</Cell>
+            <Cell>
+              <Two
+                top={<span className={`whitespace-nowrap ${balancePaise < 0 ? 'text-rose-600' : balancePaise > 0 ? 'text-emerald-700' : ''}`}>{rupees(Math.abs(balancePaise))}</span>}
+                bottom={balancePaise < 0 ? 'Cash held' : balancePaise > 0 ? 'Earnings' : ''}
+              />
+            </Cell>
             <Cell>
               <div className="flex items-start justify-end gap-2 whitespace-nowrap">
                 {delivery && (

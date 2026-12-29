@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   balanceAfter, billOf, bookableIds, conflictIn, covered, linePrice, nextStage, quantityText, serviceIds, services, stagesOf, type Rate,
@@ -195,5 +197,13 @@ describe('pay of a captain', () => {
   it('is that rule afterwards, without the extra for a big order', () => {
     const shared = { basePaise: 4000, includedKm: 4, perKmPaise: 600, incentive: { isEnabled: true, minOrderPaise: 0, bps: 500 } }
     expect([2, 5.5].map((km) => journeyPay(own, shared, km))).toEqual([4000, 4900])
+  })
+})
+
+describe('the contracts', () => {
+  it('name what they pass on, or `npm run dev` cannot start', () => {
+    const folder = path.resolve(import.meta.dirname, '../../../../../shared/contracts/laundry')
+    const hidden = readdirSync(folder).filter((file) => /^export \*/m.test(readFileSync(path.join(folder, file), 'utf8')))
+    expect(hidden).toEqual([])
   })
 })

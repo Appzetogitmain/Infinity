@@ -4,8 +4,20 @@ import { uploadedFileSchema } from '../files'
 import { garmentGroups, places, preferenceIds, serviceIds, units, itemStages } from './catalog'
 import { holders, laundryStates, legs, quoteStates, taskStates } from './states'
 
-export * from './catalog'
-export * from './states'
+// By name: `npm run dev` of the backend does not find names behind `export *`.
+export {
+  serviceIds, units, unitNames, isMeasured, places, itemStages, stageNames, services, bookableIds, stagesOf, nextStage, garmentGroups, preferenceIds,
+  preferenceNames, conflictIn, chargedQuantity, unitPrice, linePrice, billOf, balanceAfter, covered, quantityText,
+} from './catalog'
+export type {
+  ServiceId, Unit, Place, ItemStage, GarmentGroup, PreferenceId, Rate, Fees, Bill,
+} from './catalog'
+export {
+  laundryStates, stateNames, isOver, canCancel, canAskBack, legs, taskStates, quoteStates, holders,
+} from './states'
+export type {
+  LaundryState, Leg, TaskState, QuoteState, Holder,
+} from './states'
 
 /** Contracts of Laundry & Lifestyle (M12): what customers see and send. Money is whole paise, a day is a day in India. */
 

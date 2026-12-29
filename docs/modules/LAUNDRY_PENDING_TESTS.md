@@ -6,8 +6,8 @@ State of 2026-12-29. Correct a row when you have tried it: result, date, name.
 
 | What | Where | Pass | Fail | Skipped |
 |---|---|---|---|---|
-| Backend unit tests, all modules | PC, no database | 1101 | 0 | 0 |
-| Of these, Laundry (rules and scenarios) | PC, in-memory database | 56 | 0 | 0 |
+| Backend unit tests, all modules | PC, no database | 1102 | 0 | 0 |
+| Of these, Laundry (rules and scenarios) | PC, in-memory database | 57 | 0 | 0 |
 | Customer app, all | PC, Node with `--experimental-strip-types` | 133 | 0 | 0 |
 | Vendor app, all | PC | 98 | 0 | 0 |
 | Captain app, all | PC | 71 | 0 | 0 |

@@ -25,5 +25,6 @@ Owner: Dev 2 · Folder: `laundry` · [Spec](../../modules/M12-laundry.md) · [St
 
 ## Log
 
+- 2026-12-29, ratneshranve: `npm run dev` of the backend stopped at the start on this branch, because the Laundry contracts used `export *`. They name everything now, and a test keeps it so.
 - 2026-12-29, ratneshranve: built the module after the operating guide of the business: 26 tables, API, three apps and admin panel. Captains get a new kind of job, `laundry`, with two journeys for one order. Nothing of other modules behaves differently.
 - 2026-12-23, Ankit: created this file from the state of the code.

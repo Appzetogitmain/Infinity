@@ -36,6 +36,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, Ankit: the integration test of the reports no longer counts a takeaway as a delivery of the driver.
 - 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**.
 - 2026-12-29, shubhamjamliya: under **Transaction Management** the Payments and Finance & Settlements groups are gone; their six pages are buttons of their own (the two overviews are now "Payments Overview" and "Finance Overview").
 - 2026-12-29, shubhamjamliya: **Commission Reports**, **Tax & GST** and **Transaction History** moved from Finance & Settlements to Reports & Analytics. The second entry "Tax Reports" (same page) is gone; `/tax-report` is now `/finance/tax`.

@@ -343,8 +343,11 @@ describe('food', () => {
       restaurantPaise: add((r) => r.restaurantPaise!),
       commissionPaise: add((r) => r.commissionPaise!),
     })
+    // Nobody drives a takeaway.
+    const driven = rows.filter(({ driverId }) => driverId === driver.id)
+    const addDriven = (pick: (row: (typeof rows)[number]) => number) => driven.reduce((total, row) => total + pick(row), 0)
     expect(report.riders.find(({ id }) => id === driver.id)).toMatchObject({
-      deliveries: rows.length, earnedPaise: add((r) => r.riderPayPaise), cashPaise: add((r) => Number(r.order.totalPaise)),
+      deliveries: driven.length, earnedPaise: addDriven((r) => r.riderPayPaise), cashPaise: addDriven((r) => Number(r.order.totalPaise)),
     })
     expect(report.byStatus.delivered).toBeGreaterThanOrEqual(rows.length)
 

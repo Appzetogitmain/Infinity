@@ -8,11 +8,8 @@ backend/storage/
 *.log
 .DS_Store
 .idea/
-.vscode/
 
 # Secrets
-.env
-.env.*
 !.env.example
 google-services.json
 # The Firebase file of the three apps is shared: every installed app contains it. It is not the server's private key.
@@ -31,3 +28,4 @@ keystore.properties
 deploy/backups/
 *.dump
 *firebase-adminsdk*.json
+config.bat

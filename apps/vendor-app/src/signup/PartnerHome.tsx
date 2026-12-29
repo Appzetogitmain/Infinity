@@ -9,7 +9,7 @@ import { useLoad } from '../useLoad'
 import { ApplyStep } from './ApplyStep'
 import { DetailsStep } from './DetailsStep'
 import { loadPartner } from './load'
-import { canOpen, firstScreen, myServices, prefillOf } from './model'
+import { canOpen, firstScreen, myServices, opensEarly, prefillOf } from './model'
 import { MyServices } from './MyServices'
 import { ServicesStep } from './ServicesStep'
 
@@ -129,7 +129,12 @@ export function PartnerHome({ user, open, onOpen, onLogout }: {
         onBack={() => setScreen(back)}
         onChanged={show}
         onDocument={addDocument}
-        onSent={() => setScreen({ name: 'services' })}
+        onSent={() => {
+          setScreen({ name: 'services' })
+          // The next step is inside the module, so the partner does not have to find it.
+          const [service] = at.services
+          if (at.services.length === 1 && service && opensEarly.includes(service)) onOpen(service)
+        }}
         services={at.services}
         signup={data.signup}
       />

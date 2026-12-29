@@ -10,9 +10,9 @@ import { rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
 import { whenOf } from './Bookings'
-import { activityOf, describeMembership, fullDay, nextStep, noVenueFilter, pickVenues, plural, sorts, sortVenues, splitBookings } from './model'
+import { activityOf, BANNER_RATIO, bannerPlace, columnsFor, describeMembership, fullDay, nextStep, noVenueFilter, pickVenues, plural, sorts, sortVenues, splitBookings } from './model'
 import type { Sort, VenueFilter } from './model'
-import { Body, box, Btn, Chip, Failed, Header, icons, Notice, Option, Photo, Press, Sheet, Skeletons, letters, text, v, Words } from './parts'
+import { Body, box, Btn, Chip, Failed, Header, icons, Notice, Option, Photo, Press, Sheet, Skeletons, letters, text, useWidth, v, Words } from './parts'
 import { useFitness } from './store'
 import { SearchBar, Top } from './Top'
 
@@ -50,7 +50,7 @@ export function Browse() {
   return (
     <>
       <Top onBack={onClose} title="Fitness & Sports" />
-      <SearchBar isFiltered={isFiltered} label="Search gyms, sports, classes" onChange={setQuery} onFilter={() => setIsFiltering(true)} value={query} />
+      <SearchBar isFiltered={isFiltered} label="Search gyms, classes" onChange={setQuery} onFilter={() => setIsFiltering(true)} value={query} />
 
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: bottom + tabSpace + 24 }]}
@@ -163,27 +163,34 @@ function NextCard() {
   const next = splitBookings(bookings.data ?? []).upcoming[0]
   const step = next && nextStep(next)
   const title = next ? (next.session?.name ?? next.venue.name) : 'Move your way'
+  const [size, setSize] = useState({ height: 0, width: 0 })
   return (
     <Press
       accessibilityLabel={next ? `${title}, ${whenOf(next)}, ${step!.button}` : 'Find a class'}
       onPress={() => (next ? open({ id: next.id, name: 'booking' }) : reset({ name: 'classes' }))}
-      style={styles.next}
     >
-      <Banner uri={picture(next ? activityOf(next) : 'crossfit')?.banner ?? ''} />
-      <View style={styles.nextWords}>
-        <Label style={styles.nextTop}>{step?.title ?? 'FIND YOUR CLASS'}</Label>
-        <Label numberOfLines={2} style={styles.nextTitle}>{title}</Label>
-        <Label style={styles.nextWhen}>{next ? whenOf(next).replace(', ', ' · ') : 'Yoga, Zumba, CrossFit'}</Label>
-        <View style={styles.nextButton}>
-          {step?.button === 'Check in' && <Icon size={18} source={icons.scan} tint={v.deep} />}
-          <Label style={styles.nextButtonText}>{step?.button ?? 'See classes'}</Label>
+      {/* The words make the card as high as they need, also with large letters. The picture then follows its size. */}
+      <View
+        onLayout={({ nativeEvent: { layout } }) => setSize({ height: Math.round(layout.height), width: Math.round(layout.width) })}
+        style={[styles.next, { minHeight: size.width / BANNER_RATIO }]}
+      >
+        <Banner size={size} uri={picture(next ? activityOf(next) : 'crossfit')?.banner ?? ''} />
+        <View style={styles.nextWords}>
+          <Label style={styles.nextTop}>{step?.title ?? 'FIND YOUR CLASS'}</Label>
+          <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.nextTitle}>{title}</Label>
+          <Label style={styles.nextWhen}>{next ? whenOf(next).replace(', ', ' · ') : 'Yoga, Zumba, CrossFit'}</Label>
+          <View style={styles.nextButton}>
+            {step?.button === 'Check in' && <Icon size={18} source={icons.scan} tint={v.deep} />}
+            <Label style={styles.nextButtonText}>{step?.button ?? 'See classes'}</Label>
+          </View>
         </View>
       </View>
     </Press>
   )
 }
 /** Without a picture the card is simply dark. */
-const Banner = ({ uri }: { uri: string }) => (uri ? <Photo style={styles.banner} uri={uri} /> : null)
+const Banner = ({ uri, size: { height, width } }: { uri: string; size: { height: number; width: number } }) =>
+  uri && width ? <Photo style={[styles.banner, bannerPlace(width, height)]} uri={uri} /> : null
 
 /** The first page shows this many, as two rows. */
 const FIRST = 8
@@ -201,6 +208,7 @@ function Activities() {
 
 function Tiles({ activities }: { activities: readonly Activity[] }) {
   const { open, reset } = useFitness()
+  const { onLayout, width } = useWidth()
   const go = ({ id }: Activity) => {
     if (id === 'gym') open({ name: 'gyms' })
     else if (id === 'trainer') open({ name: 'trainers' })
@@ -208,9 +216,9 @@ function Tiles({ activities }: { activities: readonly Activity[] }) {
     else reset({ id, name: 'classes' })
   }
   return (
-      <View style={styles.grid}>
+      <View onLayout={onLayout} style={styles.grid}>
         {activities.map((one, i) => (
-          <View key={one.id} style={styles.quarter}>
+          <View key={one.id} style={[styles.cell, { width: `${100 / columnsFor(width).tiles}%` }]}>
             <Appear delay={i * 40}>
               <Press accessibilityLabel={one.name} onPress={() => go(one)}>
                 <Photo style={styles.tile} uri={one.image} />
@@ -237,32 +245,32 @@ export function Gyms() {
   )
 }
 
-/** Cards side by side, two in a row. */
-const Venues = ({ venues }: { venues: readonly VenueDto[] }) => (
-  <View style={styles.pairs}>
-    {venues.map((venue) => (
-      <View key={venue.id} style={styles.half}>
-        <VenueCard venue={venue} />
-      </View>
-    ))}
-  </View>
-)
+/** Cards side by side, two in a row on a phone. */
+function Venues({ venues }: { venues: readonly VenueDto[] }) {
+  const { onLayout, width } = useWidth()
+  return (
+    <View onLayout={onLayout} style={styles.pairs}>
+      {venues.map((venue) => (
+        <View key={venue.id} style={[styles.cell, { width: `${100 / columnsFor(width).cards}%` }]}>
+          <VenueCard venue={venue} />
+        </View>
+      ))}
+    </View>
+  )
+}
 
 function VenueCard({ venue }: { venue: VenueDto }) {
   const { open, saved, toggleSaved } = useFitness()
   const isSaved = saved.includes(venue.id)
-  const facts = [venue.ratingCount ? venue.rating.toFixed(1) : 'New', venue.distanceKm === null ? venue.area || venue.city : `${venue.distanceKm} km`]
+  const facts = [venue.area || venue.city, venue.distanceKm === null ? '' : `${venue.distanceKm}\u00A0km`].filter(Boolean)
   const [price, per] = venue.fromPaise !== null ? [venue.fromPaise, '/month'] : [venue.dayPassPaise, '/day']
   return (
     <View style={styles.venue}>
       <Press accessibilityLabel={venue.name} onPress={() => open({ id: venue.id, name: 'venue' })}>
         <Photo style={styles.photo} uri={venue.image} />
         <View style={styles.words}>
-          <Label adjustsFontSizeToFit={false} style={styles.name}>{venue.name}</Label>
-          <View style={styles.facts}>
-            <Icon size={14} source={icons.star} tint={v.star} />
-            <Words>{facts.join(' · ')}</Words>
-          </View>
+          <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.name}>{venue.name}</Label>
+          <Words>{facts.join(' · ')}</Words>
           <Label style={styles.price}>{price ? `${rupees(Math.round(price / 100) * 100)}${per}` : 'Classes'}</Label>
         </View>
       </Press>
@@ -288,28 +296,26 @@ const styles = StyleSheet.create({
   link: { alignItems: 'center', flexDirection: 'row', gap: 4 },
   linkText: { ...letters.link, color: v.teal },
 
-  next: { aspectRatio: 1080 / 402, backgroundColor: v.deep, borderRadius: 22, justifyContent: 'center', minHeight: 146, overflow: 'hidden', width: '100%' },
-  banner: { height: '100%', left: 0, position: 'absolute', top: 0, width: '100%' },
-  nextWords: { gap: 2, paddingLeft: 18, width: '56%' },
+  next: { backgroundColor: v.deep, borderRadius: 22, justifyContent: 'center', overflow: 'hidden' },
+  banner: { position: 'absolute' },
+  nextWords: { gap: 2, paddingLeft: 18, paddingVertical: 14, width: '56%' },
   nextTop: { ...letters.heroLabel, color: v.lime },
   nextTitle: { ...letters.heroTitle, color: v.white },
   nextWhen: { ...letters.heroText, color: '#FFFFFFE6' },
-  nextButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: v.lime, borderRadius: 18, flexDirection: 'row', gap: 6, height: 34, marginTop: 7, paddingHorizontal: 16 },
+  nextButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: v.lime, borderRadius: 18, flexDirection: 'row', gap: 6, marginTop: 7, maxWidth: '100%', minHeight: 34, paddingHorizontal: 16, paddingVertical: 5 },
   nextButtonText: { ...letters.button, color: v.deep },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginTop: 8, rowGap: 12 },
-  quarter: { paddingHorizontal: 5, width: '25%' },
-  third: { paddingHorizontal: 5, width: '33.33%' },
+  cell: { paddingHorizontal: 5 },
   tile: { aspectRatio: 480 / 416, borderRadius: 18, width: '100%' },
   tileName: { ...letters.tile, color: v.text, marginTop: 6, textAlign: 'center' },
 
   pairs: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 12 },
-  half: { paddingHorizontal: 5, width: '50%' },
-  venue: { backgroundColor: v.white, borderColor: v.line, borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
+  // As high as the one beside it, also when only one name takes two lines.
+  venue: { flexGrow: 1, backgroundColor: v.white, borderColor: v.line, borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
   photo: { aspectRatio: 1.7, width: '100%' },
   words: { gap: 2, padding: 11 },
   name: { ...letters.cardName, color: v.text },
-  facts: { alignItems: 'center', flexDirection: 'row', gap: 5 },
   price: { ...letters.price, color: v.text },
   heart: { alignItems: 'center', backgroundColor: '#11182766', borderRadius: 16, height: 32, justifyContent: 'center', position: 'absolute', right: 8, top: 8, width: 32 },
 })

@@ -30,6 +30,8 @@
 
 ## Log
 
+- 2026-12-28, ratneshranve: Fitness has one page for approvals, **Joining Requests**: new gym partners with their papers and services in one answer, services added later (all at once or one by one), sign-ups without a gym yet, and rejected ones. Service Approvals, Vendor App Sign-ups and Waitlist are gone from its menu: their addresses open the merged pages (`movedPages.ts`). Commission and approval of each service are also under All Gym Partners. Vendor App Documents is now **Papers to Ask For**. Needs the new backend.
+- 2026-12-28, ratneshranve: the Fitness menu of the admin panel has headings as in Food, starting with **Gym Partner Management**, and its pages say "gym partner" in place of "venue". The addresses are the same. The labels of the menu are what a role is allowed to open: no role was saved when they changed.
 - 2026-12-28, shubhamjamliya: the module box of the admin sidebar opens its list when the mouse is over it; a click still works.
 - 2026-12-28, shubhamjamliya: **Modules Toggle** is now one switch card for each module (shown or hidden for customers). The category form and table are removed; the category API stays. Needs the new backend.
 - 2026-12-28, shubhamjamliya: renamed the Global page **Categories** to **Modules Toggle** (button and title; same address and content).

@@ -27,6 +27,10 @@ export const movedPages: Record<string, string> = {
   'grocery/support-tickets': '/admin/support-tickets',
   'grocery/contact-messages': '/admin/contact-messages',
   'grocery/safety-reports': '/admin/safety',
+  // Merged into one page of the same menu.
+  'fitness/services': '/admin/modules/fitness/venues/joining-request?tab=services',
+  'fitness/partner-signups': '/admin/modules/fitness/venues/joining-request',
+  'fitness/bookings/waitlist': '/admin/modules/fitness/bookings?status=waitlisted',
   'fitness/support-tickets': '/admin/support-tickets',
   'fitness/contact-messages': '/admin/contact-messages',
   'pet-care/support-tickets': '/admin/support-tickets',

@@ -6,7 +6,7 @@
 
 - One app for every kind of vendor and one login: the phone number, then the code from the SMS (`src/auth`). No business is chosen there.
 - Sign-up (`src/signup`), after the login, on white pages with plain fields, no cards and no colour behind the title: 1. the partner's name, email and address; 2. the services, one or more of 11 (all modules except Mobility); 3. business name and offers for each service, then all the documents: those asked of everyone (PAN, masked Aadhaar, photo, bank proof, address proof) and those of the chosen services, such as the FSSAI licence for Food. One tap sends everything for approval. A paper two services need is sent once.
-- "My services" shows each one as under review, approved, or sent back with the reason. An approved Food or Grocery opens its module; Fitness, Pet Care and Beauty open their modules too, which still register and approve the business themselves; the other six say they open soon. A partner with one open business goes straight into it, and reaches the list from its More page. Someone whose business already ran is not asked to sign up again.
+- "My services" shows each one as under review, approved, or sent back with the reason. An approved Food or Grocery opens its module; Pet Care and Beauty open their modules too, which still register and approve the business themselves; Fitness opens already while it is under review, and one approval answers the papers and the gym; the other six say they open soon. A partner with one open business goes straight into it, and reaches the list from its More page. Someone whose business already ran is not asked to sign up again.
 - The restaurant, store and Pet Care forms are filled from the sign-up.
 - Beauty has no way back to "My services" yet: its module does not use `onServices`.
 - A business module is plugged in in `src/partners.tsx`. Each one gets the logged-in user, `onLogout`, `onServices` and `prefill`.
@@ -55,6 +55,7 @@
 
 ## Log
 
+- 2026-12-28, ratneshranve: Fitness opens while its sign-up is under review (`opensEarly` in `src/signup/model.ts`), so the partner waits once. "My services" shows papers that were sent back also for a business that is filled in already (`shownState`), and `prefill` has the ticked `offers`. Other services work as before.
 - 2026-12-28, pet care developer: Pet Care starts with a welcome page, asks in short steps, fills in what the sign-up knows, and leaves prices until after the approval. It has "My services" now.
 - 2026-12-28, Ankit: `android/app/google-services.json` (Firebase project `infinity-817e0`) is in Git now, the same file in all three apps, so every build can get notifications. Builds before this cannot: install a new one. The private key of the server stays in the developer panel. Not tried on a phone yet.
 - 2026-12-28, rituRajsinghchouhan: Beauty owners choose photos from the gallery (`src/photo.ts`, `apiForm` in `src/api.ts`, new package `react-native-image-picker`). The app needs a new build. Tried in the browser, not on a phone.

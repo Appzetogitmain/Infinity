@@ -84,7 +84,7 @@ F02 Personal Training, F05 Swimming, F06 Sports Coaching and F11 Sports Ground, 
 
 After the brief "Fitness & Sports, functional specification" of 2026-12-28.
 
-- **Services.** The 16 services and what follows from them are in `shared/contracts/fitness/services.ts`. A venue chooses any of them; its type only suggests some. A service is sold only while it is on and approved (`services.service.ts`). Switching it off stops new sales and deletes nothing. `dashboardFor` makes the tabs, cards, actions and menu from the services and the role, for every app.
+- **Services.** The 16 services and what follows from them are in `shared/contracts/fitness/services.ts`. A venue chooses any of them; its type only suggests some. A service is sold only while it is on and approved (`services.service.ts`). The approval of a new gym answers its papers and all its services; one that is switched on later waits for an answer of its own. Switching it off stops new sales and deletes nothing. `dashboardFor` makes the tabs, cards, actions and menu from the services and the role, for every app.
 - **Roles.** Owner, manager, reception, trainer and accountant (`staff.service.ts`). Every partner route says what it needs, and the server checks it. A trainer sees only their own classes and clients.
 - **Packages.** An offer is one session, a package, a pack of classes or a trial. A bought package is an order with sessions left (`credits.ts`): a booking takes one, and a cancellation gives it back exactly when money would have come back. The venue earns it session by session.
 - **Batches.** One order takes a place on every date. The dates are classes that nobody can book alone. A cancelled date pays back its share.

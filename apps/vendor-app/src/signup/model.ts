@@ -12,6 +12,12 @@ import type {
 /** The services whose business is built into the app. The others open when their module is ready. */
 export const builtServices: readonly PartnerService[] = ['restaurant', 'seller', 'fitness', 'pet-care', 'beauty']
 
+/**
+ * Opens as soon as the papers are sent: the partner fills in the business while they are checked, and one approval
+ * of the module answers both. Nothing is shown to customers before it.
+ */
+export const opensEarly: readonly PartnerService[] = ['fitness']
+
 /** "running": the partner already has a business of this kind here. The rest is what their application says. */
 export type ServiceState = 'running' | PartnerApplicationDto['status']
 export type MyService = { service: PartnerService; state: ServiceState; application?: PartnerApplicationDto }
@@ -30,7 +36,11 @@ export function myServices(
 }
 
 export const canOpen = ({ service, state }: MyService) =>
-  state === 'running' || (state === 'approved' && builtServices.includes(service))
+  state === 'running' || (state === 'approved' && builtServices.includes(service)) || (state === 'pending' && opensEarly.includes(service))
+
+/** What the list says. A business that is filled in while its papers are checked does not run yet. */
+export const shownState = ({ state, application }: MyService): ServiceState =>
+  state === 'running' && (application?.status === 'pending' || application?.status === 'rejected') ? application.status : state
 
 /** Services that can still be chosen: never asked for, or not sent yet, or sent back. */
 export const canChoose = (mine: readonly MyService[], service: PartnerService) => {
@@ -95,6 +105,8 @@ export type Prefill = {
   pincode: string
   fssaiNumber: string
   gstNumber: string
+  /** What the partner ticked under "What do you offer?". */
+  offers: readonly string[]
 }
 
 export function prefillOf(signup: PartnerSignupDto, service: PartnerService): Prefill | undefined {
@@ -108,6 +120,7 @@ export function prefillOf(signup: PartnerSignupDto, service: PartnerService): Pr
     city,
     fssaiNumber: numberOf('fssai'),
     gstNumber: numberOf('gst'),
+    offers: application.offers,
     ownerName,
     pincode,
     state,

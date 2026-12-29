@@ -1,84 +1,12 @@
 import { useCallback, useState } from 'react'
-import { Check, Percent, X } from 'lucide-react'
 import { z } from 'zod'
-import { adminServiceSchema, couponInputSchema, couponSchema, packageSchema, reportSchema, serviceNames, type AdminServiceDto, type CouponDto, type PackageDto } from '@shared/contracts/fitness/services'
-import { ActionError, AddButton, box, control, ExportButton, Field, IconButton, PillTabs, smallButton, StatCards, Switch, TableCard, Cell, useAction, Window } from '../../../admin/look'
+import { couponInputSchema, couponSchema, packageSchema, reportSchema, serviceNames, type CouponDto, type PackageDto } from '@shared/contracts/fitness/services'
+import { ActionError, AddButton, box, control, ExportButton, Field, smallButton, StatCards, Switch, TableCard, Cell, useAction, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { BadgeIndianRupee, ClipboardList, DoorOpen, Percent as Rate, RotateCcw, Users } from 'lucide-react'
 import { addDays, today } from '../vendor/model'
 import { api, AskWindow, day, inForm, List, rupees, StatusPill, toBps, toPaise, Two } from './parts'
-
-/* ---------- Services of the venues ---------- */
-
-type Row = AdminServiceDto & { id: string }
-const fetchServices = async (): Promise<Row[]> => (await api('/services', z.array(adminServiceSchema))).map((one) => ({ ...one, id: `${one.venue.id}:${one.service}` }))
-type Tab = AdminServiceDto['approvalStatus']
-
-/** Each of the 16 services a venue asks for. Customers see it once it is approved and set up. */
-export function ServicesPage() {
-  const state = useLoad(fetchServices)
-  const [tab, setTab] = useState<Tab>('pending')
-  const [open, setOpen] = useState<{ action: 'approve' | 'reject' | 'rate'; row: Row }>()
-  const answer = async ({ venue, service }: Row, isApproved: boolean, reason = '') => {
-    await api(`/venues/${venue.id}/services/${service}/answer`, adminServiceSchema, { method: 'POST', body: { isApproved, reason } })
-    await state.reload()
-  }
-  return (
-    <LoadState {...state}>
-      {(services) => {
-        const of = (status: Tab) => services.filter((one) => one.approvalStatus === status)
-        return (
-          <div className="space-y-6">
-            <PillTabs value={tab} onChange={setTab} tabs={(['pending', 'approved', 'rejected'] as const).map((value) => ({ value, label: { approved: 'Approved', pending: 'Pending', rejected: 'Rejected' }[value], count: of(value).length }))} />
-            <List
-              key={tab}
-              rows={of(tab)}
-              columns={['Service', 'Venue', 'Owner', 'Commission', 'State', 'Status', { label: 'Action', className: 'text-right' }]}
-              label="Search by service, venue or owner"
-              note="A venue that is approved brings the services it asked for. Those it adds later come here one by one."
-              empty="No services here"
-              words={(one) => `${serviceNames[one.service]} ${one.venue.name} ${one.venue.ownerName} ${one.venue.phone}`}
-              cells={(one) => [
-                <span key="s" className="font-semibold text-slate-900">{serviceNames[one.service]}</span>, <Two key="v" top={one.venue.name} bottom={one.venue.city} />, <Two key="o" top={one.venue.ownerName} bottom={one.venue.phone} />,
-                one.commissionBps === null ? 'As the venue' : `${inForm(one.commissionBps)}%`, one.isOn ? 'On' : 'Switched off by the owner',
-                <div key="st"><StatusPill value={one.approvalStatus} />{one.rejectionReason && <p className="mt-1 max-w-60 text-xs text-rose-600">{one.rejectionReason}</p>}</div>,
-                <div key="a" className="flex justify-end gap-1">
-                  <IconButton icon={Percent} label={`Commission of ${serviceNames[one.service]}, ${one.venue.name}`} onClick={() => setOpen({ action: 'rate', row: one })} />
-                  {one.approvalStatus !== 'approved' && <IconButton icon={Check} label={`Approve ${serviceNames[one.service]}, ${one.venue.name}`} onClick={() => setOpen({ action: 'approve', row: one })} />}
-                  {one.approvalStatus !== 'rejected' && <IconButton icon={X} tone="red" label={`Reject ${serviceNames[one.service]}, ${one.venue.name}`} onClick={() => setOpen({ action: 'reject', row: one })} />}
-                </div>,
-              ]}
-            />
-            {open?.action === 'approve' && <AskWindow title={`Approve ${serviceNames[open.row.service]}?`} note={`${open.row.venue.name} can sell it as soon as it is set up.`} submit="Approve" onClose={() => setOpen(undefined)} onSend={() => answer(open.row, true)} />}
-            {open?.action === 'reject' && <AskWindow asks title={`Reject ${serviceNames[open.row.service]}?`} note="New sales stop at once. What customers already bought stays. The owner reads this reason." submit="Reject" onClose={() => setOpen(undefined)} onSend={(reason) => answer(open.row, false, reason)} />}
-            {open?.action === 'rate' && <RateWindow row={open.row} onClose={() => setOpen(undefined)} onSaved={state.reload} />}
-          </div>
-        )
-      }}
-    </LoadState>
-  )
-}
-
-function RateWindow({ row, onClose, onSaved }: { row: Row; onClose: () => void; onSaved: () => Promise<void> }) {
-  const { run, busy, error } = useAction()
-  const [percent, setPercent] = useState(row.commissionBps === null ? '' : inForm(row.commissionBps))
-  const save = async () => {
-    const isSaved = await run(async () => {
-      await api(`/venues/${row.venue.id}/services/${row.service}/commission`, adminServiceSchema, { method: 'PUT', body: { commissionBps: percent === '' ? null : toBps(percent) } })
-      await onSaved()
-    })
-    if (isSaved) onClose()
-  }
-  return (
-    <Window title="Commission of this service" note={`${serviceNames[row.service]}, ${row.venue.name}`} onClose={onClose} onSubmit={() => void save()} submit={busy ? 'Saving…' : 'Save'} isBlocked={busy}>
-      <Field label="Commission (%)" note="Leave it empty to use the rate of the venue. Earlier sales keep their rate.">
-        <input autoFocus type="number" min={0} max={100} step={0.01} value={percent} onChange={(e) => setPercent(e.target.value)} className={box} />
-      </Field>
-      <ActionError error={error} />
-    </Window>
-  )
-}
 
 /* ---------- Packages ---------- */
 
@@ -92,8 +20,8 @@ export function PackagesPage() {
         <>
           <List
             rows={packages}
-            columns={['Customer', 'Package', 'Venue', 'Used', 'Valid', 'Paid', 'Refund', 'Status', { label: 'Action', className: 'text-right' }]}
-            label="Search by customer, phone, package or venue"
+            columns={['Customer', 'Package', 'Gym Partner', 'Used', 'Valid', 'Paid', 'Refund', 'Status', { label: 'Action', className: 'text-right' }]}
+            label="Search by customer, phone, package or gym partner"
             note="Packages, class packs, trials and places in batches. The newest 300."
             empty="No packages yet"
             words={(one) => `${one.customer.name} ${one.customer.phone} ${one.name} ${one.venue.name}`}
@@ -108,7 +36,7 @@ export function PackagesPage() {
             <AskWindow
               asks
               title={`End "${ending.name}" of ${ending.customer.name}?`}
-              note="Booked sessions are cancelled, and what was not used goes to the customer's Infinity balance. Money paid at the desk is given back by the venue."
+              note="Booked sessions are cancelled, and what was not used goes to the customer's Infinity balance. Money paid at the desk is given back by the gym partner."
               submit="End and Refund"
               onClose={() => setEnding(undefined)}
               onSend={async (reason) => {
@@ -144,7 +72,7 @@ export function CouponsPage() {
             rows={coupons}
             columns={['Code', 'Discount', 'From price', 'Valid', 'Used', 'Active']}
             label="Search by code"
-            note="For every venue. Infinity pays the discount: the venue still gets its full price. Coupons that a venue makes are in the Vendor app."
+            note="For every gym partner. Infinity pays the discount: the partner still gets the full price. Coupons that a partner makes are in the Vendor app."
             empty="No coupons yet"
             tools={<AddButton label="Add coupon" onClick={() => setIsNew(true)} />}
             words={({ code }) => code}
@@ -228,11 +156,11 @@ export function ReportsPage({ load = loadAll }: { load?: Load }) {
             <StatCards
               stats={[
                 { label: 'Sold online', value: rupees(data.onlinePaise), note: `${rupees(data.refundPaise)} given back`, icon: BadgeIndianRupee, tone: 'green' },
-                { label: 'Sold at the desk', value: rupees(data.offlinePaise), note: 'Taken by the venues', icon: BadgeIndianRupee, tone: 'blue' },
+                { label: 'Sold at the desk', value: rupees(data.offlinePaise), note: 'Taken by the gym partners', icon: BadgeIndianRupee, tone: 'blue' },
                 { label: 'Bookings', value: data.bookings, note: `${data.cancelled} cancelled, ${data.noShows} did not come`, icon: ClipboardList, tone: 'violet' },
                 { label: 'Visits', value: data.visits, note: 'Checked in', icon: DoorOpen, tone: 'blue' },
                 { label: 'Places filled', value: `${data.occupancyBps / 100}%`, note: 'Of all places in classes', icon: Rate, tone: 'amber' },
-                { label: 'New members', value: data.newMembers, note: 'First membership at a venue', icon: Users, tone: 'green' },
+                { label: 'New members', value: data.newMembers, note: 'First membership at a gym partner', icon: Users, tone: 'green' },
                 { label: 'Renewals', value: data.renewals, note: 'Were a member there before', icon: RotateCcw, tone: 'violet' },
               ]}
             />

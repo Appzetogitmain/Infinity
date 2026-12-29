@@ -182,3 +182,19 @@ export function pickClasses<T extends Sorted>(classes: readonly T[], { search, l
 /** The customer's own booking of a class, if it still counts. */
 export const bookingOf = <T extends Pick<BookingDto, 'session' | 'status'>>(bookings: readonly T[], sessionId: string) =>
   bookings.find(({ session, status }) => session?.id === sessionId && ['requested', 'awaiting_payment', 'waitlisted', 'confirmed', 'checked_in', 'completed'].includes(status))
+
+/** Width by height of the pictures behind the big card. The left half is dark and empty, the subject stands on the right. */
+export const BANNER_RATIO = 1080 / 402
+const SUBJECT_FROM = 0.57
+/**
+ * Where the picture goes behind a card of this size: it always covers the card and is never stretched. On a narrow card
+ * it is wider than the card, and then it moves left only as far as the words, which take the left half, stay readable.
+ */
+export function bannerPlace(width: number, height: number) {
+  const wide = Math.max(width, height * BANNER_RATIO)
+  const left = Math.min(0, Math.max(width - wide, width / 2 - SUBJECT_FROM * wide))
+  return { height: wide / BANNER_RATIO, left, top: (height - wide / BANNER_RATIO) / 2, width: wide }
+}
+
+/** How many cards and tiles stand side by side: two and four on a phone, more on an unfolded phone or a tablet. */
+export const columnsFor = (width: number) => ({ cards: width >= 860 ? 4 : width >= 560 ? 3 : 2, tiles: width >= 560 ? 8 : 4 })

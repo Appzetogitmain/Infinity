@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row' },
   head: { ...letters.heroLabel, color: v.sub, textAlign: 'center', width: '14.28%' },
   box: { alignItems: 'center', width: '14.28%' },
-  pick: { alignItems: 'center', borderRadius: 13, height: 42, justifyContent: 'center', width: 42 },
+  pick: { alignItems: 'center', borderRadius: 13, height: 42, justifyContent: 'center', maxWidth: '100%', width: 42 },
   pickNow: { borderColor: v.teal, borderWidth: 1.5 },
   pickText: { ...letters.time, color: v.text },
   past: { color: '#C9CDD3' },

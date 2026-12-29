@@ -1,15 +1,17 @@
 import type { z } from 'zod'
 import type { browseVenuesSchema, PlanDto, PlanInput, ReviewDto, VenueDto, VenueInput, VenuePage } from '@contracts/fitness'
+import type { AdminVenueDto } from '@contracts/fitness/admin'
 import type { OwnedVenueDto } from '@contracts/fitness/partner'
 import { groupOf, type Role, type ServiceId } from '@contracts/fitness/services'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
+import { decideApplication } from '@/core/partners-kyc/partners.service'
 import type { FitnessVenueClosure, FitnessPlan, FitnessVenue, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { rulesOf } from './offline'
 import { dayIn, toDate } from './rules'
-import { approveWaiting } from './services.service'
+import { approveWaiting, inOrder } from './services.service'
 import { worksAt } from './staff.service'
 import { closedOf } from './terms'
 
@@ -179,8 +181,22 @@ export async function savePlan(venueId: string, ownerId: string, id: string | nu
 
 /* ---------- Admin ---------- */
 
-export const listAll = async () =>
-  (await db.fitnessVenue.findMany({ orderBy: { createdAt: 'desc' }, take: 2000 })).map((row) => ownedDto(row))
+/** Every gym partner with its services and what became of the papers of its owner. */
+export async function listAll(): Promise<AdminVenueDto[]> {
+  const rows = await db.fitnessVenue.findMany({ include: { services: true }, orderBy: { createdAt: 'desc' }, take: 2000 })
+  const signups = await db.partnerApplication.findMany({
+    where: { service: 'fitness', status: { not: 'draft' }, accountId: { in: [...new Set(rows.map(({ ownerId }) => ownerId))] } },
+    select: { id: true, status: true, accountId: true },
+  })
+  const signupOf = new Map(signups.map(({ accountId, id, status }) => [accountId, { id, status: status as NonNullable<AdminVenueDto['signup']>['status'] }]))
+  return rows.map((row) => ({
+    ...ownedDto(row),
+    services: row.services.sort(inOrder).map(({ service, isOn, approvalStatus, rejectionReason, commissionBps }) => ({
+      service: service as ServiceId, isOn, approvalStatus: approvalStatus as OwnedVenueDto['approvalStatus'], rejectionReason, commissionBps,
+    })),
+    signup: signupOf.get(row.ownerId) ?? null,
+  }))
+}
 
 type Answer = { from: string[]; data: object; action: string; problem: string; details?: { reason?: string; isActive?: boolean } }
 
@@ -193,12 +209,22 @@ async function answer(id: string, staffId: string, { from, data, action, problem
   return ownedDto(row)
 }
 
+/** The papers that came with the first gym are answered with it. The core refuses when one is missing or has expired. */
+async function approvePapers(ownerId: string, staffId: string) {
+  const signup = await db.partnerApplication.findFirst({ where: { accountId: ownerId, service: 'fitness' }, select: { id: true, status: true } })
+  if (signup?.status === 'rejected') throw ApiError.conflict('The papers were sent back. The owner must send them again first.', 'PAPERS_SENT_BACK')
+  if (signup?.status === 'pending') await decideApplication(signup.id, staffId, { decision: 'approve' })
+}
+
+/** One answer for everything: the papers of the owner, the gym and the services it chose. */
 export async function approve(id: string, staffId: string) {
+  const waiting = await db.fitnessVenue.findFirst({ where: { id, approvalStatus: { not: 'approved' } }, select: { ownerId: true } })
+  if (waiting) await approvePapers(waiting.ownerId, staffId)
   const venue = await answer(id, staffId, {
     from: ['pending', 'rejected'], action: 'fitness.venue.approve', problem: 'This venue is already approved.',
     data: { approvalStatus: 'approved', rejectionReason: '', isActive: true },
   })
-  // The admin saw what it wants to offer. Services it adds later are asked for one by one.
+  // The admin saw what it wants to offer. Services it switches on later wait for an answer of their own.
   await approveWaiting(id)
   return venue
 }

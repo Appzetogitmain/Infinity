@@ -2,10 +2,12 @@ import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { serviceIds } from '@contracts/fitness/services'
+import { rulesFor } from '@contracts/partners'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
+import { documentLists } from '@/core/partners-kyc/partners.service'
 import { fitnessModule } from '../fitness.module'
 import { onBookingPaid } from '../bookings.service'
 import { onMembershipPaid } from '../memberships.service'
@@ -445,6 +447,68 @@ describe('a service that is switched off', () => {
     const again = await setup([...serviceIds])
     expect(again.body.data.services.find((one: { service: string }) => one.service === 'zumba')).toMatchObject({ isOn: true, approvalStatus: 'approved' })
     await book(await person('customer'), id).expect(201)
+  })
+})
+
+describe('joining', () => {
+  const services = ['yoga', 'zumba']
+  /** A partner who sent papers, then filled in a gym with two services while they are checked. */
+  async function joins(hasPapers: boolean) {
+    const who = await person('partner')
+    await db.partnerProfile.create({ data: { accountId: who.id, ownerName: 'New Owner', email: '', addressLine: '1 Road', city: 'Indore', state: 'Madhya Pradesh', pincode: '452001' } })
+    const signup = await db.partnerApplication.create({ data: { accountId: who.id, service: 'fitness', businessName: 'New Gym', offers: ['Yoga'], status: 'pending', submittedAt: new Date() } })
+    if (hasPapers) {
+      const keys = rulesFor(await documentLists(), 'fitness').map(({ key }) => key)
+      await db.partnerDocument.createMany({ data: keys.map((key) => ({ accountId: who.id, key, fileName: `${key}.jpg`, filePath: `test/${key}.jpg` })) })
+    }
+    const made = await call('post', '/partner/venues', who.auth, {
+      name: 'New Gym', ownerName: 'New Owner', phone: '9000000003', addressLine: '1 Road', city: 'Indore', state: 'Madhya Pradesh', pincode: '452001', location: { latitude: 22.72, longitude: 75.86 },
+    }).expect(201)
+    const id = made.body.data.id as string
+    await call('put', `/partner/venues/${id}/setup`, who.auth, { services }).expect(200)
+    const listed = async () => (await call('get', '/admin/venues', admin)).body.data.find((one: { id: string }) => one.id === id)
+    return { id, listed, signup, who }
+  }
+  type Service = { service: string; isOn: boolean; approvalStatus: string }
+
+  it('is one approval for the papers, the gym and all its services, and a service that is added later waits for its own', async () => {
+    const { id, listed, signup, who } = await joins(true)
+    expect(await listed()).toMatchObject({ approvalStatus: 'pending', signup: { id: signup.id, status: 'pending' } })
+    await call('post', `/admin/venues/${id}/services/approve`, admin, { services }).expect(409)
+    await call('post', `/admin/venues/${id}/approve`, admin).expect(200)
+    const open = await listed()
+    expect(open).toMatchObject({ approvalStatus: 'approved', isActive: true, signup: { status: 'approved' } })
+    expect(open.services.map((one: Service) => [one.service, one.approvalStatus])).toEqual([['yoga', 'approved'], ['zumba', 'approved']])
+
+    const flip = (service: string, isOn: boolean) => call('put', `/partner/venues/${id}/services/${service}`, who.auth, { isOn })
+    const stateOf = (answer: { body: { data: { services: Service[] } } }, name: string) => answer.body.data.services.find(({ service }) => service === name)
+    // An approved one is off and on at once. New ones wait, and are approved together.
+    expect(stateOf(await flip('zumba', false).expect(200), 'zumba')).toMatchObject({ isOn: false, approvalStatus: 'approved' })
+    expect(stateOf(await flip('zumba', true).expect(200), 'zumba')).toMatchObject({ isOn: true, approvalStatus: 'approved' })
+    expect(stateOf(await flip('pilates', true).expect(200), 'pilates')).toMatchObject({ isOn: true, approvalStatus: 'pending' })
+    await flip('meditation', true).expect(200)
+    await flip('home_training', true).expect(409)
+    await call('post', `/admin/venues/${id}/services/approve`, admin, { services: ['pilates', 'meditation'] }).expect(200)
+    expect((await listed()).services.every((one: Service) => one.approvalStatus === 'approved')).toBe(true)
+    // Someone else's gym is not theirs to change.
+    await call('put', `/partner/venues/${id}/services/yoga`, owner.auth, { isOn: false }).expect(404)
+  })
+
+  it('refuses while a required paper is missing, and opens nothing', async () => {
+    const { id, listed } = await joins(false)
+    const answer = await call('post', `/admin/venues/${id}/approve`, admin).expect(409)
+    expect(answer.body.code).toBe('DOCUMENTS_MISSING')
+    expect(await listed()).toMatchObject({ approvalStatus: 'pending', signup: { status: 'pending' } })
+  })
+
+  it('sends a rejected service again when it is switched on, and keeps the last one on', async () => {
+    const { id, who } = await joins(true)
+    await call('post', `/admin/venues/${id}/approve`, admin).expect(200)
+    await call('post', `/admin/venues/${id}/services/zumba/answer`, admin, { isApproved: false, reason: 'No certificate' }).expect(200)
+    const flip = (service: string, isOn: boolean) => call('put', `/partner/venues/${id}/services/${service}`, who.auth, { isOn })
+    expect((await flip('yoga', false).expect(409)).body.code).toBe('LAST_SERVICE')
+    const again = await flip('zumba', true).expect(200)
+    expect(again.body.data.services.find(({ service }: Service) => service === 'zumba')).toMatchObject({ isOn: true, approvalStatus: 'pending', rejectionReason: '' })
   })
 })
 

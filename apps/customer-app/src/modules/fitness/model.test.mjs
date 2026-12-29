@@ -138,3 +138,22 @@ test('a membership pays only for the classes its plan names, and always for a gy
   assert.deepEqual(['yoga', 'zumba', 'gym_slot'].map((kind) => covers(member, kind)), [true, false, true])
   assert.deepEqual(['yoga', 'gym_slot'].map((kind) => covers({ ...member, plan: { includesClasses: false } }, kind)), [false, true])
 })
+
+test('the picture of the big card covers it on every phone, unstretched, with the subject beside the words', () => {
+  for (const width of [248, 288, 328, 361, 380, 398, 448, 568, 736, 1000]) {
+    for (const height of [width / m.BANNER_RATIO, 132, 160, 200].filter((one) => one >= width / m.BANNER_RATIO)) {
+      const at = m.bannerPlace(width, height)
+      const name = `${width} x ${height}`
+      assert.ok(Math.abs(at.width / at.height - m.BANNER_RATIO) < 0.001, name)
+      assert.ok(at.left <= 0 && at.left + at.width >= width - 0.01, `${name} sideways`)
+      assert.ok(at.top <= 0.01 && at.top + at.height >= height - 0.01, `${name} up and down`)
+      if (at.left > width - at.width) assert.ok(Math.abs(at.left + 0.57 * at.width - width / 2) < 0.01, `${name} words`)
+    }
+  }
+  const phone = m.bannerPlace(361, 361 / m.BANNER_RATIO)
+  assert.ok(Math.abs(phone.left) < 0.01 && Math.abs(phone.width - 361) < 0.01)
+})
+
+test('a phone shows two cards and four tiles in a row, a wide screen more, and none before its width is known', () => {
+  assert.deepEqual([0, 298, 422, 559, 560, 860].map((width) => [m.columnsFor(width).cards, m.columnsFor(width).tiles]), [[2, 4], [2, 4], [2, 4], [2, 4], [3, 8], [4, 8]])
+})

@@ -322,6 +322,10 @@ export type InvoiceDto = z.infer<typeof invoiceSchema>
 
 export const adminServiceSchema = z.object({ ...venueServiceSchema.shape, venue: z.object({ id: z.uuid(), name: z.string(), ownerName: z.string(), phone: z.string(), city: z.string() }) })
 export type AdminServiceDto = z.infer<typeof adminServiceSchema>
+/** Everything the admin saw waiting at one venue, approved in one go. One that was asked for since is not in it. */
+export const approveServicesSchema = z.object({ services: z.array(z.enum(serviceIds)).min(1, 'Choose at least one service.') })
+/** The switch of one service in "Manage services". */
+export const flipServiceSchema = z.object({ isOn: z.boolean() })
 export const answerServiceSchema = z.object({ isApproved: z.boolean(), reason: text(300).default('') })
   .refine((a) => a.isApproved || a.reason.length >= 3, { path: ['reason'], message: 'Tell the owner why.' })
 export const serviceCommissionSchema = z.object({ commissionBps: z.number().int().min(0).max(10_000).nullable() })

@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
+import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
+import type { LayoutChangeEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeLook } from '../../kit/look'
 import { icons as common, Press } from '../../kit/parts'
@@ -89,6 +91,13 @@ export const letters = {
   time: { fontSize: 14, fontWeight: '600' },
   code: { fontSize: 32, fontWeight: '700', letterSpacing: 8 },
 } as const
+
+/** The width a part of the page really has, whatever the phone. 0 until it is known. Give `onLayout` to that part. */
+export function useWidth() {
+  const [width, setWidth] = useState(0)
+  const onLayout = useCallback((event: LayoutChangeEvent) => setWidth(Math.round(event.nativeEvent.layout.width)), [])
+  return { onLayout, width }
+}
 
 /** Blocks shown while a page of cards loads. */
 export const Skeletons = ({ count = 3, height = 132 }: { count?: number; height?: number }) => (

@@ -98,8 +98,6 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
       { to: '/admin/settings/payment-modes', label: 'Payment Modes', icon: Wallet },
       { to: '/admin/notifications', label: 'Broadcast Notifications', icon: Bell },
       { to: '/admin/settings/cancellation-rules', label: 'Cancellation Rules', icon: RotateCcw },
-      { to: '/admin/settings/push-messages', label: 'Push Messages', icon: Bell },
-      { to: '/admin/settings/notification-templates', label: 'Notification Templates', icon: MessageSquare },
     ],
   },
 ]

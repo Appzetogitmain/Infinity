@@ -28,7 +28,6 @@ import {
   BusinessOverviewPage, CommissionReportPage, CustomerReportPage, DeliveryReportPage, FinanceOverviewPage,
   PaymentsOverviewPage, RestaurantSalesPage, RevenuePage, TaxPage,
 } from './admin/Reports'
-import { NotificationChannelsPage, PushMessagesPage } from './admin/MessageSettings'
 import { NotificationsPage } from './admin/Notifications'
 import { PerformancePage } from './admin/Performance'
 import { ReferralPage } from './admin/Referral'
@@ -83,8 +82,6 @@ export const foodContentPages: [label: string, Content: ComponentType][] = [
 ]
 export const foodSettingsPages: [label: string, Content: ComponentType][] = [
   ['Cancellation Rules', CancellationPage],
-  ['Push Messages', PushMessagesPage],
-  ['Notification Templates', NotificationChannelsPage],
 ]
 
 export const foodAdmin: ModuleAdmin = {

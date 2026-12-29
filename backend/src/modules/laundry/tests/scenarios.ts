@@ -16,7 +16,7 @@ import { balanceOf } from '@/core/payments/wallet'
 import { laundryModule } from '../laundry.module'
 import { onPaid } from '../orders.service'
 import { onPlanPaid } from '../plans.service'
-import { sweepLaundry } from '../sweep'
+import * as sweeper from '../sweep'
 
 /**
  * The acceptance scenarios A to E of the SOP, through the real routes. `laundry.test.ts` runs them on every PC with a stand-in
@@ -105,6 +105,11 @@ async function order(customer: Person, lines: Line[], more: object = {}) {
 }
 const mine = async (who: Person, id: string) => (await call('get', `/orders/${id}`, who.auth).expect(200)).body.data as OrderDto
 const theirs = async (id: string) => (await call('get', at(`/orders/${id}`), owner.auth).expect(200)).body.data as PartnerOrder
+/** The time for complaints is 0 here, and Prisma's clock can be some milliseconds ahead of ours. So wait until "just delivered" is in the past. */
+const sweepLaundry = async () => {
+  await new Promise((done) => setTimeout(done, 100))
+  return sweeper.sweepLaundry()
+}
 const shop = (path: string, body: object = {}) => call('post', at(path), owner.auth, body)
 const pay = (id: string, paise: number) => db.$transaction((tx) => onPaid(tx, id, paise))
 const running = (one: OrderDto, leg: string) => one.tasks.findLast((task) => task.leg === leg && ['open', 'assigned', 'arrived', 'carrying'].includes(task.status))!

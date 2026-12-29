@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 144" width="96" height="144">
+  <!-- Our delivery partner from above, riding up. Drawn for Infinity Food. -->
+  <ellipse cx="51" cy="78" rx="24" ry="54" fill="#0B1220" opacity=".16"/>
+  <rect x="42" y="8" width="12" height="32" rx="6" fill="#111827"/>
+  <path d="M48 12v16" stroke="#4B5563" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="42" y="108" width="12" height="30" rx="6" fill="#111827"/>
+  <path d="M39 30c0-7 4-11 9-11s9 4 9 11l3 26H36z" fill="#9F1239"/>
+  <path d="M43 28c1-4 3-6 5-6s4 2 5 6z" fill="#FFF7D6"/>
+  <path d="M18 43c10-6 20-8 30-8s20 2 30 8" fill="none" stroke="#1F2937" stroke-width="5" stroke-linecap="round"/>
+  <path d="M16 45l9-5M80 45l-9-5" stroke="#111827" stroke-width="7.500" stroke-linecap="round"/>
+  <path d="M27 31l4 8M69 31l-4 8" stroke="#374151" stroke-width="2.400" stroke-linecap="round"/>
+  <ellipse cx="26" cy="29" rx="5.500" ry="3.600" fill="#374151"/><ellipse cx="70" cy="29" rx="5.500" ry="3.600" fill="#374151"/>
+  <path d="M36 78 28 92M60 78l8 14" stroke="#1F2937" stroke-width="12" stroke-linecap="round"/>
+  <path d="M34 66C25 62 21 54 23 45M62 66c9-4 13-12 11-21" fill="none" stroke="#E11D48" stroke-width="10.500" stroke-linecap="round"/>
+  <circle cx="23" cy="44" r="5" fill="#F3C9A5"/><circle cx="73" cy="44" r="5" fill="#F3C9A5"/>
+  <path d="M29 70c0-9 8-13 19-13s19 4 19 13v16H29z" fill="#E11D48"/>
+  <path d="M29 76h38" stroke="#FFE4E6" stroke-width="3"/>
+  <circle cx="48" cy="60" r="15.500" fill="#BE123C"/>
+  <path d="M34.500 54.500C37 47 42 44.500 48 44.500S59 47 61.500 54.500C53 51 43 51 34.500 54.500z" fill="#1F2937"/>
+  <path d="M48 53v21" stroke="#FFF" stroke-width="4" stroke-linecap="round"/>
+  <rect x="25" y="82" width="46" height="42" rx="7" fill="#9F1239"/>
+  <rect x="27" y="83" width="42" height="37" rx="5.500" fill="#FFF"/>
+  <rect x="27" y="83" width="42" height="9" rx="4.500" fill="#E11D48"/>
+  <g fill="none" stroke="#E11D48" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M39 97v5.500a3 3 0 0 0 6 0V97M42 97v18M54 115V97c-3.500 1-4.500 5-4.500 10H54"/>
+  </g>
+  <rect x="42" y="125" width="12" height="4" rx="2" fill="#F87171"/>
+</svg>

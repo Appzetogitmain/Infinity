@@ -19,6 +19,8 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 - Dining: booking a table, the bill and paying it, in the API, the Customer app, the Vendor app and the admin panel. See [the spec](../../modules/M02-food.md#what-is-built). Unit tests pass, and the screens were tried in a browser with stand-in answers. The migrations `20261229100000_food_dining` and `20261229110000_food_dining_requests` are applied to `infinity_dev`. Not yet done: nothing is deployed, `food.int.test.ts` has not run with the new tests, and no bill was paid with Razorpay.
 
+- Customer app: live order tracking on a map, on the branch `feature/M02-food-live-tracking`. Seen in the browser preview with stand-in answers in every state, not on a phone and not with a real rider. It needs the server of the same version; with an older one the map has no rider, road or minutes.
+
 ## Next
 
 - Dining: deploy, then try a booking and a payment on real phones. Tell the restaurant and the customer by push; now both apps ask the server
@@ -36,6 +38,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-29, aman kuril: new tracking page in the Customer app (`Track.tsx`, `TrackMap.tsx`, `tracking.ts`), and `track` in `GET /food/orders/:id` for the customer: the rider's place, the road and the minutes left. A takeaway has its own words there. No migration and no new package. Google gives our server key road routes now; on 25 December it refused them.
 - 2026-12-29, Ankit: the integration test of the reports no longer counts a takeaway as a delivery of the driver.
 - 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**.
 - 2026-12-29, shubhamjamliya: under **Transaction Management** the Payments and Finance & Settlements groups are gone; their six pages are buttons of their own (the two overviews are now "Payments Overview" and "Finance Overview").
@@ -55,5 +58,3 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved, with the tip on top; until then Food's own. The page **Delivery Fee Management > Delivery Men** is gone.
 - 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact left the Food content pages (`/food/admin/content/business-setup` and `brand` are gone): they are shared now.
 - 2026-12-29, Ankit: repaired the integration tests of Food, which failed on GitHub since the 28th: they use the shared wallet (`/wallet`, `/admin/wallets`) now, and skip the request limit.
-- 2026-12-28, shubhamjamliya: customers can pay a Food order from their wallet (`paymentMethod: "wallet"`). The money is taken when the order is placed and goes back to the wallet if it is cancelled. The cash limit does not apply to it.
-- 2026-12-28, ajaypanchal761: Dining tried on a phone with the local API on `infinity_dev`: booking, bill, paying online (Razorpay test mode), paying at the restaurant, rating, and the commission and settlement. Paying from the wallet on a phone is not tried yet.

@@ -82,6 +82,11 @@ const confirmed = async (change?: object) => {
   return id
 }
 const checkIn = { isRightPet: true, isVaccinationChecked: true }
+/** The owner comes to the clinic half an hour before the agreed time. */
+const arrive = (id: string, body: object) => {
+  Object.assign(table('petBooking').find(({ orderId }) => orderId === id)!, { startsAt: plusMinutes(new Date(), 30) })
+  return partner(id, 'check-in', body)
+}
 const booking = async (id: string) => bookingSchema.parse((await call('asha', 'get', `/bookings/${id}`)).data)
 const payOnline = (id: string, paise: number) => db.$transaction((tx) => onBookingPaid(tx, id, paise))
 /** Moves a booking or walk to another time, as if the days had passed. */
@@ -178,8 +183,8 @@ describe('a visit', () => {
   it('goes from the check-in to the bill, the vaccine and the review', async () => {
     const id = await confirmed()
     expect((await partner(id, 'start')).status).toBe(409)
-    expect((await partner(id, 'check-in', { ...checkIn, isRightPet: false })).status).toBe(422)
-    expect((await partner(id, 'check-in', { ...checkIn, weightGrams: 30_000 })).status).toBe(200)
+    expect((await arrive(id, { ...checkIn, isRightPet: false })).status).toBe(422)
+    expect((await arrive(id, { ...checkIn, weightGrams: 30_000 })).status).toBe(200)
     expect(table('petProfile')[0]).toMatchObject({ weightGrams: 30_000 })
     await partner(id, 'start')
 
@@ -219,7 +224,7 @@ describe('a visit', () => {
     const id = await confirmed()
     expect(await payOnline(id, 50_000)).toBe(true)
     expect(await payOnline(id, 50_000)).toBe(false)
-    await partner(id, 'check-in', checkIn)
+    await arrive(id, checkIn)
     await partner(id, 'start')
     expect((await partner(id, 'finish', { discountPaise: 90_000 })).fields).toEqual(['discountPaise'])
     expect((await partner(id, 'finish', { discountPaise: 20_000 })).status).toBe(200)
@@ -237,7 +242,7 @@ describe('a visit', () => {
   it('keeps the visit fee when the pet is refused or the owner cancels late, and gives all back when the partner cancels', async () => {
     const refused = await confirmed()
     await payOnline(refused, 50_000)
-    await partner(refused, 'check-in', checkIn)
+    await arrive(refused, checkIn)
     expect((await partner(refused, 'refuse', { reason: 'aggression', note: 'Bites' })).status).toBe(200)
     expect(await booking(refused)).toMatchObject({ status: 'refused', refusalReason: 'aggression', refundPaise: 30_000 })
 
@@ -253,6 +258,15 @@ describe('a visit', () => {
     expect((await partner(theirs, 'cancel', { reason: 'The vet is ill' })).data).toMatchObject({ status: 'cancelled', refundPaise: 50_000 })
   })
 
+  it('begins at most an hour before its time', async () => {
+    const id = await confirmed()
+    expect((await partner(id, 'check-in', checkIn)).code).toBe('TOO_EARLY')
+    setTime('petBooking', { startsAt: plusMinutes(new Date(), 61) })
+    expect((await partner(id, 'check-in', checkIn)).code).toBe('TOO_EARLY')
+    setTime('petBooking', { startsAt: plusMinutes(new Date(), 59) })
+    expect((await partner(id, 'check-in', checkIn)).data.status).toBe('checked_in')
+  })
+
   it('is a no-show only after its time', async () => {
     const id = await confirmed()
     expect((await partner(id, 'no-show')).code).toBe('TOO_EARLY')
@@ -263,8 +277,8 @@ describe('a visit', () => {
   it('of a groomer needs the skin check, and a groomer writes no prescription', async () => {
     setTime('petService', { serviceType: 'bathing' })
     const id = await confirmed()
-    expect((await partner(id, 'check-in', checkIn)).fields).toEqual(['skinCheck'])
-    await partner(id, 'check-in', { ...checkIn, skinCheck: 'Clean' })
+    expect((await arrive(id, checkIn)).fields).toEqual(['skinCheck'])
+    await arrive(id, { ...checkIn, skinCheck: 'Clean' })
     await partner(id, 'start')
     expect((await partner(id, 'finish', { prescription: 'Pills' })).fields).toEqual(['prescription'])
   })
@@ -290,6 +304,7 @@ describe('a walk', () => {
     call(who, 'post', '/walks', { petIds: [dog], minutes: 30, startsAt: startsAt(), address: home, expectedTotalPaise: 20_000, ...change })
   const mine = async (id: string) => walkSchema.parse((await call('asha', 'get', `/walks/${id}`)).data)
   const act = (id: string, step: string, body?: object) => call('walker', 'post', `/partner/providers/${walker}/walks/${id}/${step}`, body)
+  const soon = () => setTime('petWalk', { startsAt: plusMinutes(new Date(), 30) })
   const offers = async () => walkOfferSchema.array().parse((await call('walker', 'get', `/partner/providers/${walker}/walk-offers`)).data)
   beforeEach(async () => {
     const walkPrices = { 30: { pricePaise: 20_000, extraPetPaise: 5_000 } }
@@ -298,6 +313,7 @@ describe('a walk', () => {
   const going = async () => {
     const { id } = (await ask()).data
     await act(id, 'accept')
+    soon()
     await act(id, 'receive', { code: (await mine(id)).startCode, photo, isLeashChecked: true })
     expect((await act(id, 'start')).data.status).toBe('in_progress')
     return id as string
@@ -316,6 +332,9 @@ describe('a walk', () => {
     expect(await offers()).toEqual([])
     const code = (await mine(id)).startCode!
     const wrong = code === '0000' ? '1111' : '0000'
+    // Two hours before the walk not even the right code opens it.
+    expect((await act(id, 'receive', { code, photo, isLeashChecked: true })).code).toBe('TOO_EARLY')
+    soon()
     expect((await act(id, 'receive', { code: wrong, photo, isLeashChecked: true })).fields).toEqual(['code'])
     expect((await call('asha', 'get', `/walks/${id}/live`)).code).toBe('NOT_LIVE')
     expect((await act(id, 'receive', { code, photo, isLeashChecked: true })).status).toBe(200)
@@ -347,6 +366,7 @@ describe('a walk', () => {
     const { id } = (await ask()).data
     await act(id, 'accept')
     setTime('petWalk', { startCode: 'none' })
+    soon()
     for (let i = 0; i < 5; i++) await act(id, 'receive', { code: '0000', photo, isLeashChecked: true })
     expect((await mine(id)).startCode).toMatch(/^\d{4}$/)
   })
@@ -401,7 +421,7 @@ describe('messages to the phone of the customer', () => {
   it('tell each step of a visit, but not what the customer did', async () => {
     const id = await confirmed()
     expect(lastBody()).toMatch(/am\.$/)
-    await partner(id, 'check-in', checkIn)
+    await arrive(id, checkIn)
     await partner(id, 'start')
     await partner(id, 'extras', { name: 'Bandage', amountPaise: 7_000 })
     await partner(id, 'finish', { visitNote: 'Healthy dog' })

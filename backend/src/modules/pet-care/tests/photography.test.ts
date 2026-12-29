@@ -349,6 +349,9 @@ describe('the session', () => {
   it('gives a new code after five wrong ones', async () => {
     const id = await booked()
     expect((await start(id)).code).toBe('TOO_EARLY')
+    // The right day is not enough: it opens an hour before the session.
+    clock(day, '08:00')
+    expect((await start(id)).code).toBe('TOO_EARLY')
     clock(day, '11:00')
     const { startCode } = await shoot(id)
     const wrong = startCode === '1111' ? '2222' : '1111'

@@ -67,6 +67,13 @@ afterEach(() => void vi.useRealTimers())
 
 const vaccinate = (validUntil: string) =>
   call('asha', 'post', `/pets/${dog}/health`, { kind: 'vaccination', title: 'Rabies', vaccine: 'rabies', happenedOn: '2026-01-10', validUntil })
+const setCount = (count: number) => table('petSpace').forEach((row) => Object.assign(row, { count }))
+/** Another customer with a dog of the same kind. */
+const rival = async () => {
+  const { id } = (await call('ravi', 'post', '/pets', { name: 'Max', species: 'dog', size: 'large', temperament: 'calm' })).data
+  await call('ravi', 'post', `/pets/${id}/health`, { kind: 'vaccination', title: 'Rabies', vaccine: 'rabies', happenedOn: '2026-01-10', validUntil: addDays(start, 100) })
+  return id as string
+}
 const friend = { name: 'Neha', phone: '9000000009', isBackup: true, mayCollect: true }
 const ask = (nights = 3, change: object = {}, who = 'asha', key?: string) =>
   call(who, 'post', `/providers/${host}/stays`, {
@@ -159,11 +166,23 @@ describe('asking for a stay', () => {
   })
 
   it('never sells a night twice, also when two ask at the same moment', async () => {
-    const answers = await Promise.all([ask(), ask()])
+    const max = await rival()
+    const answers = await Promise.all([ask(), ask(3, { petId: max }, 'ravi')])
     expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
     expect(table('petStay')).toHaveLength(1)
-    expect((await ask(4, { firstDay: addDays(start, 2), expectedTotalPaise: 100_000 })).code).toBe('NOT_FREE')
+    expect((await ask(4, { petId: max, firstDay: addDays(start, 2), expectedTotalPaise: 100_000 }, 'ravi')).code).toBe('NOT_FREE')
+    expect((await ask(4, { petId: max, firstDay: addDays(start, 3), expectedTotalPaise: 50_000 }, 'ravi')).status).toBe(201)
+  })
+
+  it('keeps a pet in one place at a time', async () => {
+    setCount(5)
+    const { id } = (await ask()).data
+    expect((await ask()).code).toBe('PET_BUSY')
+    expect((await ask(4, { firstDay: addDays(start, 2), expectedTotalPaise: 100_000 })).code).toBe('PET_BUSY')
+    // The next stay may begin on the day of the pickup.
     expect((await ask(4, { firstDay: addDays(start, 3), expectedTotalPaise: 50_000 })).status).toBe(201)
+    await call('asha', 'post', `/stays/${id}/cancel`, { reason: 'Other plans' })
+    expect((await ask()).status).toBe(201)
   })
 
   it('is made once when the phone sends it twice', async () => {
@@ -376,7 +395,7 @@ describe('daycare', () => {
       kind: 'daycare', name: 'Play room', species: ['dog'], sizes: ['large'], count: 1, pricePaise: 40_000,
     })).data).id
   })
-  const day = (on: string, change: object = {}) => ask(0, { spaceId: room, firstDay: on, lastDay: on, expectedTotalPaise: 40_000, ...change })
+  const day = (on: string, change: object = {}, who = 'asha') => ask(0, { spaceId: room, firstDay: on, lastDay: on, expectedTotalPaise: 40_000, ...change }, who)
   const here = async (on: string) => {
     const { id } = staySchema.parse((await day(on)).data)
     await partner(id, 'accept')
@@ -432,7 +451,9 @@ describe('daycare', () => {
 
   it('counts places by the day and keeps the two kinds apart', async () => {
     await day(start)
-    expect((await day(start)).code).toBe('NOT_FREE')
+    expect((await day(start)).code).toBe('PET_BUSY')
+    expect((await ask()).code).toBe('PET_BUSY')
+    expect((await day(start, { petId: await rival() }, 'ravi')).code).toBe('NOT_FREE')
     expect(await search(start)).toEqual([])
     expect(await search(addDays(start, 1))).toHaveLength(1)
     const calendar = calendarSchema.parse((await call('host', 'get', `/partner/providers/${host}/calendar?from=${start}`)).data)

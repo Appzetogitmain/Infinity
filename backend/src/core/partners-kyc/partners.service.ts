@@ -34,6 +34,7 @@ import {
   formatOfPath,
   isLocked,
   missingPapers,
+  uncheckedPapers,
   offersOf,
   partsOf,
   storedPath,
@@ -308,8 +309,11 @@ export async function decideDocument(id: string, staffId: string, answer: Decisi
   return toDocumentDto(paper)
 }
 
-/** Approves a service with its papers, or sends it back with a reason. */
-export async function decideApplication(id: string, staffId: string, answer: Decision) {
+/**
+ * Approves a service, or sends it back with a reason. Papers that still wait are approved with it, unless
+ * `papersFirst` is set: then each paper needs its own answer before. The admin panel sets it.
+ */
+export async function decideApplication(id: string, staffId: string, answer: Decision, { papersFirst = false } = {}) {
   const application = await findApplication(id)
   const service = application.service as PartnerService
   const reviewed = { reviewedBy: staffId, reviewedAt: new Date() }
@@ -327,6 +331,10 @@ export async function decideApplication(id: string, staffId: string, answer: Dec
     const missing = Object.values(missingPapers(lists, service, papers, new Date()))
     if (missing.length) {
       throw ApiError.conflict(`${serviceNames[service]} cannot be approved yet. ${missing.join(' ')}`, 'DOCUMENTS_MISSING')
+    }
+    const unchecked = papersFirst ? uncheckedPapers(lists, service, papers) : []
+    if (unchecked.length) {
+      throw ApiError.conflict(`Look at each paper and approve it first: ${unchecked.join(', ')}.`, 'DOCUMENTS_NOT_CHECKED')
     }
     const keys = rulesFor(lists, service).map(({ key }) => key)
     await db.$transaction([

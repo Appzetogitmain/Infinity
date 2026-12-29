@@ -7,9 +7,12 @@ One list for each later feature. The [spec](M08-pet-care.md) says what each one 
 - Without the Pet Care migrations in the database every page shows an error. See the [context file](../context/modules/M08-pet-care.md).
 - Log in with the test phones of [DATABASE.md](../DATABASE.md): one in the Customer app, one in the Vendor app. Never use real people.
 - The live site uses the same database. Mark what you make as a test, and switch test partners off afterwards.
-- A new partner is approved twice. First the sign-up that all modules share: Vendor app, details, Pet Care, papers. Admin: Pet Care, "Vendor App Sign-ups" and "Vendor App Documents". Then the Vendor app opens Pet Care: choose the works, send the papers for them. Admin: Pet Care, "Partner Approvals".
+- A new partner is approved twice. First the sign-up that all modules share: Vendor app, details, Pet Care, papers. Admin: Pet Care, "Vendor App Sign-ups": look at each document and approve it, and only then "Approve partner" can be pressed. Then the Vendor app opens Pet Care: the works of the sign-up are chosen already, send the papers for them. Admin: Pet Care, "Partner Approvals".
 - Pickup and drop, or customer and partner, have to be at different places: a trip needs at least 100 m.
-- In the admin panel, Prices & Rules: set the walk prices and the transport prices. They are 0, so nothing is offered until then.
+- In the admin panel, Prices & Rules: set the walk prices and the transport prices. Without a price nothing is offered.
+
+- Work begins at most 60 minutes before its time. To try a whole visit at once, book a time in the next hour.
+- For a second boarding or daycare booking on the same days use a second pet.
 
 ## Looking around and the start of a partner
 

@@ -46,12 +46,16 @@ async function openTunnel({ DB_TUNNEL, DB_TUNNEL_KEY, DB_TUNNEL_HOST_KEY, DATABA
   const targetHost = target.hostname
   const targetPort = Number(target.port || 5432)
 
-  /** @type {Promise<import('ssh2').Client> | undefined} */
-  let connection
-  const connect = () =>
-    (connection ??= new Promise((resolve, reject) => {
+  // The database connections take turns on a few SSH connections. On a single one small answers wait for
+  // each other: five questions at once then took about 105 ms each instead of 38.
+  const LINES = 3
+  /** @type {(Promise<import('ssh2').Client> | undefined)[]} */
+  const lines = []
+  let turn = 0
+  const connect = (line = turn++ % LINES) =>
+    (lines[line] ??= new Promise((resolve, reject) => {
       const client = new ssh2.Client()
-      const forget = () => (connection = undefined)
+      const forget = () => (lines[line] = undefined)
       client
         .on('ready', () => {
           // Sends small packets at once. Without this every query waits for the answer to the packet before it.
@@ -76,14 +80,15 @@ async function openTunnel({ DB_TUNNEL, DB_TUNNEL_KEY, DB_TUNNEL_HOST_KEY, DATABA
           hostVerifier: (key) =>
             createHash('sha256').update(key).digest('base64').replace(/=+$/, '') ===
             DB_TUNNEL_HOST_KEY.replace(/^SHA256:/, ''),
-          keepaliveInterval: 15_000,
+          // A dead line is given up after about 15 seconds. The next question opens a new one.
+          keepaliveInterval: 5_000,
           readyTimeout: 15_000,
         })
     }))
 
   await connect()
 
-  // Every database connection reuses the SSH connection, or opens a new one if it dropped.
+  // Every database connection reuses an SSH connection, or opens a new one if it dropped.
   const local = createServer({ noDelay: true }, (socket) => {
     socket.on('error', () => socket.destroy())
     connect().then(

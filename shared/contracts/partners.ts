@@ -37,7 +37,7 @@ export const serviceOffers: Partial<Record<PartnerService, readonly string[]>> =
   repairs: ['Mobile', 'Laptop and computer', 'Television', 'Refrigerator', 'Washing machine', 'AC', 'Electrical', 'Plumbing', 'Vehicle', 'Furniture', 'Industrial', 'Annual maintenance'],
   healthcare: ['Doctor', 'Hospital', 'Clinic', 'Home healthcare', 'Physiotherapy', 'Dental care', 'Eye care', 'Elderly care', 'Counselling', 'Health check-ups', 'Ambulance'],
   fitness: ['Gym', 'Personal training', 'Yoga', 'Zumba', 'Swimming', 'Sports coaching', 'Fitness classes', 'Nutrition', 'Sports ground', 'Equipment'],
-  'pet-care': ['Veterinary', 'Grooming', 'Boarding', 'Daycare', 'Walking', 'Training', 'Food and accessories', 'Adoption', 'Pet transport', 'Livestock'],
+  'pet-care': ['Veterinary', 'Grooming', 'Boarding', 'Daycare', 'Walking', 'Training', 'Food and accessories', 'Adoption', 'Pet transport', 'Livestock', 'Pet sitting', 'Pet photography', 'Insurance'],
   warehousing: ['Storage', 'Fulfilment', 'Dark store', 'Cold storage', 'Packaging', 'Returns', 'Distribution', 'Warehouse rental', 'Transport'],
   b2b: ['Grocery wholesale', 'FMCG', 'Restaurant supply', 'Office supplies', 'Industrial supplies', 'Construction materials', 'Medical supplies', 'Packaging', 'Electronics', 'Agriculture'],
   beauty: ['Hair', 'Skin care', 'Makeup', 'Salon', 'Spa', 'Nail care', 'Grooming', 'Bridal', 'At home', 'Beauty products', 'Beauty academy'],

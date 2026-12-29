@@ -67,7 +67,7 @@ export const adminPartnerRoutes = Router()
   .get('/applications/:id', send((req, res) => partners.viewApplication(idOf(req), staff(res))))
   .post(
     '/applications/:id/decision',
-    send((req, res) => partners.decideApplication(idOf(req), staff(res), parse(decisionSchema, req.body)))
+    send((req, res) => partners.decideApplication(idOf(req), staff(res), parse(decisionSchema, req.body), { papersFirst: true }))
   )
   .get('/documents/:id/file', sendFile((req, res) => partners.viewFile(idOf(req), staff(res))))
   .post(

@@ -7,7 +7,7 @@ import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
 import { metersBetween, type Point } from '@/core/location/geo'
 import { ApiError } from '@/utils/ApiError'
-import { plusMinutes } from './days'
+import { isTooEarly, plusMinutes } from './days'
 import { emergency } from './discover.service'
 import { report } from './incidents.service'
 import { heldOf } from './money'
@@ -133,7 +133,7 @@ export async function arrive(providerId: string, id: string, location: Point) {
     const spot = isPickup ? pickupOf(row) : { latitude: row.dropLatitude, longitude: row.dropLongitude }
     if (metersBetween(location, spot) > NEAR_METERS) throw conflict(`You are not at the ${isPickup ? 'pickup' : 'drop'} yet.`, 'NOT_THERE')
     const now = new Date()
-    if (isPickup && now < plusMinutes(row.startsAt, -60)) throw conflict('It is too early. Come at the time that was agreed.', 'TOO_EARLY')
+    if (isPickup && isTooEarly(row.startsAt, now)) throw conflict('It is too early. Come at the time that was agreed.', 'TOO_EARLY')
     // Tapped again: it was told already.
     if (!(isPickup ? row.pickupArrivedAt : row.dropArrivedAt)) place = isPickup ? 'pickup' : 'drop'
     return isPickup ? { pickupArrivedAt: row.pickupArrivedAt ?? now } : { dropArrivedAt: row.dropArrivedAt ?? now }

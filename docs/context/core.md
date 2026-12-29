@@ -40,6 +40,8 @@
 
 ## Log
 
+- 2026-12-29, pet care testing: a database transaction may take 20 seconds instead of 5 (`src/config/database.ts`), because slow internet on a PC ended some of them halfway. On the server they are far shorter.
+- 2026-12-29, pet care testing: approving a sign-up in the admin panel needs an answer to every paper first (`papersFirst` in `decideApplication`, code `DOCUMENTS_NOT_CHECKED`), for every service. The one approval of Fitness is unchanged: it calls the function without it. Needs the head's look. The integration test was changed too and runs on GitHub.
 - 2026-12-28, shubhamjamliya: one wallet for all services: Food can be paid from it (refunded to it on cancel), and admins have a list of all customer wallets (`GET /admin/wallets`). Core and shared changes need the head's review; not deployed.
 - 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.
 - 2026-12-28, shubhamjamliya (approved by them; **needs the head's review**): admins can hide a module from customers (`GET`/`PATCH /admin/modules`, Owners only to change; public `GET /modules` lists what the apps show). It is saved as a `shown:<module>` row of `module_settings`, so no migration. The developer's switch still turns the module's API off; the admin's does not.

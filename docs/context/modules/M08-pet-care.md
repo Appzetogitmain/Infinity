@@ -31,8 +31,7 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 ## Next
 
-- Run the five migrations with the next deploy, after a backup, then follow [the test guide](../../modules/M08-pet-care-testing.md) with the real database, on phones, with an online payment, a walk and a trip outdoors
-- An admin sets the prices of walks and of transport. They are 0, so neither is offered until then
+- Follow [the test guide](../../modules/M08-pet-care-testing.md) on phones, with an online payment, a walk and a trip outdoors. In a browser all 13 kinds of work were tried with the real database
 - Try the push messages on a phone. They need the Firebase file of the Customer app (`google-services.json`, in Git since 2026-12-28) and the Firebase service account in the developer panel. Without them nothing is sent, and nothing else changes
 - Reminders before a visit, a vaccination or an adoption follow-up. Only steps are told today
 - Photos and tracking for the Vendor app on iOS
@@ -41,13 +40,13 @@ Owner: Dev 2 · Folder: `pet-care` · [Spec](../../modules/M08-pet-care.md)
 
 ## Blocked
 
-- **The migrations `20261229090000_pet_care`, `20261230090000_pet_stays`, `20261231090000_pet_daycare`, `20270101090000_pet_packs` and `20270102090000_pet_care_rest` have not run on any live or development database.** The pet care developer reports that Ankit agreed to all of Pet Care on 2026-12-28. They only add tables and columns. `deploy.sh` makes a backup and then runs waiting migrations. Without the tables every Pet Care page shows an error
 - The head should still look at the shared files: three relation lines in `core.prisma`, `backend/src/jobs/index.ts`, the files that register the module, and the Android part of the Vendor app
 - SMS with own words is missing in core. A vet has to confirm the needed vaccinations
 - An insurance contact shows as ₹0 in the push to the partner, and notes of a farm vet that were not sent are lost when the login ends (`storage.clear()`). Both are in shared code
 
 ## Log
 
+- 2026-12-29, pet care testing: tried all 13 kinds of work in a browser with `infinity_dev`, from the sign-up to the refund, and fixed what was found. A shelter's corrected words are saved now. Shelters write the coat. The sign-up also offers pet sitting, photography and insurance, and Pet Care opens with those works chosen. An approved partner with missing papers is no longer told that it cannot be approved. A pet cannot have two stays on one day. Work begins at most 60 minutes before its time. No table changed. Photo sessions and farm visits were checked for the last rule only by unit tests. Rows named "TEST" stay in the database; the balance added to the test customer is still to be taken off.
 - 2026-12-28, pet care developer: added demo data for Indore to `infinity_dev`, so to the live site too: 32 partners across all works, 13 shop products, and prices for walks and trips in Prices & Rules. The script is `backend/src/scripts/seed-pet-care.ts`; it only adds, and can be run again. All names end in "(Demo)" and belong to the test phone of the Vendor app. No clinic has an emergency phone, on purpose, so the emergency page stays empty. The shelter has no animals yet, because their photos must be uploaded to the server.
 - 2026-12-28, pet care developer: new look of the Customer app, no pet needed to look around, and a shorter start for partners. `petId` is now optional in the searches of stays, shop products and photographers. No table changed. Most pictures are cut out of the design, and the pet care developer confirmed they may be used (`images/CREDITS.md`).
 - 2026-12-28, pet care developer: customers get a push at each important step. No table, contract, app or core file changed. A new status needs its words in `notices.ts`; a test fails when the end of an order has none.

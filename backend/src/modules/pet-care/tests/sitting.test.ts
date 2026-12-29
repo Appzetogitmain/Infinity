@@ -38,7 +38,8 @@ const days = [first, addDays(first, 1), addDays(first, 2)]
 const clock = (day: string, time: string) => vi.setSystemTime(momentOf(day, time))
 const place = { latitude: 22.72, longitude: 75.86 }
 const address = { label: 'Home', line: 'Flat 7, Palm Tower', landmark: '', city: 'Indore', pincode: '452001', location: place }
-const SECRET = 'Gate 4711 then flat 88'
+// The "#" is in no id and no encrypted text, so a random one never looks like the code.
+const SECRET = 'Gate #4711 then flat 88'
 const sitters: Record<string, string> = {}
 let dog: string, service: string
 const accounts: Record<string, string> = {}
@@ -208,10 +209,10 @@ describe('who sees what', () => {
     ])
     for (const answer of answers) {
       expect(answer.status).toBe(200)
-      expect(answer.text).not.toContain('4711')
+      expect(answer.text).not.toContain('#4711')
     }
     expect(answers[3]!.text).not.toContain('Half a tablet')
-    expect(table('petSitting')[0]!.accessSecret).not.toContain('4711')
+    expect(table('petSitting')[0]!.accessSecret).not.toContain('#4711')
     expect(table('petSitting')[0]!.medicine).not.toContain('tablet')
   })
   it('is not found for anyone else', async () => {
@@ -239,7 +240,7 @@ describe('PRD: the door code is hidden before and after the allowed time', () =>
     const { accessLog } = await read(id)
     expect(accessLog).toMatchObject([{ sitter: 'mira', visitFrom: momentOf(first, '09:00').toISOString() }])
     expect(table('auditLog').filter(({ action }) => action === 'pet-care.sitting.access')).toHaveLength(1)
-    expect(JSON.stringify(table('auditLog'))).not.toContain('4711')
+    expect(JSON.stringify(table('auditLog'))).not.toContain('#4711')
   })
   it('hides it once the visit is finished, before payment and after a cancellation', async () => {
     const unpaid = await accepted()
@@ -492,7 +493,7 @@ describe('PRD: a replacement sitter cannot see access before approval', () => {
     expect(offer).toMatchObject({ status: 'asked', area: 'Indore 452001', tasks: 2, earnPaise: 54_000 })
     expect(offer!.visits).toHaveLength(2)
     const raw = (await call('noor', 'get', `/partner/providers/${sitters.noor}/sitting-offers`)).text
-    for (const hidden of ['Palm Tower', '4711', 'nap', 'Kitchen', 'Neha', 'asha', 'Bruno', 'Feed']) expect(raw).not.toContain(hidden)
+    for (const hidden of ['Palm Tower', '#4711', 'nap', 'Kitchen', 'Neha', 'asha', 'Bruno', 'Feed']) expect(raw).not.toContain(hidden)
 
     const replacementId = (await read(id)).replacement!.id
     expect((await owner(id, `replacements/${replacementId}`, { approve: true })).code).toBe('NOT_FREE')

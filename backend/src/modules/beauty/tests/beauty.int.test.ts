@@ -132,6 +132,28 @@ describe('Beauty visits', () => {
     expect((await slots()).map(({ startAt }) => startAt)).toContain(first!.startAt)
   })
 
+  it('shows the owner a new booking once it is made, and nobody else', async () => {
+    const before = new Date(Date.now() - 1000).toISOString()
+    const incoming = async (auth: Auth, since = before) =>
+      (await call('get', `/partner/incoming?since=${since}`, auth).expect(200)).body.data.map(({ id }: { id: string }) => id)
+    const [first] = await slots()
+    const { id } = (await book(customer, first!.startAt).expect(201)).body.data
+    expect(await incoming(owner)).toEqual([id])
+    expect(await incoming(owner, new Date(Date.now() + 60_000).toISOString())).toEqual([])
+    expect(await incoming(await login('partner'))).toEqual([])
+    await call('get', `/partner/incoming?since=${before}`, customer).expect(403)
+
+    // A salon that answers itself is asked, however old the booking is.
+    await call('patch', `/partner/salons/${salonId}`, owner, { autoConfirm: false }).expect(200)
+    const asked = (await book(customer, (await slots()).at(-1)!.startAt).expect(201)).body.data
+    expect(asked.status).toBe('requested')
+    expect(await incoming(owner, new Date(Date.now() + 60_000).toISOString())).toEqual([asked.id])
+    await call('post', `/partner/salons/${salonId}/visits/${asked.id}/status`, owner, { to: 'declined', reason: 'Fully booked' }).expect(200)
+    await call('post', `/appointments/${id}/cancel`, customer, {}).expect(200)
+    await call('patch', `/partner/salons/${salonId}`, owner, { autoConfirm: true }).expect(200)
+    expect(await incoming(owner)).toEqual([])
+  })
+
   it('answers a repeated booking with the first visit, and refuses an old price', async () => {
     const [first] = await slots()
     const key = randomUUID()

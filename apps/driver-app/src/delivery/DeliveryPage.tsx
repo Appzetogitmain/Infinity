@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StreetMap } from '../StreetMap'
 import type { Marker } from '../StreetMap'
 import { rupees } from '../format'
+import { JourneyPage } from '../modules/laundry/JourneyPage'
 import { icons } from '../modules/mobility/icons'
 import {
   Chip,
@@ -49,21 +50,23 @@ const releaseReasons = [
   'I cannot come',
 ]
 
-/** The delivery of now: where to go, what to do next, and whom to call. */
-export function DeliveryPage({
-  delivery,
-  deliveries,
-  place,
-  onOpen,
-  onSafety,
-}: {
+export type DeliveryPageProps = {
   delivery: Delivery
   deliveries: Deliveries
   /** Where the driver is, and the picture of their vehicle. */
   place: Spot | undefined
   onOpen: (route: DeliveryRoute) => void
   onSafety: () => void
-}) {
+}
+
+/** The delivery of now. Laundry has its own page: bags with labels, two kinds of journeys and a shop that scans. */
+export function DeliveryPage(props: DeliveryPageProps) {
+  const { task } = props.delivery
+  return task ? <JourneyPage {...props} task={task} /> : <StoreDelivery {...props} />
+}
+
+/** Where to go, what to do next, and whom to call. */
+function StoreDelivery({ delivery, deliveries, place, onOpen, onSafety }: DeliveryPageProps) {
   const insets = useSafeAreaInsets()
   const { title, body } = describe(delivery)
   const { label, store } = names[delivery.business]

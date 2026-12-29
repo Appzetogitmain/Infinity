@@ -1,14 +1,16 @@
 import type { BeautyDeliveryDto } from '@shared/contracts/beauty/delivery'
 import type { FoodOrderDto } from '@shared/contracts/food'
 import type { GroceryOrderDto } from '@shared/contracts/grocery'
+import type { LaundryTaskDto } from '@shared/contracts/laundry/driver'
 
-/** A delivery of Food, Grocery or Beauty, and what the driver reads and does with it. No screens here. */
-export type Business = 'food' | 'grocery' | 'beauty'
-export const businesses: Business[] = ['food', 'grocery', 'beauty']
+/** A delivery of Food, Grocery, Beauty or Laundry, and what the driver reads and does with it. No screens here. */
+export type Business = 'food' | 'grocery' | 'beauty' | 'laundry'
+export const businesses: Business[] = ['food', 'grocery', 'beauty', 'laundry']
 export const names: Record<Business, { label: string; store: string }> = {
   beauty: { label: 'Beauty', store: 'salon' },
   food: { label: 'Food', store: 'restaurant' },
   grocery: { label: 'Grocery', store: 'store' },
+  laundry: { label: 'Laundry', store: 'shop' },
 }
 
 export type Spot = { latitude: number; longitude: number }
@@ -45,6 +47,8 @@ export type Delivery = {
   askedAt: string
   createdAt: string
   events: { status: string; reason: string | null; at: string }[]
+  /** Only of Laundry: a collection or a return, with its bags and its own steps. */
+  task?: LaundryTaskDto
 }
 
 type AnyOrder = FoodOrderDto | GroceryOrderDto
@@ -129,6 +133,108 @@ export const fromBeauty = (order: BeautyDeliveryDto): Delivery => ({
   totalPaise: order.totalPaise,
 })
 
+/** The words of the other businesses for where a journey is, so lists and sums treat it the same. */
+const laundryStatus: Record<LaundryTaskDto['status'], string> = {
+  arrived: 'reached_pickup',
+  assigned: 'ready_for_pickup',
+  cancelled: 'cancelled',
+  carrying: 'picked_up',
+  done: 'delivered',
+  failed: 'cancelled',
+  open: 'ready_for_pickup',
+}
+
+/** A collection goes from the customer to the shop, and a return from the shop to the customer. */
+export function fromLaundry(task: LaundryTaskDto): Delivery {
+  const home = {
+    address: addressOf(task.address),
+    location: task.address.location,
+    // Before the journey is ours the server tells neither the name nor the number.
+    name: task.customer.name || 'Customer',
+    phone: task.customer.phone,
+  }
+  const [from, to] = task.leg === 'pickup' ? [home, task.shop] : [task.shop, home]
+  const status = laundryStatus[task.status]
+  return {
+    askedAt: task.askedAt,
+    business: 'laundry',
+    createdAt: task.createdAt,
+    customer: { name: to.name, phone: to.phone || null },
+    distanceKm: task.distanceKm,
+    drop: to.location,
+    dropAddress: to.address,
+    events: task.doneAt ? [{ at: task.doneAt, reason: task.failReason || null, status }] : [],
+    id: task.id,
+    items: [
+      {
+        detail: task.bagCodes.join(', '),
+        name: task.isUnprocessed ? 'Laundry bags, not cleaned' : 'Laundry bags',
+        quantity: task.bags,
+      },
+    ],
+    key: `laundry:${task.id}`,
+    note: task.note,
+    number: task.number,
+    payPaise: task.payPaise,
+    paymentMethod: task.cashPaise ? 'cash' : 'online',
+    paymentStatus: task.cashPaise && task.status !== 'done' ? 'due' : 'paid',
+    status,
+    store: { address: from.address, location: from.location, name: from.name, phone: from.phone ?? '' },
+    task,
+    tipPaise: 0,
+    // Only the cash to take. A rider never needs the price of the cleaning.
+    totalPaise: task.cashPaise,
+  }
+}
+
+type Journey = Pick<LaundryTaskDto, 'leg' | 'status' | 'failReason'>
+/** What the captain does next. "wait": the shop scans the bags, and the page follows by itself. */
+export function laundryStep({ leg, status, failReason }: Journey): 'arrive' | 'collect' | 'wait' | 'hand-over' | null {
+  if (status === 'assigned') return 'arrive'
+  if (status === 'arrived') return leg === 'pickup' ? 'collect' : 'wait'
+  if (status === 'carrying') return leg === 'pickup' || failReason ? 'wait' : 'hand-over'
+  return null
+}
+export const laundryParts: Record<LaundryTaskDto['leg'], string[]> = {
+  pickup: ['To customer', 'Count bags', 'To the shop', 'Shop scans'],
+  return: ['To the shop', 'Shop scans', 'To customer', 'Hand over'],
+}
+export const laundryDone = ({ status }: Pick<Journey, 'status'>) =>
+  ({ arrived: 2, assigned: 1, cancelled: 0, carrying: 3, done: 4, failed: 0, open: 1 })[status]
+/** Whether the way leads to the customer now. Bags that could not be delivered go back to the shop. */
+export const goesToCustomer = ({ leg, status, failReason }: Journey) =>
+  leg === 'pickup' ? status !== 'carrying' : status === 'carrying' && !failReason
+
+export function describeLaundry(task: Pick<LaundryTaskDto, 'leg' | 'status' | 'failReason' | 'bagCodes' | 'rack' | 'isUnprocessed'>) {
+  const isPickup = task.leg === 'pickup'
+  switch (task.status) {
+    case 'open':
+    case 'assigned':
+      return isPickup
+        ? { body: 'Collect the laundry bags.', title: 'Go to the customer' }
+        : { body: task.rack ? `The bags are on rack ${task.rack}.` : 'Collect the packed bags.', title: 'Go to the shop' }
+    case 'arrived':
+      return isPickup
+        ? { body: 'Then ask for the pickup code.', title: 'Count the bags together' }
+        : { body: 'The shop scans each bag out to you.', title: 'Take the bags' }
+    case 'carrying':
+      if (isPickup) return { body: 'The shop scans each bag. Then you are done.', title: 'Bring the bags to the shop' }
+      return task.failReason
+        ? { body: 'They are with you until the shop has scanned them.', title: 'Bring the bags back to the shop' }
+        : { body: task.isUnprocessed ? 'They go back without cleaning.' : 'Count them together, then ask for the delivery code.', title: 'Bring the bags to the customer' }
+    case 'done':
+      return { body: 'Well done.', title: isPickup ? 'The shop has the bags' : 'Delivered' }
+    default:
+      return { body: task.failReason || 'You do not have to do anything.', title: 'Order cancelled' }
+  }
+}
+
+/** Labels for bags that have none yet: B01, B02. A captain can type the numbers of reusable bags instead. */
+export const bagLabels = (count: number, typed = '') => {
+  const own = typed.split(/[,\s]+/).map((one) => one.trim().toUpperCase()).filter(Boolean)
+  return own.length ? [...new Set(own)] : Array.from({ length: count }, (_, i) => `B${String(i + 1).padStart(2, '0')}`)
+}
+
 export const itemCount = ({ items }: Pick<Delivery, 'items'>) =>
   items.reduce((sum, item) => sum + item.quantity, 0)
 
@@ -181,6 +287,7 @@ export const cancelReason = ({ events }: Pick<Delivery, 'events'>) =>
 
 /** What the driver reads at the top of the delivery. */
 export function describe(delivery: Delivery): { title: string; body: string } {
+  if (delivery.task) return describeLaundry(delivery.task)
   const { store } = names[delivery.business]
   switch (delivery.status) {
     case 'confirmed':

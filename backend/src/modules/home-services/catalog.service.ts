@@ -18,7 +18,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { db } from '@/config/database'
 import { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { earnedLevel } from './home-services.rules'
+import { boxProblem, earnedLevel } from './home-services.rules'
 
 /** Turns a repeated name or phone number into a message the form can show. */
 export async function unique<T>(field: string, message: string, work: () => Promise<T>) {
@@ -71,6 +71,45 @@ export async function saveCategory(staffId: string, data: HsCategoryInput, id?: 
   )
   await recordAudit(staffId, 'home-services.category.save', 'home_service_categories', row.id)
   return { id: row.id }
+}
+
+/**
+ * A box is a category that holds others. It is saved together with what is in it: `categoryIds` come in, also out of
+ * another box, and what is no longer named goes back to the first page.
+ */
+export async function saveBox(staffId: string, { categoryIds, ...input }: Omit<HsCategoryInput, 'parentId'> & { categoryIds: string[] }, id?: string) {
+  const data = { ...input, parentId: null }
+  const row = await unique('name', 'There is already a category or box with this name.', () =>
+    db.$transaction(async (tx) => {
+      const chosen = await tx.homeServiceCategory.findMany({ where: { id: { in: categoryIds } }, include: { _count: { select: { children: true } } } })
+      const problem = boxProblem(categoryIds, chosen.map((c) => ({ id: c.id, holds: c._count.children })), id)
+      if (problem) throw ApiError.validation({ categoryIds: problem })
+      if (id) {
+        const box = await tx.homeServiceCategory.findUniqueOrThrow({ where: { id }, include: { _count: { select: { services: true } } } })
+        // The app shows only the categories of a box, so services of its own would be out of reach.
+        if (box.parentId || box._count.services) throw ApiError.validation({ name: 'This is a category with services, not a box.' })
+      }
+      const saved = id ? await tx.homeServiceCategory.update({ where: { id }, data }) : await tx.homeServiceCategory.create({ data })
+      await tx.homeServiceCategory.updateMany({ where: { parentId: saved.id, id: { notIn: categoryIds } }, data: { parentId: null } })
+      await tx.homeServiceCategory.updateMany({ where: { id: { in: categoryIds } }, data: { parentId: saved.id } })
+      return saved
+    })
+  )
+  await recordAudit(staffId, 'home-services.box.save', 'home_service_categories', row.id, { categoryIds })
+  return { id: row.id }
+}
+
+/** Removes only the box. Its categories go back to the first page. */
+export async function removeBox(staffId: string, id: string) {
+  await unique('id', '', () =>
+    db.$transaction(async (tx) => {
+      const box = await tx.homeServiceCategory.findUniqueOrThrow({ where: { id }, include: { _count: { select: { children: true, groups: true, services: true } } } })
+      if (!box._count.children || box._count.services || box._count.groups) throw ApiError.conflict('This is a category with services, not a box. Switch it off instead.', 'NOT_A_BOX')
+      await tx.homeServiceCategory.updateMany({ where: { parentId: id }, data: { parentId: null } })
+      await tx.homeServiceCategory.delete({ where: { id } })
+    })
+  )
+  await recordAudit(staffId, 'home-services.box.delete', 'home_service_categories', id)
 }
 
 /* ---------- Groups ---------- */

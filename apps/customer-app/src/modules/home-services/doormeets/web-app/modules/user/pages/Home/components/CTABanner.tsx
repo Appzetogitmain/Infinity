@@ -28,17 +28,9 @@ const CTABanner = ({ ctaBanner, onNavigate }) => {
       <W.div
         onClick={handleBannerClick}
         className="w-full min-h-[220px] md:min-h-[280px] rounded-md relative overflow-hidden shadow-lg flex flex-col justify-end p-6 md:p-10 cursor-pointer group transition-all duration-300 hover:shadow-xl bg-black"
-        style={
-          hasBgImage
-            ? {
-                backgroundImage: `url(${ctaBanner.imageUrl})`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat',
-              }
-            : {}
-        }
       >
+        {/* A picture of its own: a phone does not draw the background picture of a style */}
+        {hasBgImage && <W.div className="absolute inset-0"><W.img src={ctaBanner.imageUrl} alt="" className="w-full h-full object-cover" /></W.div>}
         {/* Black gradient overlay to ensure high readability of text on the left */}
         <W.div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/50 to-transparent z-10 transition-opacity duration-300 group-hover:opacity-95" />
 

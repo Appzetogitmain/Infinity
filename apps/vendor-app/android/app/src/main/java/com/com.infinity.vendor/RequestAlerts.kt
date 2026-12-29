@@ -62,7 +62,7 @@ object RequestAlerts {
   fun setSignedIn(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean("signed_in", on).apply()
     if (!on) {
-      prefs(context).edit().remove("accept").apply()
+      prefs(context).edit().remove("accept").remove("reject").apply()
       dismiss(context)
     }
   }
@@ -74,6 +74,19 @@ object RequestAlerts {
         .put("body", request.acceptBody)
         .put("at", System.currentTimeMillis())
     prefs(context).edit().putString("accept", accept.toString()).commit()
+  }
+
+  /** "Reject" on the card: the app opens and asks for the reason, which the customer sees. */
+  fun keepReject(context: Context, request: Request) {
+    prefs(context).edit().putString("reject", request.key).putLong("reject_at", System.currentTimeMillis()).commit()
+  }
+
+  /** The id of the order to reject, handed over once. */
+  fun takeReject(context: Context): String? {
+    val key = prefs(context).getString("reject", null) ?: return null
+    val at = prefs(context).getLong("reject_at", 0L)
+    prefs(context).edit().remove("reject").remove("reject_at").apply()
+    return if (System.currentTimeMillis() - at < ACCEPT_LASTS_MS) key else null
   }
 
   /** Handed over once. An old one is dropped: nobody expects it to be accepted minutes later. */

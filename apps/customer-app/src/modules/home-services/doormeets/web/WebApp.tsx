@@ -1,11 +1,13 @@
 import { Component, Suspense, createElement, memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
 import { color } from '../../../../ui'
+import LogoLoader, { HomeSkeleton } from '../web-app/components/common/LogoLoader'
 import { CartProvider } from '../web-app/context/CartContext'
 import { CityProvider } from '../web-app/context/CityContext'
 import { LanguageProvider } from '../web-app/context/LanguageContext'
 import { SocketProvider } from '../web-app/context/SocketContext'
+import BottomNav from '../web-app/modules/user/components/layout/BottomNav'
 import { activeHost, Page } from './host'
 import { currentStack, go, subscribe } from './navigate'
 import type { Entry } from './navigate'
@@ -37,13 +39,16 @@ class Catch extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-const Spinner = () => (
-  <View style={styles.center}>
-    <ActivityIndicator color={color.brand} size="large" />
-  </View>
-)
 
 const catalogue = new Set(['Home', 'Categories', 'Category', 'Service', 'Interior', 'InteriorSub', 'InteriorAll'])
+
+/** What a page shows until it is read and drawn: grey shapes, and on a main page the bar at once. */
+const Waiting = ({ page }: { page: string | undefined }) => (
+  <>
+    {page === 'Home' ? <HomeSkeleton /> : <LogoLoader />}
+    {(page === 'Home' || page === 'MyBookings' || page === 'Account') && <BottomNav />}
+  </>
+)
 
 const Screen = memo(function Screen({ entry, isFront }: { entry: Entry; isFront: boolean }) {
   const { route, params: match } = matchRoute(entry.params.path)
@@ -69,7 +74,7 @@ const Screen = memo(function Screen({ entry, isFront }: { entry: Entry; isFront:
       <RouteContext.Provider value={value}>
         <Page focused={isFront}>
           <Catch>
-            <Suspense fallback={<Spinner />}>{isReady && route.page && !target ? createElement(loadPage(route.page), { key: visit.count, ...route.props }) : <Spinner />}</Suspense>
+            <Suspense fallback={<Waiting page={route.page} />}>{isReady && route.page && !target ? createElement(loadPage(route.page), { key: visit.count, ...route.props }) : <Waiting page={route.page} />}</Suspense>
           </Catch>
         </Page>
       </RouteContext.Provider>

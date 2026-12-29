@@ -127,11 +127,11 @@ export async function settlePaid(orderId: string) {
     if (row.order.status !== 'awaiting_payment' || row.paidPaise < payFirst(row, Number(row.order.totalPaise))) return
     const salon = await loadSalon(row.salonId)
     const answerBy = salon.autoConfirm ? null : await answerTime(salon, row.startAt)
-    await changeOrderStatus({
+    const isMine = await changeOrderStatus({
       module, flow, id: orderId, to: salon.autoConfirm ? 'confirmed' : 'requested',
       alsoSave: async (tx) => void (await tx.beautyAppointment.update({ where: { orderId }, data: { answerBy } })),
-    }).catch(ignoreConflict)
-    if (!salon.autoConfirm) void tellSalon(orderId)
+    }).then(() => true, ignoreConflict)
+    if (isMine) void tellSalon(orderId)
   } catch (error) {
     logger.error({ error, orderId }, 'A paid visit was not confirmed yet')
   }

@@ -119,6 +119,28 @@ export async function toDtos(rows: VisitRow[], scope: Scope) {
   return rows.map((row) => toDto(row, byId.get(row.order.customerId), scope))
 }
 
+/**
+ * What the owner has to look at now, in all their salons, the oldest first: bookings and new times to answer, and
+ * those made after `since` that a salon confirmed by itself.
+ */
+export async function incomingVisits(ownerId: string, since: Date) {
+  const scope: Scope = { viewer: 'salon', where: { isWalkIn: false, salon: { ownerId } } }
+  const rows = await db.beautyAppointment.findMany({
+    where: {
+      AND: [scope.where],
+      OR: [
+        { order: { status: 'requested' } },
+        { order: { status: 'rescheduled' }, movedBy: 'customer' },
+        { order: { status: 'confirmed' }, salon: { autoConfirm: true }, createdAt: { gt: since }, startAt: { gt: new Date() } },
+      ],
+    },
+    include: visitParts,
+    orderBy: { createdAt: 'asc' },
+    take: 50,
+  })
+  return toDtos(rows, scope)
+}
+
 export async function findVisit(scope: Scope, orderId: string): Promise<VisitRow> {
   const row = await db.beautyAppointment.findFirst({ where: { AND: [scope.where, { orderId }] }, include: visitParts })
   if (!row) throw ApiError.notFound('Visit')

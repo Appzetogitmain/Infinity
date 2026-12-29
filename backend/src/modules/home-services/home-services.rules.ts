@@ -135,3 +135,11 @@ export const adminNext = (status: HomeServiceState, isUnpaidOnline: boolean): Ho
 
 export const adminMayAssign = (status: HomeServiceState, isUnpaidOnline: boolean) =>
   !isUnpaidOnline && (status === 'created' || status === 'confirmed' || status === 'assigned')
+
+/** Why these categories cannot make a box, or undefined. Boxes go one level deep. */
+export function boxProblem(wanted: string[], found: { id: string; holds: number }[], boxId?: string) {
+  if (!wanted.length) return 'Choose at least one category. An empty box does not show in the app.'
+  if (new Set(wanted).size !== found.length) return 'One of these categories is no longer there. Open this page again.'
+  if (found.some((c) => c.id === boxId || c.holds > 0)) return 'A box cannot go inside a box.'
+  return undefined
+}

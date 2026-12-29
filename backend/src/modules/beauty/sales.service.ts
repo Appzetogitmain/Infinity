@@ -15,6 +15,7 @@ import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { newNumber } from './number'
 import type { Line } from './planner.service'
+import { closeOrderCard, tellSalonOfOrder } from './push'
 import { calls, askRiders, closeRiders } from './riders'
 import { settleProducts, shareOf, shareValue } from './rules'
 import { deliveryStates, outStates, paidState, saleFlow } from './sale.flow'
@@ -141,6 +142,15 @@ export async function listSales(scope: Scope, { kind, status, salonId, limit }: 
   return toDtos(rows, isCustomer)
 }
 
+/** Product orders to pack that were made after `since`, in all salons of the owner, the oldest first. */
+export async function incomingOrders(ownerId: string, since: Date) {
+  const rows = await db.beautySale.findMany({
+    where: { kind: 'product', createdAt: { gt: since }, salon: { ownerId }, order: { status: 'placed' } },
+    include: saleParts, orderBy: { createdAt: 'asc' }, take: 50,
+  })
+  return toDtos(rows, false)
+}
+
 /* ---------- Buying ---------- */
 
 type Wanted = Pick<Prisma.BeautySaleUncheckedCreateInput, 'name' | 'itemId' | 'validDays' | 'discountBps' | 'freeCancelUntil' | 'startsAt' | 'expiresAt'> & {
@@ -256,6 +266,8 @@ export async function buy(customerId: string, input: Buy, idempotencyKey: string
       await save(tx, orderId)
     },
   })
+  // One that waits for a payment rings when it is paid.
+  if (initial === 'placed') void tellSalonOfOrder(order.id)
   return getSale(mine, order.id, true)
 }
 
@@ -290,14 +302,15 @@ export async function settlePaidSale(orderId: string) {
   try {
     const row = await db.beautySale.findUniqueOrThrow({ where: { orderId }, include: saleParts })
     if (row.order.status !== 'awaiting_payment' || row.paidPaise < totalOf(row)) return
-    await changeOrderStatus({
+    const isMine = await changeOrderStatus({
       module, flow: saleFlow, id: orderId, to: paidState[row.kind as SaleKind],
       alsoSave: async (tx) =>
         void (await tx.beautySale.update({
           where: { orderId },
           data: { answerBy: null, ...(row.kind === 'plan' ? { expiresAt: new Date(Date.now() + row.validDays * DAY) } : {}) },
         })),
-    }).catch(ignoreConflict)
+    }).then(() => true, ignoreConflict)
+    if (isMine) void tellSalonOfOrder(orderId)
   } catch (error) {
     logger.error({ error, orderId }, 'A paid order was not confirmed yet')
   }
@@ -309,6 +322,7 @@ type Ending = { to: 'cancelled' | 'expired'; actorId?: string; reason: string; b
 
 async function end(orderId: string, { to, actorId, reason, by }: Ending) {
   let wasWaiting = false
+  let wasPlaced = false
   await changeOrderStatus({
     module, flow: saleFlow, id: orderId, to, reason, ...(actorId ? { actorId } : {}),
     alsoSave: async (tx, before) => {
@@ -318,6 +332,7 @@ async function end(orderId: string, { to, actorId, reason, by }: Ending) {
         throw refuse('First cancel the visits that are booked with it.', 'VISITS_BOOKED')
       }
       if (outStates.includes(before.status) && by !== 'admin') throw refuse('The order is already on its way. Please contact support.', 'TOO_LATE')
+      wasPlaced = before.status === 'placed'
       wasWaiting = before.status === 'ready' && !!row.address && !row.driverId
       const now = refundNow(row)
       // The salon gives everything back for a course it does not hold. What is left of a plan goes back in any case.
@@ -338,6 +353,7 @@ async function end(orderId: string, { to, actorId, reason, by }: Ending) {
     },
   })
   if (wasWaiting) void closeRiders(orderId)
+  if (wasPlaced) void closeOrderCard(orderId)
 }
 
 export async function cancelSaleAsCustomer(customerId: string, orderId: string, reason: string) {
@@ -364,6 +380,7 @@ export async function markReady(ownerId: string, salonId: string, orderId: strin
   const scope = saleOfSalon(salonId)
   await findSale(scope, orderId)
   await changeOrderStatus({ module, flow: saleFlow, id: orderId, to: 'ready', actorId: ownerId })
+  void closeOrderCard(orderId)
   void askRiders(orderId)
   return getSale(scope, orderId)
 }

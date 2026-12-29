@@ -21,7 +21,7 @@ const ServiceWithRatingCard = memo(({
     : price || 'Contact for price';
 
   const cardContent = (
-    <W.div className="w-full h-full flex flex-col border rounded-md p-3 shadow-[0_4px_12px_rgba(0,0,0,0.03)] group-hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)] transition-all duration-300" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)' }}>
+    <W.div className="w-full flex flex-col border rounded-md p-3 shadow-[0_4px_12px_rgba(0,0,0,0.03)] group-hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)] transition-all duration-300" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border)' }}>
       {/* Image container */}
       <W.div className="w-full aspect-[4/3] rounded-[4px] bg-gray-50 overflow-hidden relative mb-3">
         {discount && (
@@ -50,7 +50,7 @@ const ServiceWithRatingCard = memo(({
       </W.div>
 
       {/* Info below image */}
-      <W.div className="flex flex-col flex-1 px-0.5 text-left">
+      <W.div className="flex flex-col px-0.5 text-left">
         <W.h3 className="text-[13px] md:text-[15px] font-medium md:font-semibold leading-snug line-clamp-2 min-h-[38px] mb-1" style={{ color: 'var(--text-primary)' }}>
           {title}
         </W.h3>

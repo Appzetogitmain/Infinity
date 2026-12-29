@@ -21,7 +21,7 @@ const REFRESH = 7_000
 const LIVE_EVERY = 30_000
 
 /**
- * The delivery of now and, without one, the delivery requests of Food, Grocery and Beauty.
+ * The delivery of now and, without one, the delivery requests of Food, Grocery, Beauty and Laundry.
  * A driver has one delivery at a time.
  */
 export function useDelivery(
@@ -153,12 +153,13 @@ export function useDelivery(
       }
     })
 
-  const move = (to: RiderStatus, otp?: string) =>
+  /** Any step of the delivery. `move` is the one that most businesses share. */
+  const change = (step: (mine: Delivery) => Promise<Delivery>) =>
     once(async () => {
       const mine = held.current
       if (!mine) return
       try {
-        hold(await moveOrder(mine, to, otp))
+        hold(await step(mine))
         setError('')
       } catch (e) {
         // Cancelled or moved meanwhile: show how it is now.
@@ -169,14 +170,18 @@ export function useDelivery(
       }
     })
 
-  /** The server does not offer a delivery again to the driver who gave it back. */
-  const release = (reason: string) =>
+  const move = (to: RiderStatus, otp?: string) => change((mine) => moveOrder(mine, to, otp))
+
+  /** The delivery is not ours any more after this. */
+  const leave = (step: (mine: Delivery) => Promise<unknown>) =>
     once(async () => {
       const mine = held.current
       if (!mine) return
-      await releaseOrder(mine, reason)
+      await step(mine)
       hold(null)
     })
+  /** The server does not offer a delivery again to the driver who gave it back. */
+  const release = (reason: string) => leave((mine) => releaseOrder(mine, reason))
 
   /** Closes a finished delivery. */
   const done = () => {
@@ -188,12 +193,14 @@ export function useDelivery(
   const open = current || !isOnline || !isFree ? [] : openOffers(offers, skipped)
   return {
     accept,
+    change,
     current,
     done,
     error,
     /** Changes with every finished delivery, so the money is counted again. */
     finished,
     isReady,
+    leave,
     move,
     offers: open,
     refresh: () => {

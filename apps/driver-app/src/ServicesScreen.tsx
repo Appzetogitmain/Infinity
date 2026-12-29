@@ -23,6 +23,7 @@ const groups: { title: string; jobs: { job: DriverJob; label: string; text: stri
       { job: 'grocery', label: 'Grocery delivery', text: 'Orders from stores' },
       { job: 'parcel', label: 'Parcel delivery', text: 'Parcels that customers send' },
       { job: 'beauty', label: 'Beauty products delivery', text: 'Products from salons' },
+      { job: 'laundry', label: 'Laundry pickup and return', text: 'Bags from homes to laundry shops, and back' },
     ],
   },
 ]

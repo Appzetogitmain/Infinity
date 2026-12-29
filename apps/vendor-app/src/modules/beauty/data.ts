@@ -4,7 +4,7 @@ import type { AppointmentDto } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { useLoad } from '../../useLoad'
-import { isWaiting } from './model'
+import { mixed } from './model'
 
 export const visitList = z.array(appointmentSchema)
 export const salonPath = (salonId: string) => `/beauty/partner/salons/${salonId}`
@@ -24,23 +24,21 @@ export function useSetup(salonId: string) {
 }
 export type Setup = NonNullable<ReturnType<typeof useSetup>['data']>
 
-/** Bookings the salon has to answer. Asked often, whichever page is open, so a new one always rings. */
-export function useWaiting(salonId: string) {
-  const load = useCallback(async () => {
-    const [asked, moved] = await Promise.all([
-      api(`${salonPath(salonId)}/visits?status=requested`, visitList),
-      api(`${salonPath(salonId)}/visits?status=rescheduled`, visitList),
-    ])
-    return [...asked, ...moved].filter(isWaiting)
-  }, [salonId])
-  return useLoad(load, 10_000)
-}
-
 export const saleList = z.array(saleSchema)
 /** Products that wait to be packed. */
 export function useToPack(salonId: string) {
   const load = useCallback(() => api(`${salonPath(salonId)}/sales?kind=product&status=placed`, saleList), [salonId])
   return useLoad(load, 30_000)
+}
+
+/** The last 200 bookings and the last 200 orders in one list. Read again and again only while it is on screen. */
+export function useEverything(salonId: string, isShown: boolean) {
+  const load = useCallback(async () => {
+    const base = salonPath(salonId)
+    const [visits, sales] = await Promise.all([api(`${base}/visits?limit=200`, visitList), api(`${base}/sales?limit=200`, saleList)])
+    return mixed(visits, sales)
+  }, [salonId])
+  return useLoad(load, isShown ? 30_000 : 0, `beauty-everything-${salonId}`)
 }
 
 /** The visits of one day, from the morning on. */

@@ -15,7 +15,7 @@ const ways = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']] as const
 type Open = { name: 'cancel' | 'give'; sale: SaleDto }
 
 /** What customers bought besides visits: to pack, to hand over, or to pay back. */
-export function OrdersPage({ salonId, onBack }: { salonId: string; onBack: () => void }) {
+export function OrdersPage({ salonId, only, onBack }: { salonId: string; /** Shows just this order. */ only?: string | undefined; onBack: () => void }) {
   const base = `${salonPath(salonId)}/sales`
   const load = useCallback(() => api(`${base}?limit=200`, saleList), [base])
   const { data, error, reload } = useLoad(load, 20_000)
@@ -30,7 +30,7 @@ export function OrdersPage({ salonId, onBack }: { salonId: string; onBack: () =>
     }, done)
     await reload()
   }
-  const shown = data?.filter((sale) => filter === 'all' || isSaleOpen(sale))
+  const shown = data?.filter((sale) => (only ? sale.id === only : filter === 'all' || isSaleOpen(sale)))
   return (
     <Page
       onBack={onBack}
@@ -49,9 +49,9 @@ export function OrdersPage({ salonId, onBack }: { salonId: string; onBack: () =>
           <GiveSheet busy={busy} onClose={() => setOpen(undefined)} onSend={(body) => void send(open.sale, 'hand-over', body)} sale={open.sale} />
         ) : undefined
       }
-      title="Orders"
+      title={only ? 'Order' : 'Orders'}
     >
-      <Segment onChange={setFilter} options={[['open', 'Open', data?.filter(isSaleOpen).length], ['all', 'All', data?.length]]} value={filter} />
+      {!only && <Segment onChange={setFilter} options={[['open', 'Open', data?.filter(isSaleOpen).length], ['all', 'All', data?.length]]} value={filter} />}
       {!shown ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : !shown.length ? <Empty icon={PackageOpen}>Nothing here now.</Empty> : null}
       {shown?.map((sale) => (
         <Box key={sale.id}>

@@ -41,7 +41,7 @@ export function EarningsScreen({
   phone,
 }: {
   mode: Mode
-  /** Of the chosen half: rides, or parcels and orders of food, grocery and beauty together. */
+  /** Of the chosen half: rides, or parcels and orders of food, grocery, beauty and laundry together. */
   earnings: Earnings | undefined
   parcels: Earnings | undefined
   deliveries: DeliveryMoney
@@ -68,7 +68,7 @@ export function EarningsScreen({
         </View>
         {mode === 'delivery' && (
           <>
-            <Split label="Food, grocery and beauty" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
+            <Split label="Shop orders" today={deliveries.data?.pay.today ?? none} week={deliveries.data?.pay.week ?? none} />
             <Split label="Parcels" today={parcels?.today ?? none} week={parcels?.week ?? none} />
           </>
         )}
@@ -82,7 +82,7 @@ export function EarningsScreen({
               <Label style={shared.muted}>{owed ? 'Cash you hold for us' : 'Your earnings'}</Label>
               <Label style={[shared.big, owed ? styles.owed : styles.earned]}>{rupees(Math.abs(wallet.balancePaise))}</Label>
             </View>
-            <Words style={shared.muted}>One wallet for all your jobs: your pay, less the cash you took.</Words>
+            <Words style={shared.muted}>One wallet for your jobs: your pay, less the cash you took. Laundry is not part of it yet.</Words>
             {limit > 0 && <Label style={shared.muted}>Cash limit {rupees(limit)}</Label>}
             {limit > 0 && owed > limit && <Problem text="You are over your cash limit, so you get no new jobs. Hand in the cash or pay it here." />}
             {form === undefined && (

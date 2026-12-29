@@ -55,6 +55,11 @@ class RequestCardModule(private val context: ReactApplicationContext) :
     promise.resolve(RequestAlerts.takeAccept(context))
   }
 
+  @ReactMethod
+  fun consumeReject(promise: Promise) {
+    promise.resolve(RequestAlerts.takeReject(context))
+  }
+
   /** A sample card, to see that the permission works. */
   @ReactMethod
   fun showTest() {

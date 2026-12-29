@@ -4,9 +4,10 @@ import { saleSchema } from '@shared/contracts/beauty'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { payFromBalance, payOnline, usePaymentModes } from '../../kit/pay'
+import { payFromBalance, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { gap } from './layout'
+import { payOnline } from './pay'
 import { dateOf, describeSale, isSaleOpen, percent, saleCancelNote, showDay, showTime } from './model'
 import { BillCard, Button, CancelSheet, Failed, Header, IconButton, Loading, Notice, Press, SkeletonList, TextLink, Words, box, color, icons, text, themed } from './parts'
 import { useAction, useBeauty } from './store'
@@ -43,12 +44,12 @@ export function PurchasesPage({ isInFront }: { isInFront: boolean }) {
 
 const reasons = ['My plans changed', 'I bought the wrong one', 'I do not need it any more', 'Other'] as const
 
-export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean }) {
+export function PurchasePage({ id, isInFront, problem }: { id: string; isInFront: boolean; problem?: string | undefined }) {
   const { back, open, user } = useBeauty()
   const path = `/beauty/sales/${id}`
   const load = useCallback(() => api(path, saleSchema), [path])
   const { data: sale, error, reload } = useLoad(load, isInFront ? 10_000 : 0)
-  const action = useAction()
+  const action = useAction(problem)
   const modes = usePaymentModes()
   const [isCancelling, setCancelling] = useState(false)
   const [today] = useState(() => dateOf(Date.now()))
@@ -71,6 +72,8 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
     })
   const { salon, status, kind, delivery } = sale
   const note = saleCancelNote(sale, rupees)
+  /** Someone who chose to pay later is not asked to pay online. */
+  const paysLater = sale.duePaise > 0 && status !== 'awaiting_payment'
   return (
     <>
       <Header onBack={back} right={<IconButton icon={icons.phone} label={`Call ${salon.name}`} onPress={() => void Linking.openURL(`tel:+91${salon.phone}`)} />} title={`Order #${sale.number}`} />
@@ -145,14 +148,13 @@ export function PurchasePage({ id, isInFront }: { id: string; isInFront: boolean
         )}
         <BillCard
           lines={[['Price', sale.totalPaise], ['Paid', -sale.paidPaise], ['Back in your wallet', sale.refundPaise]]}
-          total={isSaleOpen(sale) ? 'Still to pay' : 'Total'}
+          total={paysLater ? (delivery ? 'To pay at the door' : 'To pay when you collect it') : isSaleOpen(sale) ? 'Still to pay' : 'Total'}
           totalPaise={isSaleOpen(sale) ? sale.duePaise : sale.totalPaise}
         />
-        {sale.duePaise > 0 && (
+        {sale.duePaise > 0 && !paysLater && (
           <View style={gap}>
-            {modes.online && <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(sale.duePaise)} online`} onPress={() => pay(() => payOnline(id, user.phone))} />}
+            {modes.online && <Button busy={action.busy} icon={icons.wallet} label={`Pay ${rupees(sale.duePaise)} online`} onPress={() => pay(() => payOnline('sales', id, user.phone))} />}
             {modes.wallet && <TextLink label="Pay from my wallet" onPress={() => pay(() => payFromBalance(id))} />}
-            {status !== 'awaiting_payment' && <Words style={text.small}>{delivery ? 'You can also pay in cash at the door.' : 'You can also pay when you collect it.'}</Words>}
           </View>
         )}
         {action.error !== '' && <Words style={text.error}>{action.error}</Words>}

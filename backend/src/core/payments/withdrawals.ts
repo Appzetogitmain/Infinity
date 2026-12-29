@@ -98,9 +98,9 @@ async function withdraw(accountId: string, { amountPaise, payTo }: Withdraw) {
 
 const captainWallet = async (accountId: string): Promise<WalletDto> => ({ ...(await wallet(accountId)), captain: await getCaptainRules() })
 
-/** Balance and history. Only a driver can ask for the money: a customer uses it for the next ride. */
+/** Balance and history. Only a driver can ask for the money here: a customer uses it for the next ride, and a partner reads it to pay with it. */
 export const walletRoutes = Router()
-  .get('/', requireAccount('customer', 'driver'), async (_req, res) => {
+  .get('/', requireAccount('customer', 'driver', 'partner'), async (_req, res) => {
     const { id, role } = accountOf(res)
     res.json({ success: true, data: await (role === 'driver' ? captainWallet(id) : wallet(id)) })
   })

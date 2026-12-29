@@ -17,7 +17,7 @@ import * as salons from './salons.service'
 import { activeBanners, getBanners, getSettings, saveBanners, saveSettings } from './settings.service'
 import * as shops from './shop.service'
 import * as visits from './visits.service'
-import { adminScope, customerScope, getVisit, listVisits, ownerScope } from './visits.view'
+import { adminScope, customerScope, getVisit, incomingVisits, listVisits, ownerScope } from './visits.view'
 
 /** Sends what the function returns. */
 const send =
@@ -32,12 +32,13 @@ const item = (req: Request) => param(req, 'itemId')
 const me = (res: Response) => accountOf(res).id
 const key = (req: Request) =>
   parse(z.object({ 'idempotency-key': z.string().min(8).max(100) }), req.headers)['idempotency-key']
+const since = (req: Request) => new Date(parse(z.object({ since: z.iso.datetime() }), req.query).since)
 const dateSchema = z.object({ date: z.iso.date() })
 const statusFilter = z.object({ status: z.enum(c.approvalStatuses).optional() })
 
-/** The salon is asked only when it has to answer. */
+/** The phone of the salon rings for every new booking, also when it is confirmed at once. One that waits for a payment rings when it is paid. */
 const askSalon = <T extends c.AppointmentDto>(visit: T) => {
-  if (visit.status === 'requested') void tellSalon(visit.id)
+  if (visit.status === 'requested' || visit.status === 'confirmed') void tellSalon(visit.id)
   return visit
 }
 
@@ -180,6 +181,9 @@ const salonRoutes = Router({ mergeParams: true })
 const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/balance', send((_req, res) => visits.ownerBalance(me(res))))
+  // Asked every few seconds by the open app, for all salons of the owner at once.
+  .get('/incoming', send((req, res) => incomingVisits(me(res), since(req))))
+  .get('/incoming/orders', send((req, res) => sales.incomingOrders(me(res), since(req))))
   // Not under one salon: a new owner adds photos while registering the first one.
   .post(
     '/photos',

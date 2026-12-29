@@ -346,7 +346,7 @@ describe('food', () => {
     expect((await call('get', '/content/refund-policy').expect(200)).body.data).toEqual({ ...page, updatedAt: expect.any(String) })
     await call('get', '/content/default').expect(422)
     await request(app).put('/api/v1/admin/business-setup').set(admin).send({ logoUrl: 'javascript:alert(1)' }).expect(422)
-    expect((await call('get', '/brand').expect(200)).body.data).toMatchObject({ logoUrl: expect.any(String), faviconUrl: expect.any(String) })
+    expect((await request(app).get('/api/v1/brand').expect(200)).body.data).toMatchObject({ logoUrl: expect.any(String), faviconUrl: expect.any(String) })
   })
 
   it('refuses an old price and a closed restaurant', async () => {

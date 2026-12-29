@@ -17,7 +17,7 @@ State of 2026-12-29 on `feature/M12-laundry`. The source is the operating guide 
 |---|---|---|
 | 0 | Module id `laundry`; login, payments, wallet, captains, notifications, audit log and sign-up of the core are reused | Built |
 | 1 | Shop set-up with all 16 services, drafts, branches, approval for each service, tabs that follow from the services | Tested |
-| 2 | Price by weight, piece, pair, area, seat, panel, hour, package or quote; minimums, wishes, express, coupons | Tested |
+| 2 | Price by weight, bag, piece, pair, area, seat, panel, hour, package or quote; minimums, wishes, express, coupons | Tested |
 | 2 | A rounding rule that a shop can choose | Missing: amounts are rounded to the paisa |
 | 3 | Shop list, filters, quick pickup with matching, mixed cart, capacity, one order for a double tap, last window to one customer | Tested |
 | 3 | A window held for five minutes during checkout | Partial: it is taken when the order is placed, in one step. If it is gone by then, the customer sees that and chooses another |

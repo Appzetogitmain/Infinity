@@ -797,4 +797,12 @@ describe('what changes after the booking', () => {
     expect(await find('dry_cleaning')).toBe(true)
     expect(await find('wedding_dress')).toBe(false)
   })
+
+  it('shows the price per kg or per piece that was asked for', async () => {
+    const customer = await person('customer')
+    const from = async (unit: string) => ((await call('get', `/shops?latitude=${location.latitude}&longitude=${location.longitude}&unit=${unit}`, customer.auth).expect(200)).body.data as { id: string; from: object }[]).find((one) => one.id === shopId)?.from
+    expect(await from('kg')).toEqual({ pricePaise: 7900, unit: 'kg' })
+    expect(await from('piece')).toEqual({ pricePaise: 25_000, unit: 'piece' })
+    expect(await from('bag')).toBeUndefined()
+  })
 })

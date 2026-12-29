@@ -36,4 +36,4 @@ export function quantityProblem(unit: Unit, quantity: number) {
 
 /** Weight for the calendar of the shop. A piece counts as half a kilo. */
 export const gramsOf = (lines: readonly { unit: Unit; quantity: number }[]) =>
-  lines.reduce((sum, { unit, quantity }) => sum + (unit === 'kg' ? quantity : unit === 'piece' || unit === 'pair' || unit === 'panel' ? quantity / 2 : 0), 0)
+  lines.reduce((sum, { unit, quantity }) => sum + (unit === 'kg' ? quantity : unit === 'bag' ? quantity * 5 : unit === 'piece' || unit === 'pair' || unit === 'panel' ? quantity / 2 : 0), 0)

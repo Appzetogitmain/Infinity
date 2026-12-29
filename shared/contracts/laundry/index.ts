@@ -81,6 +81,8 @@ export type ShopPage = z.infer<typeof shopPageSchema>
 export const findShopsSchema = z.object({
   latitude: z.coerce.number().min(-90).max(90), longitude: z.coerce.number().min(-180).max(180), service: z.enum(serviceIds).optional(), search: text(60).default(''),
   sort: z.enum(['near', 'rating', 'price']).default('near'),
+  /** Only shops with a price of this kind, and that price on their card. */
+  unit: z.enum(units).optional(),
   /** Comma separated: "open,express,plans,eco,free,fast,saved". */
   only: text(80).default('').transform((value) => value.split(',').filter(Boolean)),
 })

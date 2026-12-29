@@ -4,10 +4,9 @@ import { matchSchema, shopPageSchema, unitNames } from '@shared/contracts/laundr
 import type { Match, ServiceId, ShopPage } from '@shared/contracts/laundry'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { Chip, Header, Notice, Option, TextLink, Words, box, icons, text } from '../../kit/parts'
-import { Button } from '../../ui'
+import { box, Button, Chip, Header, icons, Notice, Option, text, TextLink, Words } from './look'
 import { changeLine, dayOf, dayText, hoursText, kindFor, placesOf } from './model'
-import { ShopRow, emoji, serviceName, styles } from './parts'
+import { ShopRow, serviceName, styles } from './parts'
 import { useAction, useLaundry } from './store'
 
 const quick: ServiceId[] = ['wash_fold', 'steam_ironing', 'dry_cleaning', 'shoe_cleaning', 'bag_cleaning', 'premium_care']
@@ -44,7 +43,7 @@ export function QuickPage() {
       <ScrollView contentContainerStyle={box.content}>
         <View style={box.card}>
           <Words style={text.strong}>What should we collect?</Words>
-          <View style={styles.tags}>{quick.map((id) => <Chip key={id} label={`${emoji[id]} ${serviceName(id)}`} on={service === id} onPress={() => { setService(id); setFound(undefined); setRateId('') }} />)}</View>
+          <View style={styles.tags}>{quick.map((id) => <Chip key={id} label={serviceName(id)} on={service === id} onPress={() => { setService(id); setFound(undefined); setRateId('') }} />)}</View>
           <Words>You do not have to weigh or count. The shop checks everything and sends you the final price. Nothing starts before you say yes.</Words>
         </View>
         {!at ? <Notice action={{ label: 'Choose an address', onPress: () => open({ name: 'addresses' }) }} icon={icons.pin} title="Where should we collect it?" /> : (
@@ -55,7 +54,7 @@ export function QuickPage() {
             {found && rate && (
               <>
                 <Words style={text.strong}>{`Can come first: ${dayText(found.match.start.day, today)}, ${hoursText(found.match.start.hour)}`}</Words>
-                <ShopRow onPress={() => open({ id: found.page.id, name: 'shop', service })} shop={found.match.shop} />
+                <ShopRow hasTags onPress={() => open({ id: found.page.id, name: 'shop', service })} shop={found.match.shop} />
                 <View accessibilityRole="radiogroup" style={box.card}>
                   {rates.map((one) => <Option key={one.id} label={one.name} on={one.id === rate.id} onPress={() => setRateId(one.id)} price={one.unit === 'quote' ? 'After inspection' : `${rupees(one.pricePaise)} / ${unitNames[one.unit]}`} role="radio" />)}
                   {found.page.minimumPaise > 0 && <Words style={text.small}>{`Smallest order ${rupees(found.page.minimumPaise)}`}</Words>}

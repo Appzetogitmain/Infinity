@@ -1,12 +1,12 @@
 import { View } from 'react-native'
-import type { User } from '../../auth'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack } from '../../kit/pages'
-import { Loading, Page, box } from '../../kit/parts'
+import { AccountPage } from './Account'
 import { CartPage } from './Cart'
 import { Home } from './Home'
 import { MeasurementsPage } from './Measurements'
-import { NavBar } from './NavBar'
+import { NavBar, useBarHeight } from './NavBar'
 import { OrderPage } from './Order'
 import { OrdersPage } from './Orders'
 import { PlanPage, PlansPage } from './Plans'
@@ -14,13 +14,14 @@ import { QuickPage } from './Quick'
 import { ClaimsPage } from './Report'
 import { ShopPage } from './Shop'
 import { ServicesPage, ShopsPage } from './Shops'
+import { box, Loading, Page } from './look'
 import { LaundryProvider, useLaundry } from './store'
-import type { Route } from './store'
+import type { Props, Route } from './store'
 
 /** Laundry & Lifestyle (M12) for customers. Opens from the Laundry card on the home page. */
-export function LaundryModule({ user, onClose }: { user: User; onClose: () => void }) {
+export function LaundryModule(props: Props) {
   return (
-    <LaundryProvider onClose={onClose} user={user}>
+    <LaundryProvider {...props}>
       <Page>
         <Pages />
       </Page>
@@ -30,6 +31,8 @@ export function LaundryModule({ user, onClose }: { user: User; onClose: () => vo
 
 function Pages() {
   const { back, book, onClose, open, pages } = useLaundry()
+  const { bottom } = useSafeAreaInsets()
+  const bar = useBarHeight()
   const show = (page: Route, isInFront: boolean) => {
     switch (page.name) {
       case 'shop':
@@ -40,6 +43,8 @@ function Pages() {
         return <ServicesPage />
       case 'quick':
         return <QuickPage />
+      case 'account':
+        return <AccountPage />
       case 'cart':
         return <CartPage />
       case 'orders':
@@ -62,8 +67,8 @@ function Pages() {
   }
   return (
     <>
-      <View style={box.fill}>
-        <Stack back={back} first={(isInFront) => <Home isInFront={isInFront} />} onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.fill}>{show(page, isInFront)}</View>} />
+      <View style={[box.fill, { paddingBottom: bar && bar + bottom }]}>
+        <Stack back={back} first={(isInFront) => <Home isInFront={isInFront} />} onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>} />
       </View>
       <NavBar />
     </>

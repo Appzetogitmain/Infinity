@@ -41,6 +41,7 @@
 
 ## Log
 
+- 2026-12-29, ratneshranve: Laundry has a look of its own (`src/modules/laundry/look.tsx`, from `makeLook` like Fitness) and takes `onNotifications` from `App.tsx`. No new package.
 - 2026-12-29, shubhamjamliya: every checkout hides a way to pay the admin switched off (`usePaymentModes()` in `src/kit/pay.ts`; a new checkout must use it). An amount still open after a ride can always be paid. Not tried on a phone.
 - 2026-12-29, ratneshranve: the Laundry card opens the new module (`src/modules/laundry`), on `feature/M12-laundry`. No new package. Do not release it before the backend has the Laundry tables.
 - 2026-12-29, shubhamjamliya: login and About show the **User app logo** from Business Setup (`src/brand.ts`); until one is saved, the login keeps its animation and About shows the Infinity sign. Needs the server deployed and a new build.

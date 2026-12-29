@@ -28,6 +28,7 @@ Read [Database rules](../DATABASE.md) before any database work.
 
 ## Log
 
+- 2026-12-29, ratneshranve: added three sample Laundry shops (3 shops, 17 services, 36 prices, 3 plans) to `infinity_dev`, where Laundry had no rows before, and uploaded their three photos to the live server through the Vendor API. Nothing was changed or replaced; `backup.sh` was not run, because only new rows were added.
 - 2026-12-29, Ankit: merged Home Service, Laundry, Warehousing and B2B into `main`. Four migrations wait for the next deploy: `20270107090000_b2b`, `20270107090000_laundry`, `20270107090000_warehousing` and `20270108090000_warehousing_release_2`. They only add tables. Take a backup first, and put the server live before the new apps.
 - 2026-12-29, ratneshranve: the migration `20270107090000_laundry` (26 new tables, nothing existing changes) is on `feature/M12-laundry` and **not applied**. Make a backup and apply it before a server or an app with Laundry is released.
 - 2026-12-29, pet care testing: why the development database feels slow. The database itself is fast (32 MB, 99% from memory). Each question travels to the server and back in about 35 ms, and a page asks 5 to 24 of them. `npm run dev` now uses three SSH connections instead of one, so five questions at once take about 38 ms each instead of 105, and a dead line is noticed after about 15 seconds. Stop and start `npm run dev` to get it. Stalls of several seconds came from the internet line of the PC: other websites stalled too.

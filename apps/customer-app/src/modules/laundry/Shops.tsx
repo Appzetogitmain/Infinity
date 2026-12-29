@@ -4,14 +4,14 @@ import { bookableIds, shopCardSchema } from '@shared/contracts/laundry'
 import type { ServiceId } from '@shared/contracts/laundry'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Chip, Chips, Failed, Header, Notice, SearchBox, SkeletonList, box, icons } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
-import { ServiceTile, ShopRow, plain, serviceName } from './parts'
+import { box, Chip, Chips, Failed, Header, icons, Notice, SearchBox, SkeletonList } from './look'
+import { filters, sorts } from './Filter'
+import { columnsFor } from './model'
+import { ServiceTiles, serviceName, ShopRow } from './parts'
 import { useLaundry } from './store'
 
 const listSchema = z.array(shopCardSchema)
-const sorts = [['near', 'Nearest'], ['rating', 'Best rated'], ['price', 'Lowest price']] as const
-const filters = [['open', 'Open now'], ['express', 'Express'], ['fast', 'Ready in a day'], ['free', 'Free pickup'], ['plans', 'Plans'], ['eco', 'Eco-friendly'], ['saved', 'Saved']] as const
 
 /** Shops that come to the chosen address. */
 export function ShopsPage({ service: start, only = '', title }: { service?: ServiceId | undefined; only?: string | undefined; title: string }) {
@@ -33,7 +33,7 @@ export function ShopsPage({ service: start, only = '', title }: { service?: Serv
     <View style={box.fill}>
       <Header onBack={back} title={service ? serviceName(service) : title} />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled">
-        <SearchBox editable label="Search a shop, service or garment" onChange={setTyped} value={typed} />
+        <SearchBox label="Search a shop, service or garment" onChange={setTyped} value={typed} />
         <Chips>
           <Chip label="All services" on={!service} onPress={() => setService(undefined)} />
           {(start ? [start, ...bookableIds.filter((id) => id !== start)] : bookableIds).map((id) => <Chip key={id} label={serviceName(id)} on={service === id} onPress={() => setService(id)} />)}
@@ -45,7 +45,7 @@ export function ShopsPage({ service: start, only = '', title }: { service?: Serv
         {!at ? <Notice action={{ label: 'Choose an address', onPress: () => open({ name: 'addresses' }) }} icon={icons.pin} title="Where should we collect it?" />
           : isLoading ? <SkeletonList heights={[120, 120, 120]} />
             : error && !data ? <Failed error={error} onRetry={() => void reload()} />
-              : data?.length ? data.map((shop) => <ShopRow key={shop.id} onPress={() => open({ id: shop.id, name: 'shop', ...(service ? { service } : {}) })} shop={shop} />)
+              : data?.length ? data.map((shop) => <ShopRow hasTags key={shop.id} onPress={() => open({ id: shop.id, name: 'shop', ...(service ? { service } : {}) })} shop={shop} />)
                 : <Notice action={{ label: 'Change the address', onPress: () => open({ name: 'addresses' }) }} body="Try without filters, or another address." icon={icons.store} title="No shop found" />}
       </ScrollView>
     </View>
@@ -53,15 +53,13 @@ export function ShopsPage({ service: start, only = '', title }: { service?: Serv
 }
 
 export function ServicesPage() {
-  const { back, open } = useLaundry()
+  const { back } = useLaundry()
+  const [width, setWidth] = useState(0)
   return (
     <View style={box.fill}>
       <Header onBack={back} title="All services" />
       <ScrollView contentContainerStyle={box.content}>
-        <View style={plain.tiles}>
-          {bookableIds.map((id) => <ServiceTile id={id} key={id} onPress={() => open({ name: 'shops', service: id, title: serviceName(id) })} />)}
-          <ServiceTile id="subscription" onPress={() => open({ name: 'shops', only: 'plans', title: 'Shops with plans' })} />
-        </View>
+        <View onLayout={({ nativeEvent: { layout } }) => setWidth(layout.width)}><ServiceTiles across={columnsFor(width).tiles === 8 ? 6 : 3} ids={[...bookableIds, 'subscription']} /></View>
       </ScrollView>
     </View>
   )

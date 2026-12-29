@@ -566,7 +566,10 @@ export { addressSchema, type Address }
 /** Prices are never sent: the server reads them from the menu. */
 export const cartSchema = z.object({
   restaurantId: z.uuid(),
-  location: locationSchema,
+  /** The customer collects the food at the restaurant: no delivery fee, no tip and no delivery partner. */
+  isTakeaway: z.boolean().default(false),
+  /** Where it goes. Only a takeaway can do without. */
+  location: locationSchema.optional(),
   lines: z
     .array(
       z.object({
@@ -623,7 +626,8 @@ export const quoteSchema = z.object({
 export type Quote = z.infer<typeof quoteSchema>
 
 export const placeFoodOrderSchema = cartSchema.omit({ location: true }).extend({
-  address: addressSchema,
+  /** Not needed for a takeaway, and not kept. */
+  address: addressSchema.optional(),
   customerName: text(80).min(1, 'Enter your name.'),
   /** "wallet" takes the money from the customer's balance as the order is placed. */
   paymentMethod: z.enum(['cash', 'wallet']),
@@ -653,6 +657,8 @@ export const foodOrderSchema = z.object({
   status: z.enum(foodStates),
   restaurant: z.object({ id: z.uuid(), name: z.string(), address: z.string(), phone: z.string(), location: locationSchema }),
   customer: z.object({ name: z.string(), /** Hidden from the restaurant. */ phone: z.string().nullable() }),
+  /** The customer collects it. `address` is then that of the restaurant, and there is no driver and no code. */
+  isTakeaway: z.boolean().default(false),
   address: addressSchema,
   distanceKm: z.number(),
   lines: z.array(soldLineSchema),

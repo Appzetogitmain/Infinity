@@ -1,8 +1,8 @@
 import { StyleSheet, View } from 'react-native'
-import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
+import type { FoodOrderDto } from '@shared/contracts/food'
 import { Label } from '../../ui'
 import { BillCard } from './Cart'
-import { countOfSold, rupees, stepOf, steps } from './model'
+import { countOfSold, rupees, stepOf, stepsOf } from './model'
 import { box, f, FoodMark, SectionTitle, text, Timeline, Words } from './parts'
 
 /* The parts of one order that show while it is on its way and also afterwards. */
@@ -33,14 +33,14 @@ export function OrderItems({ order: { lines, note } }: { order: FoodOrderDto }) 
   )
 }
 
-export function OrderProgress({ status }: { status: FoodState }) {
-  const step = stepOf(status)
+export function OrderProgress({ order: { isTakeaway, status } }: { order: FoodOrderDto }) {
+  const step = stepOf(status, isTakeaway)
   if (step < 0) return null // cancelled
   return (
     <View>
       <SectionTitle title="Progress" />
       <View style={styles.card}>
-        <Timeline names={steps} step={step} />
+        <Timeline names={stepsOf(isTakeaway)} step={step} />
       </View>
     </View>
   )

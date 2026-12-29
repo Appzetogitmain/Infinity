@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Image, Pressable, StyleSheet, View } from 'react-native'
+import { Image, Pressable, View } from 'react-native'
 import type { OrderCard, ServiceId, ShopCard } from '@shared/contracts/laundry'
 import { linePrice, services, stateNames, unitNames } from '@shared/contracts/laundry'
-import { photoUrl } from '../../api'
+import { z } from 'zod'
+import { api, photoUrl } from '../../api'
 import { rupees } from '../../kit/format'
-import { Photo, Press, TextLink, Words, box, icons, text } from '../../kit/parts'
-import { Icon, Label, color, themed } from '../../ui'
-import { dayOf, whenText, windowText } from './model'
+import { box, color, Icon, icons, Label, letters, Photo, pictures, Press, text, TextLink, themed, v, Verified, Words } from './look'
+import { dayOf, whenText } from './model'
 import type { Cart } from './model'
 import { canPickPhoto, pickPhoto } from './photo'
 import { useAction, useLaundry } from './store'
 
-export const emoji: Record<ServiceId, string> = {
-  alterations: '✂️', bag_cleaning: '👜', carpet_cleaning: '🧶', concierge: '🛎️', curtain_cleaning: '🪟', dry_cleaning: '🧥', home_organisation: '🗄️', pickup_delivery: '🛵', premium_care: '✨', shoe_cleaning: '👟', sofa_cleaning: '🛋️',
-  steam_ironing: '👔', subscription: '📅', tailoring: '🧵', wash_fold: '🧺', wedding_dress: '👗',
+/** Short enough for a tile. */
+const shortNames: Partial<Record<ServiceId, string>> = {
+  alterations: 'Alterations', bag_cleaning: 'Bag Care', carpet_cleaning: 'Carpets', concierge: 'Concierge', curtain_cleaning: 'Curtains', home_organisation: 'Organising', premium_care: 'Premium Care', shoe_cleaning: 'Shoe Care', sofa_cleaning: 'Sofas', steam_ironing: 'Ironing',
+  subscription: 'Monthly Plans', wash_fold: 'Wash & Fold', wedding_dress: 'Wedding Wear',
 }
 export const serviceName = (id: ServiceId) => services[id].name
 /** Before fees, wishes and coupons. The server makes the real bill in the cart. */
@@ -29,42 +30,55 @@ export function Head({ title, right }: { title: string; right?: ReactNode }) {
   )
 }
 
-export function ServiceTile({ id, onPress }: { id: ServiceId; onPress: () => void }) {
+/** Services as pictures, side by side. As wide as the page allows, so they fit every phone. */
+export function ServiceTiles({ ids, across, onPick }: { ids: readonly ServiceId[]; across: number; onPick?: (id: ServiceId) => void }) {
+  const { open } = useLaundry()
+  const go = (id: ServiceId) => (onPick ? onPick(id) : open({ name: 'shops', ...(id === 'subscription' ? { only: 'plans' } : { service: id }), title: serviceName(id) }))
   return (
-    <Press accessibilityLabel={serviceName(id)} onPress={onPress} style={styles.tile}>
-      <View style={styles.emojiBox}><Words style={styles.emoji}>{emoji[id]}</Words></View>
-      <Words style={styles.tileName}>{serviceName(id)}</Words>
-    </Press>
+    <View style={styles.tiles}>
+      {ids.map((id) => (
+        <View key={id} style={[styles.tile, { width: `${100 / across}%` }]}>
+          <Press accessibilityLabel={serviceName(id)} onPress={() => go(id)}>
+            <Image accessible={false} resizeMode="cover" source={pictures[id]} style={styles.tilePhoto} />
+            <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.tileName}>{shortNames[id] ?? serviceName(id)}</Label>
+          </Press>
+        </View>
+      ))}
+    </View>
   )
 }
 
 /** "₹79 / kg", or what is said when the price comes after looking at it. */
 export const priceText = ({ pricePaise, unit }: NonNullable<ShopCard['from']>) => (unit === 'quote' ? 'Price after inspection' : `${rupees(pricePaise)} / ${unitNames[unit]}`)
 
-export function ShopRow({ shop, onPress }: { shop: ShopCard; onPress: () => void }) {
-  const tags = [shop.hasExpress && 'Express', shop.hasPlans && 'Plans', shop.isEco && 'Eco-friendly', shop.freeFromPaise > 0 && `Free pickup from ${rupees(shop.freeFromPaise)}`].filter(Boolean) as string[]
-  const [today] = useState(() => dayOf(Date.now()))
+/** A shop with its photo, what it costs and how fast it is. The heart keeps it under Saved shops. */
+export function ShopRow({ shop, onPress, hasTags = false }: { shop: ShopCard; onPress: () => void; hasTags?: boolean }) {
+  const [isSaved, setSaved] = useState(shop.isFavourite)
+  const tags = hasTags ? ([!shop.isOpen && 'Closed now', shop.hasExpress && 'Express', shop.hasPlans && 'Plans', shop.isEco && 'Eco-friendly', shop.freeFromPaise > 0 && `Free pickup from ${rupees(shop.freeFromPaise)}`].filter(Boolean) as string[]) : []
+  const save = () => {
+    setSaved(!isSaved)
+    void api(`/laundry/shops/${shop.id}/favourite`, z.null(), { body: { isOn: !isSaved }, method: 'PUT' }).catch(() => setSaved(isSaved))
+  }
   return (
-    <Press accessibilityLabel={`${shop.name}, ${shop.distanceKm} km`} onPress={onPress} style={[box.card, styles.shop]}>
-      <Photo icon={icons.store} style={styles.photo} uri={shop.photo} />
-      <View style={[box.fill, styles.shopWords]}>
-        <View style={box.between}>
-          <Words style={[text.strong, styles.shopName]}>{shop.name}</Words>
-          <View style={styles.rating}>
-            <Icon size={12} source={icons.star} tint={color.white} />
-            <Label style={styles.ratingText}>{shop.ratingCount ? shop.rating.toFixed(1) : 'New'}</Label>
+    <View style={styles.shop}>
+      <Press accessibilityLabel={`${shop.name}, ${shop.distanceKm} km`} onPress={onPress} style={styles.shopIn}>
+        <Photo style={styles.photo} uri={shop.photo} />
+        <View style={styles.shopWords}>
+          <View style={styles.shopTop}>
+            <Label adjustsFontSizeToFit={false} numberOfLines={2} style={styles.shopName}>{shop.name}</Label>
+            <View style={styles.rating}><Icon size={14} source={icons.star} tint={v.success} /><Label style={styles.ratingText}>{shop.ratingCount ? shop.rating.toFixed(1) : 'New'}</Label></View>
           </View>
+          <View style={styles.facts}><Verified size={14} /><Words style={[text.small, styles.shrink]}>{`${shop.distanceKm} km  •  ${shop.hours} hrs${shop.isOpen || hasTags ? '' : '  •  Closed'}`}</Words></View>
+          {shop.from && <View style={styles.from}><Label style={styles.fromText}>{shop.from.unit === 'quote' ? 'Price on inspection' : `From ${rupees(shop.from.pricePaise)}/${unitNames[shop.from.unit]}`}</Label></View>}
+          {tags.length > 0 && <View style={styles.tags}>{tags.map((tag) => <Tag key={tag} label={tag} />)}</View>}
         </View>
-        <Words style={text.small}>{[shop.area || shop.city, `${shop.distanceKm} km`, shop.isOpen ? 'Open now' : 'Closed now'].join(' · ')}</Words>
-        {shop.from && <Words style={styles.from}>{shop.from.unit === 'quote' ? priceText(shop.from) : `From ${priceText(shop.from)}`}</Words>}
-        <Words style={text.small}>{[shop.nextPickup && `Next: ${windowText(new Date(Date.parse(`${shop.nextPickup.day}T00:00:00+05:30`) + shop.nextPickup.hour * 3_600_000).toISOString(), today)}`, `ready in ${shop.hours} h`].filter(Boolean).join(' · ')}</Words>
-        {tags.length > 0 && <View style={styles.tags}>{tags.map((tag) => <Tag key={tag} label={tag} />)}</View>}
-      </View>
-    </Press>
+      </Press>
+      <Press accessibilityLabel={isSaved ? `Remove ${shop.name} from saved` : `Save ${shop.name}`} bounce hitSlop={8} onPress={save} style={styles.heart}><Icon size={22} source={isSaved ? icons.heartFull : icons.heart} tint={isSaved ? v.danger : v.sub} /></Press>
+    </View>
   )
 }
 
-const tones = { good: ['#E5F7EE', '#0B7A4B'], plain: ['#EEF0F6', '#3B4560'], warn: ['#FFF3D6', '#8A5A00'] } as const
+const tones = { good: ['#E5F7EE', '#0B7A4B'], plain: [v.tint, v.dark], warn: ['#FFF3D6', '#8A5A00'] } as const
 export const Tag = ({ label, tone = 'plain' }: { label: string; tone?: keyof typeof tones }) => (
   <View style={[styles.tag, { backgroundColor: tones[tone][0] }]}><Label style={[styles.tagText, { color: tones[tone][1] }]}>{label}</Label></View>
 )
@@ -121,17 +135,24 @@ export function Photos({ photos, onChange, label }: { photos: string[]; onChange
 }
 
 export const styles = themed(() => ({
-  tile: { alignItems: 'center', gap: 6, paddingVertical: 4, width: '25%' },
-  emojiBox: { alignItems: 'center', backgroundColor: color.white, borderColor: color.line, borderRadius: 20, borderWidth: 1, height: 60, justifyContent: 'center', width: 60 },
-  emoji: { fontSize: 27, lineHeight: 36 },
-  tileName: { color: color.text, fontSize: 11.5, fontWeight: '600', lineHeight: 15, paddingHorizontal: 3, textAlign: 'center' },
-  shop: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
-  shopWords: { gap: 3 },
-  shopName: { flex: 1 },
-  photo: { borderRadius: 14, height: 88, width: 80 },
-  rating: { alignItems: 'center', backgroundColor: color.success, borderRadius: 8, flexDirection: 'row', gap: 3, paddingHorizontal: 7, paddingVertical: 3 },
-  ratingText: { color: color.white, fontSize: 12, fontWeight: '700' },
-  from: { color: color.purple, fontWeight: '700' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, marginTop: 10, rowGap: 12 },
+  tile: { paddingHorizontal: 4 },
+  tilePhoto: { aspectRatio: 400 / 360, borderRadius: 16, height: undefined, width: '100%' },
+  tileName: { ...letters.tile, color: v.text, marginTop: 6, textAlign: 'center' },
+  // As high as the one beside it on a wide screen.
+  shop: { backgroundColor: v.white, borderColor: v.line, borderRadius: 18, borderWidth: 1, flexGrow: 1 },
+  shopIn: { flexDirection: 'row', gap: 11, padding: 9 },
+  photo: { alignSelf: 'stretch', borderRadius: 13, maxWidth: 190, minHeight: 92, overflow: 'hidden', width: '37%' },
+  shopWords: { flex: 1, gap: 5, paddingVertical: 2 },
+  shopTop: { alignItems: 'flex-start', flexDirection: 'row', gap: 6 },
+  shopName: { ...letters.cardName, color: v.text, flex: 1 },
+  facts: { alignItems: 'center', flexDirection: 'row', gap: 5 },
+  shrink: { flexShrink: 1 },
+  rating: { alignItems: 'center', flexDirection: 'row', gap: 3 },
+  ratingText: { ...letters.link, color: v.text },
+  from: { alignSelf: 'flex-start', backgroundColor: v.tint, borderRadius: 9, marginRight: 34, paddingHorizontal: 9, paddingVertical: 5 },
+  fromText: { ...letters.link, color: v.dark },
+  heart: { bottom: 10, position: 'absolute', right: 11 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
   tagText: { fontSize: 11, fontWeight: '700' },
@@ -140,4 +161,3 @@ export const styles = themed(() => ({
   middle: { alignItems: 'center' },
   small: { borderRadius: 12, height: 64, width: 64 },
 }))
-export const plain = StyleSheet.create({ tiles: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 } })

@@ -9,9 +9,10 @@ import type { FoodOrderDto } from '@shared/contracts/food'
 import { api } from '../../api'
 import { Icon, Label } from '../../ui'
 import { OrderBill, OrderItems, OrderProgress } from './OrderParts'
+import { mapLink } from './Dining'
 import { countOfSold, rupees } from './model'
 import { Arrow, box, CancelSheet, f, icons, Press, shade, Sheet, text, Words } from './parts'
-import { BAR, CARD_GAP, decodeRoad, heightsOf, lastSeen, settleAt, tell, tellPayment } from './tracking'
+import { BAR, CARD_GAP, decodeRoad, heightsOf, lastSeen, settleAt, tell, tellPayment, tellTakeaway } from './tracking'
 import type { Way } from './tracking'
 import { GROUND, TrackMap } from './TrackMap'
 import type { Pin } from './TrackMap'
@@ -67,8 +68,9 @@ export function Track({ order, error, onBack, onChanged }: { order: FoodOrderDto
   }, [size.height, travel])
   const settle = useSettle(travel, scrollTo)
 
-  const { driver, track, status, restaurant, address } = order
-  const [title, line] = tell(status, restaurant.name, driver?.name)
+  const { driver, track, status, restaurant, address, isTakeaway } = order
+  const [title, line] = isTakeaway ? tellTakeaway(status, restaurant.name) : tell(status, restaurant.name, driver?.name)
+  const showWay = () => void Linking.openURL(mapLink(restaurant)).catch(() => Alert.alert('Could not open the map', restaurant.address))
   const [payTitle, payText] = tellPayment(order, rupees(order.bill.totalPaise))
   const count = countOfSold(order.lines)
   const isCooking = !['picked_up', 'reached_drop'].includes(status)
@@ -81,7 +83,8 @@ export function Track({ order, error, onBack, onChanged }: { order: FoodOrderDto
   const pins: Pin[] = [
     // Once the food left, the restaurant would only make the map smaller.
     ...(isCooking ? [{ ...restaurant.location, id: 'restaurant' as const, label: restaurant.name }] : []),
-    { ...address.location, id: 'home', label: address.label || 'You' },
+    // The address of a takeaway is the restaurant itself.
+    ...(isTakeaway ? [] : [{ ...address.location, id: 'home' as const, label: address.label || 'You' }]),
   ]
 
   const barAt = open - CARD_GAP - card - top - BAR // the card reaches the bar here
@@ -149,9 +152,9 @@ export function Track({ order, error, onBack, onChanged }: { order: FoodOrderDto
                     <Label style={styles.mins}>{track.minutes === 1 ? 'min' : 'mins'}</Label>
                   </View>
                 ) : (
-                  status === 'reached_drop' && (
+                  (status === 'reached_drop' || (isTakeaway && status === 'ready_for_pickup')) && (
                     <View style={styles.time}>
-                      <Icon size={30} source={icons.house} tint={f.white} />
+                      <Icon size={30} source={isTakeaway ? icons.store : icons.house} tint={f.white} />
                     </View>
                   )
                 )}
@@ -160,12 +163,18 @@ export function Track({ order, error, onBack, onChanged }: { order: FoodOrderDto
               <View style={box.row}>
                 <View style={box.fill}>
                   <Label adjustsFontSizeToFit={false} style={styles.who}>
-                    {driver ? driver.name || 'Your delivery partner' : `Delivering to ${address.label || 'you'}`}
+                    {isTakeaway ? 'You collect it' : driver ? driver.name || 'Your delivery partner' : `Delivering to ${address.label || 'you'}`}
                   </Label>
                   <Label adjustsFontSizeToFit={false} style={styles.about}>
                     {driver ? (seen || (rider ? '' : 'Live location is not available') || [driver.vehicleNumber, 'Delivery partner'].filter(Boolean).join(' · ')) : address.line}
                   </Label>
                 </View>
+                {isTakeaway && (
+                  <Press accessibilityLabel={`Directions to ${restaurant.name}`} hitSlop={6} onPress={showWay} style={styles.way}>
+                    <Icon size={18} source={icons.pin} tint={f.text} />
+                    <Label style={styles.wayText}>Directions</Label>
+                  </Press>
+                )}
                 {driver && (
                   <View style={styles.pill}>
                     <Press accessibilityLabel={`Call ${driver.name || 'your delivery partner'}`} hitSlop={6} onPress={() => call(driver.phone)} style={styles.pillCall}>
@@ -194,6 +203,17 @@ export function Track({ order, error, onBack, onChanged }: { order: FoodOrderDto
               </View>
             </View>
 
+            {isTakeaway && (
+              <View style={styles.code}>
+                <View style={box.fill}>
+                  <Words style={styles.payTitle}>Order number</Words>
+                  <Words style={text.small}>Say it at the restaurant to get your food.</Words>
+                </View>
+                <View accessibilityLabel={order.number.split('').join(' ')} accessible style={[styles.digit, styles.number]}>
+                  <Label style={styles.digitText}>{order.number}</Label>
+                </View>
+              </View>
+            )}
             {order.deliveryOtp && (
               <View style={styles.code}>
                 <View style={box.fill}>
@@ -215,12 +235,16 @@ export function Track({ order, error, onBack, onChanged }: { order: FoodOrderDto
             </Label>
             <View style={styles.summary}>
               <Place icon={icons.utensils} onCall={() => call(restaurant.phone)} text={restaurant.address} title={restaurant.name} />
-              <View style={styles.dashes} />
-              <Place icon={icons.house} text={addressOf(address)} title={`Delivering to ${address.label || 'you'}`} />
+              {!isTakeaway && (
+                <>
+                  <View style={styles.dashes} />
+                  <Place icon={icons.house} text={addressOf(address)} title={`Delivering to ${address.label || 'you'}`} />
+                </>
+              )}
             </View>
 
             <OrderItems order={order} />
-            <OrderProgress status={status} />
+            <OrderProgress order={order} />
             <OrderBill order={order} total={order.paymentStatus === 'paid' ? 'Paid' : 'To pay'} />
           </View>
         </Animated.ScrollView>
@@ -365,6 +389,8 @@ const styles = StyleSheet.create({
   about: { color: f.sub, fontSize: 13, marginTop: 2 },
   pill: { alignItems: 'center', backgroundColor: f.chip, borderRadius: 22, flexDirection: 'row', height: 44, overflow: 'hidden', paddingRight: 10 },
   pillCall: { alignItems: 'center', height: 44, justifyContent: 'center', width: 50 },
+  way: { alignItems: 'center', backgroundColor: f.chip, borderRadius: 22, flexDirection: 'row', gap: 6, height: 44, paddingHorizontal: 14 },
+  wayText: { color: f.text, fontSize: 14, fontWeight: '700' },
   face: { alignSelf: 'flex-end', height: 40, width: 40 },
   note: { color: f.sub, fontSize: 13, marginTop: 10 },
 
@@ -375,6 +401,7 @@ const styles = StyleSheet.create({
   code: { alignItems: 'center', backgroundColor: '#FFF9D9', borderRadius: 20, flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   digits: { flexDirection: 'row', gap: 5 },
   digit: { alignItems: 'center', backgroundColor: f.white, borderColor: f.gold, borderRadius: 9, borderWidth: 1, height: 38, justifyContent: 'center', width: 30 },
+  number: { paddingHorizontal: 10, width: 'auto' },
   digitText: { color: f.text, fontSize: 20, fontWeight: '800' },
   section: { color: f.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, marginTop: 6 },
   summary: { borderColor: f.line, borderRadius: 24, borderWidth: 1, paddingHorizontal: 14 },

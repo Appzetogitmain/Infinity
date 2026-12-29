@@ -93,6 +93,15 @@ test('payment and age are said as they are', () => {
   assert.equal(t.tellPayment({ paymentMethod: 'cash', paymentStatus: 'due' }, '₹102')[0], 'Pay ₹102 in cash')
   assert.equal(t.tellPayment({ paymentMethod: 'wallet', paymentStatus: 'paid' }, '₹102')[0], '₹102 paid from your wallet')
   assert.equal(t.tellPayment({ paymentMethod: 'cash', paymentStatus: 'not_needed' }, '₹102')[0], 'Nothing to pay')
+  assert.equal(t.tellPayment({ isTakeaway: true, paymentMethod: 'cash', paymentStatus: 'due' }, '₹102')[1], 'At the restaurant, when you collect it')
+  assert.equal(t.tellPayment({ isTakeaway: true, paymentMethod: 'wallet', paymentStatus: 'paid' }, '₹102')[1], 'Nothing to pay at the restaurant')
   assert.equal(t.lastSeen(new Date(0).toISOString(), 60_000), '')
   assert.equal(t.lastSeen(new Date(0).toISOString(), 250_000), 'Seen 4 min ago')
+})
+
+test('a takeaway never speaks of a delivery partner', () => {
+  assert.deepEqual(t.tellTakeaway('ready_for_pickup', 'Kitchen'), ['Ready to collect', 'Your food waits for you at Kitchen'])
+  for (const status of ['created', 'confirmed', 'preparing', 'ready_for_pickup']) {
+    assert.doesNotMatch(t.tellTakeaway(status, 'Kitchen').join(' '), /deliver|partner|riding/i)
+  }
 })

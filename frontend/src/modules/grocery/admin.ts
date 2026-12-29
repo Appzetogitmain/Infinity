@@ -1,6 +1,6 @@
 import {
   Activity, BarChart3, Boxes, CreditCard, IndianRupee, LayoutDashboard, Megaphone, ShoppingBag,
-  ShoppingBasket, Store, Wallet,
+  ShoppingBasket, Store,
 } from 'lucide-react'
 import type { ModuleAdmin, ModulePageSpec } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
@@ -112,7 +112,7 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Finance Management',
+      label: 'Finance & Settlements',
       icon: IndianRupee,
       pages: [
         { slug: 'stores/commission', label: 'Seller Commissions', Content: CommissionPage },
@@ -137,13 +137,6 @@ export const groceryAdmin: ModuleAdmin = {
       ],
     },
     {
-      label: 'Finance & Settlements',
-      icon: Wallet,
-      pages: [
-        { slug: 'expense-report', label: 'Expense Report', Content: ExpenseReportPage },
-      ],
-    },
-    {
       label: 'Marketing & Promotions',
       icon: Megaphone,
       pages: [
@@ -163,6 +156,7 @@ export const groceryAdmin: ModuleAdmin = {
         { slug: 'seller-report', label: 'Seller Sales Report', Content: SellerSalesPage },
         { slug: 'feedback-report', label: 'Customer Feedback Report', Content: FeedbackPage },
         { slug: 'tax-report', label: 'Tax Report', Content: TaxReportPage },
+        { slug: 'expense-report', label: 'Expense Report', Content: ExpenseReportPage },
       ],
     },
   ],

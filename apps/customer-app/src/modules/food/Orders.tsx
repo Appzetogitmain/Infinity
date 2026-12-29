@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { Appear, Icon, Label } from '../../ui'
 import { BookingList, useTables } from './Booking'
-import { countOfSold, describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, steps } from './model'
+import { countOfSold, describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, stepsOf } from './model'
 import { box, Btn, Chip, Chips, f, Failed, Header, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, Tile, Words } from './parts'
 import { OrderBill, OrderItems } from './OrderParts'
 import { Rate } from './Rate'
@@ -132,10 +132,10 @@ function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
                 <View style={box.between}>
                   <View style={styles.kind}>
                     <Icon size={12} source={icons.utensils} tint={f.sub} />
-                    <Label style={styles.kindText}>FOOD · {order.number}</Label>
+                    <Label style={styles.kindText}>{order.isTakeaway ? 'TAKEAWAY' : 'FOOD'} · {order.number}</Label>
                   </View>
                   <StatusPill
-                    label={live ? (steps[stepOf(order.status)] ?? 'Active') : isCancelled(order.status) ? 'Cancelled' : 'Delivered'}
+                    label={live ? (stepsOf(order.isTakeaway)[stepOf(order.status, order.isTakeaway)] ?? 'Active') : isCancelled(order.status) ? 'Cancelled' : order.isTakeaway ? 'Collected' : 'Delivered'}
                     tone={live ? 'live' : isCancelled(order.status) ? 'off' : 'done'}
                   />
                 </View>
@@ -210,6 +210,7 @@ function Finished({ order, error, onChanged }: { order: FoodOrderDto; error: str
   const { add, reset } = useFood()
   const { bottom } = useSafeAreaInsets()
   const [busy, setBusy] = useState(false)
+  const { isTakeaway } = order
   const isOff = isCancelled(order.status)
   const reason = order.events.at(-1)?.reason
 
@@ -246,7 +247,7 @@ function Finished({ order, error, onChanged }: { order: FoodOrderDto; error: str
         <View style={styles.heroIcon}>
           <Icon size={18} source={isOff ? icons.close : icons.check} tint={f.white} />
         </View>
-        <Words style={styles.heroTitle}>{describeStatus(order.status)}</Words>
+        <Words style={styles.heroTitle}>{describeStatus(order.status, isTakeaway)}</Words>
         <Words style={styles.heroText}>
           {isOff && reason ? reason : `${order.restaurant.name} · ${total} ${total === 1 ? 'item' : 'items'}`}
         </Words>
@@ -270,7 +271,7 @@ function Finished({ order, error, onChanged }: { order: FoodOrderDto; error: str
       </View>
       <OrderItems order={order} />
 
-      <SectionTitle title="Delivery address" />
+      <SectionTitle title={isTakeaway ? 'Takeaway from' : 'Delivery address'} />
       <View style={[styles.card, box.row]}>
         <Tile icon={icons.pin} size={36} />
         <View style={box.fill}>

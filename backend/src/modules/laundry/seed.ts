@@ -13,12 +13,17 @@ import * as shops from './shops.service'
  *
  * Together they offer all 16 services. The prices are the examples of the SOP and of no real shop. Safe to run again: a shop
  * that is there is left alone. It makes no orders, plans of customers or payments. Remove or stop them before real customers
- * use Laundry. The photo is the picture of the Laundry card in the Customer app; each server keeps its own copy.
+ * use Laundry. Each server keeps its own copy of the photos. For the live site, upload them there first and give the paths they got:
+ *
+ *   LAUNDRY_PHOTOS=freshwash.jpg=/files/public/...,royal.jpg=/files/public/... node scripts/with-db.mjs tsx src/modules/laundry/seed.ts
  */
 const TEST_PARTNER = '9999900003'
+const photos = new Map((process.env.LAUNDRY_PHOTOS ?? '').split(',').filter(Boolean).map((one) => one.split('=') as [string, string]))
 
 type Price = [service: ServiceId, name: string, unit: Unit, rupees: number, more?: { group?: string; expressRupees?: number; minimum?: number }]
 type Sample = {
+  /** In `images`. */
+  photo: string
   shop: Omit<z.input<typeof saveShopSchema>, 'ownerName' | 'phone' | 'city' | 'state' | 'photos'>
   services: [service: ServiceId, hours: number, places?: ('shop' | 'home')[]][]
   prices: Price[]
@@ -29,6 +34,7 @@ const note = 'Sample shop for testing. Not a real business.'
 
 const samples: Sample[] = [
   {
+    photo: 'freshwash.jpg',
     shop: {
       ...usual, name: 'FreshWash Laundry (Sample)', about: `${note} Everyday washing and ironing by weight, with monthly plans.`, addressLine: 'Shop 4, Scheme 54', area: 'Vijay Nagar', pincode: '452010', location: { latitude: 22.7533, longitude: 75.8937 },
       freeFromPaise: 80_000, expressBps: 5000, expressHours: 12, isEco: true, preferences: [{ id: 'separate_colours', pricePaise: 0 }, { id: 'cold_wash', pricePaise: 0 }, { id: 'fragrance_free', pricePaise: 1000 }, { id: 'stain_treatment', pricePaise: 3000 }, { id: 'fold', pricePaise: 0 }, { id: 'hanger', pricePaise: 2000 }],
@@ -36,7 +42,7 @@ const samples: Sample[] = [
     },
     services: [['pickup_delivery', 48, []], ['wash_fold', 48], ['steam_ironing', 24], ['dry_cleaning', 48], ['subscription', 48, []]],
     prices: [
-      ['wash_fold', 'Wash and fold', 'kg', 79, { expressRupees: 179 }], ['wash_fold', 'Wash and iron', 'kg', 99], ['steam_ironing', 'Ironing by weight', 'kg', 59], ['steam_ironing', 'Shirt', 'piece', 12, { group: 'men' }], ['steam_ironing', 'T-shirt', 'piece', 10], ['steam_ironing', 'Jeans', 'piece', 15],
+      ['wash_fold', 'Wash and fold', 'kg', 79, { expressRupees: 179 }], ['wash_fold', 'Wash and iron', 'kg', 99], ['wash_fold', 'Laundry bag, up to 6 kg', 'bag', 449], ['steam_ironing', 'Ironing by weight', 'kg', 59], ['steam_ironing', 'Shirt', 'piece', 12, { group: 'men' }], ['steam_ironing', 'T-shirt', 'piece', 10], ['steam_ironing', 'Jeans', 'piece', 15],
       ['steam_ironing', 'Saree', 'piece', 40, { group: 'ethnic' }], ['steam_ironing', 'Bedsheet', 'piece', 25, { group: 'bedding' }], ['dry_cleaning', 'Shirt', 'piece', 80, { group: 'men' }], ['dry_cleaning', 'Blazer', 'piece', 250, { group: 'men' }], ['dry_cleaning', 'Saree', 'piece', 180, { group: 'ethnic' }],
       ['dry_cleaning', 'Suit', 'piece', 350, { group: 'men' }], ['dry_cleaning', 'Blanket', 'piece', 299, { group: 'winter' }],
     ],
@@ -46,6 +52,7 @@ const samples: Sample[] = [
     ],
   },
   {
+    photo: 'royal.jpg',
     shop: {
       ...usual, name: 'Royal Care Studio (Sample)', about: `${note} Dry cleaning, wedding wear, shoes and bags, each piece with its own tag.`, addressLine: '12 Palasia Square', area: 'New Palasia', pincode: '452001', location: { latitude: 22.7244, longitude: 75.8839 }, minimumPaise: 20_000,
       preferences: [{ id: 'gentle_wash', pricePaise: 0 }, { id: 'hanger', pricePaise: 0 }, { id: 'separate_packing', pricePaise: 2500 }], damagePolicy: 'Every piece is photographed before the work. Our team decides with these photos.',
@@ -58,6 +65,7 @@ const samples: Sample[] = [
     ],
   },
   {
+    photo: 'stitch.jpg',
     shop: {
       ...usual, name: 'Stitch and Home (Sample)', about: `${note} Tailoring and alterations, and professionals who come to your home.`, addressLine: '7 Sapna Sangeeta Road', area: 'Snehnagar', pincode: '452001', location: { latitude: 22.7047, longitude: 75.8653 }, pickupPaise: 5000, ordersPerWindow: 3,
       damagePolicy: 'Corrections of the agreed work are free. A new design has a new price.',
@@ -72,12 +80,12 @@ const samples: Sample[] = [
 
 async function seed() {
   const owner = await db.account.upsert({ where: { phone_role: { phone: TEST_PARTNER, role: 'partner' } }, create: { phone: TEST_PARTNER, role: 'partner', name: 'Test Partner' }, update: {} })
-  const photo = await saveFile('laundry/shops', await readFile(new URL('images/shop.jpg', import.meta.url)), '.jpg')
-  for (const { shop, services, prices, plans = [] } of samples) {
+  for (const { photo: file, shop, services, prices, plans = [] } of samples) {
     if (await db.laundryShop.count({ where: { name: shop.name } })) {
       console.log(`${shop.name} is there already`)
       continue
     }
+    const photo = photos.get(file) ?? (await saveFile('laundry/shops', await readFile(new URL(`images/${file}`, import.meta.url)), '.jpg'))
     const { id } = await shops.create(owner.id, saveShopSchema.parse({ ...shop, ownerName: 'Test Partner', phone: TEST_PARTNER, city: 'Indore', state: 'Madhya Pradesh', photos: [photo] }))
     await shops.saveServices(id, owner.id, 'owner', saveServicesSchema.parse({ services: services.map(([service, hours, places = ['shop']]) => ({ service, hours, places })) }))
     for (const [service, name, unit, rupees, { expressRupees = 0, group = 'any', minimum = 0 } = {}] of prices) {

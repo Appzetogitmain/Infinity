@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { z } from 'zod'
-import { b2bCategorySchema, b2bHomeSchema } from '@shared/contracts/b2b'
+import { b2bCategorySchema, b2bHomeSchema, b2bStartTexts } from '@shared/contracts/b2b'
 import type { B2bCategory, B2bHome, B2bHomeSection } from '@shared/contracts/b2b'
 import { api } from '../../api'
 import { useLoad } from '../../kit/useLoad'
@@ -31,6 +31,8 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   const { top, bottom } = useSafeAreaInsets()
   const { data, error, reload } = useLoad(fetchHome, 0, 'b2b-home')
   const [isPulled, setPulled] = useState(false)
+  const texts = data?.texts ?? b2bStartTexts
+  const trust = ([['shield', texts.trust[0]], ['receipt', texts.trust[1]], ['coupon', texts.trust[2]]] as const).filter(([, label]) => label)
   useEffect(() => {
     if (isInFront) void reload()
   }, [isInFront, reload])
@@ -40,14 +42,14 @@ export function Home({ isInFront }: { isInFront: boolean }) {
         <View style={box.row}>
           <Press accessibilityLabel="Back to Infinity" hitSlop={8} onPress={onClose} style={styles.back}><Arrow size={20} tint={color.white} to="left" /></Press>
           <View style={box.fill}>
-            <Label accessibilityRole="header" style={styles.title}>B2B Procurement</Label>
-            <Label style={styles.sub}>Buy in bulk from verified suppliers</Label>
+            <Label accessibilityRole="header" style={styles.title}>{texts.title}</Label>
+            {texts.subtitle !== '' && <Label style={styles.sub}>{texts.subtitle}</Label>}
           </View>
           <CartButton />
         </View>
         <Press accessibilityLabel="Search products" onPress={() => open({ name: 'products', title: 'Search' })} style={styles.search}>
           <Icon size={18} source={icons.search} tint={color.sub} />
-          <Label style={styles.searchText}>Search products, brands and suppliers</Label>
+          <Label style={styles.searchText}>{texts.searchHint}</Label>
         </Press>
       </View>
       <ScrollView
@@ -55,14 +57,16 @@ export function Home({ isInFront }: { isInFront: boolean }) {
         refreshControl={<RefreshControl onRefresh={() => { setPulled(true); void reload().finally(() => setPulled(false)) }} refreshing={isPulled} tintColor={color.brand} />}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.trust}>
-          {([['shield', 'Verified suppliers'], ['receipt', 'GST invoice'], ['coupon', 'Bulk prices']] as const).map(([icon, label]) => (
-            <View key={label} style={styles.trustOne}>
-              <Icon size={16} source={icons[icon]} tint={color.brand} />
-              <Label style={styles.trustText}>{label}</Label>
-            </View>
-          ))}
-        </View>
+        {trust.length > 0 && (
+          <View style={styles.trust}>
+            {trust.map(([icon, label]) => (
+              <View key={icon} style={styles.trustOne}>
+                <Icon size={16} source={icons[icon]} tint={color.brand} />
+                <Label style={styles.trustText}>{label}</Label>
+              </View>
+            ))}
+          </View>
+        )}
         {!data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <SkeletonList heights={[170, 120, 240]} />)}
         {data?.sections.map(({ key, title }) => <Section data={data} key={key} name={key} title={title} />)}
         {data && !data.categories.length && <Notice body="Suppliers are getting ready. Please come back soon." icon={icons.store} title="Opening soon" />}
@@ -73,6 +77,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
 
 function Section({ name, title, data }: { name: B2bHomeSection; title: string; data: B2bHome }) {
   const { open } = useB2b()
+  const texts = data.texts ?? b2bStartTexts
   const openProduct = (id: string) => open({ id, name: 'product' })
   switch (name) {
     case 'banners':
@@ -81,7 +86,7 @@ function Section({ name, title, data }: { name: B2bHomeSection; title: string; d
           banners={data.banners.map((banner) => {
             const category = data.categories.find(({ id }) => id === banner.categoryId)
             return {
-              cta: 'Shop now',
+              cta: texts.bannerButton,
               id: banner.id,
               image: banner.image,
               label: banner.title || category?.name || 'Banner',
@@ -106,8 +111,8 @@ function Section({ name, title, data }: { name: B2bHomeSection; title: string; d
       return (
         <View style={styles.rfq}>
           <Label style={styles.rfqTitle}>{title}</Label>
-          <Words style={styles.rfqText}>Tell us what you need. Suppliers send their price, and you compare and negotiate.</Words>
-          <Btn icon={icons.document} label="Request quotations" onPress={() => open({ name: 'new-rfq' })} tone="plain" />
+          {texts.rfqText !== '' && <Words style={styles.rfqText}>{texts.rfqText}</Words>}
+          <Btn icon={icons.document} label={texts.rfqButton} onPress={() => open({ name: 'new-rfq' })} tone="plain" />
         </View>
       )
     case 'featured':

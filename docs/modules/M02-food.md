@@ -56,7 +56,8 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 - The screens use the module's own red and grey colours (`parts.tsx`), drawn with `makeLook` from `src/kit/look.tsx`.
 - Delivery, or takeaway: the customer collects the food, and the restaurant marks the order as delivered.
 - Coupon, note, cutlery and the full bill from the server. The server can take a tip, but the app does not ask for one. Payment is online (Razorpay, through the wallet), from the wallet or cash on delivery.
-- Order tracking (the page asks the server every 10 seconds), the delivery code, calling the restaurant or driver, cancelling and ordering again.
+- Order tracking (`Track.tsx`): a grey map with the rider on the road, and a card with the state, the minutes left and the rider. Pulling the card or the page down stretches the map, scrolling down shrinks it, and it settles in one of the two. The map itself is moved and zoomed with the fingers. The page asks the server every 10 seconds. Also the delivery code, calling the restaurant or driver, and cancelling (behind the three dots). A takeaway has no rider: the map shows the restaurant, with a button for directions, the order number to say there and the minutes until the food is ready. A finished order has a page without a map, with the rating and "Order again".
+- `GET /orders/:id` gives the customer `track` while the order is not finished: the last place of the rider (not older than 10 minutes), the leg, the road and the minutes left. The road is asked from Google once per leg, and again only when the rider leaves it, at most six times (`track.ts`).
 - Addresses and the cart are saved on the phone only. The first address is the place on the home page of the app: where the phone is, or what the customer picked there.
 
 **Admin panel** (`frontend/src/modules/food/admin`). All pages work with the API, except "Application Support Deposit", which shows the "Screen only" notice because nobody has said what it is for. These pages save, but what they save has no effect yet:
@@ -133,7 +134,8 @@ created → confirmed → preparing → ready_for_pickup → reached_pickup → 
 
 - A refund to the card or UPI: a cancelled order that was paid goes back to the wallet. Each order records who should get what, and an admin records payouts by hand; the app itself moves no money.
 - Push notifications. The apps must ask for new orders.
-- Surge fees, live tracking, search by dish filters.
+- Surge fees, search by dish filters.
+- After ordering: chat with the rider, new delivery instructions, another address, and paying a cash order online.
 - Combos in the app, buy one get one, free gifts, scheduled and party orders.
 - Pickup, catering and tiffin plans. Of dining: choosing one table, a deposit, offers on the bill, ordering dishes at the table, and showing the words of the reviews to customers.
 - Taking an accepted order back from a driver.

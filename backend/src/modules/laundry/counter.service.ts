@@ -53,7 +53,7 @@ export async function walkIn(access: Access, input: CheckedWalkIn, idempotencyKe
           items: {
             create: lines.map(({ rate, quantity }, i) => ({
               rateId: rate.id, service: rate.service, name: rate.name, unit: rate.unit, pricePaise: rate.pricePaise, expressPaise: rate.expressPaise, minimum: rate.minimum, declared: quantity, accepted: quantity,
-              received: rate.unit === 'kg' || rate.unit === 'sqft' ? 1 : quantity / 1000, linePaise: priced.lines[i]!.linePaise, dueAt,
+              received: ['kg', 'bag', 'sqft'].includes(rate.unit) ? 1 : quantity / 1000, linePaise: priced.lines[i]!.linePaise, dueAt,
             })),
           },
           ...(input.paidPaise ? { receipts: { create: { shopId: shop.id, method: input.method, amountPaise: input.paidPaise, note: 'At the counter', takenBy: access.accountId, operation: `counter:${orderId}` } } } : {}),

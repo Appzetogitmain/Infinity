@@ -4,9 +4,8 @@ import { measurementFields, measurementSchema, orderCardSchema } from '@shared/c
 import type { MeasurementDto } from '@shared/contracts/laundry'
 import { z } from 'zod'
 import { api } from '../../api'
-import { Chip, Failed, Field, Header, Notice, Option, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
-import { Button, color, themed } from '../../ui'
+import { box, Button, Chip, color, Failed, Field, Header, icons, Notice, Option, Press, Sheet, SkeletonList, text, TextLink, themed, Words } from './look'
 import { useAction, useLaundry } from './store'
 
 const listSchema = z.array(measurementSchema)

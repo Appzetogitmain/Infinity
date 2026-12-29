@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- A delivery partner in the card. Not a photo of anyone. Drawn for Infinity Food. -->
+  <path d="M10 96c1-18 16-26 38-26s37 8 38 26z" fill="#E11D48"/>
+  <path d="M38 70h20v8c-5 6-15 6-20 0z" fill="#E0A97F"/>
+  <path d="M26 88h44" stroke="#FFE4E6" stroke-width="4"/>
+  <rect x="27" y="30" width="42" height="44" rx="20" fill="#F3C9A5"/>
+  <path d="M20 46C20 25 32 12 48 12s28 13 28 34v10c0 4-6 4-6 0V46H26v10c0 4-6 4-6 0z" fill="#BE123C"/>
+  <path d="M43 13h10v26H43z" fill="#FFF"/>
+  <path d="M24 38h48v6c-14 4-34 4-48 0z" fill="#1F2937"/>
+  <path d="M23 54c1 14 7 23 14 26M73 54c-1 14-7 23-14 26" fill="none" stroke="#1F2937" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="39.500" cy="53" r="2.600" fill="#1F2937"/><circle cx="56.500" cy="53" r="2.600" fill="#1F2937"/>
+  <path d="M41 63c4 4 10 4 14 0" fill="none" stroke="#9A5B3C" stroke-width="2.600" stroke-linecap="round"/>
+</svg>

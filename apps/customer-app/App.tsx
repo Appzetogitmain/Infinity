@@ -177,7 +177,7 @@ export default function App() {
         />
       )}
       {user && module === 'home-services' && <HomeServicesModule onClose={closeModule} user={user} />}
-      {user && module === 'laundry' && <LaundryModule onClose={closeModule} user={user} />}
+      {user && module === 'laundry' && <LaundryModule onClose={closeModule} onNotifications={(event) => open('notifications', event)} user={user} />}
       {user && module === 'b2b' && <B2bModule onClose={closeModule} user={user} />}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} onLocation={(from) => setPage({ name: 'location', from })} user={user} />

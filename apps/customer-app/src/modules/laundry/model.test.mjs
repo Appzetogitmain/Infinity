@@ -84,3 +84,28 @@ test('a planned return counts more than the promise', () => {
   assert.deepEqual(m.timesOf({ ...order, dueAt: '2027-01-01T12:30:00.000Z', status: 'processing' }, today), ['Back by: Fri, 1 Jan, 6 pm – 8 pm (first Thu, 31 Dec, 6 pm – 8 pm)'])
   assert.deepEqual(m.timesOf({ ...order, kind: 'visit', status: 'arrived' }, today), [])
 })
+
+test('the basket stays beside the words on every phone', () => {
+  for (const [width, height] of [[248, 170], [288, 150], [343, 160], [398, 185], [620, 240], [900, 240]]) {
+    const { left, top, width: wide, height: high } = m.heroPlace(width, Math.max(height, m.heroHeight(width)))
+    assert.ok(left <= 0 && left + wide >= width * 0.8, `${width}: ${left} ${wide}`)
+    assert.ok(left + 0.65 * wide >= width * 0.49, `${width}: the basket is under the words`)
+    assert.ok(top <= 0 && high > height - 0.01)
+  }
+  assert.deepEqual([360, 600, 800].map((width) => m.columnsFor(width)), [{ shops: 1, tiles: 4 }, { shops: 1, tiles: 8 }, { shops: 2, tiles: 8 }])
+})
+
+test('the first page says what a running order does', () => {
+  const order = { dueAt: '2026-12-29T11:30:00.000Z', duePaise: 0, isLate: false, kind: 'collect', startAt: '2026-12-30T04:30:00.000Z', title: 'Washing & Folding, Dry Cleaning' }
+  const say = (change) => m.liveText({ ...order, ...change }, '2026-12-29')
+  assert.deepEqual(say({ status: 'processing' }), { action: 'Track', body: 'Delivery Today, 5 pm – 7 pm', title: 'Washing in progress' })
+  assert.deepEqual(say({ status: 'accepted' }), { action: 'Track', body: 'Pickup Tomorrow, 10 am – 12 pm', title: 'Pickup booked' })
+  assert.equal(say({ status: 'awaiting_approval' }).action, 'Review')
+  assert.match(say({ isLate: true, status: 'ready' }).body, /^Was due/)
+})
+
+test('services that shops here offer come first', () => {
+  const all = ['dry_cleaning', 'steam_ironing', 'wash_fold', 'shoe_cleaning', 'tailoring']
+  assert.deepEqual(m.servicesHere(undefined, all, 4), ['wash_fold', 'dry_cleaning', 'steam_ironing', 'shoe_cleaning'])
+  assert.deepEqual(m.servicesHere([{ services: ['tailoring', 'subscription'] }], all, 2), ['tailoring', 'wash_fold'])
+})

@@ -86,7 +86,7 @@ const customerRoutes = Router()
     }, 201)
   )
   .get('/orders', send((req, res) => orders.list(customer(req, res), parse(c.listOrdersSchema, req.query))))
-  .get('/orders/:id', send((req, res) => orders.get(customer(req, res), param(req, 'id'))))
+  .get('/orders/:id', send((req, res) => orders.follow(accountOf(res).id, param(req, 'id'))))
   .post(
     '/orders/:id/cancel',
     send((req, res) => {

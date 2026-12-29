@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Alert, FlatList, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { foodOrderSchema, menuSchema, reviewSchema } from '@shared/contracts/food'
 import type { FoodOrderDto, FoodState } from '@shared/contracts/food'
@@ -7,12 +7,13 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { Appear, Icon, Label } from '../../ui'
 import { BookingList, useTables } from './Booking'
-import { BillCard } from './Cart'
-import { mapLink } from './Dining'
-import { describePayment, describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, stepsOf } from './model'
-import { box, Btn, CancelSheet, Chip, Chips, f, Failed, FoodMark, Header, IconButton, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, TextLink, Tile, Timeline, Words } from './parts'
+import { countOfSold, describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, stepsOf } from './model'
+import { box, Btn, Chip, Chips, f, Failed, Header, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, Tile, Words } from './parts'
+import { OrderBill, OrderItems } from './OrderParts'
 import { Rate } from './Rate'
 import { useFood } from './store'
+import { Track } from './Track'
+import { tellPayment } from './tracking'
 import { messageOf, useLoad } from '../../kit/useLoad'
 
 const PAGE = 20
@@ -124,7 +125,7 @@ function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
         }
         renderItem={({ item: order, index }) => {
           const live = isLive(order.status)
-          const count = order.lines.reduce((sum, line) => sum + line.quantity, 0)
+          const count = countOfSold(order.lines)
           return (
             <Appear delay={Math.min(index, 5) * 40}>
               <Press onPress={() => open({ name: 'order', id: order.id })} style={styles.card}>
@@ -178,7 +179,7 @@ function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
   )
 }
 
-/** One order: where it is, the code for the door, who brings it, and the bill. */
+/** One order: on the map while it is on its way, and with its bill and rating afterwards. */
 export function OrderPage({ id }: { id: string }) {
   const { back } = useFood()
   const [done, setDone] = useState(false)
@@ -189,32 +190,28 @@ export function OrderPage({ id }: { id: string }) {
   }, [id])
   const { data: order, error, reload } = useLoad(load, done ? 0 : 10_000)
 
+  if (order && isLive(order.status)) return <Track error={error} onBack={back} onChanged={reload} order={order} />
   return (
     <>
       <Header onBack={back} title={order ? `Order ${order.number}` : 'Order'} />
       {order ? (
-        <Details error={error} onChanged={reload} order={order} />
+        <Finished error={error} onChanged={reload} order={order} />
       ) : error ? (
         <Failed error={error} onRetry={() => void reload()} />
       ) : (
-        <SkeletonList heights={[130, 150, 220]} />
+        <SkeletonList heights={[320, 90, 220]} />
       )}
     </>
   )
 }
 
-const call = (phone: string) => void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert('Call this number', phone))
-
-function Details({ order, error, onChanged }: { order: FoodOrderDto; error: string | undefined; onChanged: () => Promise<void> }) {
+/** Delivered or cancelled: there is nothing to follow any more. */
+function Finished({ order, error, onChanged }: { order: FoodOrderDto; error: string | undefined; onChanged: () => Promise<void> }) {
   const { add, reset } = useFood()
   const { bottom } = useSafeAreaInsets()
-  const [cancelling, setCancelling] = useState(false)
   const [busy, setBusy] = useState(false)
   const { isTakeaway } = order
-  const steps = stepsOf(isTakeaway)
-  const step = stepOf(order.status, isTakeaway)
-  const payment = describePayment(order)
-  const live = isLive(order.status)
+  const isOff = isCancelled(order.status)
   const reason = order.events.at(-1)?.reason
 
   const again = async () => {
@@ -236,8 +233,8 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
     setBusy(false)
   }
 
-  const tone = live ? f.red : isCancelled(order.status) ? f.text : f.success
-  const total = order.lines.reduce((sum, line) => sum + line.quantity, 0)
+  const total = countOfSold(order.lines)
+  const [payTitle, payText] = tellPayment(order, rupees(order.bill.totalPaise))
 
   return (
     <ScrollView
@@ -246,24 +243,14 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
       showsVerticalScrollIndicator={false}
     >
       {error && <Words style={text.error}>{error} Showing the last known status.</Words>}
-      <View accessibilityLiveRegion="polite" style={[styles.hero, { backgroundColor: tone }]}>
-        <View style={box.row}>
-          <View style={styles.heroIcon}>
-            <Icon size={18} source={live ? icons.clock : isCancelled(order.status) ? icons.close : icons.check} tint={f.white} />
-          </View>
-          <Label style={styles.heroLabel}>Status</Label>
+      <View accessibilityLiveRegion="polite" style={[styles.hero, { backgroundColor: isOff ? f.text : f.success }]}>
+        <View style={styles.heroIcon}>
+          <Icon size={18} source={isOff ? icons.close : icons.check} tint={f.white} />
         </View>
         <Words style={styles.heroTitle}>{describeStatus(order.status, isTakeaway)}</Words>
         <Words style={styles.heroText}>
-          {isCancelled(order.status) && reason ? reason : `${order.restaurant.name} · ${total} ${total === 1 ? 'item' : 'items'}`}
+          {isOff && reason ? reason : `${order.restaurant.name} · ${total} ${total === 1 ? 'item' : 'items'}`}
         </Words>
-        {step >= 0 && (
-          <View style={styles.bars}>
-            {steps.map((name, i) => (
-              <View key={name} style={[styles.bar, i <= step && styles.barDone]} />
-            ))}
-          </View>
-        )}
       </View>
 
       {order.status === 'delivered' && (
@@ -275,88 +262,16 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
         />
       )}
 
-      {live && order.deliveryOtp && (
-        <View accessible style={styles.otp}>
-          <Label style={styles.otpLabel}>Delivery code</Label>
-          <Label accessibilityLabel={order.deliveryOtp.split('').join(' ')} style={styles.otpCode}>
-            {order.deliveryOtp}
-          </Label>
-          <Words style={styles.otpText}>Tell it to the delivery partner only when you have your food.</Words>
+      <View style={[styles.card, box.row]}>
+        <Tile icon={icons.store} size={36} />
+        <View style={box.fill}>
+          <Words style={styles.strong}>{order.restaurant.name}</Words>
+          <Words style={text.small}>{order.restaurant.address}</Words>
         </View>
-      )}
-
-      {live && isTakeaway && (
-        <View accessible style={styles.otp}>
-          <Label style={styles.otpLabel}>Order number</Label>
-          <Label accessibilityLabel={order.number.split('').join(' ')} style={styles.number}>
-            {order.number}
-          </Label>
-          <Words style={styles.otpText}>
-            {order.paymentStatus === 'paid'
-              ? 'Say it at the restaurant to get your food. It is already paid.'
-              : `Say it at the restaurant to get your food, and pay ${rupees(order.bill.totalPaise)} there.`}
-          </Words>
-        </View>
-      )}
-
-      {order.driver && live && (
-        <View style={[styles.card, box.row]}>
-          <View style={styles.initial}>
-            <Label style={styles.initialText}>{order.driver.name.trim().charAt(0).toUpperCase() || 'D'}</Label>
-          </View>
-          <View style={box.fill}>
-            <Label style={text.small}>Delivery partner</Label>
-            <Label adjustsFontSizeToFit={false} style={styles.strong}>
-              {order.driver.name}
-            </Label>
-            {order.driver.vehicleNumber !== '' && <Label style={text.small}>{order.driver.vehicleNumber}</Label>}
-          </View>
-          <Press accessibilityLabel={`Call ${order.driver.name}`} onPress={() => call(order.driver?.phone ?? '')} style={styles.call}>
-            <Icon size={18} source={icons.phone} tint={f.white} />
-          </Press>
-        </View>
-      )}
-
-      {step >= 0 && (
-        <>
-          <SectionTitle title="Progress" />
-          <View style={styles.card}>
-            <Timeline names={steps} step={step} />
-          </View>
-        </>
-      )}
-
-      <SectionTitle title={`Items (${total})`} />
-      <View style={styles.card}>
-        <View style={box.row}>
-          <Tile icon={icons.store} size={36} />
-          <View style={box.fill}>
-            <Words style={styles.strong}>{order.restaurant.name}</Words>
-            <Words style={text.small}>{order.restaurant.address}</Words>
-          </View>
-          {live && (
-            <IconButton icon={icons.phone} label="Call the restaurant" onPress={() => call(order.restaurant.phone)} tint={f.red} />
-          )}
-        </View>
-        {order.lines.map((line, i) => (
-          <View key={i} style={styles.line}>
-            <FoodMark type={line.foodType} />
-            <View style={box.fill}>
-              <Words style={styles.lineName}>
-                {line.quantity} × {line.name}
-                {line.variantName && ` (${line.variantName})`}
-              </Words>
-              {line.addons.length > 0 && <Words style={text.small}>{line.addons.map((a) => a.name).join(', ')}</Words>}
-            </View>
-            <Label style={styles.lineName}>
-              {rupees(line.quantity * (line.pricePaise + line.addons.reduce((sum, a) => sum + a.pricePaise * a.quantity, 0)))}
-            </Label>
-          </View>
-        ))}
-        {order.note !== '' && <Words>Note: {order.note}</Words>}
       </View>
+      <OrderItems order={order} />
 
-      <SectionTitle title={isTakeaway ? 'Collect from' : 'Delivery address'} />
+      <SectionTitle title={isTakeaway ? 'Takeaway from' : 'Delivery address'} />
       <View style={[styles.card, box.row]}>
         <Tile icon={icons.pin} size={36} />
         <View style={box.fill}>
@@ -365,45 +280,21 @@ function Details({ order, error, onChanged }: { order: FoodOrderDto; error: stri
           </Words>
           <Words style={text.small}>Ordered {showDate(order.createdAt)}</Words>
         </View>
-        {live && isTakeaway && (
-          <TextLink
-            label="Directions"
-            onPress={() => void Linking.openURL(mapLink(order.restaurant)).catch(() => Alert.alert('Could not open the map', order.restaurant.address))}
-          />
-        )}
       </View>
 
-      <SectionTitle title="Bill details" />
-      <BillCard bill={order.bill} total={live && order.paymentStatus === 'due' ? 'To pay' : 'Total'} />
+      <OrderBill order={order} total="Total" />
       <View style={[styles.card, box.row]}>
         <Tile icon={icons.wallet} size={36} />
         <View style={box.fill}>
-          <Label style={styles.strong}>{payment.way}</Label>
-          <Label style={text.small}>{payment.state}</Label>
+          <Words style={styles.strong}>{payTitle}</Words>
+          <Words style={text.small}>{payText}</Words>
         </View>
       </View>
 
-      {!live && <Btn busy={busy} icon={icons.bag} label="Order again" onPress={() => void again()} />}
-      {order.next.includes('cancelled_by_customer') && (
-        <Press onPress={() => setCancelling(true)} style={styles.cancel}>
-          <Label style={styles.cancelText}>Cancel order</Label>
-        </Press>
-      )}
-      {cancelling && (
-        <CancelSheet
-          label="Cancel order"
-          onCancel={(why) =>
-            api(`/food/orders/${order.id}/cancel`, foodOrderSchema, { body: { reason: why }, method: 'POST' }).finally(onChanged)
-          }
-          onClose={() => setCancelling(false)}
-          reasons={reasons}
-        />
-      )}
+      <Btn busy={busy} icon={icons.bag} label="Order again" onPress={() => void again()} />
     </ScrollView>
   )
 }
-
-const reasons = ['I ordered by mistake', 'I want to change my order', 'It is taking too long', 'Something else']
 
 const styles = StyleSheet.create({
   more: { alignItems: 'center', paddingVertical: 8 },
@@ -456,54 +347,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 32,
   },
-  heroLabel: { color: f.white, fontSize: 12, fontWeight: '600' },
   heroTitle: { color: f.white, fontSize: 21, fontWeight: '700', lineHeight: 27, marginTop: 10 },
   heroText: { color: '#FFFFFFE6', fontSize: 13, marginTop: 2 },
-  bars: { flexDirection: 'row', gap: 4, marginTop: 14 },
-  bar: { backgroundColor: '#FFFFFF4D', borderRadius: 2, flex: 1, height: 4 },
-  barDone: { backgroundColor: f.white },
 
-  otp: {
-    alignItems: 'center',
-    backgroundColor: '#FFF9D9',
-    borderColor: f.gold,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-  },
-  otpLabel: { color: f.sub, fontSize: 12 },
-  otpCode: { color: f.text, fontSize: 32, fontWeight: '700', letterSpacing: 8 },
-  number: { color: f.text, fontSize: 26, fontWeight: '700', letterSpacing: 3 },
-  otpText: { fontSize: 12, textAlign: 'center' },
-
-  initial: {
-    alignItems: 'center',
-    backgroundColor: f.red,
-    borderRadius: 23,
-    height: 46,
-    justifyContent: 'center',
-    width: 46,
-  },
-  initialText: { color: f.white, fontSize: 20, fontWeight: '700' },
-  call: {
-    alignItems: 'center',
-    backgroundColor: f.success,
-    borderRadius: 21,
-    height: 42,
-    justifyContent: 'center',
-    width: 42,
-  },
-
-  line: { alignItems: 'center', borderTopColor: f.line, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingTop: 10 },
-  lineName: { color: f.text, fontSize: 14, fontWeight: '600' },
-
-  cancel: {
-    alignItems: 'center',
-    backgroundColor: f.dangerTint,
-    borderRadius: 25,
-    height: 50,
-    justifyContent: 'center',
-    marginTop: 6,
-  },
-  cancelText: { color: f.danger, fontSize: 15, fontWeight: '600' },
 })

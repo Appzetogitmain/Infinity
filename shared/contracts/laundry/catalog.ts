@@ -10,10 +10,10 @@ export const serviceIds = [
 ] as const
 export type ServiceId = (typeof serviceIds)[number]
 
-export const units = ['kg', 'piece', 'pair', 'sqft', 'seat', 'panel', 'hour', 'package', 'quote'] as const
+export const units = ['kg', 'bag', 'piece', 'pair', 'sqft', 'seat', 'panel', 'hour', 'package', 'quote'] as const
 export type Unit = (typeof units)[number]
 export const unitNames: Record<Unit, string> = {
-  kg: 'kg', piece: 'piece', pair: 'pair', sqft: 'sq. ft.', seat: 'seat', panel: 'panel', hour: 'hour', package: 'package', quote: 'after inspection',
+  kg: 'kg', bag: 'bag', piece: 'piece', pair: 'pair', sqft: 'sq. ft.', seat: 'seat', panel: 'panel', hour: 'hour', package: 'package', quote: 'after inspection',
 }
 /** Only these are sold in parts. Nobody hands in half a shirt. */
 export const isMeasured = (unit: Unit) => unit === 'kg' || unit === 'sqft' || unit === 'hour'
@@ -47,7 +47,7 @@ export const services: Record<ServiceId, Service> = {
   pickup_delivery: { name: 'Laundry Pickup & Delivery', text: 'Collected from your door and brought back', places: [], units: [], work: [], isTagged: false },
   dry_cleaning: { name: 'Dry Cleaning', text: 'Suits, sarees and delicate wear, by piece', places: ['shop'], units: ['piece'], work: ['dry_cleaning', 'ironing'], isTagged: true },
   steam_ironing: { name: 'Steam Ironing', text: 'Crisp clothes, folded or on a hanger', places: ['shop'], units: ['piece', 'kg'], work: ['ironing'], isTagged: false },
-  wash_fold: { name: 'Washing & Folding', text: 'Everyday clothes by weight', places: ['shop'], units: ['kg', 'piece'], work: ['sorting', 'washing', 'drying', 'folding'], isTagged: false },
+  wash_fold: { name: 'Washing & Folding', text: 'Everyday clothes by weight, by bag or by piece', places: ['shop'], units: ['kg', 'bag', 'piece'], work: ['sorting', 'washing', 'drying', 'folding'], isTagged: false },
   shoe_cleaning: { name: 'Shoe Cleaning', text: 'Sneakers, leather and suede, by pair', places: ['shop'], units: ['pair'], work: ['cleaning', 'drying'], isTagged: true },
   bag_cleaning: { name: 'Bag Cleaning', text: 'Handbags, backpacks and trolleys', places: ['shop'], units: ['piece'], work: ['cleaning', 'drying'], isTagged: true },
   carpet_cleaning: { name: 'Carpet Cleaning', text: 'Rugs and carpets, at home or in the shop', places: ['home', 'shop'], units: ['sqft', 'piece'], work: ['cleaning', 'drying'], isTagged: true },

@@ -334,7 +334,7 @@ describe('food', () => {
     await call('get', '/admin/report', customer).expect(401)
     const report = foodReportSchema.parse((await call('get', '/admin/report?days=1', admin).expect(200)).body.data)
     const rows = await db.foodOrder.findMany({ where: { restaurantId, order: { status: 'delivered' } }, include: { order: true } })
-    const add = (pick: (row: (typeof rows)[number]) => number, of = rows) => of.reduce((total, row) => total + pick(row), 0)
+    const add = (pick: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + pick(row), 0)
     expect(rows.length).toBeGreaterThan(0)
     expect(report.restaurants.find(({ id }) => id === restaurantId)).toMatchObject({
       orders: rows.length,
@@ -343,10 +343,11 @@ describe('food', () => {
       restaurantPaise: add((r) => r.restaurantPaise!),
       commissionPaise: add((r) => r.commissionPaise!),
     })
-    // A takeaway has no delivery partner, so it is not in the driver's line.
-    const carried = rows.filter((row) => !row.isTakeaway)
+    // Nobody drives a takeaway.
+    const driven = rows.filter(({ driverId }) => driverId === driver.id)
+    const addDriven = (pick: (row: (typeof rows)[number]) => number) => driven.reduce((total, row) => total + pick(row), 0)
     expect(report.riders.find(({ id }) => id === driver.id)).toMatchObject({
-      deliveries: carried.length, earnedPaise: add((r) => r.riderPayPaise, carried), cashPaise: add((r) => Number(r.order.totalPaise), carried),
+      deliveries: driven.length, earnedPaise: addDriven((r) => r.riderPayPaise), cashPaise: addDriven((r) => Number(r.order.totalPaise)),
     })
     expect(report.byStatus.delivered).toBeGreaterThanOrEqual(rows.length)
 

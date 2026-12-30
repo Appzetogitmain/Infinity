@@ -16,9 +16,9 @@ const AboutDoormeets = () => {
   const [aboutConfig, setAboutConfig] = useState({
     title: 'Welcome to Infinity',
     subtitle: 'Your trusted partner for premium home and personal care services.',
-    happyCustomers: '10K+',
-    servicePartners: '500+',
-    appRating: '4.8',
+    happyCustomers: '',
+    servicePartners: '',
+    appRating: '',
     mission: 'Infinity is dedicated to revolutionizing how you experience home services. We connect you with top-tier professionals to deliver safe, reliable, and high-quality services right at your doorstep. We believe in making life simpler, one service at a time.',
     logoUrl: '',
     features: [
@@ -77,7 +77,7 @@ const AboutDoormeets = () => {
   const stats = [
     { number: aboutConfig.happyCustomers, label: 'Happy Customers' },
     { number: aboutConfig.servicePartners, label: 'Service Partners' },
-    { number: aboutConfig.appRating, label: 'App Rating' },
+    ...(aboutConfig.appRating ? [{ number: aboutConfig.appRating, label: 'App Rating' }] : []),
   ].filter(stat => stat.number);
 
   // Helper to render icon dynamically by string name

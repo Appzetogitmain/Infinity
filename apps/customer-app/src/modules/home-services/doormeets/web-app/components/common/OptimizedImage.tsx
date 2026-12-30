@@ -1,8 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck -- a screen file of Doormeets as it is there; its data comes from ../bridge
 import { W } from '../../../web/elements';
-import { IntersectionObserver } from '../../../web/dom';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { optimizeCloudinaryUrl } from '../../utils/cloudinaryOptimize';
 
 /**
@@ -25,7 +24,6 @@ const OptimizedImage = ({
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
-  const imgRef = useRef(null);
 
   // Optimize the image URL
   const optimizedSrc = optimizeCloudinaryUrl(src, {
@@ -44,31 +42,6 @@ const OptimizedImage = ({
     setHasError(true);
     onError?.(e);
   };
-
-  // Intersection Observer for lazy loading (fallback for browsers without native support)
-  useEffect(() => {
-    if (priority || !imgRef.current) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const img = entry.target;
-            if (img.dataset.src) {
-              img.src = img.dataset.src;
-              img.removeAttribute('data-src');
-            }
-            observer.unobserve(img);
-          }
-        });
-      },
-      { rootMargin: '200px' } // Start loading 200px before visible
-    );
-
-    observer.observe(imgRef.current);
-
-    return () => observer.disconnect();
-  }, [priority]);
 
   // Error fallback
   if (hasError) {
@@ -98,9 +71,7 @@ const OptimizedImage = ({
 
       {/* Actual Image */}
       <W.img
-        ref={imgRef}
-        src={priority ? optimizedSrc : undefined}
-        data-src={!priority ? optimizedSrc : undefined}
+        src={optimizedSrc} // a phone has no data-src that is filled in later
         alt={alt}
         width={width}
         height={height}

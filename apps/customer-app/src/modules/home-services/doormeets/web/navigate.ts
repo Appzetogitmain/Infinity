@@ -9,9 +9,13 @@ let nextKey = 1
 const entry = (params: PageParams): Entry => ({ key: nextKey++, params })
 let stack: Entry[] = [entry({ path: HOME })]
 let leave = () => {}
+/** When the page last changed: a quick second tap on Back is meant for that page, not for leaving the module. */
+let changedAt = 0
+const QUICK_MS = 600
 const listeners = new Set<() => void>()
 const show = (next: Entry[]) => {
   stack = next
+  changedAt = Date.now()
   listeners.forEach((listener) => listener())
 }
 
@@ -27,7 +31,9 @@ export const start = (onLeave: () => void) => {
   leave = onLeave
   show([entry({ path: HOME })])
 }
-export const leaveModule = () => leave()
+export const leaveModule = () => {
+  if (Date.now() - changedAt > QUICK_MS) leave()
+}
 
 // Pages Infinity already has: these go back to it.
 const infinityPages = /^\/user\/(login|signup|welcome|update-profile|manage-payment-methods)$/
@@ -37,7 +43,7 @@ export const go = (to: unknown, options: { replace?: boolean; state?: unknown } 
   if (typeof to === 'number') {
     if (stack.length > 1) show(stack.slice(0, -1))
     else if (currentPath() !== HOME) show([entry({ path: HOME })])
-    else leave()
+    else leaveModule()
     return
   }
   const target = to as { pathname?: string; search?: string; state?: unknown }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { User } from '../../auth'
-import { Loading, Page } from '../../kit/parts'
+import { CustomerContext } from './customer'
 import { openSession } from './doormeets/bridge'
 import { start } from './doormeets/web/navigate'
 import { WebApp } from './doormeets/web/WebApp'
@@ -20,16 +20,15 @@ export function HomeServicesModule({ user, onClose }: { user: User; onClose: () 
       isOpen = false
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- the module opens once
-  if (!isReady) {
-    return (
-      <Page>
-        <Loading />
-      </Page>
-    )
-  }
+  // Only what is saved on the phone is read first, so this is over at once.
+  if (!isReady) return <View style={[StyleSheet.absoluteFill, styles.blank]} />
   return (
     <View style={StyleSheet.absoluteFill}>
-      <WebApp />
+      <CustomerContext value={user}>
+        <WebApp />
+      </CustomerContext>
     </View>
   )
 }
+
+const styles = StyleSheet.create({ blank: { backgroundColor: '#FFFFFF' } })

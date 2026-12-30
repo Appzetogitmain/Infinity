@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react'
 import { z } from 'zod'
 import {
   hsAdminBookingsSchema,
   hsBannersSchema,
   hsCategoriesSchema,
+  hsContentSchema,
   hsCouponsSchema,
   hsProfessionalsSchema,
   hsSettingsSchema,
@@ -20,7 +21,7 @@ import {
   type HsZone,
 } from '@shared/contracts/home-services'
 import {
-  ActionError, AddButton, box, button, Cell, Field, IconButton, ImageField, Panel, Pill, Switch, TableCard, Toolbar, useAction, usePager, Window,
+  ActionError, AddButton, box, button, Cell, Field, IconButton, ImageField, Panel, Pill, smallButton, Switch, TableCard, Toolbar, useAction, usePager, Window,
 } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { photoUrl } from '../../../shell/session'
@@ -30,9 +31,18 @@ import { api, rupees, save, when } from './api'
 /* ---------- Banners ---------- */
 
 const fetchBanners = async () => {
-  const [banners, categories] = await Promise.all([api('/banners', hsBannersSchema), api('/categories', hsCategoriesSchema)])
-  return { banners, categories }
+  const [banners, categories, home] = await Promise.all([api('/banners', hsBannersSchema), api('/categories', hsCategoriesSchema), api('/content/home', hsContentSchema)])
+  return { banners, categories, second: secondSchema.parse(home.ctaBanner ?? {}) }
 }
+
+/** The one banner further down the first page. The app writes its title and button over the picture. */
+const secondSchema = z.object({
+  title: z.string().catch(''),
+  buttonText: z.string().catch(''),
+  imageUrl: z.string().catch(''),
+  targetCategoryId: z.string().nullable().catch(null),
+})
+type Second = z.infer<typeof secondSchema>
 
 export function BannersPage() {
   const state = useLoad(fetchBanners)
@@ -41,7 +51,7 @@ export function BannersPage() {
 
 const emptyBanner: HsBannerInput = { title: '', image: '', categoryId: null, isActive: true, sortOrder: 0 }
 
-function Banners({ banners, categories, reload }: { banners: HsBanner[]; categories: HsCategory[]; reload: () => Promise<unknown> }) {
+function Banners({ banners, categories, second, reload }: { banners: HsBanner[]; categories: HsCategory[]; second: Second; reload: () => Promise<unknown> }) {
   const { run, busy, error } = useAction()
   const [open, setOpen] = useState<{ id?: string; form: HsBannerInput }>()
   const change = (patch: Partial<HsBannerInput>) => setOpen((now) => now && { ...now, form: { ...now.form, ...patch } })
@@ -58,20 +68,34 @@ function Banners({ banners, categories, reload }: { banners: HsBanner[]; categor
       await reload()
     })
   }
+  const move = (from: number, to: number) => {
+    const order = [...banners]
+    order.splice(to, 0, ...order.splice(from, 1))
+    void run(async () => {
+      for (const [i, { id, ...form }] of order.entries()) if (form.sortOrder !== i) await save('/banners', { ...form, sortOrder: i }, id)
+      await reload()
+    })
+  }
 
   return (
     <div className="space-y-6">
       <Toolbar note="The pictures that slide at the top of the first page. Use a wide picture, 2.5 to 1.">
-        <AddButton label="Add banner" onClick={() => setOpen({ form: emptyBanner })} />
+        <AddButton label="Add banner" onClick={() => setOpen({ form: { ...emptyBanner, sortOrder: banners.length } })} />
       </Toolbar>
       {!open && <ActionError error={error} />}
       <TableCard
-        columns={['Picture', 'Title', 'Opens', 'Active', { label: 'Actions', className: 'text-right' }]}
+        columns={['Order', 'Picture', 'Title', 'Opens', 'Active', { label: 'Actions', className: 'text-right' }]}
         isEmpty={!banners.length}
         empty="No banners yet"
       >
-        {banners.map(({ id, ...form }) => (
+        {banners.map(({ id, ...form }, i) => (
           <tr key={id} className="hover:bg-slate-50/80">
+            <Cell>
+              <div className="flex">
+                <IconButton icon={ArrowUp} tone="grey" label={`Move banner ${i + 1} up`} disabled={busy || i === 0} onClick={() => move(i, i - 1)} />
+                <IconButton icon={ArrowDown} tone="grey" label={`Move banner ${i + 1} down`} disabled={busy || i === banners.length - 1} onClick={() => move(i, i + 1)} />
+              </div>
+            </Cell>
             <Cell>
               <img src={photoUrl(form.image)} alt="" className="h-14 w-36 rounded-xl object-cover" />
             </Cell>
@@ -106,7 +130,66 @@ function Banners({ banners, categories, reload }: { banners: HsBanner[]; categor
           <ActionError error={error} />
         </Window>
       )}
+      <SecondBanner first={second} categories={categories} />
     </div>
+  )
+}
+
+function SecondBanner({ first, categories }: { first: Second; categories: HsCategory[] }) {
+  const { run, busy, error } = useAction()
+  const [form, setForm] = useState(first)
+  const [saved, setSaved] = useState(false)
+  const change = (patch: Partial<Second>) => {
+    setSaved(false)
+    setForm((now) => ({ ...now, ...patch }))
+  }
+  const store = (form: Second) =>
+    run(async () => {
+      // Read again, so nothing that was saved meanwhile under Home Page is lost.
+      const home = await api('/content/home', hsContentSchema)
+      const old = z.record(z.string(), z.unknown()).catch({}).parse(home.ctaBanner)
+      await api('/content/home', hsContentSchema, { method: 'PUT', body: { ...home, ctaBanner: { ...old, ...form, slug: '', targetServiceId: null } } })
+    }).then(setSaved)
+  const remove = () => {
+    if (!window.confirm('Remove this banner from the first page? This cannot be undone.')) return
+    const none: Second = { title: '', buttonText: '', imageUrl: '', targetCategoryId: null }
+    setForm(none)
+    void store(none)
+  }
+  return (
+    <Panel title="Banner further down the first page" note="The app writes the title and the button over the left side of the picture, so use a picture without words. Without a title it is not shown.">
+      <form
+        className="grid max-w-2xl gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void store(form)
+        }}
+      >
+        <ImageField label="Picture" folder="home-services/banners" value={form.imageUrl} onChange={(imageUrl) => change({ imageUrl })} wide />
+        <Field label="Title">
+          <input className={box} maxLength={80} value={form.title} onChange={(e) => change({ title: e.target.value })} />
+        </Field>
+        <Field label="Words on the button">
+          <input className={box} maxLength={30} value={form.buttonText} onChange={(e) => change({ buttonText: e.target.value })} />
+        </Field>
+        <Field label="A tap opens">
+          <select className={box} value={form.targetCategoryId ?? ''} onChange={(e) => change({ targetCategoryId: e.target.value || null })}>
+            <option value="">Nothing</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </Field>
+        <ActionError error={error} />
+        <div className="flex items-center gap-4">
+          <button type="submit" disabled={busy} className={button}>Save banner</button>
+          {(form.title || form.imageUrl) && (
+            <button type="button" disabled={busy} className={smallButton} onClick={remove}><Trash2 className="inline size-3.5" /> Remove banner</button>
+          )}
+          {saved && <p role="status" className="text-sm text-emerald-700">Saved. Customers see it within a minute.</p>}
+        </div>
+      </form>
+    </Panel>
   )
 }
 

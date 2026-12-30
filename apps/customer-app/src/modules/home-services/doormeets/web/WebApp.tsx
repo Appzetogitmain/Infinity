@@ -1,11 +1,13 @@
 import { Component, Suspense, createElement, memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { color } from '../../../../ui'
+import LogoLoader, { HomeSkeleton } from '../web-app/components/common/LogoLoader'
 import { CartProvider } from '../web-app/context/CartContext'
 import { CityProvider } from '../web-app/context/CityContext'
 import { LanguageProvider } from '../web-app/context/LanguageContext'
 import { SocketProvider } from '../web-app/context/SocketContext'
+import BottomNav from '../web-app/modules/user/components/layout/BottomNav'
 import { activeHost, Page } from './host'
 import { currentStack, go, subscribe } from './navigate'
 import type { Entry } from './navigate'
@@ -37,15 +39,20 @@ class Catch extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-const Spinner = () => (
-  <View style={styles.center}>
-    <ActivityIndicator color={color.brand} size="large" />
-  </View>
-)
 
 const catalogue = new Set(['Home', 'Categories', 'Category', 'Service', 'Interior', 'InteriorSub', 'InteriorAll'])
 
-const Screen = memo(function Screen({ entry, isFront }: { entry: Entry; isFront: boolean }) {
+/** What a page shows until it is read and drawn: grey shapes, and on a main page the bar at once. */
+const Waiting = ({ page }: { page: string | undefined }) => (
+  <>
+    {page === 'Home' ? <HomeSkeleton /> : <LogoLoader />}
+    {(page === 'Home' || page === 'MyBookings' || page === 'Account') && <BottomNav />}
+  </>
+)
+
+/** `isSeen`: the page right under one that opens and closes over it, such as Notifications. */
+const Screen = memo(function Screen({ entry, isFront, isSeen }: { entry: Entry; isFront: boolean; isSeen: boolean }) {
+  const { width } = useWindowDimensions()
   const { route, params: match } = matchRoute(entry.params.path)
   const value = useMemo(() => ({ key: entry.params.path, match, params: entry.params }), [entry.params]) // eslint-disable-line react-hooks/exhaustive-deps -- match comes from the path
   // The empty page answers the tap at once, its content follows.
@@ -64,18 +71,28 @@ const Screen = memo(function Screen({ entry, isFront }: { entry: Entry; isFront:
     if (target && isFront) go(target, { replace: true, state: entry.params.state })
   }, [target, isFront, entry.params.state])
 
+  if (route.isOwn && route.page) {
+    // Not kept under another page: it listens to the back button while it is there.
+    return (
+      <View style={[StyleSheet.absoluteFill, !isFront && styles.under]}>
+        {isFront && <Catch><Suspense fallback={null}>{createElement(loadPage(route.page), { from: { x: width - 60, y: 60 } })}</Suspense></Catch>}
+      </View>
+    )
+  }
   return (
-    <View aria-hidden={!isFront} style={[StyleSheet.absoluteFill, styles.page, !isFront && styles.under]}>
+    <View aria-hidden={!isFront} style={[StyleSheet.absoluteFill, styles.page, !isFront && (isSeen ? styles.behind : styles.under)]}>
       <RouteContext.Provider value={value}>
         <Page focused={isFront}>
           <Catch>
-            <Suspense fallback={<Spinner />}>{isReady && route.page && !target ? createElement(loadPage(route.page), { key: visit.count, ...route.props }) : <Spinner />}</Suspense>
+            <Suspense fallback={<Waiting page={route.page} />}>{isReady && route.page && !target ? createElement(loadPage(route.page), { key: visit.count, ...route.props }) : <Waiting page={route.page} />}</Suspense>
           </Catch>
         </Page>
       </RouteContext.Provider>
     </View>
   )
 })
+
+const isOwnPage = (entry: Entry | undefined) => entry !== undefined && matchRoute(entry.params.path).route.isOwn === true
 
 export function WebApp() {
   const stack = useSyncExternalStore(subscribe, currentStack)
@@ -95,7 +112,7 @@ export function WebApp() {
             <CartProvider>
               <View style={styles.fill}>
                 {stack.slice(-6).map((entry, i, shown) => (
-                  <Screen entry={entry} isFront={i === shown.length - 1} key={entry.key} />
+                  <Screen entry={entry} isFront={i === shown.length - 1} isSeen={i === shown.length - 2 && isOwnPage(shown.at(-1))} key={entry.key} />
                 ))}
               </View>
               <ToastHost />
@@ -111,6 +128,8 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center', minHeight: 300 },
   fill: { flex: 1 },
   page: { backgroundColor: '#FFFFFF' },
+  /** Drawn, but not in use: without it the rest of Infinity shows through while the page over it closes. */
+  behind: { pointerEvents: 'none' },
   /** Kept with its place in the scroll, but not drawn. */
   under: { opacity: 0, pointerEvents: 'none' },
 })

@@ -27,19 +27,17 @@ import ServiceSectionWithRating from './components/ServiceSectionWithRating';
 import ScrollArrowButton from '../../components/common/ScrollArrowButton';
 
 // Lazy load heavy components for better initial load performance
-import PromoCarousel from './components/PromoCarousel';
 // Lazy load OTHER heavy components
-const NewAndNoteworthy = lazy(() => import('./components/NewAndNoteworthy'));
-const MostBookedServices = lazy(() => import('./components/MostBookedServices'));
-const CuratedServices = lazy(() => import('./components/CuratedServices'));
-const Banner = lazy(() => import('./components/Banner'));
-const ReferEarnSection = lazy(() => import('./components/ReferEarnSection'));
-const CTABanner = lazy(() => import('./components/CTABanner'));
-const TrustSection = lazy(() => import('./components/TrustSection'));
-const HowItWorksSection = lazy(() => import('./components/HowItWorksSection'));
+const NewAndNoteworthy = lazy(async () => require('./components/NewAndNoteworthy'));
+const MostBookedServices = lazy(async () => require('./components/MostBookedServices'));
+const CuratedServices = lazy(async () => require('./components/CuratedServices'));
+const ReferEarnSection = lazy(async () => require('./components/ReferEarnSection'));
+const CTABanner = lazy(async () => require('./components/CTABanner'));
+const TrustSection = lazy(async () => require('./components/TrustSection'));
+const HowItWorksSection = lazy(async () => require('./components/HowItWorksSection'));
 import userBannerService from '../../../../services/userBannerService';
 import { userImageBoxService } from '../../../../services/imageBoxService';
-import LogoLoader from '../../../../components/common/LogoLoader';
+import { HomeSkeleton } from '../../../../components/common/LogoLoader';
 import AddressSelectionModal from '../Checkout/components/AddressSelectionModal';
 import ScrapPromotionCard from './components/ScrapPromotionCard';
 import FeaturedSection from '../../components/premium/FeaturedSection';
@@ -185,7 +183,7 @@ const Home = () => {
 
         // Resolve zone immediately by coordinates
         try {
-          const { zoneService, publicCatalogService } = await import('../../../../services/catalogService');
+          const { zoneService, publicCatalogService } = await (async () => require('../../../../services/catalogService'))();
           const zRes = await zoneService.resolveByCoordinates(locationObj.lat, locationObj.lng);
           publicCatalogService.invalidateCache();
           if (zRes.success && zRes.zone && zRes.zone.id) {
@@ -307,7 +305,7 @@ const Home = () => {
         localStorage.setItem('user_lng', longitude);
 
         try {
-          const { zoneService } = await import('../../../../services/catalogService');
+          const { zoneService } = await (async () => require('../../../../services/catalogService'))();
           const zRes = await zoneService.resolveByCoordinates(latitude, longitude);
           if (zRes.success && zRes.zone && zRes.zone.id) {
             const oldZoneId = localStorage.getItem('user_zone_id');
@@ -377,7 +375,7 @@ const Home = () => {
           localStorage.setItem('user_lng', defaultAddr.lng);
 
           try {
-            const { zoneService, publicCatalogService: pcs } = await import('../../../../services/catalogService');
+            const { zoneService, publicCatalogService: pcs } = await (async () => require('../../../../services/catalogService'))();
             const zRes = await zoneService.resolveByCoordinates(defaultAddr.lat, defaultAddr.lng);
             const oldZoneId = localStorage.getItem('user_zone_id');
             if (zRes.success && zRes.zone && zRes.zone.id) {
@@ -1015,7 +1013,12 @@ const Home = () => {
   };
 
   if (loading) {
-    return <LogoLoader />;
+    return (
+      <>
+        <HomeSkeleton />
+        <BottomNav />
+      </>
+    );
   }
 
   // Full-screen "Not in Zone" UI — handles both Coming Soon poster mode and Original out-of-service UI
@@ -1234,7 +1237,7 @@ const Home = () => {
           />
         </motion.div>
 
-        <W.main className="pt-[66px] md:pt-[80px] space-y-4 md:space-y-10 max-w-[1600px] mx-auto w-full px-0 md:px-12">
+        <W.main className="pt-[66px] md:pt-[80px] space-y-4 md:space-y-10 max-w-[1600px] mx-auto w-full px-0 md:px-12" style={{ paddingBottom: 96 }}>
           <PullToRefresh onRefresh={handleRefresh} disabled={!isLocationSupported}>
             {!isLocationSupported ? (
               <W.div className="flex flex-col items-center justify-center pt-20 pb-10 px-6 text-center min-h-[60vh]">
@@ -1341,16 +1344,12 @@ const Home = () => {
                     'noteworthy',
                     'booked',
                     'ctaBanner',
-                    'categorySections',
-                    'bottomSection'
+                    'categorySections'
                   ];
                   if (!order.includes('howItWorks')) {
                     const idx = order.indexOf('categorySections');
                     if (idx !== -1) order.splice(idx, 0, 'howItWorks');
                     else order.push('howItWorks');
-                  }
-                  if (!order.includes('bottomSection')) {
-                    order.push('bottomSection');
                   }
                   return order;
                 })().map((sectionKey) => {
@@ -1808,30 +1807,6 @@ const Home = () => {
                             </Suspense>
                           </motion.div>
                         ))
-                      );
-                    case 'bottomSection':
-                      return (
-                        homeContent?.bottomSection && homeContent.bottomSection.isVisible !== false && (homeContent.bottomSection.title || homeContent.bottomSection.subtitle || homeContent.bottomSection.description) && (
-                          <motion.section key="bottomSection" variants={itemVariants} className="px-3 md:px-5 w-full pt-2 pb-4 mt-2">
-                            <W.div className="max-w-4xl text-left space-y-1.5">
-                              {homeContent.bottomSection.title && (
-                                <W.h2 className="text-[15.5px] md:text-[22px] font-medium md:font-extrabold tracking-tight leading-[1.2]" style={{ color: 'var(--text-primary)' }}>
-                                  {homeContent.bottomSection.title}
-                                </W.h2>
-                              )}
-                              {homeContent.bottomSection.subtitle && (
-                                <W.p className="text-xs md:text-sm font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
-                                  {homeContent.bottomSection.subtitle}
-                                </W.p>
-                              )}
-                              {homeContent.bottomSection.description && (
-                                <W.p className="text-xs md:text-sm font-normal leading-relaxed whitespace-pre-line mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                                  {homeContent.bottomSection.description}
-                                </W.p>
-                              )}
-                            </W.div>
-                          </motion.section>
-                        )
                       );
                     default:
                       return null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hsServiceSchema, hsSettingsSchema, type HsItem, type HsZone } from '@contracts/home-services'
-import { billOf, commissionOf, earnedLevel, isInside, nextTryAt, planUsesLeft, scoreOf, trainedLevel, withPlan } from '../home-services.rules'
+import { billOf, boxProblem, commissionOf, earnedLevel, isInside, nextTryAt, planUsesLeft, scoreOf, trainedLevel, withPlan } from '../home-services.rules'
 import { pricedFor } from '../zones.service'
 
 const settings = hsSettingsSchema.parse({})
@@ -67,5 +67,19 @@ describe('levels and training', () => {
     expect(nextTryAt(last, last.getTime() + 3_600_000)?.toISOString()).toBe('2026-12-29T10:00:00.000Z')
     expect(nextTryAt(last, last.getTime() + 86_400_000)).toBeUndefined()
     expect(nextTryAt(null)).toBeUndefined()
+  })
+})
+
+describe('category boxes', () => {
+  const plain = (id: string) => ({ id, holds: 0 })
+  it('take categories that are still there', () => {
+    expect(boxProblem(['a', 'b'], [plain('a'), plain('b')])).toBeUndefined()
+    expect(boxProblem(['a'], [plain('a')], 'box')).toBeUndefined()
+    expect(boxProblem(['a', 'gone'], [plain('a')])).toMatch(/no longer there/)
+  })
+  it('are never empty, inside another box or inside themselves', () => {
+    expect(boxProblem([], [])).toMatch(/at least one/)
+    expect(boxProblem(['a'], [{ id: 'a', holds: 2 }])).toMatch(/inside a box/)
+    expect(boxProblem(['box'], [plain('box')], 'box')).toMatch(/inside a box/)
   })
 })

@@ -69,7 +69,7 @@ export const addressHelper = {
       localStorage.setItem('user_lat', String(addr.lat));
       localStorage.setItem('user_lng', String(addr.lng));
       try {
-        const { zoneService } = await import('../services/catalogService');
+        const { zoneService } = await (async () => require('../services/catalogService'))();
         const res = await zoneService.resolveByCoordinates(addr.lat, addr.lng);
         if (res.success && res.zone?.id) {
           localStorage.setItem('user_zone_id', res.zone.id);

@@ -151,6 +151,12 @@ model HealthAppointment {
   commissionBps    Int                 @map("commission_bps")
   freeCancelHours  Int                 @map("free_cancel_hours")
   lateFeeBps       Int                 @map("late_fee_bps")
+  /// A discount that the platform pays. It is not in the total, and the clinic gets it with its share.
+  couponId         String?             @map("coupon_id") @db.Uuid
+  couponCode       String              @default("") @map("coupon_code")
+  couponPaise      Int                 @default(0) @map("coupon_paise")
+  /// Empty for those that were completed before this was kept.
+  completedAt      DateTime?           @map("completed_at") @db.Timestamptz(3)
   /// Until when somebody must pay or answer.
   answerBy         DateTime?           @map("answer_by") @db.Timestamptz(3)
   reason           String              @default("")
@@ -164,6 +170,7 @@ model HealthAppointment {
   @@index([doctorId, startAt])
   @@index([offerId, startAt])
   @@index([answerBy])
+  @@index([couponId])
   @@map("health_appointments")
 }
 
@@ -275,4 +282,55 @@ model HealthSetting {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("health_settings")
+}
+
+/// A discount code for appointments. The platform pays for it, not the clinic.
+model HealthCoupon {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  code             String    @unique
+  /// Empty: works at every clinic.
+  placeId          String?   @map("place_id") @db.Uuid
+  /// "all", "doctor" or "care".
+  usedFor          String    @default("all") @map("used_for")
+  /// "percent" or "flat".
+  discountType     String    @map("discount_type")
+  percentBps       Int       @default(0) @map("percent_bps")
+  flatPaise        Int       @default(0) @map("flat_paise")
+  /// 0 is no cap.
+  maxDiscountPaise Int       @default(0) @map("max_discount_paise")
+  minOrderPaise    Int       @default(0) @map("min_order_paise")
+  isFirstOrderOnly Boolean   @default(false) @map("is_first_order_only")
+  usageLimit       Int?      @map("usage_limit")
+  perUserLimit     Int?      @map("per_user_limit")
+  startsAt         DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime? @map("ends_at") @db.Timestamptz(3)
+  /// The app lists it. A hidden code still works.
+  isListed         Boolean   @default(true) @map("is_listed")
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("health_coupons")
+}
+
+/// A clinic owner asks for the money in their balance. It leaves the balance at once, and comes back when it is not paid.
+model HealthWithdrawal {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  ownerId     String    @map("owner_id") @db.Uuid
+  amountPaise Int       @map("amount_paise")
+  /// Where to pay, encrypted with ENCRYPTION_KEY.
+  payTo       String    @map("pay_to")
+  /// "requested", "approved", "paid", "rejected" or "cancelled".
+  status      String    @default("requested")
+  /// Why it was rejected.
+  reason      String    @default("")
+  /// The bank or UPI reference of the payment.
+  reference   String    @default("")
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+  @@map("health_withdrawals")
 }

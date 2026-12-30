@@ -55,6 +55,9 @@ Known problem:
 
 Before it goes live:
 
+- [ ] Read the new cases of `tests/healthcare.int.test.ts` on GitHub. They have never run, nor have the queries of the admin report
+- [ ] Open the new admin pages in a browser, and try a coupon and a withdrawal with the test phones
+- [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
 - [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
 - [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, `ChatRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
 - [ ] The PM confirms the scope, the ways to pay and the refund rules

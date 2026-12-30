@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { allowedWay, fetchWallet, payFromBalance, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
+import { CouponCard, couponOn, useCouponState } from './Coupon'
 import { dateOf, payAt, showWhen } from './model'
 import { BillCard, Button, Field, Footer, Header, Option, TextLink, Words, box, reasonOf, text, useAction } from './parts'
 import { payOnline } from './pay'
@@ -33,7 +34,9 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
   const balance = useLoad(fetchWallet).data?.balancePaise
   const title = 'doctor' in item ? item.doctor.name : item.offer.name
   const { place } = 'doctor' in item ? item.doctor : item.offer
-  const feePaise = 'offer' in item ? item.offer.pricePaise : isOnline(mode) ? item.doctor.onlineFeePaise : item.doctor.feePaise
+  const pricePaise = 'offer' in item ? item.offer.pricePaise : isOnline(mode) ? item.doctor.onlineFeePaise : item.doctor.feePaise
+  const coupon = couponOn(useCouponState(), pricePaise)
+  const feePaise = pricePaise - coupon.discountPaise
   const address = mode === 'home' ? addresses?.address : undefined
   const isShort = way === 'wallet' && balance !== undefined && balance < feePaise
   /** The same booking sent again has the same key, so it is never booked twice. */
@@ -43,7 +46,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
     run(async () => {
       if (mode === 'home' && !address) throw new Error('Choose the address of the visit first.')
       const checked = bookSchema.safeParse({
-        expectedFeePaise: feePaise, mode, startAt, ...(mode === 'chat' ? { consent: agrees ? 'yes' : 'no' } : {}),
+        couponCode: coupon.code, expectedFeePaise: feePaise, mode, startAt, ...(mode === 'chat' ? { consent: agrees ? 'yes' : 'no' } : {}),
         ...('doctor' in item ? { doctorId: item.doctor.id } : { offerId: item.offer.id }), ...(address ? { address } : {}),
         patient: { age: age === '' ? undefined : Number(age), name, phone },
         payBy: way === 'clinic' || feePaise === 0 ? 'clinic' : 'online',
@@ -92,6 +95,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
           <Words style={text.small}>The clinic sees only these details. Please do not write about the illness here.</Words>
         </View>
         {mode === 'chat' && <Option label="I agree that Infinity keeps the messages of this chat, encrypted. Only the clinic and I can read them." on={agrees} onPress={() => setAgrees(!agrees)} role="checkbox" />}
+        {pricePaise > 0 && <CouponCard amountPaise={pricePaise} coupon={coupon} placeId={place.id} usedFor={'doctor' in item ? 'doctor' : 'care'} />}
         {feePaise > 0 && (
           <>
             <View accessibilityRole="radiogroup" style={box.card}>
@@ -99,7 +103,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
               {ways.filter(isOn).map((one) => <Option key={one} label={labels[one]} on={one === way} onPress={() => setChosen(one)} role="radio" />)}
               {isShort && <Words style={text.error}>Not enough money in your wallet. Add money there first, or pay another way.</Words>}
             </View>
-            <BillCard lines={[['doctor' in item ? 'Consultation fee' : 'Price', feePaise]]} total={way === 'clinic' ? `To pay ${payAt(mode)}` : 'To pay now'} totalPaise={feePaise} />
+            <BillCard lines={[['doctor' in item ? 'Consultation fee' : 'Price', pricePaise], ['Coupon', -coupon.discountPaise]]} total={way === 'clinic' ? `To pay ${payAt(mode)}` : 'To pay now'} totalPaise={feePaise} />
           </>
         )}
       </ScrollView>

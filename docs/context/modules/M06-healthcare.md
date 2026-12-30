@@ -4,7 +4,7 @@ Owner: Dev 4 · Folder: `healthcare` · [Spec](../../modules/M06-healthcare.md)
 
 **Status:** In progress
 
-Code for all 15 features of the spec is written: doctors, clinics and appointments, online consultation by video, audio and chat, care at home, check-up packages, medical records and ambulances. The specialties cover dental, eye, women, children, elderly, mental wellness and physiotherapy at a clinic. **None of it has ever run against a database**: type check, lint, unit tests and app bundles pass, the integration tests have not run yet, and no screen was opened. No call was ever made.
+Code for all 15 features of the spec is written: doctors, clinics and appointments, online consultation by video, audio and chat, care at home, check-up packages, medical records and ambulances. The specialties cover dental, eye, women, children, elderly, mental wellness and physiotherapy at a clinic. The tables are in `infinity_dev` since 2026-12-30, with demo clinics, and the lists for customers were read from there. Booking, paying and the Vendor and admin pages were not tried with the database, nor any screen on a phone. The integration tests run on GitHub. No call was ever made.
 
 ## Done
 
@@ -37,6 +37,7 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: the migrations are applied to `infinity_dev`, after a copy of it. `src/scripts/seed-healthcare.ts` adds three demo clinics in Indore for the test vendor. A medical record no longer opens with a changed link (`readLink`): the first run of the integration tests on GitHub found it.
 - 2026-12-30, for shubhamjamliya: blue look, a new first page with lists on a page of their own (`Home.tsx`, `Browse.tsx`, `cards.tsx`), and the admin pages Banners and App Home Page. No new migration, but it needs the table `health_settings` of the first one. Seen in the browser preview with stand-in answers only, not on a phone and not with a database.
 - 2026-12-30, for shubhamjamliya: `main` merged into `feature/M06-healthcare`, and the branch merged into `main`. Not deployed. Healthcare stays hidden from customers in release builds.
 - 2026-12-30, rituRajsinghchouhan: chat consultation (switched off with the medical records) and ambulances. New migration `20270111090000_healthcare_chat_ambulances`, not applied to any database. Run `npx prisma generate`.

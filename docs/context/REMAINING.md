@@ -116,7 +116,7 @@ Not built:
 - [ ] CityFood's radius and unit of a zone are not there: Infinity stores only the boundary, so they need a database change.
 - [ ] The maps use the server Maps key. Save a second key for browsers, limited to our website, in the developer panel.
 
-## Staff roles (Global > Admin Users & Roles)
+## Staff roles (Global > Staff)
 
 - [ ] Deploy before giving anyone a module admin login: the live server does not limit them yet, and it uses the same accounts, so such a login opens everything there
 - [ ] Try a real module admin login once after the deploy. So far tested with pretend admins only

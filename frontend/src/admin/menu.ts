@@ -1,5 +1,5 @@
 import {
-  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, Package,
+  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, KeyRound, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, UserCog, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -65,7 +65,8 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
   {
     heading: 'Staff',
     links: [
-      { to: '/admin/admin-users', label: 'Admin Users & Roles', icon: ShieldCheck },
+      { to: '/admin/admin-users', label: 'Admin Users', icon: ShieldCheck },
+      { to: '/admin/roles', label: 'Roles', icon: KeyRound },
       { to: '/admin/module-admins', label: 'Module Admins', icon: UserCog },
     ],
   },
@@ -114,7 +115,7 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
   (item) => !/^\/admin\/(captains|customers|content|settings)/.test(item.to) && ![
-    '/admin', '/admin/categories', '/admin/admin-users', '/admin/module-admins', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications', '/admin/reports-analytics',
+    '/admin', '/admin/categories', '/admin/admin-users', '/admin/roles', '/admin/module-admins', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications', '/admin/reports-analytics',
   ].includes(item.to)
 )
 

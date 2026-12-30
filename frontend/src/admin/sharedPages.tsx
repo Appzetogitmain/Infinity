@@ -7,15 +7,15 @@ import { moduleAdmins } from './modules'
 import { BusinessSetupPage } from './settings/Business'
 import { CancellationRulesPage } from './settings/Cancellation'
 import { PaymentModesPage } from './settings/PaymentModes'
-import { AdminUsersPage, ModuleAdminsPage, staffModuleOf } from './staff'
+import { AdminUsersPage, ModuleAdminsPage, RolesPage, staffModuleOf } from './staff'
 import { supportPage } from './support'
 import { tabbed } from './tabbed'
 
 type SharedPage = [path: string, title: string, Content: ComponentType, eyebrow?: string]
 
-/** Who may sign in to the panel, and which parts of each module a role may open. */
-const AdminUsers = () =>
-  createElement(AdminUsersPage, {
+/** Which parts of each module a role may open. */
+const StaffRoles = () =>
+  createElement(RolesPage, {
     modules: Object.values(moduleAdmins).map((admin) => staffModuleOf(admin, moduleNames[admin.id] ?? admin.id)),
   })
 
@@ -41,6 +41,7 @@ export const sharedPages: SharedPage[] = [
   ...underHeading('content', 'Content & Policies', foodContentPages),
   ...underHeading('settings', 'Settings', [['Business Setup', BusinessSetupPage], ['Payment Modes', PaymentModesPage], ['Cancellation Rules', CancellationRulesPage]]),
   ['notifications', 'Broadcast Notifications', foodNotificationsPage],
-  ['admin-users', 'Admin Users & Roles', AdminUsers],
+  ['admin-users', 'Admin Users', AdminUsersPage],
+  ['roles', 'Roles', StaffRoles],
   ['module-admins', 'Module Admins', ModuleAdmins],
 ]

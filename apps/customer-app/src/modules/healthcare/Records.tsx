@@ -15,13 +15,13 @@ const fetchRecords = () => api('/healthcare/records', list)
 const actions = { add: 'Added', open: 'Opened', share: 'Shared with', unshare: 'Stopped sharing with' } as const
 
 /** The medical records of the customer. With an appointment, they can be shared with its clinic. */
-export function RecordsPage({ appointment }: { appointment?: AppointmentDto | undefined }) {
+export function RecordsPage({ appointment, onBack }: { appointment?: AppointmentDto | undefined; onBack?: () => void }) {
   const { back } = useHealthcare()
   const { data, error, reload } = useLoad(fetchRecords)
   const [isAdding, setAdding] = useState(false)
   return (
     <>
-      <Header onBack={isAdding ? () => setAdding(false) : back} title={isAdding ? 'Add a record' : appointment ? 'Share medical records' : 'My medical records'} />
+      <Header onBack={isAdding ? () => setAdding(false) : (onBack ?? back)} title={isAdding ? 'Add a record' : appointment ? 'Share medical records' : 'My medical records'} />
       {isAdding ? <AddRecord onDone={async () => { await reload(); setAdding(false) }} />
       : !data ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />
       : (

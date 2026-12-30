@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BackHandler, Image, StyleSheet, View } from 'react-native'
+import { BackHandler, Image, StyleSheet, Text as NativeText, View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
 import { ImagePlus } from 'lucide-react-native'
 import type { z } from 'zod'
@@ -14,9 +14,19 @@ import type { HoursForm, Slot } from './model'
 export const accent = '#1660E8'
 const soft = '#E8F0FF'
 export const skin = makeSkin({
+  headerTop: 18,
   bar: { back: '#FFFFFF', off: '#4B5A73', on: accent, pill: soft, style: { borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: '0px -4px 14px rgba(13, 27, 54, 0.08)' } },
   colors: { accent, bg: '#F5F8FE', border: '#DCE6F7', deep: '#0B47B8', line: '#B5CFFF', primary: accent, soft, text: '#0D1B36' },
 })
+
+export const { colors } = skin
+
+/** The first letters of a patient. */
+export const Avatar = ({ name, size }: { name: string; size: number }) => (
+  <View style={[styles.avatar, { borderRadius: size / 2, height: size, width: size }]}>
+    <NativeText style={[styles.avatarText, { fontSize: size * 0.36 }]}>{name.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join('')}</NativeText>
+  </View>
+)
 
 /** The back button of the phone. */
 export function useBack(onBack: (() => void) | undefined) {
@@ -138,6 +148,8 @@ export function Photos({ label, list, max, onChange }: { label: string; list: st
 }
 
 const styles = StyleSheet.create({
+  avatar: { alignItems: 'center', backgroundColor: colors.soft, justifyContent: 'center' },
+  avatarText: { color: colors.primary, fontWeight: '800' },
   day: { gap: 8 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   photoBox: { alignItems: 'center', gap: 6 },

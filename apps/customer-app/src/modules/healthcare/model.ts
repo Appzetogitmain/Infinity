@@ -93,6 +93,15 @@ export function searchQuery({ search, specialty, place }: Search) {
 
 /** The services that open a list. The others have a page of their own. */
 export type ListId = Exclude<ServiceId, 'ambulances' | 'records'>
+/** The lists of the Doctors tab and of the Care tab. */
+export const tabLists = { care: ['checkup', 'home'], doctors: ['doctors', 'online', 'clinic', 'hospital'] } as const satisfies Record<string, readonly ListId[]>
 /** The lists the customer can open: those the admin shows and this server offers. */
 export const listsOf = ({ services }: Pick<HealthcareHome, 'services'>, features: Features) =>
   services.flatMap(({ id, isShown }) => (!isShown || id === 'ambulances' || id === 'records' || (id === 'online' && !features.onlineConsultation && !features.chat) ? [] : [id]))
+
+/** The appointment that comes next, or none. */
+export const nextOf = (list: AppointmentDto[], now: number) =>
+  list.filter(({ status, endAt }) => isOpen(status) && Date.parse(endAt) > now).sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))[0]
+
+/** By the clock of the phone. */
+export const greetingOf = (hour: number) => (hour < 5 || hour >= 17 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon')

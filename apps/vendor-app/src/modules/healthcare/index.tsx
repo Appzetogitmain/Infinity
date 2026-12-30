@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { View } from 'react-native'
 import { ambulanceKindNames, appointmentSchema, balanceSchema, featuresSchema, offerKindNames, ownedAmbulanceSchema, ownedDoctorSchema, ownedOfferSchema, ownedPlaceSchema, specialtyNames } from '@shared/contracts/healthcare'
-import type { AppointmentDto, OwnedAmbulanceDto, OwnedDoctorDto, OwnedOfferDto, OwnedPlaceDto } from '@shared/contracts/healthcare'
+import type { AppointmentDto, OwnedAmbulanceDto, OwnedDoctorDto, OwnedOfferDto, OwnedPlaceDto, PartnerStep } from '@shared/contracts/healthcare'
 import { Ambulance, CalendarDays, HeartPulse, House, Menu, Stethoscope } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
@@ -10,21 +11,22 @@ import { Box, Button, Card, Choices, Empty, Failed, Fill, Loading, Page, Row, Sk
 import { useLoad } from '../../useLoad'
 import { useRing } from '../../useRing'
 import { AmbulanceForm } from './AmbulanceForm'
-import { AppointmentCard, StepSheet, useSteps } from './Appointment'
+import { AppointmentCard, StepSheet, sendStep, useSteps } from './Appointment'
+import { BookingPopup } from './BookingPopup'
 import { CallPage } from './Call'
 import { ChatPage } from './Chat'
 import { DoctorForm } from './DoctorForm'
-import { addDays, dateOf, rupees, showDay } from './model'
+import { HomeBackdrop, HomeHeader, HomeHero, QuickActions } from './Home'
+import { useIncoming } from './incoming'
+import { addDays, dateOf, refusal, rupees, showDay } from './model'
 import { skin, ToggleRow, useAct, useBack } from './parts'
 import { OfferForm } from './OfferForm'
 import { PlaceForm } from './PlaceForm'
 
 const appointmentList = z.array(appointmentSchema)
 const fetchPlaces = () => api('/healthcare/partner/places', z.array(ownedPlaceSchema))
-const fetchIncoming = () => api('/healthcare/partner/incoming', appointmentList)
 const fetchBalance = () => api('/healthcare/partner/balance', balanceSchema)
 const fetchFeatures = () => api('/healthcare/features', featuresSchema)
-const nothing = () => Promise.resolve<AppointmentDto[]>([])
 const tabs = [['home', 'Home', House], ['calendar', 'Calendar', CalendarDays], ['doctors', 'Doctors', Stethoscope], ['services', 'Services', HeartPulse], ['more', 'More', Menu]] as const
 type Tab = (typeof tabs)[number][0]
 /** Long, short, long, and again. */
@@ -42,12 +44,32 @@ export function HealthcarePartner(props: PartnerModuleProps) {
   )
 }
 
+/** Finds the clinics and shows what fits. A new booking of any clinic comes up over all of it. */
 function Owner({ user, onLogout, onServices }: PartnerModuleProps) {
   const { data: places, error, reload } = useLoad(fetchPlaces, 60_000, 'healthcare-places')
   const [placeId, setPlaceId] = useState<string>()
   const [form, setForm] = useState<'edit' | 'add'>()
   const close = useCallback(() => setForm(undefined), [])
   useBack(form ? close : undefined)
+  const [calling, setCalling] = useState<AppointmentDto>()
+  const incoming = useIncoming(places?.some(({ status }) => status === 'approved') ?? false)
+  const { act, busy } = useAct()
+  /** Goes up with every answer, so the open clinic reads its day again. */
+  const [answers, setAnswers] = useState(0)
+  /** The day that was opened from a popup. */
+  const [jump, setJump] = useState<{ placeId: string; date: string; turn: number }>()
+  // Never over the voice of a patient.
+  useRing(incoming.fresh.length > 0 && !calling, RING)
+  const answer = async (one: AppointmentDto, step: PartnerStep, done: string) => {
+    const worked = await act(async () => {
+      await sendStep(one, step)
+      incoming.remove(one)
+      setAnswers((now) => now + 1)
+    }, done)
+    // The patient may have cancelled it in the meantime.
+    if (!worked) void incoming.reload()
+    return worked
+  }
   const account = (
     <Box>
       <Strong>Your login</Strong>
@@ -56,6 +78,7 @@ function Owner({ user, onLogout, onServices }: PartnerModuleProps) {
       <Button label="Log out" onPress={onLogout} tone="soft" />
     </Box>
   )
+  const page = () => {
   if (!places) return <Page title="Healthcare">{error ? <><Failed error={error} onRetry={() => void reload()} />{account}</> : <Loading />}</Page>
 
   const saved = async (id: string) => {
@@ -66,12 +89,46 @@ function Owner({ user, onLogout, onServices }: PartnerModuleProps) {
   const place = places.find(({ id }) => id === placeId) ?? places[0]
   if (!place) return <PlaceForm onDone={saved} user={user}>{account}</PlaceForm>
   if (form) return <PlaceForm onBack={close} onDone={saved} place={form === 'edit' ? place : undefined} user={user} />
-  return <Clinic key={place.id} onChoose={setPlaceId} onForm={setForm} place={place} places={places} reload={reload}>{account}</Clinic>
+  const opened = jump?.placeId === place.id ? jump : undefined
+  return <Clinic answers={answers} calling={calling} incoming={incoming} key={`${place.id}-${opened?.turn ?? 0}`} onCalling={setCalling} onChoose={(id) => { setJump(undefined); setPlaceId(id) }} onForm={setForm} place={place} places={places} reload={reload} startDate={opened?.date}>{account}</Clinic>
+  }
+  const { next } = incoming
+  return (
+    <View style={{ flex: 1 }}>
+      {page()}
+      {next && !calling && (
+        <BookingPopup
+          busy={busy}
+          key={`${next.id}-${incoming.isRejecting}`}
+          more={incoming.fresh.length - 1}
+          onAccept={() => answer(next, { to: 'confirmed' }, 'Booking accepted.')}
+          onClose={() => incoming.putAway(next)}
+          onReject={(reason) => answer(next, { reason, to: refusal(next.status) }, 'Booking rejected. The patient sees your reason.')}
+          onView={() => {
+            incoming.putAway(next)
+            close()
+            setPlaceId(next.place.id)
+            setJump((now) => ({ date: dateOf(next.startAt), placeId: next.place.id, turn: (now?.turn ?? 0) + 1 }))
+          }}
+          one={next}
+          startWithReason={incoming.isRejecting}
+          withPlace={(places?.length ?? 0) > 1}
+        />
+      )}
+    </View>
+  )
 }
 
-function Clinic({ place, places, reload, onChoose, onForm, children }: {
+function Clinic({ place, places, incoming, answers, calling, startDate, reload, onCalling, onChoose, onForm, children }: {
   place: OwnedPlaceDto
   places: OwnedPlaceDto[]
+  incoming: ReturnType<typeof useIncoming>
+  /** Goes up when a popup was answered. */
+  answers: number
+  calling: AppointmentDto | undefined
+  /** Opens the calendar on this day. */
+  startDate: string | undefined
+  onCalling: (one: AppointmentDto | undefined) => void
   reload: () => Promise<void>
   onChoose: (id: string) => void
   onForm: (form: 'edit' | 'add') => void
@@ -79,16 +136,15 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
 }) {
   const now = useNow()
   const today = dateOf(now)
-  const [tab, setTab] = useState<Tab>('home')
-  const [picked, setPicked] = useState(today)
+  const [tab, setTab] = useState<Tab>(startDate ? 'calendar' : 'home')
+  const [picked, setPicked] = useState(startDate ?? today)
   const [doctorForm, setDoctorForm] = useState<{ doctor?: OwnedDoctorDto }>()
   const closeDoctor = useCallback(() => setDoctorForm(undefined), [])
   const [offerForm, setOfferForm] = useState<{ offer?: OwnedOfferDto }>()
   const closeOffer = useCallback(() => setOfferForm(undefined), [])
   const [ambulanceForm, setAmbulanceForm] = useState<{ ambulance?: OwnedAmbulanceDto }>()
   const closeAmbulance = useCallback(() => setAmbulanceForm(undefined), [])
-  const [calling, setCalling] = useState<AppointmentDto>()
-  const leaveCall = useCallback(() => setCalling(undefined), [])
+  const leaveCall = useCallback(() => onCalling(undefined), [onCalling])
   useBack(calling ? leaveCall : doctorForm ? closeDoctor : offerForm ? closeOffer : ambulanceForm ? closeAmbulance : undefined)
   const features = useLoad(fetchFeatures, 0, 'healthcare-features').data
   const { act, busy: saving } = useAct()
@@ -100,16 +156,12 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   const offers = useLoad(useCallback(() => api(`${base}/offers`, z.array(ownedOfferSchema)), [base]), 60_000)
   const ambulances = useLoad(useCallback(() => api(`${base}/ambulances`, z.array(ownedAmbulanceSchema)), [base]), 60_000)
   const day = useLoad(useCallback(() => api(`${base}/appointments?date=${date}&limit=200`, appointmentList), [base, date]), 20_000)
-  // For all clinics of the owner, so none is missed while another one is open.
-  const incoming = useLoad(places.some(({ status }) => status === 'approved') ? fetchIncoming : nothing, 5000)
   const balance = useLoad(fetchBalance, 60_000)
-  const asked = incoming.data ?? []
-  /** Requests whose sound was switched off. A new one rings again. */
-  const [quiet, setQuiet] = useState<readonly string[]>([])
-  const isRinging = asked.some(({ id }) => !quiet.includes(id))
-  // Never over the voice of a patient.
-  useRing(isRinging && !calling, RING)
-
+  const readDay = day.reload
+  useEffect(() => {
+    if (answers) void readDay()
+  }, [answers, readDay])
+  const { asked } = incoming
   const refresh = () => Promise.all([reload(), doctors.reload(), offers.reload(), ambulances.reload(), day.reload(), incoming.reload(), balance.reload()])
   const steps = useSteps(refresh)
   if (calling) {
@@ -127,16 +179,25 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   }
 
   const update = (body: object) => void act(async () => { await api(base, ownedPlaceSchema, { body, method: 'PATCH' }); await reload() }, 'Saved.')
-  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasChat={features?.chat ?? false} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={setCalling} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
+  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasChat={features?.chat ?? false} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={onCalling} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
   const live = ['confirmed', 'arrived']
   const shown = day.isLoading ? undefined : day.data?.filter(({ status }) => tab === 'calendar' || live.includes(status))
   return (
     <Page
+      backdrop={tab === 'home' ? <HomeBackdrop /> : undefined}
+      header={tab === 'home' ? <HomeHeader onChanged={reload} place={place} /> : undefined}
+      key={tab}
       onRefresh={refresh}
       overlay={steps.asked && <StepSheet asked={steps.asked} busy={steps.busy} onClose={steps.close} onStep={steps.onStep} />}
       tabs={<Tabs badges={{ home: asked.length }} onChange={setTab} tabs={tabs} value={tab} />}
       title={place.name}
     >
+      {tab === 'home' && (
+        <>
+          <HomeHero list={day.isLoading ? undefined : day.data} place={place} />
+          <QuickActions onOpen={(page) => (page === 'addDoctor' ? setDoctorForm({}) : page === 'addService' ? setOfferForm({}) : page === 'doctors' ? setTab('doctors') : onForm('edit'))} />
+        </>
+      )}
       {places.length > 1 && <Choices label="Clinic" onPress={onChoose} options={places.map(({ id, name }) => [id, name] as const)} value={place.id} />}
       {!isApproved && (
         <Box alert={place.status === 'rejected'}>
@@ -148,7 +209,6 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
 
       {tab === 'home' && asked.length > 0 && (
         <Card title={`New requests (${asked.length})`}>
-          {isRinging && <Button label="Stop the sound" onPress={() => setQuiet(asked.map(({ id }) => id))} tone="soft" />}
           {asked.map((one) => <Fill key={one.id}>{places.length > 1 && <Text tone="muted">{one.place.name}</Text>}{card(one)}</Fill>)}
         </Card>
       )}
@@ -173,6 +233,7 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
                   <Strong>{doctor.name}</Strong>
                   <Text size="caption" tone="muted">{doctor.specialties.map((one) => specialtyNames[one]).join(', ')}</Text>
                   <Text size="caption" tone="muted">{rupees(doctor.feePaise)} · {doctor.minutes} min{doctor.isActive ? '' : ' · Switched off'}</Text>
+                  {!doctor.photo && <Text size="caption" tone="danger">No photo yet. Tap to add one.</Text>}
                 </Fill>
                 <Tag label={approvalWords[doctor.status][0]} tone={approvalWords[doctor.status][1]} />
               </Row>

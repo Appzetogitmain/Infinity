@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { GestureResponderEvent } from 'react-native'
 import type { AppointmentDto, DoctorDto, Features, HealthcareBanner, HealthcareHome, OfferDto, OnlineMode, Specialty } from '@shared/contracts/healthcare'
 import type { User } from '../../auth'
 import type { AddressBook } from '../../kit/addressBook'
@@ -44,6 +45,9 @@ export type Healthcare = {
   /** Shows this page with only the first page of the module behind it. */
   reset: (page: Route) => void
   onClose: () => void
+  /** Opens the page where the customer picks another place. */
+  onLocation: (event: GestureResponderEvent) => void
+  onNotifications: (event: GestureResponderEvent) => void
 }
 export const HealthcareContext = createContext<Healthcare | undefined>(undefined)
 export function useHealthcare() {

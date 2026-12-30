@@ -56,7 +56,7 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
           <Link label="Map" onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${one.address!.location.latitude},${one.address!.location.longitude}`).catch(() => {})} />
         </Row>
       ) : null}
-      <Text tone="muted">{rupees(one.feePaise)} · {one.duePaise > 0 ? `${rupees(one.duePaise)} to collect` : one.paidPaise > 0 ? 'Paid' : 'Nothing to pay'}</Text>
+      <Text tone="muted">{rupees(one.feePaise)}{one.couponPaise > 0 ? ` after a coupon of ${rupees(one.couponPaise)}, which Infinity pays to you` : ''} · {one.duePaise > 0 ? `${rupees(one.duePaise)} to collect` : one.paidPaise > 0 ? 'Paid' : 'Nothing to pay'}</Text>
       {one.reason ? <Text tone="muted">{one.reason}</Text> : null}
       {isOnline(one.mode) && one.call ? (
         canJoin(one.call, now) ? <Button label={one.mode === 'chat' ? 'Open the chat' : 'Join the call'} onPress={() => onCall(one)} /> : <Text tone="muted">You can join 10 minutes before the start.</Text>

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
 import { appointmentSchema, healthcareStates, isOnline, modeNames, type AppointmentDto, type HealthcareState } from '@shared/contracts/healthcare'
+import { adminHealthWithdrawalSchema, healthReportSchema } from '@shared/contracts/healthcare/admin'
 import { rupees, words } from '../../../admin/kit'
 import { ActionError, box, Cell, control, Field, Pill, plainButton, SearchBox, smallButton, StatCards, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -33,23 +34,31 @@ export function AppointmentsPage() {
   )
 }
 
-const fetchToday = () => api(`/appointments?date=${todayInIndia()}&limit=${LIMIT}`, listSchema)
+const fetchToday = async () => {
+  const today = todayInIndia()
+  const [list, report, waiting] = await Promise.all([
+    api(`/appointments?date=${today}&limit=${LIMIT}`, listSchema), api(`/report?from=${today}&to=${today}`, healthReportSchema),
+    api('/withdrawals?status=requested', z.array(adminHealthWithdrawalSchema)),
+  ])
+  return { list, totals: report.totals, waiting: waiting.length }
+}
 
 /** Numbers only: names of patients are on the page Appointments. */
 export function DashboardPage() {
   const state = useLoad(fetchToday)
   return (
     <LoadState {...state}>
-      {(list) => {
+      {({ list, totals, waiting }) => {
         const count = (...statuses: HealthcareState[]) => list.filter(({ status }) => statuses.includes(status)).length
-        const fees = list.filter(({ status }) => status === 'completed').reduce((sum, { feePaise }) => sum + feePaise, 0)
         return (
           <StatCards
             stats={[
               { label: 'Appointments today', value: list.length },
               { label: 'Waiting for an answer or payment', value: count('requested', 'awaiting_payment'), tone: 'amber' },
               { label: 'Completed today', value: count('completed'), tone: 'green' },
-              { label: 'Fees of completed appointments', value: rupees(fees), tone: 'green' },
+              { label: 'Fees today', value: rupees(totals.feesPaise), note: 'Of completed appointments', tone: 'green' },
+              { label: 'Commission today', value: rupees(totals.commissionPaise), tone: 'green' },
+              { label: 'Payout requests to answer', value: waiting, note: 'Under Withdrawal Requests', tone: 'amber' },
               { label: 'Cancelled or rejected', value: count('cancelled', 'declined', 'expired'), tone: 'red' },
               { label: 'Did not come', value: count('no_show'), tone: 'red' },
             ]}
@@ -109,7 +118,7 @@ function Details({ one, onClose, onDone }: { one: AppointmentDto; onClose: () =>
       <p><Pill tone={stateTone(one.status)}>{words(one.status)}</Pill> {one.reason}</p>
       <p>{one.title} · {modeNames[one.mode]}</p>
       <p>Patient {one.patient.name}, {one.patient.age} years, {one.patient.phone}</p>
-      <p>Fee {rupees(one.feePaise)} · Paid {rupees(one.paidPaise)} · Refunded {rupees(one.refundPaise)} · {one.payBy === 'online' ? 'Pays online' : 'Pays at the clinic'}</p>
+      <p>Fee {rupees(one.feePaise)}{one.couponPaise > 0 && ` after coupon ${one.couponCode} (${rupees(one.couponPaise)})`} · Paid {rupees(one.paidPaise)} · Refunded {rupees(one.refundPaise)} · {one.payBy === 'online' ? 'Pays online' : 'Pays at the clinic'}</p>
       {one.address && <p>Comes to {[one.address.line, one.address.landmark, one.address.city, one.address.pincode].filter(Boolean).join(', ')}</p>}
       {isOnline(one.mode) && one.call && <p>{one.call.isClinicIn ? 'The clinic has joined.' : 'The clinic has not joined yet.'}</p>}
       {isOpen && (

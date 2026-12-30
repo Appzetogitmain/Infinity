@@ -4,6 +4,7 @@ import { addressSchema } from '../addresses'
 import { dayExceptionsSchema, weekHoursSchema } from '../booking'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
+import { couponCodeSchema } from './coupons'
 
 /**
  * Contracts for Healthcare & Medical (M06): find a doctor, clinic or hospital, and book an appointment, an online
@@ -72,6 +73,8 @@ export const healthcareSettingsSchema = z.object({
   /** Only opening hours count. */
   answerWithinMinutes: z.number().int().min(5).max(1440).default(60),
   maxDaysAhead: z.number().int().min(1).max(180).default(30),
+  /** The least a clinic owner can ask to be paid. */
+  minWithdrawalPaise: paiseSchema.min(100, 'At least ₹1.').max(10_000_000, 'At most ₹1,00,000.').default(10_000),
 })
 export type HealthcareSettings = z.infer<typeof healthcareSettingsSchema>
 
@@ -398,7 +401,8 @@ export const patientSchema = z.object({
 const bookFields = {
   startAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
-  /** What the customer saw. A different fee now is refused. */
+  couponCode: couponCodeSchema,
+  /** What the customer saw, after the coupon. A different fee now is refused. */
   expectedFeePaise: paiseSchema,
   patient: patientSchema,
 }
@@ -438,7 +442,10 @@ export const appointmentSchema = z.object({
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
+  /** What the customer pays, after the coupon. */
   feePaise: z.number().int(),
+  couponCode: z.string().default(''),
+  couponPaise: z.number().int().default(0),
   paidPaise: z.number().int(),
   duePaise: z.number().int(),
   refundPaise: z.number().int(),

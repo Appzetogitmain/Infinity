@@ -12,13 +12,15 @@ const percents: Line[] = [
   ['commissionBps', 'Commission (%)', 'Of the fee of a completed appointment. 0 until you set it.', [0, 100]],
   ['lateFeeBps', 'Late cancellation fee (%)', 'Kept from an online payment when a patient cancels late or does not come. 0: everything goes back.', [0, 100]],
 ]
+const payout: Line = ['minWithdrawalPaise', 'Smallest payout (₹)', 'The least a clinic owner can ask for.', [1, 100_000]]
 const numbers: Line[] = [
   ['freeCancelHours', 'Free cancellation until (hours before)', '', [0, 72]],
   ['payWithinMinutes', 'Time to pay online (minutes)', 'After that the time is given to others.', [3, 60]],
   ['answerWithinMinutes', 'Time for the clinic to answer (minutes)', 'Only opening hours count. After that the request is refused and refunded.', [5, 1440]],
   ['maxDaysAhead', 'Book ahead (days)', '', [1, 180]],
 ]
-const isPercent = (name: Name) => percents.some(([one]) => one === name)
+/** Kept in hundredths: percent and rupees. */
+const isPercent = (name: Name) => [...percents, payout].some(([one]) => one === name)
 const fetchSettings = () => api('/settings', healthcareSettingsSchema)
 
 export function SettingsPage() {
@@ -57,7 +59,7 @@ function Form({ settings, onSaved }: { settings: HealthcareSettings; onSaved: (s
         void save()
       }}
     >
-      <Panel title="Money" note="A change applies to new appointments only."><div className="grid gap-5 md:grid-cols-2">{percents.map(field)}</div></Panel>
+      <Panel title="Money" note="A change applies to new appointments only."><div className="grid gap-5 md:grid-cols-2">{[...percents, payout].map(field)}</div></Panel>
       <Panel title="Booking rules"><div className="grid gap-5 md:grid-cols-2">{numbers.map(field)}</div></Panel>
       <ActionError error={error} />
       <div className="flex items-center gap-3">

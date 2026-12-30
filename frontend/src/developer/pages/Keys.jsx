@@ -177,7 +177,7 @@ const FIELDS = {
   VITE_FIREBASE_VAPID_KEY: { label: "Web push key (VAPID)", ph: "BL...", wide: true },
   // Maps & AI
   GOOGLE_MAPS_API_KEY: { label: "Google Maps browser key", ph: "AIzaSy...", hint: "Sent to browsers and apps. Restrict it to your domains in Google Cloud." },
-  GOOGLE_MAPS_SERVER_API_KEY: { label: "Google Maps server key", type: "secret", ph: "AIzaSy...", hint: "Distance calculations on the server. Never sent to a client. Empty = the browser key is used." },
+  GOOGLE_MAPS_SERVER_API_KEY: { label: "Google Maps server key", type: "secret", ph: "AIzaSy...", hint: "Distance calculations on the server. Also draws the Food admin maps while the browser key is empty, so signed-in admins' browsers get it then." },
   HUGGINGFACE_API_KEY: { label: "Hugging Face token", type: "secret", ph: "hf_..." },
   // Email
   EMAIL_HOST: { label: "SMTP host", ph: "smtp.gmail.com" },

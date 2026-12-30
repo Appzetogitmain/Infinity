@@ -60,7 +60,7 @@ export function RestaurantForm({ restaurant, zones, onClose, onSaved }: {
   const shows = (index: number) => !isNew || step === index
   const place = placeOf(form)
   const wrongHours = hoursProblem(form.openingHours)
-  const problem = (shows(1) && wrongHours) || (shows(2) && !place ? 'Mark the place of the restaurant on the drawing, or type it.' : '')
+  const problem = (shows(1) && wrongHours) || (shows(2) && !place ? 'Mark the place of the restaurant on the map, or type it.' : '')
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -246,7 +246,7 @@ const Steps = ({ step }: { step: number }) => (
   </ol>
 )
 
-/** Where the restaurant stands: a click on the drawing of the zones, or two numbers copied from a map. */
+/** Where the restaurant stands: a click on the map, or two numbers copied from a map. */
 function PlacePicker({ form, place, zones, onChange }: { form: Form; place: ZonePoint | undefined; zones: ZoneDto[]; onChange: (part: Partial<Form>) => void }) {
   /** The place when the drawing opened: the view does not jump at every click. */
   const [first] = useState(place)

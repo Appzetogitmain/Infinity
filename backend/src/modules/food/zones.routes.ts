@@ -2,6 +2,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import { zoneCheckQuerySchema, zoneInputSchema } from '@contracts/food/zones'
 import { staffOf } from '@/core/auth/auth.routes'
+import { getAppSettings } from '@/core/settings/app-settings'
 import { parse } from '@/utils/parse'
 import * as zones from './zones.service'
 
@@ -20,6 +21,14 @@ const staff = (res: Response) => staffOf(res).id
 
 /** For the admin panel. Mount it under the food admin router, after `requireStaff('admin')`. */
 export const zoneAdminRoutes = Router()
+  // For the maps of the panel: the key made for browsers, or else the server key, so that one saved key is enough.
+  .get(
+    '/map-key',
+    send(async () => {
+      const { keys } = await getAppSettings()
+      return { key: keys.GOOGLE_MAPS_API_KEY?.value.trim() || keys.GOOGLE_MAPS_SERVER_API_KEY?.value.trim() || null }
+    }),
+  )
   .get('/zones', send(() => zones.list()))
   .post('/zones', send((req, res) => zones.save(null, staff(res), parse(zoneInputSchema, req.body)), 201))
   .put('/zones/:id', send((req, res) => zones.save(id(req), staff(res), parse(zoneInputSchema, req.body))))

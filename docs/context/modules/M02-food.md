@@ -38,6 +38,7 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-30, shubhamjamliya: the Delivery Zones screens look like CityFood's: a list with search and cards, **View Map**, a zone's own page, and add or edit with the details beside a full Google map (**Start Drawing**, drag corners, circle, type-ahead search, satellite) in `ZoneMap.tsx`. The key is the **Google Maps browser key** of the developer panel, else the server key (`GET /food/admin/map-key`, loader in `shell/googleMaps.ts`, shared with Rides); `infinity_dev` has only the server key. Without a key the screens, Live Map and the restaurant form draw on OpenStreetMap (`Plot.tsx`). Rides maps still ask for the browser key.
 - 2026-12-29, aman kuril: new tracking page in the Customer app (`Track.tsx`, `TrackMap.tsx`, `tracking.ts`), and `track` in `GET /food/orders/:id` for the customer: the rider's place, the road and the minutes left. A takeaway has its own words there. No migration and no new package. Google gives our server key road routes now; on 25 December it refused them.
 - 2026-12-29, Ankit: the integration test of the reports no longer counts a takeaway as a delivery of the driver.
 - 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**.
@@ -57,4 +58,3 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - 2026-12-29, shubhamjamliya: Broadcast "Partners" now reaches every partner account, not only restaurant owners. Food orders are refused for a way to pay the admin switched off.
 - 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved, with the tip on top; until then Food's own. The page **Delivery Fee Management > Delivery Men** is gone.
 - 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact left the Food content pages (`/food/admin/content/business-setup` and `brand` are gone): they are shared now.
-- 2026-12-29, Ankit: repaired the integration tests of Food, which failed on GitHub since the 28th: they use the shared wallet (`/wallet`, `/admin/wallets`) now, and skip the request limit.

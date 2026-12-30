@@ -10,7 +10,7 @@ import { askPartners, closePartners, closeRestaurant } from '../push'
 import { priceCart } from '../quote.service'
 
 vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeRestaurant: vi.fn(), tellRestaurant: vi.fn() }))
-vi.mock('@/config/logger', () => ({ logger: { info: vi.fn() } }))
+vi.mock('@/config/logger', () => ({ logger: { error: vi.fn(), info: vi.fn() } }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
   readyDriver: async () => ({ vehicleType: 'scooter', latitude: 22.72, longitude: 75.86, locatedAt: new Date() }),
@@ -37,6 +37,7 @@ vi.mock('@/config/database', () => {
     foodOrder: { findFirst: vi.fn(), findMany: vi.fn(async () => []), count: vi.fn(async () => 0), update: vi.fn(async () => ({ driverId: null })), updateMany: vi.fn(async () => ({ count: 0 })) },
     foodRestaurant: { findFirst: vi.fn() },
     foodItem: { findMany: vi.fn() },
+    foodZone: { findMany: vi.fn(async () => []) },
     driver: { findMany: async () => [] },
     $executeRaw: vi.fn(),
     $transaction: (run: (tx: unknown) => unknown) => run(db),
@@ -169,5 +170,18 @@ describe('takeaway: the price', () => {
     expect((await priceCart('c1', cart({ isTakeaway: true, location }))).quote.problem).toBe('')
     expect((await priceCart('c1', cart({ location }))).quote.problem).toContain('delivers up to')
     await expect(priceCart('c1', cart({}))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('refuses a delivery outside the zones of the admin, but not a takeaway', async () => {
+    const square = (from: number, to: number) => [[from, 75.8], [to, 75.8], [to, 75.9], [from, 75.9]].map(([latitude, longitude]) => ({ latitude, longitude }))
+    const zone = (from: number, to: number) => vi.mocked(db.foodZone.findMany).mockResolvedValueOnce([{ id: 'z1', name: 'Indore', polygon: square(from, to) }] as never)
+    const location = { latitude: 22.721, longitude: 75.861 } // beside the restaurant
+
+    zone(22.7, 22.8)
+    expect((await priceCart('c1', cart({ location }))).quote.problem).toBe('')
+    zone(23.7, 23.8)
+    expect((await priceCart('c1', cart({ location }))).quote.problem).toContain('not available at this address')
+    zone(23.7, 23.8)
+    expect((await priceCart('c1', cart({ isTakeaway: true, location }))).quote.problem).toBe('')
   })
 })

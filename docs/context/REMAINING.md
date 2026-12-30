@@ -66,6 +66,11 @@ Known problem:
 - [ ] The road of a leg is kept in the memory of the API. With more than one API process it has to move to Redis
 - [ ] Decide on and build: chat with the rider, delivery instructions after ordering, and paying a cash order online
 
+## Food (M02): delivery zones
+
+- [ ] Draw the first zone in Food > Delivery Zones. The live site shares the database, so it limits the live restaurant list at once
+- [ ] Deploy, so the live server refuses orders outside the zones, then try it on a phone with a real zone
+
 ## Shared code and database
 
 - [ ] Withdrawals for partners. A warehouse partner cannot take out what it earned. Ankit decides

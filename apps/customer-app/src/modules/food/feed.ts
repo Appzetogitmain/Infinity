@@ -1,12 +1,17 @@
-import { bannerSchema, dishSchema, favoritesSchema, publicBrandSchema } from '@shared/contracts/food'
+import { bannerSchema, dishSchema, favoritesSchema, foodCategorySchema, publicBrandSchema } from '@shared/contracts/food'
+import { zoneCheckSchema } from '@shared/contracts/food/zones'
 import { z } from 'zod'
 import { api } from '../../api'
+import voice from '../../NativeVoice'
 import type { FeedDish } from './Cards'
 import type { Shop } from './model'
 
 const dishesSchema = z.array(dishSchema)
 const bannersSchema = z.array(bannerSchema)
 const brandsSchema = z.array(publicBrandSchema)
+const categoriesSchema = z.array(foodCategorySchema)
+const allSchema = foodCategorySchema.pick({ image: true })
+export type Category = { id: string; image: string; name: string }
 export type Place = { latitude: number; longitude: number } | undefined
 export type DishKind = 'popular' | 'deals' | 'budget' | 'store99'
 
@@ -34,3 +39,20 @@ export const fetchBanners = () => api('/food/banners', bannersSchema)
 
 /** The brands of dishes for "Shop by Brand". */
 export const fetchBrands = () => api('/food/brands', brandsSchema)
+
+/** "All" with the id '', then the categories of the admin. Some are only for the zone the customer is in. */
+export async function fetchCategories(place: Place): Promise<Category[]> {
+  const [list, all] = await Promise.all([
+    api(`/food/categories${place ? `?latitude=${place.latitude}&longitude=${place.longitude}` : ''}`, categoriesSchema),
+    // The admin's picture for "All". Without one, "All" shows the icon of the app.
+    api('/food/categories/all', allSchema).catch(() => ({ image: '' })),
+  ])
+  return [{ id: '', image: all.image, name: 'All' }, ...list]
+}
+
+/** Whether the place is inside a zone of the admin. Without a place, or without any zone, Food is everywhere. */
+export const fetchServed = async (place: Place) =>
+  !place || (await api(`/food/zones/check?latitude=${place.latitude}&longitude=${place.longitude}`, zoneCheckSchema)).isServed
+
+/** What the customer says to the phone, or undefined when nothing was heard. */
+export const listen = async () => (await voice?.listen('Say a dish or a restaurant').catch(() => undefined))?.[0]

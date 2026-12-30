@@ -1,11 +1,14 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
 import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
+import { useLoad } from '../../kit/useLoad'
 import { Appear, Icon, Label } from '../../ui'
+import { useAdminChanges } from './changes'
+import { fetchServed } from './feed'
 import { distanceOf, filterNames, ratingOf, shortCount, sortNames, timeOf } from './model'
 import type { Filter, Item, Shop, Sort } from './model'
-import { Btn, f, FoodMark, icons, Option, Photo, Press, Sheet, Skeleton, TextLink, Words } from './parts'
+import { Btn, f, FoodMark, icons, Notice, Option, Photo, Press, Sheet, Skeleton, TextLink, Words } from './parts'
 import { useFood } from './store'
 
 /** The restaurants of the first page: the recommended ones, the list and the filters. */
@@ -72,6 +75,32 @@ export function FilterSheet({
         ))}
       </View>
     </Sheet>
+  )
+}
+
+/* ---------- Outside the zones ---------- */
+
+/** True once the server said that the address is outside every zone of the admin. */
+export function useNotServed(isInFront: boolean) {
+  const { latitude, longitude } = useFood().address?.location ?? {}
+  const load = useCallback(
+    () => fetchServed(latitude === undefined || longitude === undefined ? undefined : { latitude, longitude }),
+    [latitude, longitude]
+  )
+  const served = useLoad(load, isInFront ? 30_000 : 0, `food:served:${latitude},${longitude}`)
+  useAdminChanges(isInFront, served.reload)
+  return !served.isLoading && served.data === false
+}
+
+export function NotServed() {
+  const { pickLocation } = useFood()
+  return (
+    <Notice
+      action={{ label: 'Change address', onPress: pickLocation }}
+      body="Infinity Food does not deliver to this address yet."
+      icon={icons.pin}
+      title="Service not available in your area"
+    />
   )
 }
 

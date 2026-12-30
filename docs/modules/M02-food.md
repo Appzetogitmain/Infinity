@@ -69,9 +69,9 @@ The API works and is tested. Customers can order in the Customer app. Restaurant
 | Push messages and the push, SMS and mail columns of Notification Templates | Keys. Messages go to an inbox in the API that no app shows yet. |
 | Payment gateway settings | Only shows whether the keys are saved; orders are cash on delivery |
 | Store 99 name, text and banner | The Customer app shows its own words. The on/off switch and the price ceiling do work. |
-| Delivery Zones | They limit the restaurant list only, not the dish rows or checkout |
 | Admin users and roles | Roles are stored, but no route checks them |
 
+- Delivery Zones: once one zone is on, an address outside every zone has no restaurants and no dishes, the app says "Service not available in your area", and the server refuses a delivery there. A takeaway and a table booking are allowed. Without an active zone everywhere is served.
 - "Bulk Orders" has its own rules: above a number of items or an amount, the restaurant must approve the order in time.
 - An admin can add, change and delete a restaurant. One with orders or payments cannot be deleted, only banned or switched off.
 - Reports, payments and the finance pages are worked out in the database over all matching orders (`finance.service.ts`), with days in Indian time.

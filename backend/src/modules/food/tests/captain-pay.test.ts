@@ -11,7 +11,7 @@ vi.mock('../settings.service', async () => {
   return { getSettings: async () => settings }
 })
 vi.mock('@/config/database', () => ({
-  db: { foodRestaurant: { findFirst: vi.fn() }, foodItem: { findMany: vi.fn() }, foodCoupon: { findUnique: vi.fn() } },
+  db: { foodRestaurant: { findFirst: vi.fn() }, foodItem: { findMany: vi.fn() }, foodCoupon: { findUnique: vi.fn() }, foodZone: { findMany: async () => [] } },
 }))
 
 const here = { latitude: 22.72, longitude: 75.86 }

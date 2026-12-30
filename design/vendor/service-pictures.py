@@ -45,9 +45,9 @@ def wide(card, middle, part):
 TARGET.mkdir(parents=True, exist_ok=True)
 for service, (file, middle, part) in CARDS.items():
     card = Image.open(SOURCE / f'{file}.jpg').convert('RGB')
-    if file == 'b2b':  # a pale smudge is left at the top of this one: the clean strip under it covers it
-        mask = Image.new('L', (170, 70), 0)
-        mask.paste(255, (12, 12, 158, 58))
-        card.paste(card.crop((10, 115, 180, 185)), (10, 45), mask.filter(ImageFilter.GaussianBlur(6)))
+    if file == 'b2b':  # a pale smudge is left at the top of this one: the clean strip under it covers it, left of the cart
+        mask = Image.new('L', (130, 70), 0)
+        mask.paste(255, (12, 12, 118, 58))
+        card.paste(card.crop((10, 115, 140, 185)), (10, 45), mask.filter(ImageFilter.GaussianBlur(6)))
     tile(card, middle, part).save(TARGET / f'{service}.webp', quality=86)
     wide(card, middle, part).save(TARGET / f'{service}-wide.webp', quality=86)

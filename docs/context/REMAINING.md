@@ -102,7 +102,11 @@ Not built:
 ## Food (M02): dashboard
 
 - [ ] Look at it with the real numbers of the server: it was checked with sample data only
-- [ ] A day by day trend, the busiest hours and the top dishes need new numbers from the server (a new contract in `shared/`)
+- [ ] The list of orders in the window of an order box shows every zone, also when a zone is chosen
+- [ ] Profit on the dashboard is what each order leaves after the restaurant, the delivery partner and GST on the platform fee. The owner has to say whether other costs, such as payment gateway fees, should come off too
+- [ ] An address has no area name, so the best areas of a zone are pincodes, named after restaurants of the same pincode
+- [ ] An order does not save the time the customer was promised, so "late" uses the restaurant's cooking time of today. Saving it on the order needs a database change
+- [ ] Delivery time is a plain average, so one order that was left open for a day makes it very high
 
 ## Food (M02): delivery zones
 
@@ -111,6 +115,10 @@ Not built:
 - [ ] The new zone screens were tried in a browser with made-up answers: save, change and delete one real zone. The live site shares the database, so an active zone limits it at once.
 - [ ] CityFood's radius and unit of a zone are not there: Infinity stores only the boundary, so they need a database change.
 - [ ] The maps use the server Maps key. Save a second key for browsers, limited to our website, in the developer panel.
+
+## Staff roles (Global > Admin Users & Roles)
+
+- [ ] A role saves which modules an admin may open, but nothing enforces it: `requireModuleAccess` is not attached to any route and the panel hides nothing. An admin with a role can still open everything
 
 ## Shared code and database
 

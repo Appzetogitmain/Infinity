@@ -20,6 +20,8 @@ export type ModulePageSpec = {
   Content?: ComponentType
   /** The page draws its own heading. */
   noHeading?: boolean
+  /** The page fills the whole space and draws its own background, without the white frame. */
+  bare?: boolean
 }
 
 /** `listed`: its own sidebar heading with the pages under it, not a button that opens them. */

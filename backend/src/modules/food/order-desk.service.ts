@@ -2,15 +2,16 @@ import { z } from 'zod'
 import { locationSchema } from '@contracts/accounts'
 import type { Bill, FoodOrderDto, FoodState } from '@contracts/food'
 import type {
-  DashboardQuery, DeskDriver, DeskOrder, FoodDashboard, OrderDeskQuery, OrderGroup,
+  DashboardQuery, DeskDriver, DeskOrder, FoodDashboard, FoodProfit, FoodTops, FoodTrends, OrderDeskQuery, OrderGroup, ProfitQuery,
+  TrendsQuery,
 } from '@contracts/food/order-desk'
 import { isInsidePolygon } from '@contracts/food/zones'
 import { db } from '@/config/database'
 import { Prisma, type FoodBulkOrder } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { cancelledStates, finalStates, waitingForDriver } from './food.flow'
-import { dayEnd, dayStart, periodStart, yearStart } from './order-desk'
-import { listByIds, summary, type Scope } from './orders.service'
+import { dailyTrend, dayEnd, dayStart, lastDays, lastMonths, periodStart, profitRange, rankZones, yearStart } from './order-desk'
+import { listByIds, summary, unansweredReasons, type Scope } from './orders.service'
 import { sum } from './reports.service'
 
 /* ---------- The order lists ---------- */
@@ -102,15 +103,23 @@ async function restaurantsIn(zoneId: string) {
 
 const line = (name: keyof Bill) => Prisma.sql`(f.bill->>${name}::text)::bigint`
 
-export async function dashboard({ period, zoneId }: DashboardQuery): Promise<FoodDashboard> {
-  const now = Date.now()
+/** The orders the dashboard counts: all of Food, or of the restaurants of a zone, and the part of them in the period. */
+async function dashboardOrders({ period, zoneId }: DashboardQuery, now: number) {
   const since = periodStart(period, now)
   const shops = zoneId ? await restaurantsIn(zoneId) : null
-  const from = Prisma.sql`
-    FROM food_orders f JOIN orders o ON o.id = f.order_id
-    WHERE o.module = 'food' ${shops ? Prisma.sql`AND f.restaurant_id = ANY(${shops}::uuid[])` : Prisma.empty}`
-  const inPeriod = since ? Prisma.sql`AND o.created_at >= ${since}` : Prisma.empty
-  const delivered = (value: Prisma.Sql) => sum(Prisma.sql`CASE WHEN o.status = 'delivered' THEN ${value} END`)
+  return {
+    from: Prisma.sql`
+      FROM food_orders f JOIN orders o ON o.id = f.order_id
+      WHERE o.module = 'food' ${shops ? Prisma.sql`AND f.restaurant_id = ANY(${shops}::uuid[])` : Prisma.empty}`,
+    inPeriod: since ? Prisma.sql`AND o.created_at >= ${since}` : Prisma.empty,
+  }
+}
+
+const delivered = (value: Prisma.Sql) => sum(Prisma.sql`CASE WHEN o.status = 'delivered' THEN ${value} END`)
+
+export async function dashboard(query: DashboardQuery): Promise<FoodDashboard> {
+  const now = Date.now()
+  const { from, inPeriod } = await dashboardOrders(query, now)
 
   const [statuses, money, months, recent, all] = await Promise.all([
     db.$queryRaw<{ status: FoodState; orders: number }[]>`
@@ -151,6 +160,116 @@ export async function dashboard({ period, zoneId }: DashboardQuery): Promise<Foo
     months: Array.from({ length: 12 }, (_, i) => byMonth.get(i + 1) ?? { month: i + 1, orders: 0, revenuePaise: 0, commissionPaise: 0 }),
     recent: recent.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
   }
+}
+
+/** Where the delivered orders of the period were sent: by zone, and in a zone by area. */
+async function zoneSales({ period }: DashboardQuery, now: number) {
+  const { from, inPeriod } = await dashboardOrders({ period }, now)
+  const [sales, zones, areas] = await Promise.all([
+    db.$queryRaw<Parameters<typeof rankZones>[1]>`
+      SELECT (f.address->'location'->>'latitude')::float8 AS "latitude", (f.address->'location'->>'longitude')::float8 AS "longitude",
+        f.address->>'pincode' AS "pincode", COUNT(*)::int AS "orders", ${sum(line('totalPaise'))} AS "salesPaise"
+      ${from} ${inPeriod} AND o.status = 'delivered'
+      GROUP BY 1, 2, 3`,
+    db.foodZone.findMany({ where: { isActive: true }, select: { id: true, name: true, polygon: true }, orderBy: { name: 'asc' } }),
+    db.$queryRaw<{ pincode: string; area: string }[]>`
+      SELECT pincode AS "pincode", mode() WITHIN GROUP (ORDER BY area) AS "area" FROM food_restaurants WHERE area <> '' GROUP BY pincode`,
+  ])
+  return rankZones(
+    zones.map((zone) => ({ ...zone, polygon: cornersSchema.safeParse(zone.polygon).data ?? [] })),
+    sales,
+    new Map(areas.map(({ pincode, area }) => [pincode, area]))
+  )
+}
+
+/** Profit and loss of the delivered orders, day by day of a month or month by month of a year. */
+export async function profit({ month, year, zoneId }: ProfitQuery): Promise<FoodProfit> {
+  const { from } = await dashboardOrders({ period: 'overall', zoneId }, Date.now())
+  const range = profitRange({ month, year })
+  const found = await db.$queryRaw<Omit<FoodProfit['rows'][number], 'profitPaise'>[]>`
+    SELECT to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', ${month ? 'YYYY-MM-DD' : 'YYYY-MM'}) AS "key", COUNT(*)::int AS "orders",
+      ${sum(line('totalPaise'))} AS "salesPaise", ${sum(Prisma.sql`f.restaurant_paise`)} AS "restaurantPaise",
+      ${sum(Prisma.sql`f.rider_pay_paise`)} AS "riderPaise", ${sum(line('platformFeeGstPaise'))} AS "gstPaise"
+    ${from} AND o.status = 'delivered' AND o.created_at >= ${range.from} AND o.created_at < ${range.to}
+    GROUP BY 1`
+  const byKey = new Map(found.map((row) => [row.key, row]))
+  return {
+    rows: range.keys.map((key) => {
+      const row = byKey.get(key) ?? { key, orders: 0, salesPaise: 0, restaurantPaise: 0, riderPaise: 0, gstPaise: 0 }
+      return { ...row, profitPaise: row.salesPaise - row.restaurantPaise - row.riderPaise - row.gstPaise }
+    }),
+  }
+}
+
+/** How fast each restaurant said yes to the orders of the period, and how many it lost. */
+async function kitchenAnswers(query: DashboardQuery, now: number) {
+  const { from, inPeriod } = await dashboardOrders(query, now)
+  return db.$queryRaw<FoodTops['kitchens']>`
+    SELECT f.restaurant_id AS "id", (SELECT r.name FROM food_restaurants r WHERE r.id = f.restaurant_id) AS "name",
+      COUNT(*)::int AS "orders", COUNT(f.accepted_at)::int AS "accepted",
+      COALESCE(ROUND((AVG(EXTRACT(EPOCH FROM f.accepted_at - o.created_at)) / 60)::numeric, 1), 0)::float8 AS "acceptMinutes",
+      COUNT(*) FILTER (WHERE o.status = 'cancelled_by_restaurant' OR EXISTS (
+        SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.to_status = 'cancelled_by_admin'
+          AND e.reason IN (${Prisma.join(Object.values(unansweredReasons))})
+      ))::int AS "missed"
+    ${from} ${inPeriod}
+    GROUP BY f.restaurant_id`
+}
+
+/** Day by day for the last 30 days, and month by month for the last 12. */
+export async function trends({ zoneId }: TrendsQuery): Promise<FoodTrends> {
+  const now = Date.now()
+  const days = lastDays(30, now)
+  const months = lastMonths(12, now)
+  const { from } = await dashboardOrders({ period: 'overall', zoneId }, now)
+  const [orders, found] = await Promise.all([
+    db.$queryRaw<Parameters<typeof dailyTrend>[1]>`
+      SELECT o.created_at AS "createdAt", f.delivered_at AS "deliveredAt", ${line('totalPaise')}::float8 AS "salesPaise",
+        f.is_takeaway AS "isTakeaway", f.distance_km AS "distanceKm",
+        (SELECT r.prep_minutes FROM food_restaurants r WHERE r.id = f.restaurant_id) AS "prepMinutes"
+      ${from} AND o.status = 'delivered' AND o.created_at >= ${dayStart(days[0]!)}`,
+    // A customer is new in the month of their first delivered order of all of Food, whatever the zone.
+    db.$queryRaw<FoodTrends['months']>`
+      WITH firsts AS (
+        SELECT customer_id, to_char(MIN(created_at) AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month
+        FROM orders WHERE module = 'food' AND status = 'delivered' GROUP BY customer_id
+      ), sold AS (
+        SELECT o.customer_id, to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month, ${line('totalPaise')} AS paise
+        ${from} AND o.status = 'delivered' AND o.created_at >= ${dayStart(`${months[0]}-01`)}
+      )
+      SELECT s.month AS "month", COUNT(*)::int AS "orders", COALESCE(SUM(s.paise), 0)::float8 AS "salesPaise",
+        COUNT(DISTINCT s.customer_id) FILTER (WHERE s.month = firsts.month)::int AS "newCustomers",
+        COUNT(DISTINCT s.customer_id) FILTER (WHERE s.month > firsts.month)::int AS "repeatCustomers"
+      FROM sold s JOIN firsts USING (customer_id)
+      GROUP BY s.month`,
+  ])
+  const byMonth = new Map(found.map((row) => [row.month, row]))
+  return {
+    days: dailyTrend(days, orders),
+    months: months.map((month) => byMonth.get(month) ?? { month, orders: 0, salesPaise: 0, newCustomers: 0, repeatCustomers: 0 }),
+  }
+}
+
+/** The dishes and the zones that did best. */
+export async function tops(query: DashboardQuery): Promise<FoodTops> {
+  const now = Date.now()
+  const { from, inPeriod } = await dashboardOrders(query, now)
+  const [dishes, zones, kitchens] = await Promise.all([
+    db.$queryRaw<FoodTops['dishes']>`
+      SELECT i.item_id AS "id", MAX(i.name) AS "name",
+        COALESCE((SELECT d.image FROM food_items d WHERE d.id = i.item_id), '') AS "image", SUM(i.quantity)::int AS "quantity",
+        SUM(i.quantity * (i.price_paise + COALESCE((
+          SELECT SUM((a->>'pricePaise')::bigint * (a->>'quantity')::int) FROM jsonb_array_elements(i.addons) a
+        ), 0)))::float8 AS "salesPaise"
+      FROM food_order_items i
+      WHERE i.order_id IN (SELECT o.id ${from} ${inPeriod} AND o.status = 'delivered')
+      GROUP BY i.item_id
+      ORDER BY "quantity" DESC, "salesPaise" DESC, "name"
+      LIMIT 5`,
+    zoneSales(query, now),
+    kitchenAnswers(query, now),
+  ])
+  return { dishes, zones, kitchens }
 }
 
 /* ---------- Live operations ---------- */

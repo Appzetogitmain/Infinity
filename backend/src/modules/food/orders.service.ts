@@ -541,6 +541,12 @@ export async function resend(scope: Scope, id: string) {
 
 /* ---------- System and admin ---------- */
 
+/** Why the system cancels an order, a bulk one or any other. */
+export const unansweredReasons = {
+  bulk: 'The restaurant did not approve the bulk order in time.',
+  usual: 'The restaurant did not answer in time.',
+}
+
 /** Cancels orders the restaurant never answered. Runs every minute in the worker. */
 export async function cancelUnanswered() {
   const { unansweredMinutes } = await getSettings()
@@ -557,7 +563,7 @@ export async function cancelUnanswered() {
   let cancelled = 0
   for (const { orderId, isBulk } of rows) {
     try {
-      const reason = isBulk ? 'The restaurant did not approve the bulk order in time.' : 'The restaurant did not answer in time.'
+      const reason = isBulk ? unansweredReasons.bulk : unansweredReasons.usual
       await changeStatus({ viewer: 'system', where: {} }, orderId, { to: 'cancelled_by_admin', reason })
       cancelled++
     } catch (error) {

@@ -1,4 +1,4 @@
-import { Bell, BellOff, ChevronDown, LogOut, Menu, Search } from 'lucide-react'
+import { Bell, BellOff, ChevronDown, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { Staff } from '@shared/contracts/admin'
@@ -11,6 +11,8 @@ type Props = {
   user: Staff
   modules: { id: string; name: string }[]
   onMenuClick: () => void
+  /** Only for a page with a white and a dark look. */
+  look?: { isDark: boolean; onToggle: () => void }
 }
 
 /** A button with a panel under it that closes on an outside click. */
@@ -33,7 +35,7 @@ function Popup({ label, trigger, className, children }: { label: string; trigger
   )
 }
 
-export function AdminNavbar({ user, modules, onMenuClick }: Props) {
+export function AdminNavbar({ user, modules, onMenuClick, look: theme }: Props) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
@@ -90,7 +92,7 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
         </div>
 
         <div className="mx-1 flex max-w-64 flex-1 justify-center sm:mx-4">
-          <button type="button" onClick={() => setSearching(true)} aria-label="Universal search (Ctrl + K)" className="flex h-9 w-full items-center justify-between rounded-full border border-neutral-200 bg-neutral-100 px-4 hover:bg-neutral-200">
+          <button type="button" onClick={() => setSearching(true)} aria-label="Universal search (Ctrl + K)" className="flex h-9 w-full items-center justify-between rounded-full border border-slate-300 bg-neutral-100 px-4 hover:border-slate-400 hover:bg-neutral-200">
             <span className="flex items-center gap-2.5 text-[13px] text-slate-500">
               <Search size={16} /> <span className="hidden sm:inline">Search</span>
             </span>
@@ -99,6 +101,17 @@ export function AdminNavbar({ user, modules, onMenuClick }: Props) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {theme && (
+            <button
+              type="button"
+              onClick={theme.onToggle}
+              aria-label={theme.isDark ? 'Use the white look' : 'Use the dark look'}
+              title={theme.isDark ? 'White look' : 'Dark look'}
+              className="flex size-10 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50 text-slate-600 hover:bg-neutral-100"
+            >
+              {theme.isDark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          )}
           <Popup
             label="Notifications"
             className="flex size-10 items-center justify-center rounded-full border border-neutral-200 bg-neutral-50 text-slate-600 hover:bg-neutral-100"

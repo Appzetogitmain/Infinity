@@ -21,6 +21,7 @@ export function ModulePage() {
   if (moved) return <Navigate to={moved} replace />
   if (!page) return <AdminComingSoon eyebrow="Module" title={name} />
   if (page.Content) {
+    if (page.bare) return <page.Content key={page.to} />
     return (
       <AdminPage key={page.to} eyebrow={name} title={page.label} noHeading={page.noHeading || page.label === 'Dashboard'}>
         <page.Content />

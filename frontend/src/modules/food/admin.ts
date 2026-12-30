@@ -34,7 +34,8 @@ import { ReferralPage } from './admin/Referral'
 import { CommissionPage, RestaurantRequestsPage, RestaurantsPage } from './admin/Restaurants'
 import { ReviewsPage } from './admin/Reviews'
 import { FeeSettingsPage, UserDeliveryFeePage } from './admin/Settings'
-import { DashboardPage, OrdersOverviewPage } from './admin/Summary'
+import { DashboardPage } from './admin/Dashboard'
+import { OrdersOverviewPage } from './admin/Summary'
 import { WithdrawalRequestsPage } from './admin/Withdrawals'
 
 /* Pages, columns and fields copied from the Aodo Food admin. A page with `Content` is connected to the API. */
@@ -100,6 +101,7 @@ export const foodAdmin: ModuleAdmin = {
       label: 'Dashboard',
       icon: LayoutDashboard,
       Content: DashboardPage,
+      bare: true,
       cards: 'Gross revenue;Commission earned;Delivery fee;Platform fee;GST;Platform total;All orders;Pending orders;Completed orders;Total restaurants;Restaurant requests;Total delivery partners;Partner requests;Total foods;Total add-ons;Total customers',
     },
     { slug: 'status-monitor', label: 'Live Operations', icon: Activity, Content: LiveOperationsPage },

@@ -144,6 +144,103 @@ export const foodDashboardSchema = z.object({
 })
 export type FoodDashboard = z.infer<typeof foodDashboardSchema>
 
+/** The best of the dashboard: the same query. */
+export const foodTopsSchema = z.object({
+  /** The dishes sold most in the delivered orders of the period, the best first, at most five. The sales are with add-ons. */
+  dishes: z.array(z.object({ id: z.uuid(), name: z.string(), image: z.string(), quantity: count, salesPaise: money })),
+  /**
+   * The delivered orders of the period by the zone they were sent to, the one that sold most first, each with its five best
+   * areas. Every active zone is there, whatever zone the dashboard shows. `id` is "" for orders sent outside every zone.
+   */
+  zones: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      orders: count,
+      salesPaise: money,
+      areas: z.array(z.object({ name: z.string(), orders: count, salesPaise: money })),
+    })
+  ),
+  /** How each restaurant with an order in the period and zone answered its orders. */
+  kitchens: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      orders: count,
+      accepted: count,
+      /** The average of the accepted ones, from the order to the yes. 0 when none was accepted. */
+      acceptMinutes: z.number(),
+      /** Turned down by the restaurant, or cancelled because it did not answer in time. */
+      missed: count,
+    })
+  ),
+})
+export type FoodTops = z.infer<typeof foodTopsSchema>
+
+/** Profit and loss: every day of a month, or every month of a year. */
+export const profitQuerySchema = z
+  .object({
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+    year: z.string().regex(/^\d{4}$/).optional(),
+    zoneId: z.uuid().optional(),
+  })
+  .refine((q) => Boolean(q.month) !== Boolean(q.year), { path: ['month'], message: 'Give a month or a year.' })
+export type ProfitQuery = z.infer<typeof profitQuerySchema>
+
+/** Of the delivered orders, by the day they were placed in India. */
+export const foodProfitSchema = z.object({
+  rows: z.array(
+    z.object({
+      /** "2026-12-24" for a day, "2026-12" for a month. */
+      key: z.string(),
+      orders: count,
+      /** What customers paid. */
+      salesPaise: money,
+      restaurantPaise: money,
+      riderPaise: money,
+      /** The GST on the platform fee, which the platform owes. */
+      gstPaise: money,
+      /** salesPaise less the three above. Below zero is a loss. */
+      profitPaise: money,
+    })
+  ),
+})
+export type FoodProfit = z.infer<typeof foodProfitSchema>
+
+/** How things move over time. The zone is the dashboard's; the windows are fixed. */
+export const trendsQuerySchema = z.object({ zoneId: z.uuid().optional() })
+export type TrendsQuery = z.infer<typeof trendsQuerySchema>
+
+export const foodTrendsSchema = z.object({
+  /** The last 30 days in India, today last, by the day the delivered orders were placed. */
+  days: z.array(
+    z.object({
+      day,
+      orders: count,
+      salesPaise: money,
+      /** The ones a delivery partner brought, which have a delivery time. */
+      timed: count,
+      /** Their average, from the order to the door. 0 when there is none. */
+      minutes: count,
+      /** Of them, the ones that took longer than the time the customer was first shown. */
+      late: count,
+    })
+  ),
+  /** The last 12 months in India, this month last, of the delivered orders. */
+  months: z.array(
+    z.object({
+      /** "2026-12" */
+      month: z.string(),
+      orders: count,
+      salesPaise: money,
+      /** Customers whose first delivered order was in this month, and ones who had ordered in an earlier month. */
+      newCustomers: count,
+      repeatCustomers: count,
+    })
+  ),
+})
+export type FoodTrends = z.infer<typeof foodTrendsSchema>
+
 /* ---------- Live operations ---------- */
 
 /** An approved delivery partner, online or not. */

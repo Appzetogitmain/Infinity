@@ -1,0 +1,76 @@
+/*
+ * The white and dark looks of an admin page. The panel's colours are variables, so inside .night the
+ * same class names give dark surfaces and light text: in the header, the page and its windows.
+ * The --chart and --page variables are for what has no class name.
+ */
+:root {
+  --page-bg: #f5f5f5;
+  --chart-grid: #e2e8f0;
+  --chart-track: #eef1f5;
+  --chart-axis: #cbd5e1;
+  --chart-bar: #a5adba;
+  --chart-soft: #94a3b8;
+  --chart-mark: #334155;
+  --chart-dot: #ffffff;
+}
+
+.night {
+  color-scheme: dark;
+
+  --page-bg: #0b0b0d;
+  --chart-grid: #25252a;
+  --chart-track: #25252a;
+  --chart-axis: #3a3a42;
+  --chart-bar: #8b8b94;
+  --chart-soft: #d4d4da;
+  --chart-mark: #d4d4da;
+  --chart-dot: #161619;
+  color: var(--color-slate-900);
+
+  --color-white: #161619;
+  --color-slate-50: #1d1d21;
+  --color-slate-100: #25252a;
+  --color-slate-200: #2a2a30;
+  --color-slate-300: #3a3a42;
+  --color-slate-400: #7c7c86;
+  --color-slate-500: #9d9da7;
+  --color-slate-600: #b9b9c2;
+  --color-slate-700: #d4d4da;
+  --color-slate-800: #e6e6ea;
+  --color-slate-900: #fafafa;
+
+  --color-neutral-50: #1d1d21;
+  --color-neutral-100: #25252a;
+  --color-neutral-200: #2a2a30;
+  --color-neutral-300: #3a3a42;
+  --color-neutral-700: #d4d4da;
+  --color-neutral-800: #e6e6ea;
+  --color-neutral-400: #7c7c86;
+  --color-neutral-500: #9d9da7;
+  --color-neutral-600: #b9b9c2;
+  --color-neutral-900: #fafafa;
+
+  --color-emerald-50: #0e251a;
+  --color-emerald-200: #1f5139;
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #5ee0a8;
+  --color-rose-50: #2c1216;
+  --color-rose-200: #59212a;
+  --color-rose-600: #fb7185;
+  --color-rose-700: #fda4af;
+  --color-amber-50: #2a210f;
+  --color-amber-200: #57431b;
+  --color-amber-700: #fcd34d;
+  --color-sky-50: #0e2132;
+  --color-sky-200: #1e4562;
+  --color-sky-700: #7dd3fc;
+  --color-violet-50: #1d1632;
+  --color-violet-200: #3a2d63;
+  --color-violet-700: #c4b5fd;
+  --color-blue-600: #6ea8ff;
+}
+
+/* White stays white on a solid colour. */
+.night :is(.bg-blue-600, .bg-emerald-600, .bg-orange-500, .bg-orange-600, .bg-rose-600, .bg-red-500, .bg-red-600).text-white {
+  color: #fff;
+}

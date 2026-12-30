@@ -41,6 +41,7 @@
 
 ## Log
 
+- 2026-12-30, shubhamjamliya: `shared/contracts/food/order-desk.ts` has `foodTopsSchema`, `profitQuerySchema`, `foodProfitSchema`, `trendsQuerySchema` and `foodTrendsSchema`, for the Food dashboard. Nothing else in `shared` and nothing in the database changed.
 - 2026-12-30, rituRajsinghchouhan: Healthcare: 2 new tables and one column in its own tables (`20270111090000_healthcare_chat_ambulances`), not run on any database. `HEALTHCARE_RECORDS_ENABLED` now also switches the chat consultation. New shared page `shared/mobile-ui/ChatRoom.tsx`.
 - 2026-12-29, rituRajsinghchouhan: Healthcare: 4 new tables and some columns in its own tables (`20270110090000_healthcare_online_home_checkup_records`), not run on any database. New package `agora-token`. New keys in `app_settings`: `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `HEALTHCARE_RECORDS_ENABLED`. New `shared/mobile-ui/CallRoom.tsx`, which needs `react-native-agora` in the app that uses it.
 - 2026-12-29, rituRajsinghchouhan: Healthcare: new `healthcare.prisma` with 5 tables, one relation line on `Order` (`health`) and the job `healthcare.sweep`. The migration `20270109090000_healthcare` only adds, and has not run on any database. Nothing in `src/core` changed. Needs the head's review.
@@ -60,5 +61,3 @@
 - 2026-12-29, harsh: B2B has 13 new tables in `b2b.prisma` and one relation line on `Order`, `b2b`. The migration `20270107090000_b2b` only adds, and has not run on any database. The worker has a new job, `b2b.sweep`. Nothing in `src/core` changed. **Needs the head's review.**
 - 2026-12-28, shubhamjamliya: one wallet for all services: Food can be paid from it (refunded to it on cancel), and admins have a list of all customer wallets (`GET /admin/wallets`). Core and shared changes need the head's review; not deployed.
 - 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.
-- 2026-12-28, shubhamjamliya (approved by them; **needs the head's review**): admins can hide a module from customers (`GET`/`PATCH /admin/modules`, Owners only to change; public `GET /modules` lists what the apps show). It is saved as a `shown:<module>` row of `module_settings`, so no migration. The developer's switch still turns the module's API off; the admin's does not.
-- 2026-12-28, pet care developer: 45 new tables in `pet-care.prisma` for the rest of Pet Care, and their relation lines in `core.prisma`. The migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest` only add, and have not run on any database. No core code changed.

@@ -28,13 +28,12 @@ export type Metric = {
   to: string
 }
 
-function MetricBox({ title, value, helper, icon: Icon, colour, to }: Metric) {
+export function MetricBox({ title, value, helper, icon: Icon, colour, to, onPick }: Metric & { onPick?: () => void }) {
   const [wash, ink] = colours[colour]
-  return (
-    <Link
-      to={to}
-      className="group relative block overflow-hidden rounded-xl border border-neutral-200 bg-white p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl active:scale-[0.98]"
-    >
+  const look =
+    'group relative block overflow-hidden rounded-xl border border-neutral-200 bg-white p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl active:scale-[0.98]'
+  const inside = (
+    <>
       <span className={`absolute inset-0 opacity-40 transition-opacity duration-300 group-hover:opacity-60 ${wash}`} />
       <span className="relative flex items-center justify-between gap-2">
         <span className="min-w-0 flex-1">
@@ -51,23 +50,37 @@ function MetricBox({ title, value, helper, icon: Icon, colour, to }: Metric) {
         </span>
       </span>
       <ArrowUpRight className="absolute right-2 bottom-2 size-3 translate-x-2 text-neutral-400 opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
+    </>
+  )
+  return onPick ? (
+    <button type="button" onClick={onPick} className={`${look} w-full text-left`}>
+      {inside}
+    </button>
+  ) : (
+    <Link to={to} className={look}>
+      {inside}
     </Link>
   )
 }
 
-/** A heading with its boxes. `className` gives the number of columns on wide screens, `filters` stand beside the heading. */
+/**
+ * A heading with its boxes. `className` gives the number of columns on wide screens, `filters` stand beside the heading.
+ * With `onPick`, a box does not open its page: the dashboard shows what is behind the number itself.
+ */
 export const MetricGrid = ({
   title,
   note,
   metrics,
   className,
   filters,
+  onPick,
 }: {
   title: string
   note: string
   metrics: Metric[]
   className: string
   filters?: ReactNode
+  onPick?: (metric: Metric) => void
 }) => (
   <section className="space-y-3">
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
@@ -79,7 +92,7 @@ export const MetricGrid = ({
     </div>
     <div className={`grid gap-4 sm:grid-cols-2 ${className}`}>
       {metrics.map((metric) => (
-        <MetricBox key={metric.title} {...metric} />
+        <MetricBox key={metric.title} {...metric} onPick={onPick && (() => onPick(metric))} />
       ))}
     </div>
   </section>

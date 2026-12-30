@@ -326,6 +326,7 @@ export function Window({
   submit = 'Save',
   isBlocked = false,
   wide = false,
+  overPage = false,
   children,
 }: {
   title: string
@@ -336,6 +337,8 @@ export function Window({
   /** Turns the main button off, while saving or when something is missing. */
   isBlocked?: boolean
   wide?: boolean
+  /** Centres the window on the page beside the sidebar, not on the whole screen. A wide one is then a little narrower. */
+  overPage?: boolean
   children: ReactNode
 }) {
   useEffect(() => {
@@ -347,13 +350,13 @@ export function Window({
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 ${overPage ? 'lg:pl-[calc(var(--sidebar,0px)+1.5rem)]' : ''}`}>
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative flex max-h-[calc(100vh-32px)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-xl ${wide ? 'max-w-4xl' : 'max-w-lg'}`}
+        className={`relative flex max-h-[calc(100vh-32px)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-xl ${!wide ? 'max-w-lg' : overPage ? 'max-w-3xl' : 'max-w-4xl'}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div>

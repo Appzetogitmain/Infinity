@@ -36,8 +36,6 @@ const shopSchema = z.object({
   isPureVeg: z.boolean().default(false),
   coverImage: text,
   logo: text,
-  rating: z.number().default(0),
-  totalRatings: z.number().default(0),
   open: text,
   close: text,
   openDays: z.array(z.string()).default([]),
@@ -202,11 +200,7 @@ for (const [i, shop] of food.restaurants.entries()) {
   }
   const id = idOf('food-restaurant', shop.key)
   await db.foodRestaurant.upsert({ where: { id }, create: { id, ownerId, ...row }, update: row })
-  // The rating it came with, unless it has collected reviews here.
-  const ratingCount = Math.round(shop.totalRatings)
-  if (ratingCount > 0 && shop.rating > 0 && (await db.foodReview.count({ where: { restaurantId: id } })) === 0) {
-    await db.foodRestaurant.update({ where: { id }, data: { ratingCount, ratingSum: Math.round(shop.rating * ratingCount) } })
-  }
+  // The ratings of the other system stay out: customers see only what was said about orders here.
   restaurantIds.add(shop.key)
 }
 

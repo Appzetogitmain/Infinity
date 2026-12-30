@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Animated, Alert, StatusBar, StyleSheet, View } from 'react-native'
 import type { GestureResponderEvent, ViewInstance } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { HistoryScreen } from './src/HistoryScreen'
 import { HomeScreen } from './src/HomeScreen'
 import { LocateScreen } from './src/LocateScreen'
 import { LocationScreen, keepAround } from './src/LocationScreen'
@@ -24,7 +23,7 @@ import { applyLanguage, t } from './src/language'
 import { B2bModule } from './src/modules/b2b'
 import { BeautyModule } from './src/modules/beauty'
 import { FitnessModule } from './src/modules/fitness'
-import { FoodModule } from './src/modules/food'
+import { FoodModule, FoodOrdersPage } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
 import { HealthcareModule } from './src/modules/healthcare'
 import { HomeServicesModule } from './src/modules/home-services'
@@ -55,6 +54,7 @@ export default function App() {
   // Each page opens from a point. Services and history lie under the tab bar, the other pages over
   // it. The last tab stays below the new one, so the home page does not flash between them.
   const [tabs, setTabs] = useState<{ name: 'history' | 'services'; from: Point; key: number }[]>([])
+  const [isDeep, setIsDeep] = useState(false) // an order is open in the history, over the tab bar
   const [page, setPage] = useState<{ name: 'location' | 'profile' | 'wallet'; from: Point }>()
   const [notifications, setNotifications] = useState<Point>() // over the page it opens from
   const [module, setModule] = useState<ModuleId>()
@@ -151,14 +151,16 @@ export default function App() {
             {tabs.map(({ name, from, key }, i) => {
               const close = () => setTabs((old) => old.filter((tab) => tab.key !== key))
               return (
-                <View aria-hidden={i < tabs.length - 1} key={key} style={StyleSheet.absoluteFill}>
+                <View aria-hidden={i < tabs.length - 1} key={key} style={[StyleSheet.absoluteFill, name === 'history' && isDeep && styles.over]}>
                   {name === 'services' ? (
                     <ServicesScreen from={from} onClose={close} openerOf={openerOf} />
                   ) : (
-                    <HistoryScreen
+                    <FoodOrdersPage
                       from={from}
                       onClose={close}
-                      onServices={(event) => open('services', event)}
+                      onDeep={setIsDeep}
+                      onLocation={(point) => setPage({ name: 'location', from: point })}
+                      user={user}
                     />
                   )}
                 </View>
@@ -264,4 +266,4 @@ export default function App() {
   )
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } })
+const styles = StyleSheet.create({ fill: { flex: 1 }, over: { zIndex: 1 } })

@@ -11,7 +11,8 @@ import { addMoney, allowedWay, payFromBalance, payOnline, usePaymentModes } from
 import { messageOf, useLoad } from '../../kit/useLoad'
 import { Label } from '../../ui'
 import { rupees, showDate } from './model'
-import { box, Btn, f, Failed, Footer, Header, IconButton, icons, Notice, Option, Photo, Press, SectionTitle, SkeletonList, StatusPill, text, Words } from './parts'
+import { box, Btn, f, Failed, Footer, Header, IconButton, icons, Option, Photo, Press, SectionTitle, SkeletonList, text, useLook, Words } from './parts'
+import type { Shades } from './parts'
 import { Rate } from './Rate'
 import { useFood } from './store'
 import { guestsOf, isDue, isOpenTable, paidWords, tableWords, toAdd } from './tables'
@@ -26,6 +27,7 @@ export const useTables = (isOn: boolean) => useLoad(fetchTables, isOn ? 15_000 :
 /** The list of booked tables, beside the food orders. */
 export function BookingList({ tables }: { tables: ReturnType<typeof useTables> }) {
   const { open, reset, tabSpace } = useFood()
+  const { f, Failed, Notice, styles } = useLook(makeStyles)
   const { bottom } = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   const { data, error, reload } = tables
@@ -58,6 +60,7 @@ export function BookingList({ tables }: { tables: ReturnType<typeof useTables> }
 export function BookingCard({ booking, onOpen }: { booking: TableBookingDto; onOpen: () => void }) {
   const { bill, restaurant } = booking
   const [label, , tone] = tableWords(booking)
+  const { Photo, StatusPill, styles, text } = useLook(makeStyles)
   return (
     <Press onPress={onOpen} style={styles.card}>
       <View style={box.between}>
@@ -249,7 +252,7 @@ const Line = ({ label, paise, isTotal = false }: { label: string; paise: number;
   </View>
 )
 
-const styles = StyleSheet.create({
+const makeStyles = (f: Shades) => StyleSheet.create({
   content: { gap: 12, padding: 16, paddingTop: 4 },
   card: { backgroundColor: f.white, borderColor: f.line, borderRadius: 20, borderWidth: 1, boxShadow: '0px 4px 10px #0000000F', gap: 10, padding: 14 },
   kind: { color: f.sub, fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
@@ -267,3 +270,4 @@ const styles = StyleSheet.create({
   rate: { backgroundColor: f.tint },
   rateText: { color: f.red },
 })
+const styles = makeStyles(f)

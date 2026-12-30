@@ -1,4 +1,4 @@
-import type { TableBookingDto } from '@shared/contracts/food/dining'
+import type { DiningPlaceDto, TableBookingDto } from '@shared/contracts/food/dining'
 
 /** The words and the rules of a booked table. No screens here. */
 
@@ -25,6 +25,18 @@ export const paidWords = { '': 'Paid', cash: 'Paid at the restaurant', online: '
 export const toAdd = (totalPaise: number, balancePaise: number) => (balancePaise >= totalPaise ? 0 : Math.max(totalPaise - balancePaise, 1_000))
 
 export const guestsOf = (count: number) => `${count} ${count === 1 ? 'guest' : 'guests'}`
+
+/* ---------- Finding a place ---------- */
+
+/** The places whose name, area, city or food has these words. */
+export const findPlaces = (places: DiningPlaceDto[], words: string) =>
+  places.filter(({ restaurant: { name, area, city, cuisines } }) => [name, area, city, ...cuisines].join(' ').toLowerCase().includes(words.trim().toLowerCase()))
+/**
+ * The places most guests rated after a visit, the better rated first when it is equal.
+ * ponytail: ratings of all time stand for "trending"; count the bookings of the last weeks on the server when there are many places.
+ */
+export const trending = (places: DiningPlaceDto[], most = 6) =>
+  [...places].sort((a, b) => b.dining.ratingCount - a.dining.ratingCount || b.dining.rating - a.dining.rating).slice(0, most)
 
 /* ---------- Choosing a time ---------- */
 

@@ -5,7 +5,8 @@ import { Check } from 'lucide-react-native'
 import { Image, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import { kinds } from '../auth/kinds'
 import { colors, fs } from '../theme'
-import { Button, Link, Page, Text } from '../ui'
+import { Link, Page } from '../ui'
+import { Action, Question } from './fields'
 import { canChoose } from './model'
 import type { MyService } from './model'
 import { pictures } from './pictures'
@@ -28,7 +29,7 @@ export function ServicesStep({ mine, onNext, onBack, onLogout }: {
     <Page
       plain
       bar={
-        <Button
+        <Action
           disabled={chosen.length === 0}
           label={chosen.length === 0 ? 'Choose a service' : `Continue with ${chosen.length === 1 ? '1 service' : `${chosen.length} services`}`}
           onPress={() => onNext(partnerServices.filter((service) => chosen.includes(service)))}
@@ -38,10 +39,7 @@ export function ServicesStep({ mine, onNext, onBack, onLogout }: {
       title="Your services"
     >
       <StepBar at={2} />
-      <View style={styles.intro}>
-        <NativeText accessibilityRole="header" style={styles.question}>What do you offer?</NativeText>
-        <Text tone="muted">Choose one or more. You can add others later.</Text>
-      </View>
+      <Question about="Choose one or more. You can add others later.">What do you offer?</Question>
       <View style={styles.cards}>
         {partnerServices.map((service) => {
           const isFree = canChoose(mine, service)
@@ -75,8 +73,6 @@ export function ServicesStep({ mine, onNext, onBack, onLogout }: {
 }
 
 const styles = StyleSheet.create({
-  intro: { gap: 4, paddingBottom: 4, paddingTop: 8 },
-  question: { color: colors.text, fontSize: 24, fontWeight: '800', lineHeight: 30 },
   cards: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   // The border is always there, so nothing moves when a card is chosen.
   card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 2, overflow: 'hidden', width: '48.3%' },

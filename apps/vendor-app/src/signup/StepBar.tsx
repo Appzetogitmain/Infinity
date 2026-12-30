@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, fs } from '../theme'
 
-const names = ['Your details', 'Services', 'Documents'] as const
+const names = ['Your details', 'Services', 'Business'] as const
 
 /** Where the sign-up stands: three bars with their names. */
 export function StepBar({ at }: { at: 1 | 2 | 3 }) {
@@ -22,6 +22,6 @@ const styles = StyleSheet.create({
   step: { flex: 1, gap: 5 },
   bar: { backgroundColor: colors.border, borderRadius: 3, height: 5 },
   barDone: { backgroundColor: colors.accent },
-  name: { color: colors.textMuted, fontSize: fs.label, textAlign: 'center' },
+  name: { color: colors.textSecondary, fontSize: fs.secondary, textAlign: 'center' },
   nameNow: { color: colors.accent, fontWeight: '700' },
 })

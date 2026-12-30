@@ -99,6 +99,11 @@ Not built:
 - [ ] The road of a leg is kept in the memory of the API. With more than one API process it has to move to Redis
 - [ ] Decide on and build: chat with the rider, delivery instructions after ordering, and paying a cash order online
 
+## Food (M02): dashboard
+
+- [ ] Look at it with the real numbers of the server: it was checked with sample data only
+- [ ] A day by day trend, the busiest hours and the top dishes need new numbers from the server (a new contract in `shared/`)
+
 ## Food (M02): delivery zones
 
 - [ ] Draw the first zone in Food > Delivery Zones. The live site shares the database, so it limits the live restaurant list at once

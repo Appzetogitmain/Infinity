@@ -42,6 +42,8 @@
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: `makeLook` takes `headerTop`, the space over the title of a page. Beauty and Healthcare use 18, the others keep 8.
+- 2026-12-30, for shubhamjamliya: Healthcare has the `TabBar` of the kit at the bottom of its main pages, uses the letters of Figtree like Grocery, and takes `onLocation` and `onNotifications` from `App.tsx`.
 - 2026-12-30, for shubhamjamliya: Healthcare is blue and its first page and banners come from the admin panel ([M06](modules/M06-healthcare.md)). No new package. Seen in the browser preview with stand-in answers only.
 - 2026-12-30, ajaypanchal761: on the home page the location is the first line again and "Hello" is below it. Not seen on a phone yet.
 - 2026-12-30, aman kuril: the Warehousing card is no longer "coming soon". It opens a page about the Vendor app (`src/modules/warehousing`). Customers still do not book Warehousing here, as in the PRD. Its texts are in English until they are added to `en.json` and `npm run translate` runs.

@@ -13,7 +13,7 @@ Google's own map is shown first, as Aman asked for the taxi module. The free map
 | Admin | Maps JavaScript API | Leaflet with OpenStreetMap pictures |
 
 - **Key for the apps:** Google's Android map needs its key inside the app. Put `GOOGLE_MAPS_ANDROID_API_KEY=` in `backend/.env`, or in the environment of the build. `android/app/build.gradle` reads it. Never write it in the manifest: this repository is public.
-- **Key for the admin:** "Google Maps browser key" in the developer panel. Signed-in admins get it (`GET /mobility/admin/map`), and signed-in app users for the pictures in the Driver app (`GET /places/map-key`). A key that is restricted to our website does not work for those pictures; the Driver app then uses OpenStreetMap.
+- **Key for the admin:** "Google Maps browser key" in the developer panel. Signed-in admins get it (`GET /mobility/admin/map`), and signed-in app users for the pictures in the Driver app (`GET /places/map-key`). While it is empty, the Food admin maps take the server key instead (`GET /food/admin/map-key`, since 2026-12-30), so admins’ browsers see that key. A key that is restricted to our website does not work for those pictures; the Driver app then uses OpenStreetMap.
 - Anyone can read these two keys out of an app or a page. Use separate keys and restrict each in Google Cloud: the app key to our package names and signing certificates, the browser key to our website. The server key stays on the server.
 - The free maps have no promise that they are always up. Their OpenStreetMap credit must stay visible, and so must Google's name on its map.
 - The browser previews of the apps always show the free map.

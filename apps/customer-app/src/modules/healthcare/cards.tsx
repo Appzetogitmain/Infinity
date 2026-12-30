@@ -2,42 +2,58 @@ import { StyleSheet, View } from 'react-native'
 import { offerKindNames } from '@shared/contracts/healthcare'
 import type { DoctorDto, OfferDto, PlaceDto } from '@shared/contracts/healthcare'
 import { rupees } from '../../kit/format'
-import { Label } from '../../ui'
-import { experienceOf, ratingOf, showMinutes } from './model'
-import { Photo, Press, Words, box, color, icons, text } from './parts'
+import { Icon, Label } from '../../ui'
+import { experienceOf, showMinutes } from './model'
+import { Face, Photo, Press, Words, box, color, icons, text, useSmall } from './parts'
 import { useHealthcare } from './store'
 
-const distance = ({ distanceKm }: PlaceDto) => (distanceKm === null ? '' : `${distanceKm} km`)
-const near = (place: PlaceDto) => [place.name, place.area || place.city, distance(place)].filter(Boolean).join(' · ')
-
-const Badge = ({ label }: { label: string }) => <View style={styles.badge}><Label style={styles.badgeText}>{label}</Label></View>
-/** The price, and what a tap on the card does. The whole card opens, so this is not a button of its own. */
-const Price = ({ price, action }: { price: string; action: string }) => (
-  <View style={[box.between, styles.bottom]}>
-    <Label style={styles.price}>{price}</Label>
-    <View style={[styles.action, !action && styles.closed]}><Label style={[styles.actionText, !action && styles.closedText]}>{action || 'No bookings now'}</Label></View>
+const Where = ({ place, withName = true }: { place: PlaceDto; withName?: boolean }) => (
+  <View style={[styles.line, styles.where]}>
+    <Icon size={13} source={icons.pin} tint={color.sub} />
+    <Words style={[text.small, box.fill]}>
+      {[withName && place.name, place.area || place.city].filter(Boolean).join(', ')}{place.distanceKm === null ? '' : ` (${place.distanceKm} km)`}
+    </Words>
   </View>
 )
+/** Nothing until somebody has rated. */
+const Rating = ({ of: { rating, ratingCount } }: { of: Pick<DoctorDto, 'rating' | 'ratingCount'> }) =>
+  ratingCount > 0 && (
+    <View accessibilityLabel={`${rating.toFixed(1)} of 5, ${ratingCount} ratings`} accessible style={styles.line}>
+      <Icon size={13} source={icons.star} tint="#E8960C" />
+      <Label style={styles.rating}>{rating.toFixed(1)}</Label>
+      <Label style={text.small}>({ratingCount})</Label>
+    </View>
+  )
+/** What a tap on the card does. The whole card opens, so this is not a button of its own. */
+const Action = ({ isOpen }: { isOpen: boolean }) =>
+  isOpen ? <View style={styles.action}><Label style={styles.actionText}>Book</Label></View> : <Words style={text.small}>No bookings now</Words>
 
 export function DoctorCard({ doctor, online = false }: { doctor: DoctorDto; online?: boolean }) {
   const { nameOf, open } = useHealthcare()
   const fee = online ? doctor.onlineFeePaise : doctor.feePaise
   const special = doctor.specialties.map(nameOf).join(', ')
+  const isSmall = useSmall()
+  const price = (
+    <>
+      <Label style={styles.price}>{fee ? rupees(fee) : 'Free'}</Label>
+      <Action isOpen={doctor.place.isTakingBookings} />
+    </>
+  )
   return (
-    <Press accessibilityLabel={`${doctor.name}, ${special}`} onPress={() => open({ id: doctor.id, name: 'doctor', online })} style={box.card}>
+    <Press accessibilityLabel={`${doctor.name}, ${special}`} onPress={() => open({ id: doctor.id, name: 'doctor', online })} style={[box.card, styles.soft]}>
       <View style={styles.top}>
-        <Photo style={styles.photo} uri={doctor.photo} />
+        <Face photo={doctor.photo} size={72} />
         <View style={styles.words}>
-          <View style={box.between}>
-            <Words style={[text.strong, styles.name]}>{doctor.name}</Words>
-            <Badge label={ratingOf(doctor)} />
-          </View>
+          <Words style={styles.name}>{doctor.name}</Words>
           <Words style={styles.special}>{special}</Words>
-          <Words style={text.small}>{doctor.qualification} · {experienceOf(doctor.experienceYears)}</Words>
-          <Words style={text.small}>{near(doctor.place)}</Words>
+          <Words style={text.small}>{doctor.qualification}</Words>
+          <Words style={text.small}>{experienceOf(doctor.experienceYears)}</Words>
+          <Where place={doctor.place} />
+          <Rating of={doctor} />
         </View>
+        {!isSmall && <View style={styles.end}>{price}</View>}
       </View>
-      <Price action={doctor.place.isTakingBookings ? 'Book' : ''} price={fee ? rupees(fee) : 'Free'} />
+      {isSmall && <View style={box.between}>{price}</View>}
     </Press>
   )
 }
@@ -46,50 +62,57 @@ export function DoctorCard({ doctor, online = false }: { doctor: DoctorDto; onli
 export function PlaceCard({ place, isTile = false }: { place: PlaceDto; isTile?: boolean }) {
   const { nameOf, open } = useHealthcare()
   return (
-    <Press accessibilityLabel={place.name} onPress={() => open({ id: place.id, name: 'place' })} style={[box.card, isTile && styles.tile]}>
+    <Press accessibilityLabel={place.name} onPress={() => open({ id: place.id, name: 'place' })} style={[box.card, styles.soft, isTile && styles.placeTile]}>
       <Photo icon={icons[place.kind]} style={styles.cover} uri={place.photos[0] ?? ''} />
-      <View style={box.between}>
-        <Words style={[text.strong, styles.name]}>{place.name}</Words>
-        <Badge label={place.kind === 'hospital' ? 'Hospital' : 'Clinic'} />
-      </View>
-      <Words style={text.small}>{[place.area || place.city, distance(place)].filter(Boolean).join(' · ')}</Words>
-      {place.specialties.length > 0 && <Words style={styles.special}>{place.specialties.slice(0, 3).map(nameOf).join(', ')}{place.specialties.length > 3 ? ` +${place.specialties.length - 3}` : ''}</Words>}
+      <Words style={styles.name}>{place.name}</Words>
+      {place.specialties.length > 0 && <Words style={text.small}>{place.specialties.slice(0, 2).map(nameOf).join(', ')}{place.specialties.length > 2 ? ` and ${place.specialties.length - 2} more` : ''}</Words>}
+      <Where place={place} withName={false} />
     </Press>
   )
 }
 
+/** How many tests the card names. The page of the package has all. */
+const SHOWN_TESTS = 3
 export function OfferCard({ offer, isTile = false }: { offer: OfferDto; isTile?: boolean }) {
   const { open } = useHealthcare()
   const { tests } = offer
   return (
-    <Press accessibilityLabel={`${offer.name}, ${offer.place.name}`} onPress={() => open({ id: offer.id, name: 'offer' })} style={[box.card, isTile && styles.tile]}>
-      <View style={box.between}>
-        <Badge label={offer.kind === 'checkup' ? `${tests.length} ${tests.length === 1 ? 'test' : 'tests'}` : showMinutes(offer.minutes)} />
-        <Words style={text.small}>{ratingOf(offer)}</Words>
+    <Press accessibilityLabel={`${offer.name}, ${offer.place.name}`} onPress={() => open({ id: offer.id, name: 'offer' })} style={[box.card, styles.soft, isTile && styles.offerTile]}>
+      <Words style={styles.name}>{offer.name}</Words>
+      {offer.kind === 'checkup' ? (
+        <View style={styles.tests}>
+          {tests.slice(0, SHOWN_TESTS).map((test) => (
+            <View key={test} style={styles.line}><Icon size={13} source={icons.check} tint={color.brand} /><Words style={text.body}>{test}</Words></View>
+          ))}
+          {tests.length > SHOWN_TESTS && <Words style={styles.special}>and {tests.length - SHOWN_TESTS} more tests</Words>}
+        </View>
+      ) : <Words>{offerKindNames[offer.kind]}, {showMinutes(offer.minutes)}</Words>}
+      <Where place={offer.place} />
+      <Rating of={offer} />
+      <View style={[box.between, styles.bottom]}>
+        <Label style={styles.price}>{rupees(offer.pricePaise)}</Label>
+        <Action isOpen={offer.place.isTakingBookings} />
       </View>
-      <Words style={[text.strong, styles.name]}>{offer.name}</Words>
-      <Words style={[text.small, styles.grow]}>{offer.kind === 'checkup' ? `${tests.slice(0, 4).join(', ')}${tests.length > 4 ? '…' : ''}` : offerKindNames[offer.kind]}</Words>
-      <Words style={text.small}>{near(offer.place)}</Words>
-      <Price action={offer.place.isTakingBookings ? 'Book' : ''} price={rupees(offer.pricePaise)} />
     </Press>
   )
 }
 
 const styles = StyleSheet.create({
+  soft: { borderWidth: 0, boxShadow: '0px 6px 18px #0B47B814', gap: 6 },
   top: { flexDirection: 'row', gap: 12 },
-  photo: { borderRadius: 18, height: 80, width: 80 },
-  cover: { borderRadius: 16, height: 116, width: '100%' },
-  tile: { width: 264 },
-  words: { flex: 1, gap: 2 },
-  name: { flex: 1, fontSize: 15 },
-  grow: { flexGrow: 1 },
-  special: { color: color.brand, fontSize: 12.5, fontWeight: '600' },
-  badge: { backgroundColor: color.tint, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
-  badgeText: { color: color.dark, fontSize: 11, fontWeight: '700' },
-  bottom: { borderTopColor: color.line, borderTopWidth: 1, paddingTop: 10 },
+  words: { flex: 1, gap: 3 },
+  end: { alignItems: 'flex-end', justifyContent: 'space-between', maxWidth: 92 },
+  name: { color: color.text, fontSize: 16, fontWeight: '700', lineHeight: 21 },
+  special: { color: color.brand, fontSize: 13, fontWeight: '600' },
+  line: { alignItems: 'center', flexDirection: 'row', gap: 5 },
+  where: { alignItems: 'flex-start' },
+  rating: { color: color.text, fontSize: 13, fontWeight: '700' },
   price: { color: color.text, fontSize: 17, fontWeight: '800' },
-  action: { backgroundColor: color.brand, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 8 },
-  actionText: { color: color.white, fontSize: 13, fontWeight: '700' },
-  closed: { backgroundColor: color.tint },
-  closedText: { color: color.dark },
+  action: { backgroundColor: color.brand, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 9 },
+  actionText: { color: color.white, fontSize: 14, fontWeight: '700' },
+  cover: { borderRadius: 16, height: 138, width: '100%' },
+  placeTile: { width: 264 },
+  offerTile: { width: 258 },
+  tests: { flexGrow: 1, gap: 5, paddingVertical: 4 },
+  bottom: { marginTop: 6 },
 })

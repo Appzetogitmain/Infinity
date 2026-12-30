@@ -73,6 +73,7 @@ export const color = {
 export const serif = { fontFamily: Platform.select({ android: 'serif', default: 'Georgia, serif', ios: 'Georgia' }), fontWeight: '700' } as const
 
 const look = makeLook({
+  headerTop: 18,
   accent: color.brand,
   chip: color.field,
   danger: color.error,

@@ -103,6 +103,9 @@ Not built:
 
 - [ ] Draw the first zone in Food > Delivery Zones. The live site shares the database, so it limits the live restaurant list at once
 - [ ] Deploy, so the live server refuses orders outside the zones, then try it on a phone with a real zone
+- [ ] The new zone screens were tried in a browser with made-up answers: save, change and delete one real zone. The live site shares the database, so an active zone limits it at once.
+- [ ] CityFood's radius and unit of a zone are not there: Infinity stores only the boundary, so they need a database change.
+- [ ] The maps use the server Maps key. Save a second key for browsers, limited to our website, in the developer panel.
 
 ## Shared code and database
 

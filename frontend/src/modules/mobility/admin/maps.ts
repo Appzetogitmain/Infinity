@@ -1,4 +1,6 @@
 /* Google's map and the free map for the admin. Both draw the same shapes. */
+import { isGoogleRefused, loadGoogle, whenGoogleRefused } from '../../../shell/googleMaps'
+
 export type Point = { latitude: number; longitude: number }
 export type Shape = { id: string; name: string; polygon: Point[] }
 export type Dot = Point & { id: string; label: string; tone?: 'busy' | 'free' | 'heat' }
@@ -9,7 +11,6 @@ type Opened = { paint: Paint; close: () => void }
 /** Shown while there is nothing on the map. */
 const INDORE = { lat: 22.7196, lng: 75.8577 }
 const CITY_ZOOM = 12
-const PATIENCE_MS = 10_000
 
 const ZONE = { line: '#0284C7', fill: '#0EA5E9' }
 const tones = {
@@ -19,35 +20,11 @@ const tones = {
 }
 const at = ({ latitude, longitude }: Point) => ({ lat: latitude, lng: longitude })
 
-let script: Promise<void> | undefined
-let isRefused = false
-const onRefused = new Set<() => void>()
-
-/** Google's script can be on a page only once. */
-function loadGoogle(key: string) {
-  script ??= new Promise<void>((resolve, reject) => {
-    const page = window as unknown as Record<string, () => void>
-    page.onGoogleMap = () => resolve()
-    // Google calls this when it does not accept the key for this website.
-    page.gm_authFailure = () => {
-      isRefused = true
-      onRefused.forEach((tell) => tell())
-    }
-    const tag = document.createElement('script')
-    tag.src = `https://maps.googleapis.com/maps/api/js?${new URLSearchParams({ key, callback: 'onGoogleMap', loading: 'async', region: 'IN', v: 'quarterly' })}`
-    tag.async = true
-    tag.onerror = () => reject(new Error('Google Maps did not load.'))
-    setTimeout(() => reject(new Error('Google Maps did not answer.')), PATIENCE_MS)
-    document.head.append(tag)
-  })
-  return script
-}
-
 /** `onFail` may also come later: Google checks the key after the map was drawn. */
 export async function openGoogle(box: HTMLElement, key: string, onFail: () => void): Promise<Opened> {
   await loadGoogle(key)
-  if (isRefused) throw new Error('Google Maps does not accept the key.')
-  onRefused.add(onFail)
+  if (isGoogleRefused()) throw new Error('Google Maps does not accept the key.')
+  const forget = whenGoogleRefused(onFail)
   const map = new google.maps.Map(box, { center: INDORE, zoom: CITY_ZOOM, clickableIcons: false, streetViewControl: false, gestureHandling: 'cooperative' })
   let drawn: (google.maps.Polygon | google.maps.Marker)[] = []
   const spot = (tone: (typeof tones)['free']) => ({
@@ -76,7 +53,7 @@ export async function openGoogle(box: HTMLElement, key: string, onFail: () => vo
   return {
     paint,
     close: () => {
-      onRefused.delete(onFail)
+      forget()
       box.replaceChildren()
     },
   }

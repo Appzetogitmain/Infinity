@@ -1,19 +1,55 @@
 import { useCallback, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { doctorSchema, isCall, isOnline, modeNames, offerKindNames, offerModeOf, offerSchema, placePageSchema, reviewSchema, slotListSchema } from '@shared/contracts/healthcare'
 import type { OnlineMode, PlaceDto } from '@shared/contracts/healthcare'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
+import { Icon, Label } from '../../ui'
 import { DoctorCard } from './cards'
 import { byDayPart, dateOf, experienceOf, nextDays, ratingOf, showDay, showMinutes, showTime, showWhen } from './model'
-import { Button, Chip, Chips, Failed, Footer, Header, IconButton, Loading, Photo, TextLink, Words, box, call, icons, openMap, text } from './parts'
+import { Button, Chip, Chips, Face, Failed, Footer, Header, IconButton, Loading, Photo, TextLink, Words, box, call, color, icons, openMap, shade, text } from './parts'
 import { useHealthcare } from './store'
 
 const reviewList = z.array(reviewSchema)
 /** The days that are shown. The server says when a day is too far ahead. */
 const DAYS = 30
+
+const FACE = 116
+/** A page that opens with a photo, and its words on a sheet over the edge of it. */
+function Top({ photo, face, title, line, rating, facts = [], children }: { photo: string; /** Of a doctor: stands at the right, over the edge of the photo. */ face?: string; title: string; line: string; rating?: string; facts?: [icon: number, words: string][]; children: ReactNode }) {
+  const { back } = useHealthcare()
+  const { top } = useSafeAreaInsets()
+  return (
+    <View style={box.page}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        {photo ? <Photo style={[styles.cover, { height: 220 + top }]} uri={photo} /> : (
+          <View style={[styles.cover, styles.blue, { height: 190 + top, paddingTop: top }]}>
+            {face === undefined && <Icon size={64} source={icons.shield} tint={color.white} />}
+          </View>
+        )}
+        <View style={styles.sheet}>
+          {face !== undefined && <View style={styles.face}><Face photo={face} size={FACE} /></View>}
+          <View style={[styles.names, face !== undefined && styles.besideFace]}>
+            <Label accessibilityRole="header" adjustsFontSizeToFit={false} numberOfLines={4} style={styles.title}>{title}</Label>
+            <Words>{line}</Words>
+            {!!rating && <View style={styles.rating}><Words style={text.small}>{rating}</Words></View>}
+          </View>
+          {facts.length > 0 && (
+            <View style={styles.facts}>
+              {facts.map(([icon, words]) => <View key={words} style={styles.fact}><Icon size={20} source={icon} tint={color.brand} /><Words style={styles.factText}>{words}</Words></View>)}
+            </View>
+          )}
+          {children}
+        </View>
+      </ScrollView>
+      <View style={[styles.back, { top: top + 18 }]}><IconButton icon={icons.arrow} label="Back" onPress={back} /></View>
+    </View>
+  )
+}
 
 const Where = ({ place, onOpen }: { place: PlaceDto; onOpen?: (() => void) | undefined }) => (
   <View style={box.card}>
@@ -83,22 +119,17 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
   const fee = isOnline(mode) ? doctor.onlineFeePaise : doctor.feePaise
   return (
     <>
-      <Header onBack={back} title={doctor.name} />
-      <ScrollView contentContainerStyle={box.content}>
-        <View style={box.card}>
-          <View style={box.row}>
-            <Photo style={styles.photo} uri={doctor.photo} />
-            <View style={box.fill}>
-              <Words style={text.strong}>{doctor.specialties.map(nameOf).join(', ')}</Words>
-              <Words>{doctor.qualification}</Words>
-              <Words>{experienceOf(doctor.experienceYears)}</Words>
-              <Words>{ratingOf(doctor)}</Words>
-            </View>
-          </View>
-          {doctor.about !== '' && <Words>{doctor.about}</Words>}
-          {doctor.languages.length > 0 && <Words>Speaks {doctor.languages.join(', ')}</Words>}
-          <Words style={text.small}>Registration {doctor.registrationNumber}, {doctor.council}</Words>
-        </View>
+      <Top
+        facts={[[icons.work, experienceOf(doctor.experienceYears)], [icons.wallet, fee ? `${rupees(fee)} fee` : 'Free'], [icons.shield, 'Registration checked']]}
+        face={doctor.photo}
+        line={[doctor.specialties.map(nameOf).join(', '), doctor.qualification].filter(Boolean).join('\n')}
+        photo={doctor.banner || (doctor.place.photos[0] ?? '')}
+        rating={doctor.ratingCount > 0 ? ratingOf(doctor) : ''}
+        title={doctor.name}
+      >
+        {doctor.about !== '' && <Words>{doctor.about}</Words>}
+        {doctor.languages.length > 0 && <Words>Speaks {doctor.languages.join(', ')}</Words>}
+        <Words style={text.small}>Registration {doctor.registrationNumber}, {doctor.council}</Words>
         <Where onOpen={() => open({ id: doctor.place.id, name: 'place' })} place={doctor.place} />
         {modes.length > 1 && (
           <>
@@ -108,7 +139,7 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
         )}
         {picker}
         <Feedback path={`/healthcare/doctors/${id}`} />
-      </ScrollView>
+      </Top>
       <Footer problem="">
         <Button
           disabled={!startAt}
@@ -129,18 +160,19 @@ export function OfferPage({ id }: { id: string }) {
   if (!offer) return <><Header onBack={back} title="Service" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
   return (
     <>
-      <Header onBack={back} title={offer.name} />
-      <ScrollView contentContainerStyle={box.content}>
-        <View style={box.card}>
-          <Words style={text.strong}>{offerKindNames[offer.kind]}</Words>
-          <Words>{rupees(offer.pricePaise)} · {showMinutes(offer.minutes)} · {ratingOf(offer)}</Words>
-          {offer.about !== '' && <Words>{offer.about}</Words>}
-          {offer.registrationNumber !== '' && <Words style={text.small}>Registration {offer.registrationNumber}, {offer.council}</Words>}
-        </View>
+      <Top
+        facts={[[icons.clock, showMinutes(offer.minutes)], [icons.wallet, rupees(offer.pricePaise)], ...(offer.tests.length ? [[icons.check, `${offer.tests.length} ${offer.tests.length === 1 ? 'test' : 'tests'}`] as [number, string]] : [])]}
+        line={offerKindNames[offer.kind]}
+        photo={offer.place.photos[0] ?? ''}
+        rating={offer.ratingCount > 0 ? ratingOf(offer) : ''}
+        title={offer.name}
+      >
+        {offer.about !== '' && <Words>{offer.about}</Words>}
+        {offer.registrationNumber !== '' && <Words style={text.small}>Registration {offer.registrationNumber}, {offer.council}</Words>}
         {offer.tests.length > 0 && (
           <View style={box.card}>
             <Words style={text.strong}>Tests in this package ({offer.tests.length})</Words>
-            {offer.tests.map((test) => <Words key={test}>• {test}</Words>)}
+            {offer.tests.map((test) => <View key={test} style={box.row}><Icon size={14} source={icons.check} tint={color.brand} /><Words>{test}</Words></View>)}
           </View>
         )}
         {offer.preparation !== '' && (
@@ -152,7 +184,7 @@ export function OfferPage({ id }: { id: string }) {
         <Where onOpen={undefined} place={offer.place} />
         {picker}
         <Feedback path={path} />
-      </ScrollView>
+      </Top>
       <Footer problem="">
         <Button
           disabled={!startAt}
@@ -167,28 +199,42 @@ export function OfferPage({ id }: { id: string }) {
 export function PlacePage({ id }: { id: string }) {
   const { back } = useHealthcare()
   const { data, error, reload } = useLoad(useCallback(() => api(`/healthcare/places/${id}`, placePageSchema), [id]))
+  if (!data) return <><Header onBack={back} title="Clinic" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
+  const { doctors, place } = data
   return (
-    <>
-      <Header onBack={back} title={data?.place.name ?? 'Clinic'} />
-      {!data ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : (
-        <ScrollView contentContainerStyle={box.content}>
-          {data.place.photos.length > 0 && (
-            <ScrollView contentContainerStyle={box.rail} horizontal showsHorizontalScrollIndicator={false} style={box.bleed}>
-              {data.place.photos.map((uri) => <Photo key={uri} style={styles.wide} uri={uri} />)}
-            </ScrollView>
-          )}
-          <Where place={data.place} />
-          {data.place.about !== '' && <Words>{data.place.about}</Words>}
-          <Words style={text.strong}>Doctors</Words>
-          {data.doctors.map((doctor) => <DoctorCard doctor={doctor} key={doctor.id} />)}
+    <Top
+      line={[place.area, place.city].filter(Boolean).join(', ')}
+      photo={place.photos[0] ?? ''}
+      title={place.name}
+    >
+      {place.about !== '' && <Words>{place.about}</Words>}
+      {place.photos.length > 1 && (
+        <ScrollView contentContainerStyle={box.rail} horizontal showsHorizontalScrollIndicator={false} style={box.bleed}>
+          {place.photos.slice(1).map((uri) => <Photo key={uri} style={styles.wide} uri={uri} />)}
         </ScrollView>
       )}
-    </>
+      <Where place={place} />
+      {doctors.length > 0 && <Words style={text.strong}>Doctors</Words>}
+      {doctors.map((doctor) => <DoctorCard doctor={doctor} key={doctor.id} />)}
+    </Top>
   )
 }
 
 const styles = StyleSheet.create({
-  photo: { borderRadius: 20, height: 84, width: 84 },
+  scroll: { flexGrow: 1 },
+  cover: { width: '100%' },
+  blue: { ...shade('linear-gradient(150deg, #0B47B8 0%, #1660E8 55%, #5A9BFF 100%)'), alignItems: 'center', backgroundColor: color.brand, justifyContent: 'center', paddingBottom: 24 },
+  face: { borderColor: color.white, borderRadius: FACE, borderWidth: 4, position: 'absolute', right: 16, top: -72, zIndex: 1 },
+  // The picture reaches this far down beside the name.
+  besideFace: { minHeight: 44, paddingRight: FACE + 14 },
+  sheet: { backgroundColor: '#F5F8FE', borderTopLeftRadius: 28, borderTopRightRadius: 28, flexGrow: 1, gap: 16, marginTop: -28, padding: 16, paddingTop: 22 },
+  back: { left: 16, position: 'absolute' },
+  names: { gap: 4 },
+  title: { color: color.text, fontSize: 24, fontWeight: '700', lineHeight: 29 },
+  rating: { alignItems: 'center', flexDirection: 'row', gap: 5 },
+  facts: { flexDirection: 'row', gap: 10 },
+  fact: { alignItems: 'center', backgroundColor: color.white, borderRadius: 18, boxShadow: '0px 6px 18px #0B47B814', flex: 1, gap: 7, paddingHorizontal: 6, paddingVertical: 14 },
+  factText: { color: color.text, fontSize: 12, fontWeight: '600', lineHeight: 16, textAlign: 'center' },
   wide: { borderRadius: 18, height: 130, width: 210 },
   part: { gap: 8 },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

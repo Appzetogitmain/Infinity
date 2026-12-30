@@ -1,0 +1,276 @@
+/// Healthcare & Medical (M06). Money is whole paise. No symptoms are kept. Medical records are encrypted, and are used
+/// only while HEALTHCARE_RECORDS_ENABLED is on in the developer panel.
+
+model HealthPlace {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  /// The partner account that owns it.
+  ownerId            String              @map("owner_id") @db.Uuid
+  /// "clinic" or "hospital".
+  kind               String
+  name               String
+  about              String              @default("")
+  phone              String
+  addressLine        String              @map("address_line")
+  area               String              @default("")
+  city               String
+  state              String
+  pincode            String
+  latitude           Float
+  longitude          Float
+  registrationNumber String              @map("registration_number")
+  photos             String[]            @default([])
+  /// Checked against weekHoursSchema and dayExceptionsSchema.
+  hours              Json
+  exceptions         Json                @default("[]")
+  autoConfirm        Boolean             @default(false) @map("auto_confirm")
+  isTakingBookings   Boolean             @default(true) @map("is_taking_bookings")
+  /// The switch of the admin.
+  isActive           Boolean             @default(true) @map("is_active")
+  /// "pending", "approved" or "rejected".
+  status             String              @default("pending")
+  rejectionReason    String              @default("") @map("rejection_reason")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  doctors            HealthDoctor[]
+  offers             HealthOffer[]
+  ambulances         HealthAmbulance[]
+  appointments       HealthAppointment[]
+
+  @@index([ownerId])
+  @@index([status, latitude])
+  @@map("health_places")
+}
+
+model HealthDoctor {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  placeId            String              @map("place_id") @db.Uuid
+  place              HealthPlace         @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  name               String
+  photo              String              @default("")
+  specialties        String[]
+  qualification      String
+  council            String
+  registrationNumber String              @map("registration_number")
+  experienceYears    Int                 @map("experience_years")
+  languages          String[]            @default([])
+  about              String              @default("")
+  feePaise           Int                 @map("fee_paise")
+  /// "video", "audio" and "chat". Empty: no online consultations.
+  onlineModes        String[]            @default([]) @map("online_modes")
+  onlineFeePaise     Int                 @default(0) @map("online_fee_paise")
+  minutes            Int
+  /// Empty: the opening hours of the place.
+  hours              Json?
+  exceptions         Json                @default("[]")
+  isActive           Boolean             @default(true) @map("is_active")
+  /// Hidden until an admin has checked the registration.
+  status             String              @default("pending")
+  rejectionReason    String              @default("") @map("rejection_reason")
+  ratingSum          Int                 @default(0) @map("rating_sum")
+  ratingCount        Int                 @default(0) @map("rating_count")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointments       HealthAppointment[]
+  reviews            HealthReview[]
+
+  @@index([placeId])
+  @@index([status])
+  @@map("health_doctors")
+}
+
+/// Care at home (nurse, attendant, patient care, physiotherapy) or a check-up package of a clinic.
+model HealthOffer {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  placeId            String              @map("place_id") @db.Uuid
+  place              HealthPlace         @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  kind               String
+  name               String
+  about              String              @default("")
+  pricePaise         Int                 @map("price_paise")
+  minutes            Int
+  travelMinutes      Int                 @default(0) @map("travel_minutes")
+  radiusKm           Int                 @map("radius_km")
+  /// One id for each one that can be served at the same time: the resources in booked_times.
+  units              String[]            @db.Uuid
+  tests              String[]            @default([])
+  preparation        String              @default("")
+  council            String              @default("")
+  registrationNumber String              @default("") @map("registration_number")
+  isActive           Boolean             @default(true) @map("is_active")
+  /// Hidden until an admin has checked it.
+  status             String              @default("pending")
+  rejectionReason    String              @default("") @map("rejection_reason")
+  ratingSum          Int                 @default(0) @map("rating_sum")
+  ratingCount        Int                 @default(0) @map("rating_count")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointments       HealthAppointment[]
+  reviews            HealthReview[]
+
+  @@index([placeId])
+  @@index([status, kind])
+  @@map("health_offers")
+}
+
+model HealthAppointment {
+  orderId          String              @id @map("order_id") @db.Uuid
+  order            Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  number           String              @unique
+  placeId          String              @map("place_id") @db.Uuid
+  place            HealthPlace         @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  /// "clinic", "video", "audio", "chat", "home" or "checkup".
+  mode             String              @default("clinic")
+  /// Either the doctor or the offer is filled in.
+  doctorId         String?             @map("doctor_id") @db.Uuid
+  doctor           HealthDoctor?       @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  offerId          String?             @map("offer_id") @db.Uuid
+  offer            HealthOffer?        @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  /// Where somebody comes, for care at home. Checked against addressSchema.
+  address          Json?
+  /// When the customer agreed that we keep the messages of a chat consultation.
+  chatConsentAt    DateTime?           @map("chat_consent_at") @db.Timestamptz(3)
+  /// When each side first joined the call, or wrote in the chat, of an online consultation.
+  clinicJoinedAt   DateTime?           @map("clinic_joined_at") @db.Timestamptz(3)
+  customerJoinedAt DateTime?           @map("customer_joined_at") @db.Timestamptz(3)
+  patientName      String              @map("patient_name")
+  patientAge       Int                 @map("patient_age")
+  patientPhone     String              @map("patient_phone")
+  startAt          DateTime            @map("start_at") @db.Timestamptz(3)
+  endAt            DateTime            @map("end_at") @db.Timestamptz(3)
+  /// "online" or "clinic".
+  payBy            String              @map("pay_by")
+  /// Through the app, and at the desk.
+  paidPaise        Int                 @default(0) @map("paid_paise")
+  collectedPaise   Int                 @default(0) @map("collected_paise")
+  collectedBy      String              @default("") @map("collected_by")
+  refundPaise      Int                 @default(0) @map("refund_paise")
+  commissionPaise  Int                 @default(0) @map("commission_paise")
+  /// The rules on the day of booking.
+  commissionBps    Int                 @map("commission_bps")
+  freeCancelHours  Int                 @map("free_cancel_hours")
+  lateFeeBps       Int                 @map("late_fee_bps")
+  /// Until when somebody must pay or answer.
+  answerBy         DateTime?           @map("answer_by") @db.Timestamptz(3)
+  reason           String              @default("")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  review           HealthReview?
+  shares           HealthRecordShare[]
+  messages         HealthMessage[]
+
+  @@index([placeId, startAt])
+  @@index([doctorId, startAt])
+  @@index([offerId, startAt])
+  @@index([answerBy])
+  @@map("health_appointments")
+}
+
+model HealthReview {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  appointmentId String            @unique @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  doctorId      String?           @map("doctor_id") @db.Uuid
+  doctor        HealthDoctor?     @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  offerId       String?           @map("offer_id") @db.Uuid
+  offer         HealthOffer?      @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  customerId    String            @map("customer_id") @db.Uuid
+  rating        Int
+  comment       String            @default("")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([doctorId, createdAt])
+  @@map("health_reviews")
+}
+
+/// A record that the customer added. The file is encrypted under <storage>/private/healthcare-records/<id>.
+model HealthRecord {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  customerId  String              @map("customer_id") @db.Uuid
+  /// Encrypted: title, kind and name of the patient. They say something about an illness too.
+  details     String
+  contentType String              @map("content_type")
+  sizeBytes   Int                 @map("size_bytes")
+  /// When the customer agreed that we keep it.
+  consentAt   DateTime            @map("consent_at") @db.Timestamptz(3)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  shares      HealthRecordShare[]
+
+  @@index([customerId, createdAt])
+  @@map("health_records")
+}
+
+/// The customer lets the clinic of one appointment read one record, until a date.
+model HealthRecordShare {
+  recordId      String            @map("record_id") @db.Uuid
+  record        HealthRecord      @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  appointmentId String            @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  until         DateTime          @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([recordId, appointmentId])
+  @@index([appointmentId])
+  @@map("health_record_shares")
+}
+
+/// Everything that happened with a record. It stays when the record is deleted.
+model HealthRecordLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  recordId  String   @map("record_id") @db.Uuid
+  /// "add", "share", "unshare", "open" or "delete".
+  action    String
+  /// The account that did it.
+  actorId   String   @map("actor_id") @db.Uuid
+  /// The clinic, when a clinic did it or gets the record.
+  placeName String   @default("") @map("place_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([recordId, createdAt])
+  @@map("health_record_logs")
+}
+
+/// One message of a chat consultation. The text is encrypted.
+model HealthMessage {
+  id            String            @id @db.Uuid
+  appointmentId String            @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  /// "customer" or "clinic".
+  side          String
+  text          String
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([appointmentId, createdAt])
+  @@map("health_messages")
+}
+
+/// An ambulance of a clinic or hospital. Customers only see its phone number: nothing is booked in the app.
+model HealthAmbulance {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  placeId            String      @map("place_id") @db.Uuid
+  place              HealthPlace @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  kind               String
+  phone              String
+  registrationNumber String      @map("registration_number")
+  isDayAndNight      Boolean     @map("is_day_and_night")
+  radiusKm           Int         @map("radius_km")
+  fareNote           String      @default("") @map("fare_note")
+  isActive           Boolean     @default(true) @map("is_active")
+  /// Hidden until an admin has checked it.
+  status             String      @default("pending")
+  rejectionReason    String      @default("") @map("rejection_reason")
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([placeId])
+  @@index([status])
+  @@map("health_ambulances")
+}
+
+model HealthSetting {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("health_settings")
+}

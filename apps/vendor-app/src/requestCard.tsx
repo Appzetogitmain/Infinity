@@ -21,7 +21,7 @@ const card = NativeModules.RequestCard as
   | undefined
 
 /** Only the server's push writes this, so only its own parts of the API are accepted. */
-const acceptSchema = z.object({ path: z.string().regex(/^\/(food|grocery|mobility|beauty|pet-care)\//), body: z.string() })
+const acceptSchema = z.object({ path: z.string().regex(/^\/(food|grocery|mobility|beauty|pet-care|healthcare)\//), body: z.string() })
 
 /** Tells the server where to push. Repeated, as Firebase can change the address. */
 async function register() {

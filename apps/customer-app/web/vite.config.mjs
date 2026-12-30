@@ -39,6 +39,7 @@ export default defineConfig(({ mode }) => ({
     dedupe: ['react', 'react-dom', 'zod'],
     alias: [
       { find: /^react-native$/, replacement: resolve(web, 'react-native.js') },
+      { find: 'react-native-agora', replacement: resolve(web, 'agora.js') },
       { find: 'react-native-razorpay', replacement: resolve(web, 'razorpay.js') },
       { find: 'react-native-maps', replacement: resolve(web, 'google-map.js') },
       { find: 'react-native-video', replacement: resolve(web, 'video.jsx') },

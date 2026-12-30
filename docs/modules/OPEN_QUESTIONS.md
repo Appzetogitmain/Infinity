@@ -43,9 +43,16 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 
 ## M06: Healthcare & Medical
 
-- [ ] Are prescriptions and records stored by us or only linked from partner systems?
-- [ ] Which medical features are in scope for MVP? (Suggest discovery + appointment booking only)
+- [x] Are prescriptions and records stored by us or only linked from partner systems?
+  - 2026-12-29: neither in the first release. No prescription or record is stored. To be decided again after compliance is clear. Told by the healthcare developer.
+  - 2026-12-29, later: the customer can store their own records with us, encrypted. It is built but switched off on the server, and stays off until the compliance is signed off. Told by the healthcare developer.
+- [x] Which medical features are in scope for MVP? (Suggest discovery + appointment booking only)
+  - 2026-12-29: discovery and appointment booking, with checked doctor registrations and emergency numbers. Told by the healthcare developer. The PM still has to confirm it.
+  - 2026-12-29, later: also online consultation (video and audio with Agora), care at home, check-up packages and medical records. Told by the healthcare developer. The PM still has to confirm it.
+- [ ] How long are the messages of a chat consultation kept, and may the customer delete them?
+  - 2026-12-30: not decided. They are kept, encrypted. The chat is switched off until the compliance is signed off.
 - [ ] Compliance sign-off owner and timeline?
+  - 2026-12-29: not decided. The module stays hidden from customers until somebody signs off.
 
 ## M07: Fitness & Sports
 

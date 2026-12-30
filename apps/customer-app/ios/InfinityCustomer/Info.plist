@@ -34,6 +34,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>The doctor sees you in a video consultation.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The doctor hears you in an online consultation.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is used as the delivery address of your order.</string>
 	<key>UIAppFonts</key>

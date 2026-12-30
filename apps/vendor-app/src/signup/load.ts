@@ -23,6 +23,7 @@ const businesses: readonly (readonly [PartnerService, string])[] = [
   ['fitness', '/fitness/partner/invites'],
   ['pet-care', '/pet-care/partner/providers'],
   ['beauty', '/beauty/partner/salons'],
+  ['healthcare', '/healthcare/partner/places'],
   ['laundry', '/laundry/partner/shops'],
   ['laundry', '/laundry/partner/invites'],
   ['warehousing', '/warehousing/partner/warehouses'],

@@ -1,4 +1,4 @@
-import { Alert } from 'react-native'
+import { Alert, PermissionsAndroid, Platform } from 'react-native'
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
 
 /** Choosing a file on a phone: a photo from the camera or the gallery. The browser's version is `pickFile.web.ts`. */
@@ -18,6 +18,14 @@ export const canPickPdf = false
 const options = { maxHeight: 1600, maxWidth: 1600, mediaType: 'photo', quality: 0.7 } as const
 
 export function pickFile(_accept: string, onPicked: (file: Picked) => void) {
+  /** The calls of Healthcare declare the camera permission, and then Android opens the camera only after it is granted. */
+  const takePhoto = async () => {
+    const { CAMERA } = PermissionsAndroid.PERMISSIONS
+    if (Platform.OS === 'android' && CAMERA && (await PermissionsAndroid.request(CAMERA)) !== 'granted') {
+      return Alert.alert('Camera not allowed', 'Allow the camera in the settings of your phone, or choose a photo from the gallery.')
+    }
+    await pick(launchCamera)
+  }
   const pick = async (from: typeof launchCamera | typeof launchImageLibrary) => {
     try {
       const { assets, didCancel, errorCode } = await from(options)
@@ -40,7 +48,7 @@ export function pickFile(_accept: string, onPicked: (file: Picked) => void) {
     [
       { style: 'cancel', text: 'Cancel' },
       { onPress: () => void pick(launchImageLibrary), text: 'Gallery' },
-      { onPress: () => void pick(launchCamera), text: 'Camera' },
+      { onPress: () => void takePhoto(), text: 'Camera' },
     ],
     { cancelable: true }
   )

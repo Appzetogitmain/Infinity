@@ -36,6 +36,10 @@
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>The photos you choose are shown to customers on the page of your restaurant.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The patient sees you in a video consultation.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The patient hears you in an online consultation.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is saved as the place of your restaurant.</string>
 	<key>UILaunchStoryboardName</key>

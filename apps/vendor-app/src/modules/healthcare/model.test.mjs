@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as m from './model.ts'
+
+const startAt = '2026-12-28T05:00:00Z'
+const at = (iso) => Date.parse(iso)
+
+test('offers only the steps the server takes', () => {
+  assert.deepEqual(m.stepsFor({ status: 'requested', startAt }, 0), ['confirmed', 'declined'])
+  assert.deepEqual(m.stepsFor({ status: 'confirmed', startAt }, at('2026-12-27T05:00:00Z')), ['cancelled'])
+  assert.deepEqual(m.stepsFor({ status: 'confirmed', startAt }, at('2026-12-28T04:00:00Z')), ['arrived', 'cancelled'])
+  assert.deepEqual(m.stepsFor({ status: 'confirmed', startAt }, at('2026-12-28T06:00:00Z')), ['arrived', 'no_show', 'cancelled'])
+  assert.deepEqual(m.stepsFor({ status: 'awaiting_payment', startAt }, 0), [])
+  assert.deepEqual(m.stepsFor({ status: 'completed', startAt }, 0), [])
+})
+
+test('reads rupees as whole paise', () => {
+  assert.equal(m.toPaise('500'), 50000)
+  assert.equal(m.toPaise('499.50'), 49950)
+  assert.ok(Number.isNaN(m.toPaise('')))
+  assert.ok(Number.isNaN(m.toPaise('5,00')))
+})
+
+test('keeps working hours through the form, without closed days', () => {
+  const hours = { Monday: [{ open: '10:00', close: '14:00' }] }
+  assert.deepEqual(m.fromForm(m.toForm(hours)), hours)
+  assert.equal(m.maskTime('0930'), '09:30')
+})
+
+test('starts an online consultation in the call, not with a button', () => {
+  const call = { from: '2026-12-28T04:50:00Z', until: '2026-12-28T05:45:00Z', isClinicIn: false }
+  const one = { call, mode: 'video', startAt, status: 'confirmed' }
+  assert.equal(m.canJoin(call, at('2026-12-28T04:49:00Z')), false)
+  assert.equal(m.canJoin(call, at('2026-12-28T04:50:00Z')), true)
+  assert.equal(m.canJoin(null, at('2026-12-28T05:00:00Z')), false)
+  assert.deepEqual(m.stepsFor(one, at('2026-12-28T05:10:00Z')), ['cancelled'])
+  assert.deepEqual(m.stepsFor({ ...one, call: { ...call, isClinicIn: true } }, at('2026-12-28T05:10:00Z')), ['no_show', 'cancelled'])
+  assert.deepEqual(m.stepsFor({ ...one, status: 'arrived' }, at('2026-12-28T05:10:00Z')), ['completed', 'cancelled'])
+})

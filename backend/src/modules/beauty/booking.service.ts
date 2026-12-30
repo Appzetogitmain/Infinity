@@ -10,6 +10,7 @@ import { createOrder } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { flowFrom } from './beauty.flow'
+import { couponFor, holdCoupon, type CouponUse } from './coupons.service'
 import { newNumber } from './number'
 import {
   canOnePerson, clinicReason, closedReason, dayOf, findTimes, HOME, loadSalon, planVisit, pricesOf, resourcesOf, salonHours, sum, takenBy, toLines, toSteps, type Line, type SalonFull,
@@ -177,6 +178,8 @@ type NewVisit = {
   /** Given what it costs and what must be paid now: where the visit starts and what is saved with it. */
   start: (money: { totalPaise: number; advancePaise: number }) => { initial: 'awaiting_payment' | 'requested' | 'confirmed'; details: Details }
   away?: { travelPaise: number; travelMinutes: number } | null
+  /** The discount for these services, and its last check in the transaction. */
+  coupon?: { find: (servicesPaise: number) => Promise<CouponUse | null>; hold: (tx: Prisma.TransactionClient, use: CouponUse, servicesPaise: number) => Promise<void> }
   /** More to check inside the same transaction. */
   check?: (tx: Prisma.TransactionClient) => Promise<void>
 }
@@ -187,7 +190,7 @@ const taken = () => ApiError.conflict('This time was just taken. Please choose a
  * Plans the visit twice: once for the price, and once more after the calendar of the salon is locked. Two people who
  * want the last slot wait for each other there, and the second one is told that it is gone.
  */
-async function create({ salon, lines, startAt, expectedTotalPaise, accountId, idempotencyKey, start, away = null, check }: NewVisit) {
+async function create({ salon, lines, startAt, expectedTotalPaise, accountId, idempotencyKey, start, away = null, coupon, check }: NewVisit) {
   const settings = await getSettings()
   const date = dayOf(startAt)
   const noClinic = categoriesOf(lines).includes('laser') && clinicReason(salon, date)
@@ -198,8 +201,10 @@ async function create({ salon, lines, startAt, expectedTotalPaise, accountId, id
   if (!first) throw taken()
   const firstPrices = pricesOf(lines, first)
   const travelPaise = away?.travelPaise ?? 0
-  const totalPaise = sum(firstPrices) + travelPaise
-  const advancePaise = advancePaid(lines, firstPrices)
+  const servicesPaise = sum(firstPrices)
+  const use = (await coupon?.find(servicesPaise)) ?? null
+  const totalPaise = servicesPaise - (use?.couponPaise ?? 0) + travelPaise
+  const advancePaise = Math.min(totalPaise, advancePaid(lines, firstPrices))
   const { initial, details } = start({ totalPaise, advancePaise })
   // Somebody who paid an advance has the days of the salon to change their mind.
   const freeDays = Math.max(0, ...lines.map(({ service }) => (service.advanceBps ? service.freeCancelDays : 0)))
@@ -214,11 +219,13 @@ async function create({ salon, lines, startAt, expectedTotalPaise, accountId, id
       const placed = await plan(tx)
       if (!placed) throw taken()
       const prices = pricesOf(lines, placed)
-      if (sum(prices) + travelPaise !== totalPaise) throw priceChanged()
+      if (sum(prices) !== servicesPaise) throw priceChanged()
+      if (use) await coupon!.hold(tx, use, servicesPaise)
       await holdSessions(tx, lines.flatMap(({ sessionId }) => (sessionId ? [sessionId] : [])))
       await tx.beautyAppointment.create({
         data: {
           ...details,
+          ...use,
           orderId: id,
           salonId: salon.id,
           number: newNumber('B'),
@@ -282,8 +289,16 @@ export async function book(customerId: string, input: BookVisit, idempotencyKey:
   const next = salon.autoConfirm ? 'confirmed' : 'requested'
   const answer = next === 'requested' ? await answerTime(salon, startAt) : null
 
+  if (input.couponCode && until) throw ApiError.conflict('A coupon cannot be used together with a package.', 'COUPON_REFUSED')
+  const asked = (amountPaise: number) => ({ code: input.couponCode, salonId: salon.id, usedFor: 'visit' as const, amountPaise })
+
   const order = await create({
     salon, lines, startAt, expectedTotalPaise: input.expectedTotalPaise, accountId: customerId, idempotencyKey, away,
+    coupon: {
+      find: (paise) => couponFor(customerId, asked(paise)),
+      // The new order has no visit yet, so it does not count as a use of its own.
+      hold: (tx, use, paise) => holdCoupon(tx, use, customerId, asked(paise)),
+    },
     start: ({ totalPaise, advancePaise }) => {
       const paysNow = totalPaise > 0 && (input.payBy === 'online' || advancePaise > 0)
       return {

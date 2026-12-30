@@ -183,7 +183,7 @@ export function VisitPage({ id, isInFront, problem }: { id: string; isInFront: b
         </View>
 
         <BillCard
-          lines={[['Services', visit.totalPaise - visit.travelPaise], ['Travel', visit.travelPaise], ['Paid', -visit.paidPaise], ['Back in your wallet', visit.refundPaise]]}
+          lines={[['Services', visit.totalPaise + visit.couponPaise - visit.travelPaise], [`Coupon ${visit.couponCode}`, -visit.couponPaise], ['Travel', visit.travelPaise], ['Paid', -visit.paidPaise], ['Back in your wallet', visit.refundPaise]]}
           total={status === 'awaiting_payment' ? 'To pay now' : isOpen(status) ? 'Still to pay' : 'Total'}
           totalPaise={isOpen(status) ? visit.duePaise : visit.totalPaise}
         />

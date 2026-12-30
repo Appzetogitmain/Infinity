@@ -68,15 +68,16 @@ export const advanceOf = (parts: { pricePaise: number; advanceBps: number }[]) =
   parts.reduce((sum, { pricePaise, advanceBps }) => sum + shareOf(pricePaise, advanceBps), 0)
 
 /** How a finished visit is settled between the customer, the salon and the platform. No commission on the travel charge. */
-export function settle(totalPaise: number, paidPaise: number, commissionBps: number, travelPaise = 0) {
+export function settle(totalPaise: number, paidPaise: number, commissionBps: number, travelPaise = 0, couponPaise = 0) {
   const onlinePaise = Math.min(paidPaise, totalPaise)
-  const commissionPaise = shareOf(totalPaise - travelPaise, commissionBps)
+  // The platform pays the coupon, so the salon earns, and pays commission on, its own price.
+  const commissionPaise = shareOf(totalPaise + couponPaise - travelPaise, commissionBps)
   return {
     collectPaise: totalPaise - onlinePaise,
     refundPaise: paidPaise - onlinePaise,
     commissionPaise,
     /** Below zero: the salon took the money itself and owes the commission. */
-    salonPaise: onlinePaise - commissionPaise,
+    salonPaise: onlinePaise + couponPaise - commissionPaise,
   }
 }
 
@@ -84,10 +85,48 @@ export function settle(totalPaise: number, paidPaise: number, commissionBps: num
  * The same for products. A delivery partner brings the cash to the platform, so the salon gets its whole price,
  * and the delivery charge stays with the platform. A salon that brings the order itself keeps the charge.
  */
-export function settleProducts(totalPaise: number, paidPaise: number, commissionBps: number, deliveryPaise: number, byRider: boolean) {
-  const bill = settle(totalPaise, paidPaise, commissionBps, deliveryPaise)
-  return byRider ? { ...bill, salonPaise: totalPaise - deliveryPaise - bill.commissionPaise } : bill
+export function settleProducts(totalPaise: number, paidPaise: number, commissionBps: number, deliveryPaise: number, byRider: boolean, couponPaise = 0) {
+  const bill = settle(totalPaise, paidPaise, commissionBps, deliveryPaise, couponPaise)
+  return byRider ? { ...bill, salonPaise: totalPaise + couponPaise - deliveryPaise - bill.commissionPaise } : bill
 }
+
+/* ---------- Coupons ---------- */
+
+type Coupon = {
+  salonId: string | null; usedFor: string; discountType: string; percentBps: number; flatPaise: number; maxDiscountPaise: number; minOrderPaise: number
+  isFirstOrderOnly: boolean; usageLimit: number | null; perUserLimit: number | null; startsAt: Date | null; endsAt: Date | null; isActive: boolean
+}
+type Use = {
+  salonId: string; usedFor: 'visit' | 'product'; amountPaise: number
+  /** Visits and orders of this customer that were not cancelled, those of them with this coupon, and those of everybody with it. */
+  previousOrders: number; timesUsed: number; everyUse: number
+}
+
+/** The discount in whole rupees, or why there is none, in words for the customer. */
+export function judgeCoupon(coupon: Coupon | null, use: Use, now = new Date()): { discountPaise: number; message: string } {
+  const no = (message: string) => ({ discountPaise: 0, message })
+  if (!coupon) return no('This coupon code does not exist.')
+  if (coupon.endsAt && coupon.endsAt <= now) return no('This coupon has expired.')
+  if (!coupon.isActive || (coupon.startsAt && coupon.startsAt > now)) return no('This coupon is not active now.')
+  if (coupon.salonId && coupon.salonId !== use.salonId) return no('This coupon is not valid at this salon.')
+  if (coupon.usedFor !== 'all' && coupon.usedFor !== use.usedFor) {
+    return no(coupon.usedFor === 'visit' ? 'This coupon is only for services.' : 'This coupon is only for products.')
+  }
+  if (coupon.isFirstOrderOnly && use.previousOrders > 0) return no('This coupon is only for your first booking.')
+  if (use.amountPaise < coupon.minOrderPaise) return no(`This coupon needs at least ₹${coupon.minOrderPaise / 100}.`)
+  if (coupon.perUserLimit !== null && use.timesUsed >= coupon.perUserLimit) return no('You have already used this coupon.')
+  if (coupon.usageLimit !== null && use.everyUse >= coupon.usageLimit) return no('This coupon has been used up.')
+  const off = coupon.discountType === 'percent' ? shareOf(use.amountPaise, coupon.percentBps) : coupon.flatPaise
+  const capped = coupon.discountType === 'percent' && coupon.maxDiscountPaise ? Math.min(off, coupon.maxDiscountPaise) : off
+  const discountPaise = Math.floor(Math.min(capped, use.amountPaise) / 100) * 100
+  return discountPaise ? { discountPaise, message: '' } : no('This coupon gives no discount here.')
+}
+
+/* ---------- Payout requests ---------- */
+
+/** What a request must be just before an admin answers it. */
+export const withdrawalBefore = (to: 'approved' | 'rejected' | 'paid') =>
+  to === 'approved' ? ['requested'] : to === 'paid' ? ['approved'] : ['requested', 'approved']
 
 /** Where a service can be done, best first. A massage is never planned at a haircut chair, nor a haircut in a spa room. */
 export const placeKindsFor = (category: ServiceCategory): readonly PlaceKind[] =>

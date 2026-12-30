@@ -91,6 +91,8 @@ function toDto(row: VisitRow, person: { name: string; phone: string } | undefine
       repairUntil: item.repairUntil?.toISOString() ?? null,
     })),
     totalPaise,
+    couponCode: row.couponCode,
+    couponPaise: row.couponPaise,
     paidPaise: row.paidPaise + row.collectedPaise,
     duePaise: dueOf(row, totalPaise, status),
     payBy: row.payBy as AppointmentDto['payBy'],

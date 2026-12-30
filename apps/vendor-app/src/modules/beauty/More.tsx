@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { StyleSheet, Text as NativeText, View } from 'react-native'
 import { affectedVisitsSchema, beautyReviewSchema, ownedSalonSchema, salonDaySchema, salonUpdateSchema } from '@shared/contracts/beauty'
 import type { OwnedSalonDto } from '@shared/contracts/beauty'
-import { CalendarOff, ChartColumn, Clock, LogOut, PackageOpen, Plus, ShieldCheck, ShoppingBag, Star, Store } from 'lucide-react-native'
+import { CalendarOff, ChartColumn, Clock, LogOut, PackageOpen, Plus, HandCoins, ShieldCheck, ShoppingBag, Star, Store } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Input, Loading, MenuRow, Page, Row, Stars, Strong, Text, Thumb } from '../../ui'
@@ -15,7 +15,7 @@ import { DayStepper, HoursEditor, problemsIn, ToggleRow, useAct, useToday } from
 import { MAX_PHOTOS, Photos, usePhotos } from './Photos'
 import { VisitCard } from './VisitCard'
 
-export type MorePage = 'settings' | 'closeDay' | 'sales' | 'reviews' | 'shop' | 'orders' | 'clinic' | 'addSalon'
+export type MorePage = 'settings' | 'closeDay' | 'sales' | 'withdraw' | 'reviews' | 'shop' | 'orders' | 'clinic' | 'addSalon'
 
 const clinicSub: Record<OwnedSalonDto['clinicStatus'], string> = {
   '': 'Needed before you can offer laser', approved: 'Approved', pending: 'We are checking it', rejected: 'Please correct it',
@@ -45,6 +45,7 @@ export function More({ salon, salons, user, onChoose, onOpen, onLogout }: {
       <Heading>Your business</Heading>
       <Box>
         <MenuRow icon={ChartColumn} onPress={() => onOpen('sales')} sub="Sales, commission and your balance" title="Sales by day" />
+        <MenuRow icon={HandCoins} onPress={() => onOpen('withdraw')} sub="Get your balance by bank transfer or UPI" title="Withdraw" />
         <MenuRow icon={PackageOpen} onPress={() => onOpen('orders')} sub="Sold packages, products and courses" title="Orders" />
         <MenuRow icon={Star} onPress={() => onOpen('reviews')} sub={salon.ratingCount ? `${salon.rating.toFixed(1)} from ${plural(salon.ratingCount, 'rating')}` : 'Not rated yet'} title="Reviews" />
       </Box>

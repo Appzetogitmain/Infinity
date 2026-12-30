@@ -4,6 +4,7 @@ import { addressSchema } from '../addresses'
 import { dayExceptionsSchema, weekHoursSchema } from '../booking'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
+import { couponCodeSchema } from './coupons'
 
 // By name: `npm run dev` of the backend does not find names behind `export *`.
 export {
@@ -69,6 +70,8 @@ export const beautySettingsSchema = z
     deliveryFeePaise: paiseSchema.max(100_000, 'At most ₹1,000.').default(0),
     riderPayPaise: paiseSchema.max(100_000, 'At most ₹1,000.').default(0),
     deliveryKm: z.number().int().min(0).max(50).default(0),
+    /** The least a salon owner can ask to be paid. */
+    minWithdrawalPaise: paiseSchema.min(100, 'At least ₹1.').max(10_000_000, 'At most ₹1,00,000.').default(10_000),
   })
   .strict()
 export type BeautySettings = z.infer<typeof beautySettingsSchema>
@@ -415,6 +418,7 @@ export const bookVisitSchema = z
     address: addressSchema.nullable().default(null),
     startAt: z.iso.datetime(),
     payBy: z.enum(['online', 'salon']),
+    couponCode: couponCodeSchema,
     /** What the customer saw. A different price now is refused. */
     expectedTotalPaise: paiseSchema,
     health: healthAnswersSchema.prefault({}),
@@ -522,7 +526,10 @@ export const appointmentSchema = z.object({
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   items: z.array(appointmentItemSchema),
+  /** What the customer pays, after the coupon. */
   totalPaise: z.number().int(),
+  couponCode: z.string().default(''),
+  couponPaise: z.number().int().default(0),
   paidPaise: z.number().int(),
   duePaise: z.number().int(),
   payBy: z.enum(['online', 'salon']),

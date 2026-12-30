@@ -102,7 +102,7 @@ function Details({ sale, onClose, onDone }: { sale: SaleDto; onClose: () => void
       )}
       {sale.startsAt && <p>Starts {when(sale.startsAt)}</p>}
       {sale.expiresAt && <p>Ends {when(sale.expiresAt)}</p>}
-      <p>Total {rupees(sale.totalPaise)} · Paid {rupees(sale.paidPaise)} · Refunded {rupees(sale.refundPaise)}</p>
+      <p>Total {rupees(sale.totalPaise)}{sale.couponPaise > 0 && ` after coupon ${sale.couponCode} (${rupees(sale.couponPaise)})`} · Paid {rupees(sale.paidPaise)} · Refunded {rupees(sale.refundPaise)}</p>
       {isOpen && (
         <Field label="Reason to cancel" note={sale.kind === 'plan' ? 'The customer gets back the visits that are not used.' : 'The customer gets back everything that was paid.'}>
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={box} />

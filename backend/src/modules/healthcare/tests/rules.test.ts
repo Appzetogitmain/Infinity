@@ -5,7 +5,7 @@ import { defineOrderFlow } from '@/core/orders/order-flow'
 import { healthcareFlow } from '../healthcare.flow'
 import { photoEnding } from '../photos'
 import { typeOfBytes } from '../records.service'
-import { callWindow, canReadChat, canWriteChat, doctorOpen, dueOf, freeStarts, freeUnitStarts, lateFee, needsNewCheck, settle } from '../rules'
+import { callWindow, canReadChat, canWriteChat, doctorOpen, dueOf, freeStarts, freeUnitStarts, judgeCoupon, lateFee, needsNewCheck, settle, withdrawalBefore } from '../rules'
 
 const HOUR = 3_600_000
 /** A Monday. */
@@ -56,6 +56,27 @@ describe('money', () => {
     expect(settle(50_000, 50_000, 1_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 5_000, clinicPaise: 45_000 })
     // The clinic took the cash, so it owes the commission.
     expect(settle(50_000, 0, 1_000)).toEqual({ collectPaise: 50_000, refundPaise: 0, commissionPaise: 5_000, clinicPaise: -5_000 })
+  })
+  it('lets the platform pay a coupon, not the clinic', () => {
+    // A fee of 500, 100 off, 10% commission on the full fee. The clinic gets 450 in both cases.
+    expect(settle(40_000, 40_000, 1_000, 10_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 5_000, clinicPaise: 45_000 })
+    expect(settle(40_000, 0, 1_000, 10_000)).toEqual({ collectPaise: 40_000, refundPaise: 0, commissionPaise: 5_000, clinicPaise: 5_000 })
+  })
+  it('judges a coupon', () => {
+    const coupon = {
+      placeId: null, usedFor: 'doctor', discountType: 'percent', percentBps: 2_000, flatPaise: 0, maxDiscountPaise: 0, minOrderPaise: 0, isFirstOrderOnly: true,
+      usageLimit: 2, perUserLimit: 1, startsAt: null, endsAt: null, isActive: true,
+    }
+    const use = { placeId: 'a', usedFor: 'doctor' as const, amountPaise: 50_050, previousOrders: 0, timesUsed: 0, everyUse: 0 }
+    expect(judgeCoupon(coupon, use)).toEqual({ discountPaise: 10_000, message: '' })
+    for (const other of [{ usedFor: 'care' as const }, { previousOrders: 1 }, { timesUsed: 1 }, { everyUse: 2 }]) {
+      expect(judgeCoupon(coupon, { ...use, ...other })).toMatchObject({ discountPaise: 0 })
+    }
+    expect(judgeCoupon({ ...coupon, placeId: 'b' }, use).discountPaise).toBe(0)
+  })
+  it('pays a request only after it was approved', () => {
+    expect(withdrawalBefore('paid')).toEqual(['approved'])
+    expect(withdrawalBefore('rejected')).toEqual(['requested', 'approved'])
   })
   it('has nothing to pay after the end', () => {
     expect(dueOf('confirmed', 50_000, 0)).toBe(50_000)

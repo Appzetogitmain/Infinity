@@ -19,6 +19,7 @@ const percents: Line[] = [
 const amounts: Line[] = [
   ['deliveryFeePaise', 'Delivery charge (₹)', 'What the customer pays for one home delivery.', [0, 1000]],
 ]
+const payout: Line = ['minWithdrawalPaise', 'Smallest payout (₹)', 'The least a salon owner can ask for.', [1, 100_000]]
 const distance: Line = ['deliveryKm', 'Deliver up to (km)', 'From the salon to the customer. 0: no home delivery, customers collect products.', [0, 50]]
 const numbers: Line[] = [
   ['freeCancelHours', 'Free cancellation until (hours before)', 'Applies to new bookings only.', [0, 72]],
@@ -30,7 +31,7 @@ const numbers: Line[] = [
   ['bridalDaysAhead', 'Book ahead for bridal (days)', 'Weddings are planned long before.', [1, 540]],
 ]
 /** Kept in hundredths: percent and rupees. */
-const isHundredths = (name: Name) => [...percents, ...amounts].some(([one]) => one === name)
+const isHundredths = (name: Name) => [...percents, ...amounts, payout].some(([one]) => one === name)
 
 const fetchSettings = () => api('/settings', beautySettingsSchema)
 
@@ -94,7 +95,7 @@ function Form({ settings, onSaved }: { settings: BeautySettings; onSaved: (setti
         void save()
       }}
     >
-      <Panel title="Money"><div className="grid gap-5 md:grid-cols-2">{percents.map(field)}</div></Panel>
+      <Panel title="Money"><div className="grid gap-5 md:grid-cols-2">{[...percents, payout].map(field)}</div></Panel>
       <Panel title="Home delivery of products" note="What the captain gets is set in Global > Captain Commission > Delivery Commission."><div className="grid gap-5 md:grid-cols-2">{[distance, ...amounts].map(field)}</div></Panel>
       <Panel title="Booking rules">
         <div className="grid gap-5 md:grid-cols-2">

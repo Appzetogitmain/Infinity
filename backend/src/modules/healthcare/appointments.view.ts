@@ -43,6 +43,8 @@ export function toDto(row: AppointmentRow): AppointmentDto {
     endAt: row.endAt.toISOString(),
     payBy: row.payBy as AppointmentDto['payBy'],
     feePaise,
+    couponCode: row.couponCode,
+    couponPaise: row.couponPaise,
     paidPaise: row.paidPaise + row.collectedPaise,
     duePaise: dueOf(status, feePaise, row.paidPaise, row.collectedPaise),
     refundPaise: row.refundPaise,

@@ -55,6 +55,9 @@ Known problem:
 
 Before it goes live:
 
+- [ ] Read the new cases of `tests/healthcare.int.test.ts` on GitHub. They have never run, nor have the queries of the admin report
+- [ ] Open the new admin pages in a browser, and try a coupon and a withdrawal with the test phones
+- [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
 - [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
 - [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, `ChatRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
 - [ ] The PM confirms the scope, the ways to pay and the refund rules
@@ -82,6 +85,19 @@ Not built:
 - [ ] Change the opening hours of an approved clinic in the Vendor app: the API can, the app has no page
 - [ ] Move an appointment to another time. Now: cancel and book again
 - [ ] A doctor who works at two clinics is two entries, so both can be booked at the same time
+
+## Beauty (M11) and Healthcare (M06): admin money
+
+- [ ] The server team applies `20270113090000_beauty_admin_money` and `20270114090000_healthcare_admin_money` to `infinity_dev` after a backup, before this code runs there or on the server
+- [ ] Push, and read the new cases of `tests/beauty.int.test.ts` and `tests/healthcare.int.test.ts` on GitHub. They have never run, nor have the queries of the two reports
+- [ ] Open the new admin pages in a browser, and try a coupon and a withdrawal with the test phones
+- [ ] GST is not calculated for either module, so there is no tax page. The PM decides if it is needed
+
+## Beauty (M11): admin money
+
+- [ ] Read the new cases of `tests/beauty.int.test.ts` on GitHub. They have never run, nor have the queries of the admin report
+- [ ] Open the new admin pages in a browser, and try a coupon and a withdrawal with the test phones
+- [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
 
 ## Captain Wallet
 

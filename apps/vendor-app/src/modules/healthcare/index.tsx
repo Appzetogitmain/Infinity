@@ -22,6 +22,7 @@ import { addDays, dateOf, refusal, rupees, showDay } from './model'
 import { skin, ToggleRow, useAct, useBack } from './parts'
 import { OfferForm } from './OfferForm'
 import { PlaceForm } from './PlaceForm'
+import { WithdrawPage } from './Withdraw'
 
 const appointmentList = z.array(appointmentSchema)
 const fetchPlaces = () => api('/healthcare/partner/places', z.array(ownedPlaceSchema))
@@ -144,6 +145,8 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
   const closeOffer = useCallback(() => setOfferForm(undefined), [])
   const [ambulanceForm, setAmbulanceForm] = useState<{ ambulance?: OwnedAmbulanceDto }>()
   const closeAmbulance = useCallback(() => setAmbulanceForm(undefined), [])
+  const [isWithdrawing, setWithdrawing] = useState(false)
+  const closeWithdraw = useCallback(() => setWithdrawing(false), [])
   const leaveCall = useCallback(() => onCalling(undefined), [onCalling])
   useBack(calling ? leaveCall : doctorForm ? closeDoctor : offerForm ? closeOffer : ambulanceForm ? closeAmbulance : undefined)
   const features = useLoad(fetchFeatures, 0, 'healthcare-features').data
@@ -168,6 +171,7 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
     const Room = calling.mode === 'chat' ? ChatPage : CallPage
     return <Room one={calling} onLeave={() => { leaveCall(); void refresh() }} />
   }
+  if (isWithdrawing) return <WithdrawPage onBack={() => { closeWithdraw(); void balance.reload() }} />
   if (ambulanceForm) {
     return <AmbulanceForm ambulance={ambulanceForm.ambulance} onBack={closeAmbulance} onDone={async () => { await ambulances.reload(); closeAmbulance() }} phone={place.phone} placeId={place.id} />
   }
@@ -288,6 +292,7 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
             <Box>
               <Strong>Your balance: {rupees(balance.data.balancePaise)}</Strong>
               <Text tone="muted">Online payments less our commission. Below zero is commission on fees you collected yourself.</Text>
+              <Button label="Withdraw" onPress={() => setWithdrawing(true)} tone="soft" />
             </Box>
           )}
           <Button label="Add another clinic" onPress={() => onForm('add')} tone="soft" />

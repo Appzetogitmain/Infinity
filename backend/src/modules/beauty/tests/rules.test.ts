@@ -4,7 +4,7 @@ import { assertTransition, defineOrderFlow } from '@/core/orders/order-flow'
 import { beautyFlow, customerCanCancel, flowFrom } from '../beauty.flow'
 import { photoEnding } from '../photos'
 import { HOME, planVisit, takenBy } from '../planner.service'
-import { advanceOf, allergyMatches, bestOffer, canServe, choiceOf, fromPrice, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, settleProducts, shareValue, withoutClinicWords, workOf } from '../rules'
+import { advanceOf, allergyMatches, bestOffer, canServe, choiceOf, fromPrice, judgeCoupon, lateFee, medicalWord, placesFor, priceOf, priceWithPlan, settle, settleProducts, shareValue, withdrawalBefore, withoutClinicWords, workOf } from '../rules'
 
 const service = serviceInputSchema.parse({
   category: 'hair',
@@ -111,10 +111,54 @@ describe('money', () => {
     expect(settleProducts(105_000, 0, 1_000, 5_000, false)).toMatchObject({ collectPaise: 105_000, salonPaise: -10_000 })
     expect(settleProducts(105_000, 105_000, 1_000, 5_000, false)).toMatchObject({ salonPaise: 95_000 })
   })
+  it('lets the platform pay a coupon, not the salon', () => {
+    // 1,000 of services, 200 off, 10% commission on the full price. The salon gets 900 in both cases.
+    expect(settle(80_000, 80_000, 1_000, 0, 20_000)).toMatchObject({ collectPaise: 0, commissionPaise: 10_000, salonPaise: 90_000 })
+    expect(settle(80_000, 0, 1_000, 0, 20_000)).toMatchObject({ collectPaise: 80_000, salonPaise: 10_000 })
+    expect(settle(0, 0, 1_000, 0, 100_000)).toMatchObject({ collectPaise: 0, refundPaise: 0, salonPaise: 90_000 })
+    expect(settleProducts(85_000, 0, 1_000, 5_000, true, 20_000)).toMatchObject({ collectPaise: 85_000, salonPaise: 90_000 })
+  })
   it('settles a visit paid online, at the salon, and one that became cheaper', () => {
     expect(settle(100_000, 100_000, 1_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 10_000, salonPaise: 90_000 })
     expect(settle(100_000, 0, 1_000)).toEqual({ collectPaise: 100_000, refundPaise: 0, commissionPaise: 10_000, salonPaise: -10_000 })
     expect(settle(80_000, 100_000, 0)).toEqual({ collectPaise: 0, refundPaise: 20_000, commissionPaise: 0, salonPaise: 80_000 })
+  })
+})
+
+describe('coupons', () => {
+  const now = new Date('2026-12-30T10:00:00Z')
+  const coupon = {
+    salonId: null, usedFor: 'all', discountType: 'percent', percentBps: 2_000, flatPaise: 0, maxDiscountPaise: 0, minOrderPaise: 0, isFirstOrderOnly: false,
+    usageLimit: null, perUserLimit: null, startsAt: null, endsAt: null, isActive: true,
+  }
+  const use = { salonId: 'a', usedFor: 'visit' as const, amountPaise: 100_050, previousOrders: 0, timesUsed: 0, everyUse: 0 }
+  const off = (change: object, other: object = {}) => judgeCoupon({ ...coupon, ...change }, { ...use, ...other }, now).discountPaise
+
+  it('gives whole rupees, at most the limit and at most the price', () => {
+    expect(off({})).toBe(20_000)
+    expect(off({ maxDiscountPaise: 15_000 })).toBe(15_000)
+    expect(off({ discountType: 'flat', flatPaise: 500_000 })).toBe(100_000)
+  })
+  it('refuses with a reason', () => {
+    expect(judgeCoupon(null, use, now).message).toContain('does not exist')
+    const refused: [object, object?][] = [
+      [{ isActive: false }], [{ endsAt: now }], [{ startsAt: new Date(now.getTime() + 1) }], [{ salonId: 'b' }], [{ usedFor: 'product' }],
+      [{ minOrderPaise: 100_051 }], [{ isFirstOrderOnly: true }, { previousOrders: 1 }], [{ perUserLimit: 1 }, { timesUsed: 1 }],
+      [{ usageLimit: 5 }, { everyUse: 5 }],
+    ]
+    for (const [change, other] of refused) {
+      const answer = judgeCoupon({ ...coupon, ...change }, { ...use, ...other }, now)
+      expect(answer.discountPaise).toBe(0)
+      expect(answer.message).not.toBe('')
+    }
+  })
+})
+
+describe('payout requests', () => {
+  it('are approved before they are paid, and never answered twice', () => {
+    expect(withdrawalBefore('approved')).toEqual(['requested'])
+    expect(withdrawalBefore('paid')).toEqual(['approved'])
+    expect(withdrawalBefore('rejected')).not.toContain('paid')
   })
 })
 

@@ -190,7 +190,8 @@ export function VisitPage({ salonId, id, setup, onBack, onChanged }: { salonId: 
       <Card title="Bill">
         {visit.travelPaise > 0 && <Row><Fill><Text tone="muted">Of it, travel</Text></Fill><Text tone="muted">{rupees(visit.travelPaise)}</Text></Row>}
         {visit.advancePaise > 0 && <Row><Fill><Text tone="muted">Advance</Text></Fill><Text tone="muted">{rupees(visit.advancePaise)}</Text></Row>}
-        <Row><Fill><Text>Total</Text></Fill><Strong>{rupees(visit.totalPaise)}</Strong></Row>
+        {visit.couponPaise > 0 && <Row><Fill><Text tone="muted">Coupon, paid to you by Infinity</Text></Fill><Text tone="muted">-{rupees(visit.couponPaise)}</Text></Row>}
+        <Row><Fill><Text>{visit.couponPaise > 0 ? 'Total for the customer' : 'Total'}</Text></Fill><Strong>{rupees(visit.totalPaise)}</Strong></Row>
         <Row><Fill><Text tone="muted">Paid</Text></Fill><Text tone="muted">{rupees(visit.paidPaise)}</Text></Row>
         {visit.duePaise > 0 && <Row><Fill><Text>To collect</Text></Fill><Strong>{rupees(visit.duePaise)}</Strong></Row>}
         {visit.refundPaise > 0 && <Row><Fill><Text tone="muted">Paid back</Text></Fill><Text tone="muted">{rupees(visit.refundPaise)}</Text></Row>}

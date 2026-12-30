@@ -99,7 +99,8 @@ export function AppointmentPage({ id, isInFront, problem = '' }: { id: string; i
           <Button label="Share medical records" onPress={() => open({ appointment: data, name: 'records' })} tone="plain" />
         )}
         <View style={box.card}>
-          <View style={box.between}><Words>{doctor ? 'Consultation fee' : 'Price'}</Words><Words style={text.strong}>{rupees(data.feePaise)}</Words></View>
+          <View style={box.between}><Words>{doctor ? 'Consultation fee' : 'Price'}</Words><Words style={text.strong}>{rupees(data.feePaise + data.couponPaise)}</Words></View>
+          {data.couponPaise > 0 && <View style={box.between}><Words>Coupon {data.couponCode}</Words><Words style={text.strong}>-{rupees(data.couponPaise)}</Words></View>}
           {data.paidPaise > 0 && <View style={box.between}><Words>Paid</Words><Words>{rupees(data.paidPaise)}</Words></View>}
           {data.refundPaise > 0 && <View style={box.between}><Words>Back in your wallet</Words><Words>{rupees(data.refundPaise)}</Words></View>}
           {data.duePaise > 0 && <View style={box.between}><Words>{mustPay ? 'To pay now' : `To pay ${payAt(mode)}`}</Words><Words>{rupees(data.duePaise)}</Words></View>}

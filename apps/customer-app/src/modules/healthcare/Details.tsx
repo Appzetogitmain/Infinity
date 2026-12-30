@@ -18,21 +18,23 @@ const reviewList = z.array(reviewSchema)
 /** The days that are shown. The server says when a day is too far ahead. */
 const DAYS = 30
 
+const FACE = 116
 /** A page that opens with a photo, and its words on a sheet over the edge of it. */
-function Top({ photo, isDoctor = false, title, line, rating, facts = [], children }: { photo: string; isDoctor?: boolean; title: string; line: string; rating?: string; facts?: [icon: number, words: string][]; children: ReactNode }) {
+function Top({ photo, face, title, line, rating, facts = [], children }: { photo: string; /** Of a doctor: stands at the right, over the edge of the photo. */ face?: string; title: string; line: string; rating?: string; facts?: [icon: number, words: string][]; children: ReactNode }) {
   const { back } = useHealthcare()
   const { top } = useSafeAreaInsets()
   return (
     <View style={box.page}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {photo && !isDoctor ? <Photo style={[styles.cover, { height: 220 + top }]} uri={photo} /> : (
+        {photo ? <Photo style={[styles.cover, { height: 220 + top }]} uri={photo} /> : (
           <View style={[styles.cover, styles.blue, { height: 190 + top, paddingTop: top }]}>
-            {isDoctor ? <View style={styles.face}><Face photo={photo} size={124} /></View> : <Icon size={64} source={icons.shield} tint={color.white} />}
+            {face === undefined && <Icon size={64} source={icons.shield} tint={color.white} />}
           </View>
         )}
         <View style={styles.sheet}>
-          <View style={styles.names}>
-            <Label accessibilityRole="header" adjustsFontSizeToFit={false} numberOfLines={3} style={styles.title}>{title}</Label>
+          {face !== undefined && <View style={styles.face}><Face photo={face} size={FACE} /></View>}
+          <View style={[styles.names, face !== undefined && styles.besideFace]}>
+            <Label accessibilityRole="header" adjustsFontSizeToFit={false} numberOfLines={4} style={styles.title}>{title}</Label>
             <Words>{line}</Words>
             {!!rating && <View style={styles.rating}><Words style={text.small}>{rating}</Words></View>}
           </View>
@@ -119,9 +121,9 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
     <>
       <Top
         facts={[[icons.work, experienceOf(doctor.experienceYears)], [icons.wallet, fee ? `${rupees(fee)} fee` : 'Free'], [icons.shield, 'Registration checked']]}
-        isDoctor
+        face={doctor.photo}
         line={[doctor.specialties.map(nameOf).join(', '), doctor.qualification].filter(Boolean).join('\n')}
-        photo={doctor.photo}
+        photo={doctor.banner || (doctor.place.photos[0] ?? '')}
         rating={doctor.ratingCount > 0 ? ratingOf(doctor) : ''}
         title={doctor.name}
       >
@@ -222,7 +224,9 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   cover: { width: '100%' },
   blue: { ...shade('linear-gradient(150deg, #0B47B8 0%, #1660E8 55%, #5A9BFF 100%)'), alignItems: 'center', backgroundColor: color.brand, justifyContent: 'center', paddingBottom: 24 },
-  face: { borderColor: color.white, borderRadius: 66, borderWidth: 4 },
+  face: { borderColor: color.white, borderRadius: FACE, borderWidth: 4, position: 'absolute', right: 16, top: -72, zIndex: 1 },
+  // The picture reaches this far down beside the name.
+  besideFace: { minHeight: 44, paddingRight: FACE + 14 },
   sheet: { backgroundColor: '#F5F8FE', borderTopLeftRadius: 28, borderTopRightRadius: 28, flexGrow: 1, gap: 16, marginTop: -28, padding: 16, paddingTop: 22 },
   back: { left: 16, position: 'absolute' },
   names: { gap: 4 },

@@ -59,6 +59,7 @@ const doctorFields = (row: HealthDoctor) => ({
   id: row.id,
   name: row.name,
   photo: row.photo,
+  banner: row.banner,
   specialties: row.specialties as Specialty[],
   qualification: row.qualification,
   council: row.council,
@@ -200,12 +201,12 @@ export const listDoctors = async (placeId: string) =>
   (await db.healthDoctor.findMany({ where: { placeId }, include: placeName, orderBy: { name: 'asc' } })).map(toOwnedDoctor)
 
 /** A new doctor is hidden until an admin has checked the registration. Appointments already booked keep their fee and time. */
-export async function saveDoctor(placeId: string, { hours, ...input }: DoctorInput, id?: string) {
+export async function saveDoctor(placeId: string, { hours, banner, ...input }: DoctorInput, id?: string) {
   const same = await db.healthDoctor.count({
     where: { placeId, council: input.council, registrationNumber: input.registrationNumber, ...(id ? { id: { not: id } } : {}) },
   })
   if (same) throw ApiError.validation({ registrationNumber: 'This doctor is already in your list.' })
-  const data = { ...input, hours: hours ?? Prisma.DbNull }
+  const data = { ...input, ...(banner === undefined ? {} : { banner }), hours: hours ?? Prisma.DbNull }
   if (!id) return toOwnedDoctor(await db.healthDoctor.create({ data: { placeId, ...data }, include: placeName }))
   const before = await db.healthDoctor.findFirst({ where: { id, placeId } })
   if (!before) throw ApiError.notFound('Doctor')

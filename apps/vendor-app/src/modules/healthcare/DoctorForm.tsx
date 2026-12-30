@@ -32,6 +32,7 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
   const [online, setOnline] = useState<OnlineMode[]>(doctor?.onlineModes ?? [])
   const [onlineFee, setOnlineFee] = useState(doctor?.onlineModes.length ? String(doctor.onlineFeePaise / 100) : '')
   const [photo, setPhoto] = useState(doctor?.photo ? [doctor.photo] : [])
+  const [banner, setBanner] = useState(doctor?.banner ? [doctor.banner] : [])
   const [ownHours, setOwnHours] = useState(doctor?.hours != null)
   const [hours, setHours] = useState(() => toForm(doctor?.hours))
   const [daysOff, setDaysOff] = useState(doctor?.exceptions ?? [])
@@ -41,7 +42,7 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
 
   const send = () => {
     const checked = doctorInputSchema.safeParse({
-      ...values, exceptions: daysOff.filter(({ date }) => date >= today), experienceYears: wholeNumber(values.experienceYears), feePaise: toPaise(values.feePaise),
+      ...values, banner: banner[0] ?? '', exceptions: daysOff.filter(({ date }) => date >= today), experienceYears: wholeNumber(values.experienceYears), feePaise: toPaise(values.feePaise),
       hours: ownHours ? fromForm(hours) : null, isActive, languages: values.languages.split(',').map((one) => one.trim()).filter(Boolean),
       minutes: wholeNumber(values.minutes), onlineFeePaise: online.length ? toPaise(onlineFee) : 0, onlineModes: online, photo: photo[0] ?? '', specialties: chosen,
     })
@@ -86,7 +87,12 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
           <Text size="caption" tone="muted">Patients pay online first. Join the call or answer in the chat in this app. If nobody joins from your side, the patient gets the money back.</Text>
         </>
       )}
-      <Photos label="Photo (optional)" list={photo} max={1} onChange={setPhoto} />
+      <Box>
+        <Photos label="Profile photo: a square one with the face in the middle" list={photo} max={1} onChange={setPhoto} />
+      </Box>
+      <Box>
+        <Photos isWide label="Banner: a wide photo over the page of the doctor. Without one the photo of the clinic shows." list={banner} max={1} onChange={setBanner} />
+      </Box>
       <Box>
         <ToggleRow note="Off: the opening hours of the clinic." onChange={setOwnHours} title="Own working hours" value={ownHours} />
         <ToggleRow note="Off: patients do not see this doctor. Booked appointments stay." onChange={setActive} title="Takes appointments" value={isActive} />

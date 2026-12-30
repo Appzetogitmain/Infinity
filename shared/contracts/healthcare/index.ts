@@ -226,6 +226,8 @@ export type OwnedPlaceDto = z.infer<typeof ownedPlaceSchema>
 export const doctorInputSchema = z.object({
   name: text(80).min(2, 'Enter the name.'),
   photo: imageSchema.default(''),
+  /** The wide picture over the page of the doctor. An older app leaves it out, and then it stays as it is. */
+  banner: imageSchema.optional(),
   specialties: z.array(z.enum(specialties)).min(1, 'Choose a specialty.').max(4).refine(unique, 'A specialty is in the list twice.'),
   qualification: text(120).min(2, 'Enter the qualification, such as MBBS, MD.'),
   /** Who registered this person, such as "Madhya Pradesh Medical Council". */
@@ -251,6 +253,8 @@ const doctorFields = {
   id: z.uuid(),
   name: z.string(),
   photo: z.string(),
+  /** Missing from an older server. */
+  banner: z.string().default(''),
   specialties: z.array(z.enum(specialties)),
   qualification: z.string(),
   council: z.string(),

@@ -117,7 +117,7 @@ export function HoursEditor({ form, onChange, errors }: { form: HoursForm; onCha
 }
 
 /** Photos that everyone can see. Never for a certificate. */
-export function Photos({ label, list, max, onChange }: { label: string; list: string[]; max: number; onChange: (list: string[]) => void }) {
+export function Photos({ label, list, max, onChange, isWide = false }: { isWide?: boolean; label: string; list: string[]; max: number; onChange: (list: string[]) => void }) {
   const { act, busy } = useAct()
   const [picked, setPicked] = useState(list)
   const change = (next: string[]) => {
@@ -137,7 +137,7 @@ export function Photos({ label, list, max, onChange }: { label: string; list: st
       <View style={styles.photos}>
         {picked.map((path, i) => (
           <View key={path} style={styles.photoBox}>
-            <Image accessibilityLabel={`Photo ${i + 1}`} source={{ uri: photoUrl(path) }} style={styles.photo} />
+            <Image accessibilityLabel={`Photo ${i + 1}`} source={{ uri: photoUrl(path) }} style={isWide ? styles.wide : styles.photo} />
             <Link danger label="Remove" onPress={() => change(picked.filter((one) => one !== path))} />
           </View>
         ))}
@@ -154,4 +154,5 @@ const styles = StyleSheet.create({
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   photoBox: { alignItems: 'center', gap: 6 },
   photo: { borderRadius: 14, height: 84, width: 84 },
+  wide: { borderRadius: 14, height: 104, width: 208 },
 })

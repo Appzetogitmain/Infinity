@@ -8,14 +8,16 @@ import {
   serviceNames,
 } from '@shared/contracts/partners'
 import type { DocumentRule, PartnerDocumentDto } from '@shared/contracts/partners'
-import { Camera, CircleCheck, FileText } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
+import { CalendarDays, Camera, Check, ChevronRight, FileText, Hash } from 'lucide-react-native'
+import { Image, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import { canPickPdf, pickFile } from '../pickFile'
 import type { Picked } from '../pickFile'
 import { colors, fs } from '../theme'
-import { Button, Fill, Input, Row, Sheet, Strong, Text, useNow } from '../ui'
+import { Sheet, Text, useNow } from '../ui'
 import { postForm } from '../upload'
 import { messageOf, useBusy } from '../useLoad'
+import { hasCalendar, openCalendar } from './calendar'
+import { Action, Field } from './fields'
 import { maskDay, paperState, todayInIndia } from './model'
 import type { Asked, PaperState } from './model'
 
@@ -28,64 +30,63 @@ const states: Record<PaperState, string> = {
 }
 
 /** A line for each paper that is asked for, with what was sent. `marked` shows which are still needed. */
-export function Papers({ asked, documents, marked, onSend }: {
+export function Papers({ asked, documents, marked, onSend, showServices = false }: {
   asked: readonly Asked[]
   documents: readonly PartnerDocumentDto[]
   /** The keys the form complained about. */
   marked: readonly string[]
   onSend: (rule: DocumentRule) => void
+  /** Says which service asks for each paper. */
+  showServices?: boolean
 }) {
   const today = todayInIndia(useNow(60_000))
   return (
-    <View>
-      {asked.map(({ rule, services }) => {
+    <View style={styles.list}>
+      {asked.map(({ rule, services }, i) => {
         const sent = documents.find((one) => one.key === rule.key)
         const state = paperState(sent, today)
         const isDone = state === 'pending' || state === 'approved'
         const isWrong = state === 'rejected' || state === 'expired' || (state === 'missing' && marked.includes(rule.key))
         const about = sent
-          ? [states[state], sent.number, sent.expiresOn ? `valid until ${sent.expiresOn}` : ''].filter(Boolean).join(' · ')
-          : [rule.isRequired ? 'Required' : 'Optional', services.length ? `for ${services.map((service) => serviceNames[service]).join(', ')}` : ''].filter(Boolean).join(' · ')
+          ? [states[state], sent.number, sent.expiresOn ? `valid until ${sent.expiresOn}` : ''].filter(Boolean).join(', ')
+          : [showServices ? services.map((service) => serviceNames[service]).join(', ') : '', rule.isRequired ? '' : 'Optional'].filter(Boolean).join(', ')
         const action = !sent ? 'Add' : isDone ? 'Change' : 'Add again'
+        const Icon = isDone ? Check : rule.photoOnly ? Camera : FileText
+        const hint = sent?.status === 'rejected' ? sent.rejectionReason : isDone ? '' : rule.hint
         return (
-          <View key={rule.key} style={styles.line}>
-            <Row>
-              <View style={[styles.icon, isDone && styles.iconDone, isWrong && styles.iconWrong]}>
-                {isDone ? <CircleCheck color={colors.white} size={18} /> : rule.photoOnly ? <Camera color={isWrong ? colors.danger : colors.accent} size={18} /> : <FileText color={isWrong ? colors.danger : colors.accent} size={18} />}
-              </View>
-              <Fill>
-                <Strong>{rule.label}</Strong>
-                <Text size="caption" tone={isWrong ? 'danger' : 'muted'}>{about}</Text>
-              </Fill>
-              {state !== 'approved' && (
-                <Pressable
-                  accessibilityLabel={`${action} ${rule.label}`}
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  onPress={() => onSend(rule)}
-                  style={({ pressed }) => [styles.action, isDone && styles.actionDone, pressed && styles.pressed]}
-                >
-                  <NativeText style={[styles.actionText, isDone && styles.actionTextDone]}>{action}</NativeText>
-                </Pressable>
-              )}
-            </Row>
-            {rule.hint !== '' && !isDone && <Text size="caption" tone="muted">{rule.hint}</Text>}
-            {sent?.status === 'rejected' && <Text size="caption" tone="danger">{sent.rejectionReason}</Text>}
-          </View>
+          <Pressable
+            accessibilityLabel={[state === 'approved' ? rule.label : `${action} ${rule.label}`, about, hint, isWrong && !sent ? 'Needed' : ''].filter(Boolean).join(', ')}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: state === 'approved' }}
+            disabled={state === 'approved'}
+            key={rule.key}
+            onPress={() => onSend(rule)}
+            style={({ pressed }) => [styles.line, i > 0 && styles.lineNext, isWrong && styles.lineWrong, pressed && styles.pressed]}
+          >
+            <View style={[styles.icon, isDone && styles.iconDone, isWrong && styles.iconWrong]}>
+              <Icon color={isDone ? colors.white : isWrong ? colors.danger : colors.textSecondary} size={20} strokeWidth={isDone ? 3 : 2} />
+            </View>
+            <View style={styles.words}>
+              <NativeText style={styles.label}>{rule.label}</NativeText>
+              {about !== '' && <NativeText style={[styles.about, isDone && styles.aboutDone, isWrong && styles.aboutWrong]}>{about}</NativeText>}
+              {hint !== '' && <NativeText style={[styles.about, sent?.status === 'rejected' && styles.aboutWrong]}>{hint}</NativeText>}
+            </View>
+            {state !== 'approved' && (isDone ? <ChevronRight color={colors.textMuted} size={20} /> : <NativeText style={styles.action}>{action}</NativeText>)}
+          </Pressable>
         )
       })}
     </View>
   )
 }
 
-type Errors = Partial<Record<'file' | 'number' | 'expiresOn' | 'form', string>>
+type Errors = Partial<Record<'file' | 'number' | 'expiresOn' | 'form', string | undefined>>
 
-/** What the empty number field of a paper asks for. */
-const numberPrompts: Record<string, string> = {
-  aadhaar: 'Enter the last 4 digits only',
-  fssai: 'Enter the 14-digit number',
-  gst: 'Enter your GST number',
-  pan: 'Enter your PAN number',
+/** What the empty number field of a paper shows. */
+const numberExamples: Record<string, string> = {
+  aadhaar: 'Last 4 digits only',
+  fssai: '14 digits',
+  gst: '15 letters and digits',
+  pan: '10 letters and digits',
 }
 
 /** The panel for one paper: its number, its last day and the file. Give it to the page's `overlay`. */
@@ -101,7 +102,6 @@ export function PaperSheet({ rule, sent, onClose, onSent }: {
   const [errors, setErrors] = useState<Errors>({})
   const [busy, run] = useBusy()
   const takesPdf = canPickPdf && !rule.photoOnly
-  const words = takesPdf ? 'a JPG or PNG photo, or a PDF' : 'a JPG or PNG photo'
 
   const choose = () =>
     pickFile(takesPdf ? 'image/jpeg,image/png,application/pdf' : 'image/jpeg,image/png', (picked) => {
@@ -111,6 +111,11 @@ export function PaperSheet({ rule, sent, onClose, onSent }: {
       setErrors((now) => ({ ...now, file: problem }))
     })
 
+  const chooseDay = (day: string) => {
+    setExpiresOn(day)
+    setErrors((now) => ({ ...now, expiresOn: undefined }))
+  }
+
   const send = () => {
     const cleaned = cleanNumber(number)
     const found: Errors = {}
@@ -118,7 +123,7 @@ export function PaperSheet({ rule, sent, onClose, onSent }: {
       const wrong = cleaned ? numberProblem(rule.key, cleaned) : `Enter the ${rule.numberLabel || `${rule.label} number`}.`
       if (wrong) found.number = wrong
     }
-    if (rule.asksExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) found.expiresOn = 'Enter the last day it is valid, as 2027-03-31.'
+    if (rule.asksExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) found.expiresOn = hasCalendar ? 'Choose the last day it is valid.' : 'Enter the last day it is valid, as 2027-03-31.'
     if (!file) found.file = rule.photoOnly ? 'Add the photo first.' : 'Add the file first.'
     setErrors(found)
     if (!file || Object.keys(found).length) return
@@ -139,55 +144,86 @@ export function PaperSheet({ rule, sent, onClose, onSent }: {
     })
   }
 
+  const preview = file?.type.startsWith('image/') ? (file.part as { uri?: string }).uri : undefined // only on a phone
+  const PickIcon = takesPdf ? FileText : Camera
+
   return (
     <Sheet onClose={onClose} title={rule.label}>
       {rule.hint !== '' && <Text tone="muted">{rule.hint}</Text>}
+      <Pressable
+        accessibilityLabel={file ? `${file.name}, choose another` : takesPdf ? 'Choose a file' : 'Add a photo'}
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={choose}
+        style={({ pressed }) => [styles.drop, file && styles.dropFull, errors.file ? styles.dropWrong : null, pressed && styles.pressed]}
+      >
+        {preview ? (
+          <Image resizeMode="cover" source={{ uri: preview }} style={styles.preview} />
+        ) : (
+          <PickIcon color={file ? colors.success : colors.accent} size={28} />
+        )}
+        <NativeText numberOfLines={1} style={styles.dropTitle}>{file ? file.name : takesPdf ? 'Choose a file' : 'Add a photo'}</NativeText>
+        <NativeText style={styles.about}>{file ? 'Tap to choose another' : `${takesPdf ? 'JPG, PNG or PDF' : 'JPG or PNG'}, up to ${PARTNER_DOCUMENT_MAX_MB} MB`}</NativeText>
+      </Pressable>
+      {errors.file ? <Text tone="danger">{errors.file}</Text> : null}
       {rule.asksNumber && (
-        <Input
+        <Field
           autoCapitalize="characters"
           error={errors.number}
+          icon={Hash}
           keyboardType={rule.key === 'aadhaar' || rule.key === 'fssai' ? 'number-pad' : 'default'}
           label={rule.numberLabel || `${rule.label} number`}
           maxLength={rule.key === 'aadhaar' ? 4 : 40}
-          onChangeText={setNumber}
-          placeholder={numberPrompts[rule.key] ?? 'Enter the number on the paper'}
+          onChangeText={(text) => {
+            setNumber(text)
+            setErrors((now) => ({ ...now, number: undefined }))
+          }}
+          placeholder={numberExamples[rule.key] ?? 'As written on the paper'}
           value={number}
         />
       )}
       {rule.asksExpiry && (
-        <Input
-          error={errors.expiresOn}
-          keyboardType="number-pad"
-          label="Valid until (year-month-day)"
-          maxLength={10}
-          onChangeText={(text) => setExpiresOn(maskDay(text))}
-          placeholder="Enter as 2027-03-31"
-          value={expiresOn}
-        />
+        <View>
+          <Field
+            error={errors.expiresOn}
+            icon={CalendarDays}
+            keyboardType="number-pad"
+            label="Valid until"
+            maxLength={10}
+            onChangeText={(text) => chooseDay(maskDay(text))}
+            placeholder={hasCalendar ? 'Choose the day' : 'Year-month-day, as 2027-03-31'}
+            value={expiresOn}
+          />
+          {/* On Android the calendar of the phone opens in place of the keyboard. */}
+          {hasCalendar && (
+            <Pressable accessibilityLabel={`Valid until, ${expiresOn || 'choose the day'}`} accessibilityRole="button" onPress={() => openCalendar(expiresOn, chooseDay)} style={StyleSheet.absoluteFill} />
+          )}
+        </View>
       )}
-      <Button
-        disabled={busy}
-        icon={rule.photoOnly || !canPickPdf ? Camera : FileText}
-        label={file ? 'Choose another' : rule.photoOnly || !canPickPdf ? 'Add a photo' : 'Choose a file'}
-        onPress={choose}
-        tone="soft"
-      />
-      <Text size="caption" tone="muted">{file ? file.name : `Send ${words}, up to ${PARTNER_DOCUMENT_MAX_MB} MB.`}</Text>
-      {errors.file ? <Text size="caption" tone="danger">{errors.file}</Text> : null}
-      {errors.form ? <Text tone="danger">{errors.form}</Text> : null}
-      <Button busy={busy} label="Save" onPress={send} />
+      <Action busy={busy} label={busy ? 'Saving' : 'Save'} onPress={send} problem={errors.form ?? ''} />
     </Sheet>
   )
 }
 
 const styles = StyleSheet.create({
-  icon: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 12, height: 36, justifyContent: 'center', width: 36 },
+  pressed: { opacity: 0.7 },
+  list: { borderColor: colors.border, borderRadius: 18, borderWidth: 1.5, overflow: 'hidden' },
+  line: { alignItems: 'center', flexDirection: 'row', gap: 13, minHeight: 68, paddingHorizontal: 14, paddingVertical: 12 },
+  lineNext: { borderTopColor: colors.border, borderTopWidth: 1 },
+  lineWrong: { backgroundColor: '#FFF7F7' },
+  icon: { alignItems: 'center', backgroundColor: colors.surfaceLight, borderRadius: 13, height: 42, justifyContent: 'center', width: 42 },
   iconDone: { backgroundColor: colors.success },
   iconWrong: { backgroundColor: colors.dangerSoft },
-  line: { borderBottomColor: colors.border, borderBottomWidth: 1, gap: 4, paddingVertical: 12 },
-  action: { backgroundColor: colors.primary, borderRadius: 18, justifyContent: 'center', minHeight: 36, paddingHorizontal: 16 },
-  actionDone: { backgroundColor: colors.soft },
-  actionText: { color: colors.white, fontSize: fs.secondary, fontWeight: '600' },
-  actionTextDone: { color: colors.accent },
-  pressed: { opacity: 0.6 },
+  words: { flex: 1, gap: 1 },
+  label: { color: colors.text, fontSize: 15, fontWeight: '600', lineHeight: 20 },
+  about: { color: colors.textSecondary, fontSize: fs.secondary, lineHeight: 17 },
+  aboutDone: { color: '#047857' },
+  aboutWrong: { color: colors.danger },
+  action: { color: colors.accent, fontSize: fs.card, fontWeight: '700' },
+
+  drop: { alignItems: 'center', backgroundColor: colors.surface, borderColor: '#B8C0CC', borderRadius: 16, borderStyle: 'dashed', borderWidth: 1.5, gap: 4, justifyContent: 'center', minHeight: 132, padding: 16 },
+  dropFull: { borderColor: colors.success, borderStyle: 'solid' },
+  dropWrong: { borderColor: colors.danger },
+  dropTitle: { color: colors.text, fontSize: 15, fontWeight: '700', lineHeight: 21, maxWidth: '100%' },
+  preview: { borderRadius: 10, height: 120, width: '100%' },
 })

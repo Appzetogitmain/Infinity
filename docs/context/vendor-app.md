@@ -4,8 +4,10 @@
 
 ## Done
 
-- One app for every kind of vendor and one login: the phone number, then the code from the SMS (`src/auth`). No business is chosen there.
-- Sign-up (`src/signup`), after the login, on white pages with plain fields, no cards and no colour behind the title: 1. the partner's name, email and address; 2. the services, one or more of 11 (all modules except Mobility); 3. business name and offers for each service, then all the documents: those asked of everyone (PAN, masked Aadhaar, photo, bank proof, address proof) and those of the chosen services, such as the FSSAI licence for Food. One tap sends everything for approval. A paper two services need is sent once.
+- One app for every kind of vendor and one login: the phone number, then the code from the SMS (`src/auth`). No business is chosen there. The pictures of all the services pass by slowly at the top (`src/auth/Showcase.tsx`).
+- The parts of the login and the sign-up forms are in `src/signup/fields.tsx`. On Android the last day of a paper is chosen in the phone's calendar.
+- Permissions (`src/requestCard.tsx`): nothing is asked during the sign-up. When a business is open, Android's own popup asks for notifications, then its standard dialog asks once for "Display over other apps". Android has no popup that grants that one, so "Allow" opens its page in the settings.
+- Sign-up (`src/signup`), after the login, on white pages, with the button always at the bottom: 1. the partner's name, email and address; 2. the services, one or more of 11 (all modules except Mobility); 3. a page for each service with its picture, its name and offers in words of that kind of business (`src/auth/kinds.ts`), then a page with all the documents: those asked of everyone (PAN, masked Aadhaar, photo, bank proof, address proof) and those of the chosen services, such as the FSSAI licence for Food. One tap sends everything for approval. A paper two services need is sent once.
 - "My services" shows each one as under review, approved, or sent back with the reason. An approved Food or Grocery opens its module; Pet Care and Beauty open their modules too, which still register and approve the business themselves; Fitness opens already while it is under review, and one approval answers the papers and the gym; the other six say they open soon. A partner with one open business goes straight into it, and reaches the list from its More page. Someone whose business already ran is not asked to sign up again.
 - The restaurant, store and Pet Care forms are filled from the sign-up.
 - Beauty has no way back to "My services" yet: its module does not use `onServices`.
@@ -47,7 +49,6 @@
 - **The sign-up needs a deploy before an app build uses it.** The app calls the live API, which does not have `/partner/signup` yet: a new partner would see an error until the backend is deployed. The photo picker is a new native library, so the app must also be rebuilt.
 - The sign-up was tried in the browser preview with stand-in answers. Camera and gallery were not tried on a phone. On a phone only photos can be sent, not PDFs.
 - **Phone login does not work against the live server** (checked 2026-12-25): sending a code answers `SMS_UNAVAILABLE`, because no SMS India Hub keys are saved. Default OTP is off by Ankit's decision (see [deployment.md](deployment.md)), so until the keys are saved only the number under Test phones in the developer panel can log in. The Customer and Driver apps use the same login.
-- The photos in `src/assets` came from the team's existing partner app. Their source and licence are not recorded.
 - No notifications: the app must be open to see a new order and ring for it. iPhone has no order sound yet, only vibration.
 - The order sound and Resend were tried in the browser preview with stand-in answers, and the Android code compiles. Not heard on a phone, and not tried with the real server. Both need the backend with `/sounds/order` and the resend routes deployed.
 - No photo upload. The photo of a dish, a category or the restaurant's cover is added as a link.
@@ -57,6 +58,7 @@
 
 ## Log
 
+- 2026-12-30, aman kuril: new look for the login, the details, the form of each service and the documents, and Android's own permission popup in place of the card. The old login photos are removed. Tried in the browser preview with stand-in answers; the permissions, the calendar and the photo preview were not tried on a phone.
 - 2026-12-30, for shubhamjamliya: Healthcare is blue, with a white bar at the bottom. Only its own skin changed.
 - 2026-12-30, aman kuril: the choice of services in the sign-up and "My services" show the pictures of the Customer app (`src/signup/pictures.ts`, made by `design/vendor/service-pictures.py`). A whole card opens its business. A service that opens while it is under review has its own Open button. Seen in the browser preview, not on a phone.
 - 2026-12-29, rituRajsinghchouhan: new native package `react-native-agora` for the calls of Healthcare: run `npm install` and rebuild. The app now declares the camera and the microphone, so `PhotoPickerModule.kt` and `pickFile.ts` ask for the camera before a photo is taken, in every module. Not tried on a phone. iOS was not built.

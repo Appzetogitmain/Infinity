@@ -39,20 +39,26 @@ export const featuresSchema = z.object({
   onlineConsultation: z.boolean(),
   /** Off until the compliance is signed off. */
   records: z.boolean(),
+  /** Chat consultation. Its messages are medical data, so it has the same switch as the records. */
+  chat: z.boolean(),
 })
 export type Features = z.infer<typeof featuresSchema>
 
 /* ---------- Kinds of appointments ---------- */
 
-export const onlineModes = ['video', 'audio'] as const
+/** The online modes that are a call of Agora. The rest is a chat in our own app. */
+export const callModes = ['video', 'audio'] as const
+export type CallMode = (typeof callModes)[number]
+export const onlineModes = [...callModes, 'chat'] as const
 export type OnlineMode = (typeof onlineModes)[number]
 /** "clinic": the patient goes to the doctor. "home": somebody comes. "checkup": tests at the clinic. */
 export const appointmentModes = ['clinic', ...onlineModes, 'home', 'checkup'] as const
 export type AppointmentMode = (typeof appointmentModes)[number]
 export const modeNames: Record<AppointmentMode, string> = {
-  clinic: 'Visit at the clinic', video: 'Video consultation', audio: 'Audio consultation', home: 'Care at home', checkup: 'Health check-up',
+  clinic: 'Visit at the clinic', video: 'Video consultation', audio: 'Audio consultation', chat: 'Chat consultation', home: 'Care at home', checkup: 'Health check-up',
 }
-export const isOnline = (mode: AppointmentMode): mode is OnlineMode => mode === 'video' || mode === 'audio'
+export const isOnline = (mode: AppointmentMode): mode is OnlineMode => (onlineModes as readonly string[]).includes(mode)
+export const isCall = (mode: AppointmentMode): mode is CallMode => mode === 'video' || mode === 'audio'
 
 /* ---------- Settings of the admin ---------- */
 
@@ -148,7 +154,7 @@ export const doctorInputSchema = z.object({
   about: text(500).default(''),
   feePaise: paiseSchema.max(10_000_000, 'This fee is too high.'),
   /** Empty: the doctor gives no online consultations. */
-  onlineModes: z.array(z.enum(onlineModes)).max(2).refine(unique, 'It is in the list twice.').default([]),
+  onlineModes: z.array(z.enum(onlineModes)).max(onlineModes.length).refine(unique, 'It is in the list twice.').default([]),
   onlineFeePaise: paiseSchema.max(10_000_000, 'This fee is too high.').default(0),
   /** How long one appointment takes. */
   minutes: z.number().int().min(5, 'At least 5 minutes.').max(180),
@@ -311,7 +317,12 @@ const bookFields = {
   patient: patientSchema,
 }
 export const bookSchema = z.discriminatedUnion('mode', [
-  z.object({ ...bookFields, mode: z.enum(['clinic', ...onlineModes]), doctorId: z.uuid() }),
+  z.object({ ...bookFields, mode: z.enum(['clinic', ...callModes]), doctorId: z.uuid() }),
+  z.object({
+    ...bookFields, mode: z.literal('chat'), doctorId: z.uuid(),
+    /** The customer agrees that we keep the messages. */
+    consent: z.literal('yes', 'Please agree first that we keep the messages of this chat.'),
+  }),
   z.object({ ...bookFields, mode: z.literal('home'), offerId: z.uuid(), address: addressSchema }),
   z.object({ ...bookFields, mode: z.literal('checkup'), offerId: z.uuid() }),
 ])
@@ -334,7 +345,7 @@ export const appointmentSchema = z.object({
   offer: z.object({ id: z.uuid(), kind: z.enum(offerKinds), name: z.string(), tests: z.array(z.string()), preparation: z.string() }).nullable(),
   /** Where somebody comes, for care at home. */
   address: addressSchema.nullable(),
-  /** When the call of an online consultation can be joined. Null: there is none, or not now. */
+  /** When an online consultation, a call or a chat, can be joined. Null: there is none, or not now. */
   call: z.object({ from: z.iso.datetime(), until: z.iso.datetime(), isClinicIn: z.boolean() }).nullable(),
   place: z.object({ id: z.uuid(), name: z.string(), phone: z.string(), addressLine: z.string(), location: locationSchema }),
   patient: z.object({ name: z.string(), age: z.number().int(), phone: z.string() }),
@@ -391,11 +402,69 @@ export const callSchema = z.object({
   channel: z.string(),
   uid: z.number().int(),
   token: z.string(),
-  mode: z.enum(onlineModes),
+  mode: z.enum(callModes),
   /** The call ends by itself at this time. */
   until: z.iso.datetime(),
 })
 export type CallDto = z.infer<typeof callSchema>
+
+export const chatInputSchema = z.object({
+  /** Made by the app. The same message sent again after a lost connection is kept once. */
+  id: z.uuid(),
+  text: text(2000).min(1, 'Write a message.'),
+})
+export type ChatInput = z.infer<typeof chatInputSchema>
+export const chatSchema = z.object({
+  messages: z.array(z.object({ id: z.uuid(), isMine: z.boolean(), text: z.string(), at: z.iso.datetime() })),
+  /** False before the time of the consultation and after it. */
+  canWrite: z.boolean(),
+})
+export type ChatDto = z.infer<typeof chatSchema>
+
+/* ---------- Ambulances: only a phone number, so help never waits for the app ---------- */
+
+export const ambulanceKinds = ['basic', 'advanced', 'newborn', 'transport'] as const
+export type AmbulanceKind = (typeof ambulanceKinds)[number]
+export const ambulanceKindNames: Record<AmbulanceKind, string> = {
+  basic: 'Basic ambulance with oxygen', advanced: 'ICU ambulance', newborn: 'Ambulance for newborns', transport: 'Patient transport, not for emergencies',
+}
+export const ambulanceInputSchema = z.object({
+  kind: z.enum(ambulanceKinds),
+  /** Answered by a person who sends the ambulance. */
+  phone: phoneSchema,
+  /** Of the vehicle. An admin checks it. */
+  registrationNumber: text(30).min(4, 'Enter the registration number of the vehicle.'),
+  /** Off: only during the opening hours of the clinic or hospital. */
+  isDayAndNight: z.boolean(),
+  radiusKm: z.number().int().min(1).max(100),
+  /** Such as "₹1,500 inside the city". */
+  fareNote: text(200).default(''),
+  isActive: z.boolean().default(true),
+})
+export type AmbulanceInput = z.infer<typeof ambulanceInputSchema>
+export const ambulanceSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(ambulanceKinds),
+  phone: z.string(),
+  isDayAndNight: z.boolean(),
+  isOpenNow: z.boolean(),
+  fareNote: z.string(),
+  placeName: z.string(),
+  area: z.string(),
+  distanceKm: z.number().nullable(),
+})
+export type AmbulanceDto = z.infer<typeof ambulanceSchema>
+export const ownedAmbulanceSchema = ambulanceInputSchema.extend({
+  id: z.uuid(),
+  placeName: z.string(),
+  status: z.enum(approvalStatuses),
+  rejectionReason: z.string(),
+})
+export type OwnedAmbulanceDto = z.infer<typeof ownedAmbulanceSchema>
+export const nearSchema = z
+  .object({ latitude: z.coerce.number().min(-90).max(90).optional(), longitude: z.coerce.number().min(-180).max(180).optional() })
+  .refine((q) => (q.latitude === undefined) === (q.longitude === undefined), { path: ['latitude'], message: 'Send both latitude and longitude.' })
+export type Near = z.infer<typeof nearSchema>
 
 /* ---------- Medical records: only while the server has them switched on ---------- */
 

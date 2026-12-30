@@ -88,3 +88,15 @@ type Identity = Pick<DoctorInput, 'name' | 'specialties' | 'qualification' | 'co
 export const needsNewCheck = (before: Omit<Identity, 'specialties'> & { specialties: string[] }, after: Identity) =>
   (['name', 'qualification', 'council', 'registrationNumber'] as const).some((key) => before[key] !== after[key]) ||
   after.specialties.some((one) => !before.specialties.includes(one))
+
+/* ---------- Chat consultation ---------- */
+
+const CLINIC_READS_DAYS = 7
+/** The customer can always read their own chat. The clinic only as long as it may read shared records. */
+export const canReadChat = (side: 'customer' | 'clinic', status: string, endAt: Date, now = new Date()) =>
+  side === 'customer' || (['confirmed', 'arrived', 'completed'].includes(status) && now.getTime() < endAt.getTime() + CLINIC_READS_DAYS * 24 * HOUR)
+
+export function canWriteChat(status: string, times: { startAt: Date; endAt: Date }, now = new Date()) {
+  const { from, until } = callWindow(times)
+  return ['confirmed', 'arrived'].includes(status) && now >= from && now < until
+}

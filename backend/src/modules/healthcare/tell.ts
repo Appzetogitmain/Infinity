@@ -36,8 +36,8 @@ export async function tellCustomer(orderId: string) {
   if (text) await pushNotice([row.order.customerId], { key: `healthcare:${orderId}`, title: 'Your appointment', body: `Your appointment on ${when.format(row.startAt)} ${text}.` })
 }
 
-/** The clinic is in the call of an online consultation. */
-export async function tellCallStarted(orderId: string) {
+/** The clinic is in the call, or wrote in the chat, of an online consultation. */
+export async function tellStarted(orderId: string) {
   const row = await load(orderId).catch(() => null)
-  if (row) await pushNotice([row.order.customerId], { key: `healthcare:${orderId}`, title: 'Your appointment', body: 'The other side is waiting in the call. Open the app to join.' })
+  if (row) await pushNotice([row.order.customerId], { key: `healthcare:${orderId}`, title: 'Your appointment', body: 'The other side is waiting for you. Open the app to join.' })
 }

@@ -9,6 +9,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { boxAround, metersBetween, type Point } from '@/core/location/geo'
 import { Prisma, type HealthDoctor, type HealthPlace } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { onlineModesNow } from './features'
 import { needsNewCheck } from './rules'
 
 /** What customers may see: the clinic and the doctor are both checked by an admin and switched on. */
@@ -123,7 +124,7 @@ export async function browseDoctors(query: Browse): Promise<DoctorDto[]> {
       ...publicDoctor,
       place: { ...publicPlace, ...(kind ? { kind } : {}), ...(here && !online ? boxAround(here, radiusKm) : {}) },
       // An online consultation has no distance.
-      ...(online ? { onlineModes: { isEmpty: false } } : {}),
+      ...(online ? { onlineModes: { hasSome: await onlineModesNow() } } : {}),
       ...(specialty ? { specialties: { has: specialty } } : {}),
       ...(search
         ? { OR: [{ name: contains(search) }, { place: { name: contains(search) } }, { specialties: { hasSome: specialtiesLike(search) } }] }

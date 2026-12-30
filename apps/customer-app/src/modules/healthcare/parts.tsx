@@ -38,7 +38,7 @@ export const openMap = ({ latitude, longitude }: { latitude: number; longitude: 
   void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`).catch(() => {})
 
 /** Calls work without internet, so nothing here waits for the server. */
-export const Emergency = () => (
+export const Emergency = ({ onAmbulances }: { onAmbulances?: () => void }) => (
   <View style={styles.emergency}>
     <Words style={styles.words}>In an emergency, do not book. Call now:</Words>
     <View style={box.row}>
@@ -49,6 +49,11 @@ export const Emergency = () => (
         </Press>
       ))}
     </View>
+    {onAmbulances && (
+      <Press accessibilityLabel="Ambulances of hospitals nearby" onPress={onAmbulances} style={styles.more}>
+        <Label style={styles.moreText}>Ambulances of hospitals nearby ›</Label>
+      </Press>
+    )}
   </View>
 )
 
@@ -80,5 +85,7 @@ const styles = StyleSheet.create({
   emergency: { backgroundColor: color.emergency, borderRadius: 22, gap: 10, padding: 14 },
   words: { color: color.white, fontSize: 14, fontWeight: '600' },
   call: { alignItems: 'center', backgroundColor: color.white, borderRadius: 22, flex: 1, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 44, paddingHorizontal: 10 },
+  more: { justifyContent: 'center', minHeight: 44 },
+  moreText: { color: color.white, fontSize: 14, fontWeight: '700' },
   number: { color: color.emergency, fontSize: 14, fontWeight: '700' },
 })

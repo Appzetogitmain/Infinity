@@ -111,7 +111,7 @@ function Details({ one, onClose, onDone }: { one: AppointmentDto; onClose: () =>
       <p>Patient {one.patient.name}, {one.patient.age} years, {one.patient.phone}</p>
       <p>Fee {rupees(one.feePaise)} · Paid {rupees(one.paidPaise)} · Refunded {rupees(one.refundPaise)} · {one.payBy === 'online' ? 'Pays online' : 'Pays at the clinic'}</p>
       {one.address && <p>Comes to {[one.address.line, one.address.landmark, one.address.city, one.address.pincode].filter(Boolean).join(', ')}</p>}
-      {isOnline(one.mode) && one.call && <p>{one.call.isClinicIn ? 'The clinic has joined the call.' : 'The clinic has not joined the call yet.'}</p>}
+      {isOnline(one.mode) && one.call && <p>{one.call.isClinicIn ? 'The clinic has joined.' : 'The clinic has not joined yet.'}</p>}
       {isOpen && (
         <Field label="Reason to cancel" note="The patient gets back everything that was paid. Both sides see the reason.">
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={box} />

@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-30, rituRajsinghchouhan: Healthcare admin has the page Ambulances. The switch for medical records in the developer panel is now also for chat.
 - 2026-12-29, rituRajsinghchouhan: Healthcare admin has the page Home Care and Check-ups. The developer panel has the section Healthcare: the Agora keys, and the switch for medical records, which stays off until the compliance is signed off.
 - 2026-12-29, rituRajsinghchouhan: Healthcare has its own admin pages and is no longer in `basicModules.ts`.
 - 2026-12-29, shubhamjamliya: In Food and Grocery "Delivery Fee" is now **User Side Delivery Fee**. Food's read-only **Payment Gateway Settings** page is removed; the keys are set in the developer panel.

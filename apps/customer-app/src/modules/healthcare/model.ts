@@ -51,15 +51,16 @@ const names: Record<HealthcareState, string> = {
   no_show: 'Missed',
   requested: 'Waiting for the clinic to accept',
 }
-const started: Partial<Record<AppointmentMode, string>> = { audio: 'You are in the consultation', home: 'The visit has started', video: 'You are in the consultation' }
+const started: Partial<Record<AppointmentMode, string>> = { audio: 'You are in the consultation', chat: 'The chat has started', home: 'The visit has started', video: 'You are in the consultation' }
 export const describe = (status: HealthcareState, mode: AppointmentMode = 'clinic') => (status === 'arrived' && started[mode]) || names[status]
 /** Where the rest is paid, in words. */
 export const payAt = (mode: AppointmentMode) => (mode === 'home' ? 'at the visit' : 'at the clinic')
 
-/** Whether the call can be joined now, or why not yet. Null: there is no call. */
-export function callNote(call: AppointmentDto['call'], now: number, today: string) {
+/** Whether the call or chat can be joined now, or why not yet. Null: there is none. */
+export function callNote(call: AppointmentDto['call'], now: number, today: string, isChat = false) {
   if (!call || now >= Date.parse(call.until)) return null
   if (now < Date.parse(call.from)) return { canJoin: false, note: `You can join from ${showWhen(call.from, today)}.` }
+  if (isChat) return { canJoin: true, note: call.isClinicIn ? 'The doctor has written to you.' : 'You can write now. The doctor answers in the chat.' }
   return { canJoin: true, note: call.isClinicIn ? 'The doctor is waiting for you in the call.' : 'You can join now and wait for the doctor.' }
 }
 export const showMinutes = (minutes: number) =>

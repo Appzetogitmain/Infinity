@@ -102,14 +102,14 @@ export function Home() {
     if (part === 'home') return { ...nothing, offers: await api(`/healthcare/offers${more}mode=home${kind ? `&kind=${kind}` : ''}`, offerList) }
     return { ...nothing, places: await api(`/healthcare/places${more}kind=${part}`, placeList) }
   }, [kind, part, query])
-  const parts = (Object.keys(labels) as Part[]).filter((one) => one !== 'online' || features.onlineConsultation)
+  const parts = (Object.keys(labels) as Part[]).filter((one) => one !== 'online' || features.onlineConsultation || features.chat)
   const { data, error, isLoading, reload } = useLoad(load)
 
   return (
     <>
       <Header onBack={onClose} right={<><IconButton icon={icons.receipt} label="My appointments" onPress={() => open({ name: 'appointments' })} />{features.records && <IconButton icon={require('../../images/document.png')} label="My medical records" onPress={() => open({ name: 'records' })} />}</>} title="Healthcare" />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl onRefresh={() => void reload()} refreshing={false} />}>
-        <Emergency />
+        <Emergency onAmbulances={() => open({ name: 'ambulances' })} />
         <SearchBox editable label="Search a doctor, clinic, service or specialty" onChange={setTyped} value={typed} />
         <Chips>
           {parts.map((one) => <Chip key={one} label={labels[one]} on={part === one} onPress={() => setPart(one)} />)}

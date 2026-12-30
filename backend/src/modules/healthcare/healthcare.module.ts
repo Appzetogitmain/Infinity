@@ -9,7 +9,7 @@ registerPayable('healthcare', { amountDue, onPaid })
 
 export const healthcareModule: ModuleDefinition = {
   id: 'healthcare',
-  permissions: ['healthcare.places.approve', 'healthcare.doctors.approve', 'healthcare.offers.approve', 'healthcare.appointments.read'],
+  permissions: ['healthcare.places.approve', 'healthcare.doctors.approve', 'healthcare.offers.approve', 'healthcare.ambulances.approve', 'healthcare.appointments.read'],
   flow: defineOrderFlow(healthcareFlow),
   routes: healthcareRoutes,
 }

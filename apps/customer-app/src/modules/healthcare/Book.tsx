@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import { appointmentSchema, bookSchema, isOnline, modeNames } from '@shared/contracts/healthcare'
+import { appointmentSchema, bookSchema, isCall, isOnline, modeNames } from '@shared/contracts/healthcare'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { allowedWay, fetchWallet, payFromBalance, usePaymentModes } from '../../kit/pay'
@@ -22,6 +22,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
   const [name, setName] = useState(user.name)
   const [age, setAge] = useState('')
   const [phone, setPhone] = useState(user.phone)
+  const [agrees, setAgrees] = useState(false)
   const [chosen, setChosen] = useState<Way>('clinic')
   const modes = usePaymentModes()
   // Paying at the clinic counts as cash.
@@ -42,7 +43,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
     run(async () => {
       if (mode === 'home' && !address) throw new Error('Choose the address of the visit first.')
       const checked = bookSchema.safeParse({
-        expectedFeePaise: feePaise, mode, startAt,
+        expectedFeePaise: feePaise, mode, startAt, ...(mode === 'chat' ? { consent: agrees ? 'yes' : 'no' } : {}),
         ...('doctor' in item ? { doctorId: item.doctor.id } : { offerId: item.offer.id }), ...(address ? { address } : {}),
         patient: { age: age === '' ? undefined : Number(age), name, phone },
         payBy: way === 'clinic' || feePaise === 0 ? 'clinic' : 'online',
@@ -73,7 +74,8 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
           <Words style={text.strong}>{title}</Words>
           <Words>{modeNames[mode]} · {place.name}</Words>
           <Words style={text.strong}>{showWhen(startAt, today)}</Words>
-          {isOnline(mode) && <Words style={text.small}>You join the call in this app, from 10 minutes before. It is not recorded.</Words>}
+          {isCall(mode) && <Words style={text.small}>You join the call in this app, from 10 minutes before. It is not recorded.</Words>}
+          {mode === 'chat' && <Words style={text.small}>You write with the doctor in this app, from 10 minutes before.</Words>}
         </View>
         {mode === 'home' && (
           <View style={box.card}>
@@ -89,6 +91,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
           <Field keyboardType="phone-pad" label="Phone" maxLength={10} onChangeText={setPhone} value={phone} />
           <Words style={text.small}>The clinic sees only these details. Please do not write about the illness here.</Words>
         </View>
+        {mode === 'chat' && <Option label="I agree that Infinity keeps the messages of this chat, encrypted. Only the clinic and I can read them." on={agrees} onPress={() => setAgrees(!agrees)} role="checkbox" />}
         {feePaise > 0 && (
           <>
             <View accessibilityRole="radiogroup" style={box.card}>
@@ -101,7 +104,7 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
         )}
       </ScrollView>
       <Footer problem={error}>
-        <Button busy={busy} disabled={isShort || (feePaise > 0 && !isOn(way))} label="Book appointment" onPress={() => void book()} />
+        <Button busy={busy} disabled={isShort || (mode === 'chat' && !agrees) || (feePaise > 0 && !isOn(way))} label="Book appointment" onPress={() => void book()} />
       </Footer>
     </>
   )

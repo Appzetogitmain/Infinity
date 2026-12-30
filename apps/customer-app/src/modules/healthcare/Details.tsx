@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { doctorSchema, isOnline, modeNames, offerKindNames, offerModeOf, offerSchema, placePageSchema, reviewSchema, slotListSchema, specialtyNames } from '@shared/contracts/healthcare'
+import { doctorSchema, isCall, isOnline, modeNames, offerKindNames, offerModeOf, offerSchema, placePageSchema, reviewSchema, slotListSchema, specialtyNames } from '@shared/contracts/healthcare'
 import type { OnlineMode, PlaceDto } from '@shared/contracts/healthcare'
 import { z } from 'zod'
 import { api } from '../../api'
@@ -78,7 +78,7 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
   const { data: doctor, error, reload } = useLoad(useCallback(() => api(`/healthcare/doctors/${id}`, doctorSchema), [id]))
   if (!doctor) return <><Header onBack={back} title="Doctor" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
 
-  const modes = ['clinic', ...(features.onlineConsultation ? doctor.onlineModes : [])] as const
+  const modes = ['clinic', ...doctor.onlineModes.filter((one) => (isCall(one) ? features.onlineConsultation : features.chat))] as const
   const mode = chosen ?? (startOnline ? modes.find(isOnline) : undefined) ?? 'clinic'
   const fee = isOnline(mode) ? doctor.onlineFeePaise : doctor.feePaise
   return (

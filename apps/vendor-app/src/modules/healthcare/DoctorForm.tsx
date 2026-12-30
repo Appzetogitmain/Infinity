@@ -83,7 +83,7 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
       {online.length > 0 && (
         <>
           <Input error={errors.onlineFeePaise} keyboardType="decimal-pad" label="Fee online (₹)" maxLength={9} onChangeText={setOnlineFee} value={onlineFee} />
-          <Text size="caption" tone="muted">Patients pay online first. Join the call in this app. If nobody joins from your side, the patient gets the money back.</Text>
+          <Text size="caption" tone="muted">Patients pay online first. Join the call or answer in the chat in this app. If nobody joins from your side, the patient gets the money back.</Text>
         </>
       )}
       <Photos label="Photo (optional)" list={photo} max={1} onChange={setPhoto} />

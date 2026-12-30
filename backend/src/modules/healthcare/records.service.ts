@@ -31,8 +31,8 @@ export const whileRecordsAreOn: RequestHandler = async (_req, _res, next) => {
   next()
 }
 
-function secret() {
-  if (!env.ENCRYPTION_KEY) throw new ApiError(503, 'Records cannot be kept safely now.', 'NO_ENCRYPTION_KEY')
+export function secret() {
+  if (!env.ENCRYPTION_KEY) throw new ApiError(503, 'Medical data cannot be kept safely now.', 'NO_ENCRYPTION_KEY')
   return env.ENCRYPTION_KEY
 }
 /** Beside the public photos, not among them: nothing in here has an address. */

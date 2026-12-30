@@ -18,6 +18,8 @@ export type Route =
   | { name: 'appointment'; id: string; problem?: string | undefined }
   | { name: 'appointments' }
   | { name: 'call'; appointment: AppointmentDto }
+  | { name: 'chat'; appointment: AppointmentDto }
+  | { name: 'ambulances' }
   /** With an appointment: to share records with its clinic. */
   | { name: 'records'; appointment?: AppointmentDto }
 

@@ -41,6 +41,7 @@
 
 ## Log
 
+- 2026-12-30, rituRajsinghchouhan: Healthcare: 2 new tables and one column in its own tables (`20270111090000_healthcare_chat_ambulances`), not run on any database. `HEALTHCARE_RECORDS_ENABLED` now also switches the chat consultation. New shared page `shared/mobile-ui/ChatRoom.tsx`.
 - 2026-12-29, rituRajsinghchouhan: Healthcare: 4 new tables and some columns in its own tables (`20270110090000_healthcare_online_home_checkup_records`), not run on any database. New package `agora-token`. New keys in `app_settings`: `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `HEALTHCARE_RECORDS_ENABLED`. New `shared/mobile-ui/CallRoom.tsx`, which needs `react-native-agora` in the app that uses it.
 - 2026-12-29, rituRajsinghchouhan: Healthcare: new `healthcare.prisma` with 5 tables, one relation line on `Order` (`health`) and the job `healthcare.sweep`. The migration `20270109090000_healthcare` only adds, and has not run on any database. Nothing in `src/core` changed. Needs the head's review.
 - 2026-12-29, shubhamjamliya: one captain wallet for every job, with a cash limit and a smallest withdrawal that an admin sets. Run the migration `20270107090000_captain_wallet` with the next deploy.

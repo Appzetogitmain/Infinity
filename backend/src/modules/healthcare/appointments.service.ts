@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import type { DayExceptions, WeekHours } from '@contracts/booking'
-import { isOnline, type AppointmentDto, type AppointmentMode, type Book, type HealthcareState, type PartnerStep, type ReviewInput, type SlotListDto } from '@contracts/healthcare'
+import { isOnline, onlineModes, type AppointmentDto, type AppointmentMode, type Book, type HealthcareState, type PartnerStep, type ReviewInput, type SlotListDto } from '@contracts/healthcare'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
@@ -13,7 +13,7 @@ import { assertPaymentChoice } from '@/core/settings/payment-modes'
 import type { HealthPlace, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { anyAppointment, find, get, ofCustomer, ofPlace, parts, type AppointmentRow } from './appointments.view'
-import { agoraKeys } from './features'
+import { onlineModesNow } from './features'
 import { flowFrom, healthcareFlow as flow } from './healthcare.flow'
 import { loadOffer } from './offers.service'
 import { publicDoctor, publicPlace } from './places.service'
@@ -115,11 +115,11 @@ async function whatIsBooked(input: Book) {
     return { place: offer.place, pricePaise: offer.pricePaise, ids: { offerId: offer.id }, times: (date: string) => offerTimes(offer, date) }
   }
   const doctor = await loadDoctor(input.doctorId)
-  const online = isOnline(input.mode)
-  if (online) {
+  if (isOnline(input.mode)) {
     if (!doctor.onlineModes.includes(input.mode)) throw refuse('This doctor does not offer this kind of consultation.')
-    if (!(await agoraKeys())) throw refuse('Online consultation is not available now.', 'CALLS_UNAVAILABLE')
+    if (!(await onlineModesNow()).includes(input.mode)) throw refuse('This kind of consultation is not available now.', 'CALLS_UNAVAILABLE')
   }
+  const online = isOnline(input.mode)
   const pricePaise = online ? doctor.onlineFeePaise : doctor.feePaise
   // Nobody can collect money in a call.
   if (online && pricePaise > 0 && input.payBy !== 'online') throw ApiError.validation({ payBy: 'Please pay online for this consultation.' })
@@ -154,6 +154,7 @@ export async function book(customerId: string, input: Book, idempotencyKey: stri
         data: {
           orderId: id, number: newNumber(), placeId: place.id, ...ids, mode: input.mode, startAt, endAt, payBy: input.payBy, answerBy,
           ...(input.mode === 'home' ? { address: input.address } : {}),
+          ...(input.mode === 'chat' ? { chatConsentAt: new Date() } : {}),
           patientName: input.patient.name, patientAge: input.patient.age, patientPhone: input.patient.phone,
           commissionBps: settings.commissionBps, freeCancelHours: settings.freeCancelHours, lateFeeBps: settings.lateFeeBps,
         },
@@ -293,7 +294,7 @@ export async function partnerStep(ownerId: string, placeId: string, orderId: str
     void closeClinicCard(orderId)
     void tellCustomer(orderId)
   } else if (step.to === 'arrived') {
-    if (online) throw refuse('An online consultation starts when both sides are in the call.')
+    if (online) throw refuse('An online consultation starts when both sides have joined.')
     if (dateOf(row.startAt) !== dateOf(new Date())) throw refuse('A patient can arrive on the day of the appointment.')
     await changeOrderStatus({ module, flow, id: orderId, to: 'arrived', actorId: ownerId })
   } else if (step.to === 'completed') {
@@ -301,8 +302,8 @@ export async function partnerStep(ownerId: string, placeId: string, orderId: str
   } else if (step.to === 'no_show') {
     if (row.startAt > new Date()) throw refuse('The appointment has not started yet.')
     // Otherwise a clinic that never joined could keep the late fee.
-    if (online && !row.clinicJoinedAt) throw refuse('Please join the call first and wait for the patient.')
-    if (online && row.customerJoinedAt) throw refuse('The patient was in the call. Please cancel it instead, or join again.')
+    if (online && !row.clinicJoinedAt) throw refuse('Please join first and wait for the patient.')
+    if (online && row.customerJoinedAt) throw refuse('The patient was there. Please cancel it instead, or join again.')
     await end(orderId, { to: 'no_show', actorId: ownerId, reason: 'The patient did not come.' })
   } else {
     await end(orderId, { to: step.to, actorId: ownerId, reason: step.reason })
@@ -337,9 +338,9 @@ export async function sweepAppointments() {
     else if (paidPaise > 0) await settlePaid(orderId)
     else await end(orderId, { to: 'expired', reason: 'The appointment was not paid in time.' }).catch(ignoreConflict)
   }
-  // The clinic never came to the call: the customer gets everything back without asking for it.
+  // The clinic never came to the call or chat: the customer gets everything back without asking for it.
   const missed = await db.healthAppointment.findMany({
-    where: { mode: { in: ['video', 'audio'] }, clinicJoinedAt: null, endAt: { lte: new Date() }, order: { status: 'confirmed' } }, orderBy: { endAt: 'asc' }, take: 200,
+    where: { mode: { in: [...onlineModes] }, clinicJoinedAt: null, endAt: { lte: new Date() }, order: { status: 'confirmed' } }, orderBy: { endAt: 'asc' }, take: 200,
   })
   for (const { orderId, startAt, endAt } of missed) {
     if (callWindow({ startAt, endAt }).until <= new Date()) await end(orderId, { to: 'cancelled', reason: 'The doctor did not join the consultation.' }).catch(ignoreConflict)

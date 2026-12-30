@@ -1,4 +1,5 @@
-import type { Features } from '@contracts/healthcare'
+import { callModes, type Features, type OnlineMode } from '@contracts/healthcare'
+import { env } from '@/config/env'
 import { getAppSetting } from '@/core/settings/app-settings'
 
 /** The keys of Agora, from the developer panel. Undefined: no online consultations. */
@@ -10,7 +11,16 @@ export async function agoraKeys() {
 /** Off unless somebody switched it on in the developer panel, after the compliance is signed off. */
 export const recordsAreOn = async () => (await getAppSetting('HEALTHCARE_RECORDS_ENABLED'))?.toLowerCase() === 'true'
 
+/** The messages of a chat are medical data too, so they need the same sign-off, and the key that encrypts them. */
+export const chatIsOn = async () => Boolean(env.ENCRYPTION_KEY) && (await recordsAreOn())
+
+/** The kinds of online consultation that can be booked now. */
+export async function onlineModesNow(): Promise<OnlineMode[]> {
+  const [keys, chat] = await Promise.all([agoraKeys(), chatIsOn()])
+  return [...(keys ? callModes : []), ...(chat ? (['chat'] as const) : [])]
+}
+
 export async function getFeatures(): Promise<Features> {
-  const [keys, records] = await Promise.all([agoraKeys(), recordsAreOn()])
-  return { onlineConsultation: keys !== undefined, records }
+  const [keys, records, chat] = await Promise.all([agoraKeys(), recordsAreOn(), chatIsOn()])
+  return { onlineConsultation: keys !== undefined, records, chat }
 }

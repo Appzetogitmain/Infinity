@@ -4,7 +4,7 @@ Owner: Dev 4 · Folder: `healthcare` · [Spec](../../modules/M06-healthcare.md)
 
 **Status:** In progress
 
-Written: doctors, clinics and appointments, online consultation, care at home, check-up packages and medical records. **None of it has ever run against a database**: type check, lint, unit tests and app bundles pass, the integration tests have not run yet, and no screen was opened. No call was ever made.
+Code for all 15 features of the spec is written: doctors, clinics and appointments, online consultation by video, audio and chat, care at home, check-up packages, medical records and ambulances. The specialties cover dental, eye, women, children, elderly, mental wellness and physiotherapy at a clinic. **None of it has ever run against a database**: type check, lint, unit tests and app bundles pass, the integration tests have not run yet, and no screen was opened. No call was ever made.
 
 ## Done
 
@@ -14,10 +14,12 @@ Written: doctors, clinics and appointments, online consultation, care at home, c
 
 - API (`backend/src/modules/healthcare`): clinics and hospitals, doctors, free times, appointments, payment online, from the wallet or at the clinic, refunds, feedback, settings. Every kind of appointment (`mode`) uses the same flow, payment and refund: requested, confirmed, arrived, completed, with rejected, cancelled, expired and did not come
 - **Online consultation** (`calls.service.ts`, `shared/mobile-ui/CallRoom.tsx`): video or audio with Agora, paid online first. It can be joined from 10 minutes before the start to 15 minutes after the end, and counts as arrived when both sides joined. If the clinic never joins, the customer gets everything back by itself. Hidden until the Agora keys are in the developer panel. Nothing is recorded. See [decision 0006](../../decisions/0006-healthcare-calls-and-records.md)
+- **Chat consultation** (`chat.service.ts`, `shared/mobile-ui/ChatRoom.tsx`): the customer agrees while booking that the messages are kept. They are encrypted, and only the two sides read them, the clinic until 7 days after. Writing is possible from 10 minutes before the start to 15 minutes after the end, and the first message of a side counts as joining. It has the same switch as the medical records, so it is off too
+- **Ambulances** (`ambulances.service.ts`): clinics and hospitals add theirs, and an admin checks the number. Customers see those nearby and call them; the app books nothing, so nobody waits for an answer in the app. 112 and 108 are always above the list
 - **Care at home and check-ups** (`offers.service.ts`): nurse, attendant, patient care, physiotherapy and packages of tests, offered by a clinic and checked by an admin. A visit at home has a largest distance, keeps the way to the next patient free, and a clinic can serve several patients at once
 - **Medical records** (`records.service.ts`): switched off, and every route is "not found", until `HEALTHCARE_RECORDS_ENABLED` is on in the developer panel. **Do not switch it on before the compliance sign-off.** The file and its name are encrypted, the customer agrees before each upload, shares a record with the clinic of one appointment until 7 days after it, sees who opened it, and can delete it. Admins cannot open records
 - An admin approves the clinic, each doctor's registration number **and** each service. A change of what was checked hides it until it is checked again
-- Customer app, Vendor app and admin pages (Dashboard, Appointments, Doctors, Home Care and Check-ups, Clinics and Hospitals, Settings)
+- Customer app, Vendor app and admin pages (Dashboard, Appointments, Doctors, Home Care and Check-ups, Ambulances, Clinics and Hospitals, Settings)
 - **Hidden from customers**: the card opens only in a development build (`built` in `apps/customer-app/App.tsx`), until the compliance is signed off. The Vendor app opens it for approved partners
 - 112 and 108 on the first page, and on the offline page of the whole Customer app, which covers every module without internet
 - For an appointment only the name, age and phone of the patient are kept, and the address for care at home. No symptoms. Push messages name nobody, and every look of an admin at the appointments is in the audit log
@@ -33,6 +35,7 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Log
 
+- 2026-12-30, rituRajsinghchouhan: chat consultation (switched off with the medical records) and ambulances. New migration `20270111090000_healthcare_chat_ambulances`, not applied to any database. Run `npx prisma generate`.
 - 2026-12-29, rituRajsinghchouhan: online consultation (Agora), care at home, check-up packages and medical records (switched off). New migration `20270110090000_healthcare_online_home_checkup_records`, not applied to any database. Run `npm install` in `backend` and both apps, `npx prisma generate`, and build the apps again.
 - 2026-12-29, rituRajsinghchouhan: wrote the first release: API, Customer app, Vendor app and admin pages. New migration `20270109090000_healthcare`, not applied to any database. Run `npx prisma generate` after pulling.
 - 2026-12-29, rituRajsinghchouhan: scope of the first release agreed and the open questions updated. Work is on `feature/M06-healthcare`.

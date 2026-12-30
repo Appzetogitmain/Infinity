@@ -14,12 +14,15 @@ const labels: Record<PartnerStep['to'], string> = {
 const payments = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']] as const
 
 /** One appointment with its next steps. `ask` opens a sheet, which belongs to the page and not to the card. */
-export function AppointmentCard({ one, now, busy, hasRecords, onCall, onStep, onAsk }: {
+export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, onStep, onAsk }: {
   one: AppointmentDto
   now: number
   busy: boolean
   /** The server keeps medical records, so patients may have shared some. */
   hasRecords: boolean
+  /** The server has chat consultations switched on. */
+  hasChat: boolean
+  /** Opens the call or the chat. */
   onCall: (one: AppointmentDto) => void
   onStep: (one: AppointmentDto, step: PartnerStep) => void
   onAsk: (one: AppointmentDto, to: Asked['to']) => void
@@ -51,8 +54,9 @@ export function AppointmentCard({ one, now, busy, hasRecords, onCall, onStep, on
       <Text tone="muted">{rupees(one.feePaise)} · {one.duePaise > 0 ? `${rupees(one.duePaise)} to collect` : one.paidPaise > 0 ? 'Paid' : 'Nothing to pay'}</Text>
       {one.reason ? <Text tone="muted">{one.reason}</Text> : null}
       {isOnline(one.mode) && one.call ? (
-        canJoin(one.call, now) ? <Button label="Join the call" onPress={() => onCall(one)} /> : <Text tone="muted">You can join the call 10 minutes before the start.</Text>
+        canJoin(one.call, now) ? <Button label={one.mode === 'chat' ? 'Open the chat' : 'Join the call'} onPress={() => onCall(one)} /> : <Text tone="muted">You can join 10 minutes before the start.</Text>
       ) : null}
+      {hasChat && one.mode === 'chat' && one.status === 'completed' ? <Link label="Read the chat" onPress={() => onCall(one)} /> : null}
       {hasRecords && ['requested', 'confirmed', 'arrived', 'completed'].includes(one.status) ? <SharedRecords one={one} /> : null}
       {stepsFor(one, now).map((to, i) => (
         <Button busy={busy} key={to} label={to === 'arrived' && one.mode === 'home' ? 'Visit has started' : labels[to]} onPress={() => press(to)} tone={to === 'declined' || to === 'cancelled' ? 'danger' : i ? 'soft' : 'primary'} />

@@ -54,7 +54,7 @@ export function AppointmentPage({ id, isInFront, problem = '' }: { id: string; i
   if (!data) return <><Header onBack={back} title="Appointment" />{loadError ? <Failed error={loadError} onRetry={() => void reload()} /> : <Loading />}</>
 
   const { address, doctor, mode, offer, patient, place, status } = data
-  const joining = callNote(data.call, now, today)
+  const joining = callNote(data.call, now, today, mode === 'chat')
   const note = cancelNote(data, rupees)
   const mustPay = status === 'awaiting_payment'
   const pay = (way: () => Promise<unknown>) => void run(way).then(reload)
@@ -82,9 +82,10 @@ export function AppointmentPage({ id, isInFront, problem = '' }: { id: string; i
         {joining && (
           <View style={box.card}>
             <Words>{joining.note}</Words>
-            <Button disabled={!joining.canJoin} label={mode === 'video' ? 'Join the video call' : 'Join the call'} onPress={() => open({ appointment: data, name: 'call' })} />
+            <Button disabled={!joining.canJoin} label={mode === 'chat' ? 'Open the chat' : mode === 'video' ? 'Join the video call' : 'Join the call'} onPress={() => open({ appointment: data, name: mode === 'chat' ? 'chat' : 'call' })} />
           </View>
         )}
+        {features.chat && mode === 'chat' && !joining && status === 'completed' && <Button label="Read the chat" onPress={() => open({ appointment: data, name: 'chat' })} tone="plain" />}
         {offer && offer.preparation !== '' && isOpen(status) && (
           <View style={box.card}>
             <Words style={text.strong}>Before you come</Words>

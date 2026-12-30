@@ -55,28 +55,29 @@ Known problem:
 Before it goes live:
 
 - [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
-- [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
+- [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, `ChatRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
 - [ ] The PM confirms the scope, the ways to pay and the refund rules
 - [ ] Push, and read the result of `tests/healthcare.int.test.ts` on GitHub. It has never run
-- [ ] The server team applies both Healthcare migrations to `infinity_dev` after a backup
+- [ ] The server team applies the three Healthcare migrations to `infinity_dev` after a backup
 - [ ] Open an Agora account and save its App ID and certificate in the developer panel. Agora is paid by the minute
 - [ ] Name Agora, the camera, the microphone and medical records in the privacy policy and in the data safety form of Google Play
 
 Not tested:
 
-- [ ] Everything on phones: booking, a video and an audio call, a visit at home, a check-up, records
+- [ ] Everything on phones: booking, a video and an audio call, a chat, an ambulance call, a visit at home, a check-up, records
 - [ ] Whether the screen stays on during a call
 - [ ] Taking a photo in the profile, Laundry, Pet Care and the Vendor sign-up, because the camera now asks for permission
 - [ ] An iOS build
 
 Not built:
 
-- [ ] Chat consultation. Its messages would be medical data
+- [ ] A push for each new chat message. Now only the first message of the clinic sends one, and an open chat asks every 4 seconds
+- [ ] Deleting a chat. Compliance first decides how long the messages are kept
 - [ ] Prescriptions written by the doctor in the app
 - [ ] PDF records from the phone: the server takes them, the Customer app can only send photos
 - [ ] Care for several days or weeks in one booking. Now each visit is booked by itself
 - [ ] Taking the samples of a check-up at home, and sending the result in the app
-- [ ] Ambulance coordination. The app shows 112 and 108
+- [ ] Ambulances with a landline number: only 10-digit mobile numbers are taken
 - [ ] Change the opening hours of an approved clinic in the Vendor app: the API can, the app has no page
 - [ ] Move an appointment to another time. Now: cancel and book again
 - [ ] A doctor who works at two clinics is two entries, so both can be booked at the same time

@@ -1,16 +1,18 @@
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
-import { appointmentSchema, balanceSchema, featuresSchema, offerKindNames, ownedDoctorSchema, ownedOfferSchema, ownedPlaceSchema, specialtyNames } from '@shared/contracts/healthcare'
-import type { AppointmentDto, OwnedDoctorDto, OwnedOfferDto, OwnedPlaceDto } from '@shared/contracts/healthcare'
-import { CalendarDays, HeartPulse, House, Menu, Stethoscope } from 'lucide-react-native'
+import { ambulanceKindNames, appointmentSchema, balanceSchema, featuresSchema, offerKindNames, ownedAmbulanceSchema, ownedDoctorSchema, ownedOfferSchema, ownedPlaceSchema, specialtyNames } from '@shared/contracts/healthcare'
+import type { AppointmentDto, OwnedAmbulanceDto, OwnedDoctorDto, OwnedOfferDto, OwnedPlaceDto } from '@shared/contracts/healthcare'
+import { Ambulance, CalendarDays, HeartPulse, House, Menu, Stethoscope } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import type { PartnerModuleProps } from '../../partners'
 import { Box, Button, Card, Choices, Empty, Failed, Fill, Loading, Page, Row, SkinProvider, Strong, Tabs, Tag, Text, Thumb, Toasts, useNow } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { useRing } from '../../useRing'
+import { AmbulanceForm } from './AmbulanceForm'
 import { AppointmentCard, StepSheet, useSteps } from './Appointment'
 import { CallPage } from './Call'
+import { ChatPage } from './Chat'
 import { DoctorForm } from './DoctorForm'
 import { addDays, dateOf, rupees, showDay } from './model'
 import { skin, ToggleRow, useAct, useBack } from './parts'
@@ -83,9 +85,11 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   const closeDoctor = useCallback(() => setDoctorForm(undefined), [])
   const [offerForm, setOfferForm] = useState<{ offer?: OwnedOfferDto }>()
   const closeOffer = useCallback(() => setOfferForm(undefined), [])
+  const [ambulanceForm, setAmbulanceForm] = useState<{ ambulance?: OwnedAmbulanceDto }>()
+  const closeAmbulance = useCallback(() => setAmbulanceForm(undefined), [])
   const [calling, setCalling] = useState<AppointmentDto>()
   const leaveCall = useCallback(() => setCalling(undefined), [])
-  useBack(calling ? leaveCall : doctorForm ? closeDoctor : offerForm ? closeOffer : undefined)
+  useBack(calling ? leaveCall : doctorForm ? closeDoctor : offerForm ? closeOffer : ambulanceForm ? closeAmbulance : undefined)
   const features = useLoad(fetchFeatures, 0, 'healthcare-features').data
   const { act, busy: saving } = useAct()
   const isApproved = place.status === 'approved'
@@ -94,6 +98,7 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
 
   const doctors = useLoad(useCallback(() => api(`${base}/doctors`, z.array(ownedDoctorSchema)), [base]), 60_000)
   const offers = useLoad(useCallback(() => api(`${base}/offers`, z.array(ownedOfferSchema)), [base]), 60_000)
+  const ambulances = useLoad(useCallback(() => api(`${base}/ambulances`, z.array(ownedAmbulanceSchema)), [base]), 60_000)
   const day = useLoad(useCallback(() => api(`${base}/appointments?date=${date}&limit=200`, appointmentList), [base, date]), 20_000)
   // For all clinics of the owner, so none is missed while another one is open.
   const incoming = useLoad(places.some(({ status }) => status === 'approved') ? fetchIncoming : nothing, 5000)
@@ -105,9 +110,15 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   // Never over the voice of a patient.
   useRing(isRinging && !calling, RING)
 
-  const refresh = () => Promise.all([reload(), doctors.reload(), offers.reload(), day.reload(), incoming.reload(), balance.reload()])
+  const refresh = () => Promise.all([reload(), doctors.reload(), offers.reload(), ambulances.reload(), day.reload(), incoming.reload(), balance.reload()])
   const steps = useSteps(refresh)
-  if (calling) return <CallPage one={calling} onLeave={() => { leaveCall(); void refresh() }} />
+  if (calling) {
+    const Room = calling.mode === 'chat' ? ChatPage : CallPage
+    return <Room one={calling} onLeave={() => { leaveCall(); void refresh() }} />
+  }
+  if (ambulanceForm) {
+    return <AmbulanceForm ambulance={ambulanceForm.ambulance} onBack={closeAmbulance} onDone={async () => { await ambulances.reload(); closeAmbulance() }} phone={place.phone} placeId={place.id} />
+  }
   if (offerForm) {
     return <OfferForm offer={offerForm.offer} onBack={closeOffer} onDone={async () => { await offers.reload(); closeOffer() }} placeId={place.id} />
   }
@@ -116,7 +127,7 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   }
 
   const update = (body: object) => void act(async () => { await api(base, ownedPlaceSchema, { body, method: 'PATCH' }); await reload() }, 'Saved.')
-  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={setCalling} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
+  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasChat={features?.chat ?? false} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={setCalling} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
   const live = ['confirmed', 'arrived']
   const shown = day.isLoading ? undefined : day.data?.filter(({ status }) => tab === 'calendar' || live.includes(status))
   return (
@@ -185,6 +196,21 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
                   <Text size="caption" tone="muted">{rupees(offer.pricePaise)} · {offer.minutes} min{offer.isActive ? '' : ' · Switched off'}</Text>
                 </Fill>
                 <Tag label={approvalWords[offer.status][0]} tone={approvalWords[offer.status][1]} />
+              </Row>
+            </Box>
+          ))}
+          <Text tone="muted">Ambulances. Patients nearby see the number and call it themselves.</Text>
+          <Button label="Add an ambulance" onPress={() => setAmbulanceForm({})} tone="soft" />
+          {!ambulances.data ? ambulances.error ? <Failed error={ambulances.error} onRetry={() => void ambulances.reload()} /> : <Loading />
+          : ambulances.data.length === 0 ? <Empty icon={Ambulance}>No ambulances yet.</Empty>
+          : ambulances.data.map((ambulance) => (
+            <Box key={ambulance.id} onPress={() => setAmbulanceForm({ ambulance })}>
+              <Row>
+                <Fill>
+                  <Strong>{ambulanceKindNames[ambulance.kind]}</Strong>
+                  <Text size="caption" tone="muted">{ambulance.registrationNumber} · {ambulance.phone}{ambulance.isActive ? '' : ' · Switched off'}</Text>
+                </Fill>
+                <Tag label={approvalWords[ambulance.status][0]} tone={approvalWords[ambulance.status][1]} />
               </Row>
             </Box>
           ))}

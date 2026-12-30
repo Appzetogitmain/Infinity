@@ -17,3 +17,12 @@ Date: 2026-12-29. Status: proposed, needs the head's approval and the compliance
 - The viewer of a phone cannot sign in, so opening a record gives a link that works for two minutes. Whoever gets the link in that time can open the file.
 - Admins have no way to open a record. Every opening is in a log that the customer can read.
 - Backups of the server keep a deleted record until they are deleted themselves. Say so in the privacy policy.
+
+**Chat: our own server, switched off with the records (2026-12-30)**
+
+- The text of each message is encrypted with `ENCRYPTION_KEY`. The customer agrees while booking that we keep it. Admins have no way to read it.
+- The apps ask for new messages every 4 seconds. A socket was not needed for one conversation at a time.
+
+**Ambulances: a phone number, no booking (2026-12-30)**
+
+- Emergency care must not depend on the app, so a customer calls the ambulance directly. An admin checks each number, and again when it changes.

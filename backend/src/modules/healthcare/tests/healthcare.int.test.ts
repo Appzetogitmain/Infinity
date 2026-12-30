@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { weekdays } from '@contracts/booking'
-import { appointmentSchema, callSchema, doctorSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
+import { ambulanceSchema, appointmentSchema, callSchema, chatSchema, doctorSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -271,6 +271,62 @@ describe('Online consultation', () => {
     await sweepAppointments()
     expect(await statusOf(id)).toBe('cancelled')
     expect(await balanceOf(patient.id)).toBe(30_000)
+  })
+})
+
+describe('Chat consultation', () => {
+  afterAll(() => saveAppSettings({ HEALTHCARE_RECORDS_ENABLED: '' }, adminId))
+
+  it('needs the switch and consent, is encrypted, and only the two sides read it', async () => {
+    await call('put', `/healthcare/partner/places/${placeId}/doctors/${doctorId}`, owner.auth, { ...doctor, onlineModes: ['chat'], onlineFeePaise: 0 }).expect(200)
+    const patient = await login('customer')
+    const chat = { mode: 'chat', payBy: 'clinic', expectedFeePaise: 0, consent: 'yes' }
+    const [first] = await freeTimes()
+    await book(patient.auth, first!, chat).expect(409)
+    await saveAppSettings({ HEALTHCARE_RECORDS_ENABLED: 'true' }, adminId)
+    await book(patient.auth, first!, { ...chat, consent: 'no' }).expect(422)
+    const id = (await book(patient.auth, first!, chat).expect(201)).body.data.id as string
+    await step(id, { to: 'confirmed' }).expect(200)
+
+    const mine = `/healthcare/appointments/${id}/messages`
+    const theirs = `/healthcare/partner/places/${placeId}/appointments/${id}/messages`
+    const message = { id: randomUUID(), text: 'A private question' }
+    await call('post', mine, patient.auth, message).expect(409)
+    await db.healthAppointment.update({ where: { orderId: id }, data: { startAt: new Date(), endAt: new Date(Date.now() + 1_800_000) } })
+    await call('post', mine, patient.auth, message).expect(201)
+    const again = chatSchema.parse((await call('post', mine, patient.auth, message).expect(201)).body.data)
+    expect(again.messages).toHaveLength(1)
+    expect((await db.healthMessage.findUniqueOrThrow({ where: { id: message.id } })).text).not.toContain('private')
+    await call('get', mine, customer.auth).expect(404)
+    await call('get', theirs, (await login('partner')).auth).expect(404)
+    expect(await statusOf(id)).toBe('confirmed')
+
+    const answer = chatSchema.parse((await call('post', theirs, owner.auth, { id: randomUUID(), text: 'Hello' }).expect(201)).body.data)
+    expect(answer.messages.map(({ isMine, text }) => [isMine, text])).toEqual([[false, message.text], [true, 'Hello']])
+    expect(await statusOf(id)).toBe('arrived')
+    await step(id, { to: 'completed' }).expect(200)
+    await call('post', mine, patient.auth, { id: randomUUID(), text: 'Late' }).expect(409)
+    expect((await call('get', mine, patient.auth).expect(200)).body.data).toMatchObject({ canWrite: false })
+  })
+})
+
+describe('Ambulances', () => {
+  const ambulance = { kind: 'basic', phone: '9000000003', registrationNumber: 'MP09 AB 1234', isDayAndNight: true, radiusKm: 10 }
+  const near = async (latitude: number) =>
+    ambulanceSchema.array().parse((await call('get', `/healthcare/ambulances?latitude=${latitude}&longitude=75.86`).expect(200)).body.data).map(({ id }) => id)
+
+  it('shows a number only after an admin checked it, and only nearby', async () => {
+    const path = `/healthcare/partner/places/${placeId}/ambulances`
+    const id = (await call('post', path, owner.auth, ambulance).expect(201)).body.data.id as string
+    expect(await near(22.73)).not.toContain(id)
+    await call('post', `/healthcare/admin/ambulances/${id}/decision`, owner.auth, { decision: 'approve' }).expect(401)
+    await call('post', `/healthcare/admin/ambulances/${id}/decision`, admin, { decision: 'approve' }).expect(200)
+    expect(await near(22.73)).toContain(id)
+    expect(await near(22.9)).not.toContain(id)
+    await call('put', `${path}/${id}`, owner.auth, { ...ambulance, fareNote: 'Free' }).expect(200)
+    expect(await near(22.73)).toContain(id)
+    await call('put', `${path}/${id}`, owner.auth, { ...ambulance, phone: '9000000004' }).expect(200)
+    expect(await near(22.73)).not.toContain(id)
   })
 })
 

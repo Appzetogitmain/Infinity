@@ -33,6 +33,7 @@ model HealthPlace {
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   doctors            HealthDoctor[]
   offers             HealthOffer[]
+  ambulances         HealthAmbulance[]
   appointments       HealthAppointment[]
 
   @@index([ownerId])
@@ -54,7 +55,7 @@ model HealthDoctor {
   languages          String[]            @default([])
   about              String              @default("")
   feePaise           Int                 @map("fee_paise")
-  /// "video" and "audio". Empty: no online consultations.
+  /// "video", "audio" and "chat". Empty: no online consultations.
   onlineModes        String[]            @default([]) @map("online_modes")
   onlineFeePaise     Int                 @default(0) @map("online_fee_paise")
   minutes            Int
@@ -117,7 +118,7 @@ model HealthAppointment {
   number           String              @unique
   placeId          String              @map("place_id") @db.Uuid
   place            HealthPlace         @relation(fields: [placeId], references: [id], onDelete: Restrict)
-  /// "clinic", "video", "audio", "home" or "checkup".
+  /// "clinic", "video", "audio", "chat", "home" or "checkup".
   mode             String              @default("clinic")
   /// Either the doctor or the offer is filled in.
   doctorId         String?             @map("doctor_id") @db.Uuid
@@ -126,7 +127,9 @@ model HealthAppointment {
   offer            HealthOffer?        @relation(fields: [offerId], references: [id], onDelete: Restrict)
   /// Where somebody comes, for care at home. Checked against addressSchema.
   address          Json?
-  /// When each side first joined the call of an online consultation.
+  /// When the customer agreed that we keep the messages of a chat consultation.
+  chatConsentAt    DateTime?           @map("chat_consent_at") @db.Timestamptz(3)
+  /// When each side first joined the call, or wrote in the chat, of an online consultation.
   clinicJoinedAt   DateTime?           @map("clinic_joined_at") @db.Timestamptz(3)
   customerJoinedAt DateTime?           @map("customer_joined_at") @db.Timestamptz(3)
   patientName      String              @map("patient_name")
@@ -153,6 +156,7 @@ model HealthAppointment {
   updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   review           HealthReview?
   shares           HealthRecordShare[]
+  messages         HealthMessage[]
 
   @@index([placeId, startAt])
   @@index([doctorId, startAt])
@@ -223,6 +227,43 @@ model HealthRecordLog {
 
   @@index([recordId, createdAt])
   @@map("health_record_logs")
+}
+
+/// One message of a chat consultation. The text is encrypted.
+model HealthMessage {
+  id            String            @id @db.Uuid
+  appointmentId String            @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  /// "customer" or "clinic".
+  side          String
+  text          String
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([appointmentId, createdAt])
+  @@map("health_messages")
+}
+
+/// An ambulance of a clinic or hospital. Customers only see its phone number: nothing is booked in the app.
+model HealthAmbulance {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  placeId            String      @map("place_id") @db.Uuid
+  place              HealthPlace @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  kind               String
+  phone              String
+  registrationNumber String      @map("registration_number")
+  isDayAndNight      Boolean     @map("is_day_and_night")
+  radiusKm           Int         @map("radius_km")
+  fareNote           String      @default("") @map("fare_note")
+  isActive           Boolean     @default(true) @map("is_active")
+  /// Hidden until an admin has checked it.
+  status             String      @default("pending")
+  rejectionReason    String      @default("") @map("rejection_reason")
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([placeId])
+  @@index([status])
+  @@map("health_ambulances")
 }
 
 model HealthSetting {

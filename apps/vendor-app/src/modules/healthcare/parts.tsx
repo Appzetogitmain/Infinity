@@ -11,7 +11,8 @@ import { maskTime, weekdays } from './model'
 import type { HoursForm, Slot } from './model'
 
 /** The teal of Healthcare in the Customer app. */
-export const skin = makeSkin({ colors: { accent: '#027A6B', line: '#A9DDD5', primary: '#027A6B', soft: '#DDF3EF' } })
+export const accent = '#027A6B'
+export const skin = makeSkin({ colors: { accent, line: '#A9DDD5', primary: accent, soft: '#DDF3EF' } })
 
 /** The back button of the phone. */
 export function useBack(onBack: (() => void) | undefined) {

@@ -9,9 +9,11 @@ import { balanceOf } from '@/core/payments/wallet'
 import { uploadSingle } from '@/middleware/upload'
 import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
+import * as ambulances from './ambulances.service'
 import * as appointments from './appointments.service'
 import { anyAppointment, get, incoming, list, ofCustomer, ofPlace } from './appointments.view'
 import { joinCall } from './calls.service'
+import { readChat, sendMessage, whileChatIsOn } from './chat.service'
 import { getFeatures } from './features'
 import * as offers from './offers.service'
 import { savePhoto } from './photos'
@@ -53,6 +55,7 @@ const recordRoutes = Router()
 
 const customerRoutes = Router()
   .get('/features', send(() => getFeatures()))
+  .get('/ambulances', send((req) => ambulances.browseAmbulances(parse(c.nearSchema, req.query))))
   .get('/offers', send((req) => offers.browseOffers(parse(c.browseOffersSchema, req.query))))
   .get('/offers/:id', send((req) => offers.getOffer(id(req))))
   .get('/offers/:id/slots', send((req) => appointments.offerSlots(id(req), parse(c.slotsQuerySchema, req.query).date)))
@@ -70,6 +73,8 @@ const customerRoutes = Router()
   .get('/appointments/:id', send((req, res) => appointments.customerAppointment(me(res), id(req))))
   .post('/appointments/:id/cancel', send((req, res) => appointments.cancelAsCustomer(me(res), id(req), parse(c.cancelSchema, req.body ?? {}).reason)))
   .post('/appointments/:id/call', send((req, res) => joinCall(ofCustomer(me(res)), 'customer', id(req))))
+  .get('/appointments/:id/messages', whileChatIsOn, send((req, res) => readChat(ofCustomer(me(res)), 'customer', id(req))))
+  .post('/appointments/:id/messages', whileChatIsOn, send((req, res) => sendMessage(ofCustomer(me(res)), 'customer', id(req), parse(c.chatInputSchema, req.body)), 201))
   .post('/appointments/:id/review', send((req, res) => appointments.review(me(res), id(req), parse(c.reviewInputSchema, req.body)), 201))
 
 /* ---------- Clinic ---------- */
@@ -90,9 +95,14 @@ const placeRoutes = Router({ mergeParams: true })
   .get('/offers', send((req) => offers.listOffers(place(req))))
   .post('/offers', send((req) => offers.saveOffer(place(req), parse(c.offerInputSchema, req.body)), 201))
   .put('/offers/:id', send((req) => offers.saveOffer(place(req), parse(c.offerInputSchema, req.body), id(req))))
+  .get('/ambulances', send((req) => ambulances.listAmbulances(place(req))))
+  .post('/ambulances', send((req) => ambulances.saveAmbulance(place(req), parse(c.ambulanceInputSchema, req.body)), 201))
+  .put('/ambulances/:id', send((req) => ambulances.saveAmbulance(place(req), parse(c.ambulanceInputSchema, req.body), id(req))))
   .get('/appointments', send((req) => list(ofPlace(place(req)), parse(c.listAppointmentsSchema, req.query))))
   .get('/appointments/:id', send((req) => get(ofPlace(place(req)), id(req))))
   .post('/appointments/:id/call', send((req) => joinCall(ofPlace(place(req)), 'clinic', id(req))))
+  .get('/appointments/:id/messages', whileChatIsOn, send((req) => readChat(ofPlace(place(req)), 'clinic', id(req))))
+  .post('/appointments/:id/messages', whileChatIsOn, send((req) => sendMessage(ofPlace(place(req)), 'clinic', id(req), parse(c.chatInputSchema, req.body)), 201))
   .get('/appointments/:id/records', records.whileRecordsAreOn, send((req) => records.sharedRecords(place(req), id(req))))
   .post(
     '/appointments/:id/records/:recordId/link',
@@ -133,6 +143,8 @@ const adminRoutes = Router()
   .post('/doctors/:id/decision', send((req, res) => places.decideDoctor(id(req), staff(res), parse(decisionSchema, req.body))))
   .get('/offers', send((req) => offers.listAllOffers(statusOf(req))))
   .post('/offers/:id/decision', send((req, res) => offers.decideOffer(id(req), staff(res), parse(decisionSchema, req.body))))
+  .get('/ambulances', send((req) => ambulances.listAllAmbulances(statusOf(req))))
+  .post('/ambulances/:id/decision', send((req, res) => ambulances.decideAmbulance(id(req), staff(res), parse(decisionSchema, req.body))))
   // Who sees which doctor is medical data, so every look is in the audit log.
   .get(
     '/appointments',

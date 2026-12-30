@@ -8,9 +8,11 @@ import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack, usePages } from '../../kit/pages'
 import { Page } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
+import { AmbulancesPage } from './Ambulances'
 import { AppointmentPage, AppointmentsPage } from './Appointments'
 import { BookPage } from './Book'
 import { CallPage } from './Call'
+import { ChatPage } from './Chat'
 import { DoctorPage, OfferPage, PlacePage } from './Details'
 import { Home } from './Home'
 import { Loading, box } from './parts'
@@ -19,7 +21,7 @@ import { HealthcareContext, useHealthcare } from './store'
 import type { Route } from './store'
 
 const fetchFeatures = () => api('/healthcare/features', featuresSchema)
-const nothing = { onlineConsultation: false, records: false }
+const nothing = { chat: false, onlineConsultation: false, records: false }
 
 /** Healthcare & Medical (M06) for customers: doctors, online consultations, care at home, check-ups and records. */
 export function HealthcareModule({ user, onClose }: { user: User; onClose: () => void }) {
@@ -53,6 +55,10 @@ function showPage(page: Route, isInFront: boolean) {
       return <AddressPage isNew={page.name === 'newAddress'} />
     case 'call':
       return <CallPage appointment={page.appointment} />
+    case 'chat':
+      return <ChatPage appointment={page.appointment} />
+    case 'ambulances':
+      return <AmbulancesPage />
     case 'records':
       return <RecordsPage appointment={page.appointment} />
     case 'appointment':

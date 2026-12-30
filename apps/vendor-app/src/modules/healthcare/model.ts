@@ -32,7 +32,7 @@ export const toneOf = (status: HealthcareState) =>
   : status === 'requested' || status === 'awaiting_payment' ? ('warning' as const)
   : status === 'arrived' ? ('info' as const) : ('danger' as const)
 
-const online: readonly string[] = ['video', 'audio'] satisfies OnlineMode[]
+const online: readonly string[] = ['video', 'audio', 'chat'] satisfies OnlineMode[]
 export const canJoin = (call: AppointmentDto['call'], now: number) => call !== null && now >= Date.parse(call.from) && now < Date.parse(call.until)
 
 /** What the clinic can do with an appointment now, the usual step first. */
@@ -40,7 +40,7 @@ export function stepsFor({ status, startAt, mode, call }: Pick<AppointmentDto, '
   if (status === 'requested') return ['confirmed', 'declined']
   if (status === 'arrived') return ['completed', 'cancelled']
   if (status !== 'confirmed') return []
-  // It starts by itself when both are in the call. Only a clinic that waited there can say that nobody came.
+  // It starts by itself when both have joined. Only a clinic that waited there can say that nobody came.
   if (online.includes(mode)) return [...(call?.isClinicIn && Date.parse(startAt) <= now ? (['no_show'] as const) : []), 'cancelled']
   return [
     ...(dateOf(startAt) === dateOf(now) ? (['arrived'] as const) : []),

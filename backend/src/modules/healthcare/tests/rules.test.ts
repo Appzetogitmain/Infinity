@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { bookSchema, doctorInputSchema, healthcareSettingsSchema, offerInputSchema, recordInputSchema } from '@contracts/healthcare'
+import { ambulanceInputSchema, bookSchema, chatInputSchema, doctorInputSchema, healthcareSettingsSchema, offerInputSchema, recordInputSchema } from '@contracts/healthcare'
 import { startOfDate } from '@/core/booking/hours'
 import { defineOrderFlow } from '@/core/orders/order-flow'
 import { healthcareFlow } from '../healthcare.flow'
 import { photoEnding } from '../photos'
 import { typeOfBytes } from '../records.service'
-import { callWindow, doctorOpen, dueOf, freeStarts, freeUnitStarts, lateFee, needsNewCheck, settle } from '../rules'
+import { callWindow, canReadChat, canWriteChat, doctorOpen, dueOf, freeStarts, freeUnitStarts, lateFee, needsNewCheck, settle } from '../rules'
 
 const HOUR = 3_600_000
 /** A Monday. */
@@ -134,5 +134,37 @@ describe('checks', () => {
     expect(() => defineOrderFlow(healthcareFlow)).not.toThrow()
     expect(photoEnding(Uint8Array.of(0xff, 0xd8, 0xff, 0))).toBe('.jpg')
     expect(photoEnding(Uint8Array.from([...'<svg>'].map((one) => one.charCodeAt(0))))).toBeUndefined()
+  })
+})
+
+describe('chat consultation', () => {
+  const times = { startAt: new Date(at(10)), endAt: new Date(at(11)) }
+  it('is open for writing around the time of the consultation only', () => {
+    const can = (hour: number, status = 'confirmed') => canWriteChat(status, times, new Date(at(hour)))
+    expect([can(9), can(10), can(11), can(12)]).toEqual([false, true, true, false])
+    expect(can(10, 'completed')).toBe(false)
+  })
+  it('stays readable for the customer, and for the clinic seven days', () => {
+    const later = (days: number) => new Date(at(11) + days * 24 * HOUR)
+    expect(canReadChat('clinic', 'completed', times.endAt, later(6))).toBe(true)
+    expect(canReadChat('clinic', 'completed', times.endAt, later(7))).toBe(false)
+    expect(canReadChat('clinic', 'cancelled', times.endAt, times.endAt)).toBe(false)
+    expect(canReadChat('customer', 'completed', times.endAt, later(400))).toBe(true)
+  })
+  it('is booked only with consent, and an empty message is refused', () => {
+    const id = '0190a0a0-0000-7000-8000-000000000001'
+    const chat = { mode: 'chat', doctorId: id, startAt: '2026-12-28T05:00:00Z', payBy: 'online', expectedFeePaise: 100, patient: { name: 'Ravi', age: 30, phone: '9000000001' } }
+    expect(bookSchema.safeParse(chat).success).toBe(false)
+    expect(bookSchema.safeParse({ ...chat, consent: 'yes' }).success).toBe(true)
+    expect(chatInputSchema.safeParse({ id, text: '  ' }).success).toBe(false)
+  })
+})
+
+describe('ambulances', () => {
+  it('needs a phone and the number of the vehicle', () => {
+    const one = { kind: 'basic', phone: '9000000003', registrationNumber: 'MP09 AB 1234', isDayAndNight: true, radiusKm: 10 }
+    expect(ambulanceInputSchema.safeParse(one).success).toBe(true)
+    expect(ambulanceInputSchema.safeParse({ ...one, phone: '' }).success).toBe(false)
+    expect(ambulanceInputSchema.safeParse({ ...one, registrationNumber: '' }).success).toBe(false)
   })
 })

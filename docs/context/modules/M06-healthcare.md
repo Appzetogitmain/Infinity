@@ -37,6 +37,7 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: the demo doctors in `infinity_dev` have banners too (`seed-healthcare.ts`, Unsplash links that fit the specialty). It fills only empty ones.
 - 2026-12-30, for shubhamjamliya: a doctor has a `banner`, a wide photo that the clinic uploads in the Vendor app beside the profile photo. The page of the doctor shows it at the top, or the photo of the clinic without one, with the profile photo at the right. Migration `20270112090000_healthcare_doctor_banner`: one new column with a default.
 - 2026-12-30, for shubhamjamliya: Healthcare fits phones from 320 wide and larger letters (`useSmall` in the Customer app). Not seen on a tablet: the browser preview shows a phone.
 - 2026-12-30, for shubhamjamliya: the demo doctors in `infinity_dev` have photos (`seed-healthcare.ts`, Unsplash links; masked or without a face). It fills only empty photos, so uploaded ones stay.

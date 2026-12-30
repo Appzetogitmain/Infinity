@@ -28,6 +28,16 @@ const portraits: Record<string, string> = {
   'Dr. Dev (Demo)': portraitOf('1532938911079-1b06ac7ceec7', 0.55, 0.5, 1),
   'Tara (Demo)': portraitOf('1638202993928-7267aad84c31', 0.5, 0.66, 1.15),
 }
+/** Over the page of the doctor: something that fits the specialty. */
+const bannersOf: Record<string, string> = {
+  'Dr. Asha (Demo)': linkOf('1584982751601-97dcc096659c'),
+  'Dr. Kabir (Demo)': linkOf('1515488042361-ee00e0ddd4e4'),
+  'Dr. Meera (Demo)': linkOf('1585421514738-01798e348b17'),
+  'Dr. Rohan (Demo)': linkOf('1530497610245-94d3c16cda28'),
+  'Dr. Sana (Demo)': linkOf('1551076805-e1869033e561'),
+  'Dr. Dev (Demo)': linkOf('1629909613654-28e377c37b09'),
+  'Tara (Demo)': linkOf('1544367567-0f2fcb009e0b'),
+}
 
 type Doctor = Pick<z.input<typeof doctorInputSchema>, 'name' | 'specialties' | 'qualification' | 'experienceYears'> & { rupees: number }
 type Offer = Omit<z.input<typeof offerInputSchema>, 'pricePaise' | 'council' | 'registrationNumber'> & { rupees: number }
@@ -101,6 +111,10 @@ for (const { place, doctors, offers } of demos) {
 for (const [name, photo] of Object.entries(portraits)) {
   const { count } = await db.healthDoctor.updateMany({ where: { name, photo: '', place: { ownerId: owner.id } }, data: { photo } })
   console.log(count ? `Added the photo of ${name}` : `${name} has a photo already`)
+}
+for (const [name, banner] of Object.entries(bannersOf)) {
+  const { count } = await db.healthDoctor.updateMany({ where: { name, banner: '', place: { ownerId: owner.id } }, data: { banner } })
+  console.log(count ? `Added the banner of ${name}` : `${name} has a banner already`)
 }
 // Two banners to look at. What an admin saved stays.
 const { count } = await db.healthSetting.createMany({

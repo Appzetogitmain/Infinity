@@ -566,7 +566,10 @@ export { addressSchema, type Address }
 /** Prices are never sent: the server reads them from the menu. */
 export const cartSchema = z.object({
   restaurantId: z.uuid(),
-  location: locationSchema,
+  /** The customer collects the food at the restaurant: no delivery fee, no tip and no delivery partner. */
+  isTakeaway: z.boolean().default(false),
+  /** Where it goes. Only a takeaway can do without. */
+  location: locationSchema.optional(),
   lines: z
     .array(
       z.object({
@@ -623,7 +626,8 @@ export const quoteSchema = z.object({
 export type Quote = z.infer<typeof quoteSchema>
 
 export const placeFoodOrderSchema = cartSchema.omit({ location: true }).extend({
-  address: addressSchema,
+  /** Not needed for a takeaway, and not kept. */
+  address: addressSchema.optional(),
   customerName: text(80).min(1, 'Enter your name.'),
   /** "wallet" takes the money from the customer's balance as the order is placed. */
   paymentMethod: z.enum(['cash', 'wallet']),
@@ -634,12 +638,27 @@ export const placeFoodOrderSchema = cartSchema.omit({ location: true }).extend({
 })
 export type PlaceFoodOrder = z.infer<typeof placeFoodOrderSchema>
 
+/** Where an order on its way is. Only its customer gets it, and only while it is not finished. */
+export const foodTrackSchema = z.object({
+  /** Until the food is at the door. Null when nobody can say. */
+  minutes: z.number().int().nullable(),
+  /** The last place of the delivery partner. Null without one, or when it is too old. */
+  rider: locationSchema.extend({ at: z.iso.datetime() }).nullable(),
+  /** Where the delivery partner is riding to now. Null while they stand at the restaurant or at the door. */
+  leg: z.enum(['to_restaurant', 'to_customer']).nullable(),
+  /** The road of this leg in Google's encoding. Empty when it is not known. */
+  road: z.string(),
+})
+export type FoodTrack = z.infer<typeof foodTrackSchema>
+
 export const foodOrderSchema = z.object({
   id: z.uuid(),
   number: z.string(),
   status: z.enum(foodStates),
   restaurant: z.object({ id: z.uuid(), name: z.string(), address: z.string(), phone: z.string(), location: locationSchema }),
   customer: z.object({ name: z.string(), /** Hidden from the restaurant. */ phone: z.string().nullable() }),
+  /** The customer collects it. `address` is then that of the restaurant, and there is no driver and no code. */
+  isTakeaway: z.boolean().default(false),
   address: addressSchema,
   distanceKm: z.number(),
   lines: z.array(soldLineSchema),
@@ -662,6 +681,8 @@ export const foodOrderSchema = z.object({
   review: z.object({ rating: z.number().int(), comment: z.string() }).nullable().default(null),
   /** When delivery partners were last asked to take it. A later time rings their phones again. */
   askedAt: z.iso.datetime().nullable().default(null),
+  /** Only with one order, for its customer. Lists leave it out. */
+  track: foodTrackSchema.nullable().default(null),
   createdAt: z.iso.datetime(),
 })
 export type FoodOrderDto = z.infer<typeof foodOrderSchema>

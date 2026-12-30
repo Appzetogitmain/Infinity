@@ -145,3 +145,51 @@ export function planBars(plan: { grams: number; usedGrams: number; pieces: numbe
     { all: kilos(plan.grams), name: 'Washing', unit: 'kg', used: kilos(plan.usedGrams) }, { all: plan.pieces, name: 'Ironing', unit: 'items', used: plan.usedPieces }, { all: plan.pickups, name: 'Pickups', unit: '', used: plan.usedPickups },
   ].filter(({ all }) => all > 0)
 }
+
+/* ---------- The first page ---------- */
+
+/** The picture of the pickup card, in its own points. The design is its lower right part; the rest is sky for wider and higher cards. */
+const HERO = { height: 692, width: 1332 }
+const DESIGN = { height: 392, width: 842 }
+export const heroHeight = (width: number) => Math.ceil(Math.max(150, Math.min(240, (width * DESIGN.height) / DESIGN.width), (width * DESIGN.height) / HERO.width))
+/** The whole basket always shows, in the lower right corner and as large beside the words as in the design. */
+export function heroPlace(width: number, height: number) {
+  const scale = Math.max(Math.min(width / DESIGN.width, height / DESIGN.height), width / HERO.width, height / HERO.height)
+  const wide = Math.ceil(HERO.width * scale)
+  const high = Math.ceil(HERO.height * scale)
+  return { height: high, left: width - wide, top: height - high, width: wide }
+}
+/** Side by side: four services and one shop on a phone, more on an unfolded phone or a tablet. */
+export const columnsFor = (width: number) => ({ shops: width >= 700 ? 2 : 1, tiles: width >= 560 ? 8 : 4 })
+
+/** A running order in a few words, and what a tap is for. */
+export function liveText(order: Pick<OrderCard, 'status' | 'kind' | 'title' | 'startAt' | 'dueAt' | 'duePaise' | 'isLate'>, today: string): { title: string; body: string; action: string } {
+  const { dueAt, duePaise, kind, startAt, status, title } = order
+  const isVisit = kind === 'visit'
+  const comes = `${isVisit ? 'Visit' : 'Pickup'} ${windowText(startAt, today)}`
+  const back = isVisit ? comes : `${order.isLate ? 'Was due' : 'Delivery'} ${windowText(dueAt, today)}`
+  const work = title.split(',')[0]!.replace(/ & Folding$/, '')
+  switch (status) {
+    case 'pending': return { action: 'Open', body: comes, title: 'Waiting for the shop' }
+    case 'accepted': return { action: 'Track', body: comes, title: isVisit ? 'Visit booked' : 'Pickup booked' }
+    case 'arrived': return { action: 'Open', body: 'Have your start code ready', title: 'The professional is here' }
+    case 'collected': return { action: 'Track', body: back, title: 'On the way to the shop' }
+    case 'received': return { action: 'Track', body: back, title: 'Being weighed and checked' }
+    case 'awaiting_approval': return { action: 'Review', body: 'Nothing starts before you say yes', title: 'Approve the final price' }
+    case 'confirmed': return duePaise > 0 ? { action: 'Open', body: back, title: 'Price approved' } : { action: 'Track', body: back, title: 'Starting soon' }
+    case 'processing': return { action: 'Track', body: back, title: `${work} in progress` }
+    case 'quality_check': return { action: 'Track', body: back, title: 'Quality check' }
+    case 'ready': return { action: 'Track', body: back, title: 'Packed and ready' }
+    case 'out_for_delivery': return { action: 'Track', body: 'Have your delivery code ready', title: 'On the way to you' }
+    case 'delivered': return { action: 'Open', body: 'Check your items', title: 'Delivered' }
+    case 'return_requested': case 'returning': return { action: 'Track', body: 'Your things come back as they were', title: 'Coming back' }
+    default: return { action: 'Open', body: comes, title: 'Your order' }
+  }
+}
+/** The four best known services first, then what the shops here offer. */
+export function servicesHere(shops: readonly { services: readonly ServiceId[] }[] | undefined, all: readonly ServiceId[], count: number): ServiceId[] {
+  const best: ServiceId[] = ['wash_fold', 'dry_cleaning', 'steam_ironing', 'shoe_cleaning', 'bag_cleaning', 'sofa_cleaning', 'carpet_cleaning', 'tailoring']
+  const order = [...new Set([...best, ...all])]
+  const here = shops?.length ? order.filter((id) => shops.some(({ services }) => services.includes(id))) : []
+  return [...new Set([...here.filter((id) => all.includes(id)), ...order])].slice(0, count)
+}

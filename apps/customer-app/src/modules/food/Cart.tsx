@@ -6,7 +6,7 @@ import { foodOrderSchema, quoteSchema } from '@shared/contracts/food'
 import type { Bill, Quote } from '@shared/contracts/food'
 import { AddMoney } from '../../AddMoney'
 import { api } from '../../api'
-import { allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
+import { addMoney, allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
 import { Appear, Icon, Label } from '../../ui'
 import { iconOf } from '../../kit/Addresses'
 import { fetchOffers } from './Restaurant'
@@ -61,11 +61,12 @@ export function CartPage() {
 }
 
 /** Asks the server for the bill whenever something in the order changes. */
-function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: string) {
+function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: string, isTakeaway: boolean) {
   const body = useMemo(
     () =>
-      address && {
+      (address || isTakeaway) && {
         couponCode,
+        isTakeaway,
         lines: cart.lines.map(({ itemId, variantId, quantity, addons }) => ({
           addons: addons.map(({ id }) => ({ id, quantity: 1 })),
           itemId,
@@ -74,15 +75,15 @@ function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: str
         })),
         restaurantId: cart.restaurantId,
       },
-    [address, cart, couponCode]
+    [address, cart, couponCode, isTakeaway]
   )
   const [answer, setAnswer] = useState<{ body: typeof body; quote?: Quote; error?: string }>()
 
   const ask = useCallback(async () => {
-    if (!body || !address) return undefined
+    if (!body) return undefined
     try {
       const quote = await api('/food/quote', quoteSchema, {
-        body: { ...body, location: address.location },
+        body: { ...body, location: address?.location },
         method: 'POST',
       })
       return { body, quote }
@@ -114,7 +115,7 @@ function useQuote(cart: Cart, address: SavedAddress | undefined, couponCode: str
 }
 
 function Checkout({ cart }: { cart: Cart }) {
-  const { address, back, open, reset, setCart, setLines, user } = useFood()
+  const { address, back, pickLocation, reset, setCart, setLines, user } = useFood()
   const [couponCode, setCouponCode] = useState('')
   const [note, setNote] = useState('')
   const [sendCutlery, setCutlery] = useState(false)
@@ -122,31 +123,41 @@ function Checkout({ cart }: { cart: Cart }) {
   const [placing, setPlacing] = useState(false)
   const [refused, setRefused] = useState('')
   const modes = usePaymentModes()
-  const [chosen, setMethod] = useState<'cash' | 'wallet'>('cash')
-  const method = allowedWay(chosen, ['cash', 'wallet'] as const, (way) => modes[way])
+  // An online payment goes through the wallet, so the server refuses that order when the wallet is switched off.
+  const isOn = { cash: modes.cash, online: modes.online && modes.wallet, wallet: modes.wallet }
+  const [chosen, setMethod] = useState<'online' | 'wallet' | 'cash'>('online')
+  const method = allowedWay(chosen, ['online', 'wallet', 'cash'] as const, (way) => isOn[way])
+  const [isTakeaway, setTakeaway] = useState(false)
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
-  const { body, error, isFresh, quote, refresh } = useQuote(cart, address, couponCode)
+  const { body, error, isFresh, quote, refresh } = useQuote(cart, address, couponCode, isTakeaway)
   const balance = wallet.data?.balancePaise
   const isShort = method === 'wallet' && balance !== undefined && quote !== undefined && balance < quote.bill.totalPaise
 
   const coupon = isFresh ? quote?.coupon : undefined
   const problem = error || (isFresh ? quote?.problem : '') || ''
-  const isReady = isFresh && quote !== undefined && !problem && modes[method] && (!coupon || coupon.isApplied)
+  const isReady = isFresh && quote !== undefined && !problem && isOn[method] && (!coupon || coupon.isApplied)
 
   const place = async () => {
-    if (!isReady || isShort || !body || !address) return
+    if (!isReady || isShort || !body) return
     setPlacing(true)
     setRefused('')
+    let isCharged = false
     try {
+      // Paid online, the money goes through the wallet: it is safe there when the order is refused after all.
+      if (method === 'online') {
+        await addMoney(quote.bill.totalPaise, user.phone)
+        isCharged = true
+        setMethod('wallet') // so that a second try does not charge again
+      }
       const order = await api('/food/orders', foodOrderSchema, {
         body: {
           ...body,
-          address,
+          address: isTakeaway ? undefined : address,
           customerName: user.name,
           expectedTotalPaise: quote.bill.totalPaise,
           note: note.trim(),
-          paymentMethod: method,
+          paymentMethod: method === 'cash' ? 'cash' : 'wallet',
           sendCutlery,
         },
         headers: { 'Idempotency-Key': cart.orderKey },
@@ -155,7 +166,7 @@ function Checkout({ cart }: { cart: Cart }) {
       setCart(null)
       reset({ name: 'placed', id: order.id })
     } catch (e) {
-      setRefused(messageOf(e))
+      setRefused(isCharged ? `${messageOf(e)} Your payment is safe in your wallet.` : messageOf(e))
       setPlacing(false)
       void wallet.reload()
       if (e instanceof ApiRequestError) void refresh() // a price or the menu may have changed
@@ -222,13 +233,13 @@ function Checkout({ cart }: { cart: Cart }) {
       {couponCode ? <Label style={styles.remove}>Remove</Label> : chevron(f.red)}
     </Press>,
 
-    <View key="address" style={styles.section}>
+    !isTakeaway && <View key="address" style={styles.section}>
       <SectionTitle
         icon={icons.pin}
-        right={<TextLink label={address ? 'Change' : 'Add'} onPress={() => open({ name: 'addresses' })} />}
+        right={<TextLink label={address ? 'Change' : 'Add'} onPress={pickLocation} />}
         title="Deliver to"
       />
-      <Press onPress={() => open({ name: 'addresses' })} style={box.row}>
+      <Press onPress={pickLocation} style={box.row}>
         <Tile icon={address ? iconOf(address.label) : icons.pin} />
         <View style={box.fill}>
           <Label style={styles.name}>{address ? address.label || 'Address' : 'Where should we deliver?'}</Label>
@@ -248,34 +259,49 @@ function Checkout({ cart }: { cart: Cart }) {
       </View>
     </View>,
 
+    (address || isTakeaway) && (quote || !error) && (
+      <View key="bill" style={styles.section}>
+        <SectionTitle icon={icons.receipt} title="Bill details" />
+        {quote ? <BillCard bill={quote.bill} isPlain isOld={!isFresh || Boolean(error)} /> : <Skeleton height={150} radius={22} />}
+      </View>
+    ),
+
     <View key="pay" style={styles.section}>
       <SectionTitle icon={icons.wallet} title="Payment method" />
       <View accessibilityRole="radiogroup">
-        {modes.cash && <Option label="Cash on delivery" on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />}
-        {modes.wallet && (
+        {isOn.online && (
+          <Option label="Online (UPI, card, net banking)" on={method === 'online'} onPress={() => setMethod('online')} role="radio" />
+        )}
+        {isOn.wallet && (
           <Option
-            label={balance === undefined ? 'Pay from wallet' : `Pay from wallet (${rupees(balance)})`}
+            label={balance === undefined ? 'Wallet' : `Wallet (${rupees(balance)})`}
             on={method === 'wallet'}
             onPress={() => setMethod('wallet')}
             role="radio"
           />
         )}
-        {!modes.cash && !modes.wallet && <Words style={text.error}>There is no way to pay for food right now.</Words>}
         {isShort && (
           <>
             <Words style={text.error}>Not enough money in your wallet.</Words>
             <TextLink label="Add money" onPress={() => setAdding(true)} />
           </>
         )}
+        {isOn.cash && (
+          <Option label={isTakeaway ? 'Cash at the restaurant' : 'Cash on delivery'} on={method === 'cash'} onPress={() => setMethod('cash')} role="radio" />
+        )}
+        {!isOn.wallet && !isOn.cash && <Words style={text.error}>There is no way to pay for food right now.</Words>}
       </View>
     </View>,
 
-    address && (quote || !error) && (
-      <View key="bill" style={styles.section}>
-        <SectionTitle icon={icons.receipt} title="Bill details" />
-        {quote ? <BillCard bill={quote.bill} isPlain isOld={!isFresh || Boolean(error)} /> : <Skeleton height={150} radius={22} />}
-      </View>
-    ),
+    <View key="takeaway" style={styles.section}>
+      <SectionTitle icon={icons.bag} title="Takeaway" />
+      <Option label="I will collect it from the restaurant" on={isTakeaway} onPress={() => setTakeaway(!isTakeaway)} role="checkbox" />
+      {isTakeaway && (
+        <Words style={text.small}>
+          {`${isFresh && quote && address ? `${cart.restaurantName} is about ${quote.distanceKm.toFixed(1)} km from your address. ` : ''}No delivery fee and no delivery partner. We tell you when your food is ready.`}
+        </Words>
+      )}
+    </View>,
   ]
 
   return (
@@ -292,15 +318,15 @@ function Checkout({ cart }: { cart: Cart }) {
       </ScrollView>
 
       <Footer problem={problem || refused}>
-        {address ? (
+        {address || isTakeaway ? (
           <Btn
             busy={placing || (!isFresh && !error)}
             disabled={!isReady || isShort}
-            label={quote ? `Place order · ${rupees(quote.bill.totalPaise)}` : 'Place order'}
+            label={`${method === 'online' ? 'Pay online' : 'Place order'}${quote ? ` · ${rupees(quote.bill.totalPaise)}` : ''}`}
             onPress={() => void place()}
           />
         ) : (
-          <Btn icon={icons.pin} label="Add delivery address" onPress={() => open({ name: 'addresses' })} />
+          <Btn icon={icons.pin} label="Add delivery address" onPress={pickLocation} />
         )}
       </Footer>
       {adding && <AddMoney onAdded={wallet.reload} onClose={() => setAdding(false)} />}

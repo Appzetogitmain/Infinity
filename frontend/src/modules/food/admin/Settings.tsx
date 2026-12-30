@@ -85,7 +85,7 @@ function SettingsForm({ note, save, read, children }: {
   )
 }
 
-/* ---------- Finance Management: Delivery Fee ---------- */
+/* ---------- Finance & Settlements: Delivery Fee ---------- */
 
 const readUserFee = ({ cents, centsOrNull, count, has }: Fields, now: FoodSettings): FoodSettings => ({
   ...now,
@@ -126,7 +126,7 @@ export const UserDeliveryFeePage = () => (
   </SettingsForm>
 )
 
-/* ---------- Finance Management: Platform Rates & Fees ---------- */
+/* ---------- Finance & Settlements: Platform Rates & Fees ---------- */
 
 const readFees = ({ text, cents, count, has }: Fields, now: FoodSettings): FoodSettings => ({
   ...now,

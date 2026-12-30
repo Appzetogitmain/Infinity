@@ -84,3 +84,31 @@ test('a planned return counts more than the promise', () => {
   assert.deepEqual(m.timesOf({ ...order, dueAt: '2027-01-01T12:30:00.000Z', status: 'processing' }, today), ['Back by: Fri, 1 Jan, 6 pm – 8 pm (first Thu, 31 Dec, 6 pm – 8 pm)'])
   assert.deepEqual(m.timesOf({ ...order, kind: 'visit', status: 'arrived' }, today), [])
 })
+
+test('the whole basket shows beside the words on every phone', () => {
+  for (const [width, words] of [[248, 190], [288, 190], [328, 185], [361, 180], [398, 170], [568, 170], [728, 170], [900, 170]]) {
+    const height = Math.max(words, m.heroHeight(width))
+    const { left, top, width: wide, height: high } = m.heroPlace(width, height)
+    assert.ok(left <= 0 && top <= 0, `${width}: a gap at the edge`)
+    assert.deepEqual([left + wide, top + high], [width, height])
+    // In the picture the basket begins at 868 of 1332, and the shirt at 327 of 692.
+    assert.ok(left + (868 / 1332) * wide >= width * 0.44, `${width}: the basket is under the words`)
+    assert.ok(top + (320 / 692) * high >= 0, `${width}: the shirt is cut`)
+  }
+  assert.deepEqual([360, 600, 800].map((width) => m.columnsFor(width)), [{ shops: 1, tiles: 4 }, { shops: 1, tiles: 8 }, { shops: 2, tiles: 8 }])
+})
+
+test('the first page says what a running order does', () => {
+  const order = { dueAt: '2026-12-29T11:30:00.000Z', duePaise: 0, isLate: false, kind: 'collect', startAt: '2026-12-30T04:30:00.000Z', title: 'Washing & Folding, Dry Cleaning' }
+  const say = (change) => m.liveText({ ...order, ...change }, '2026-12-29')
+  assert.deepEqual(say({ status: 'processing' }), { action: 'Track', body: 'Delivery Today, 5 pm – 7 pm', title: 'Washing in progress' })
+  assert.deepEqual(say({ status: 'accepted' }), { action: 'Track', body: 'Pickup Tomorrow, 10 am – 12 pm', title: 'Pickup booked' })
+  assert.equal(say({ status: 'awaiting_approval' }).action, 'Review')
+  assert.match(say({ isLate: true, status: 'ready' }).body, /^Was due/)
+})
+
+test('services that shops here offer come first', () => {
+  const all = ['dry_cleaning', 'steam_ironing', 'wash_fold', 'shoe_cleaning', 'tailoring']
+  assert.deepEqual(m.servicesHere(undefined, all, 4), ['wash_fold', 'dry_cleaning', 'steam_ironing', 'shoe_cleaning'])
+  assert.deepEqual(m.servicesHere([{ services: ['tailoring', 'subscription'] }], all, 2), ['tailoring', 'wash_fold'])
+})

@@ -8,7 +8,7 @@ Everything we left for later, in one list. The files in this folder say how each
 - Finish it: delete the line, and write it in the log of that area's file.
 - Say what is missing and who can do or decide it. No secrets, customer data or server addresses: this repository is public.
 
-Filled so far: Warehousing, Pet Care, Healthcare, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
+Filled so far: Warehousing, Pet Care, Healthcare, the order tracking of Food, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
 
 ## Warehousing (M09)
 
@@ -18,6 +18,7 @@ Before it goes live:
 - [ ] Ankit reviews the shared changes: the tables, and payments for partners in core
 - [ ] Switch off the two approved "TEST Godown" warehouses in the admin panel, or real sellers can find them
 - [ ] The server team deploys the server **with its worker**. Without the worker no storage day is counted and no monthly invoice is written. Release the Vendor app after it
+- [ ] Put the Google Play address of the Vendor app in `vendorAppLink` (`apps/customer-app/src/modules/warehousing/index.tsx`) once it is published, then build a new Customer app
 
 Not tested:
 
@@ -91,6 +92,12 @@ Not built:
 ## Grocery (M03)
 
 - [ ] Sellers cannot ask for their money until an admin adds a method on Withdrawal Methods. An admin can record a payout on Seller Settlements meanwhile
+
+## Food (M02): order tracking
+
+- [ ] Try it on real Android and iOS phones with Google's map: pulling and settling, moving the map inside the page, the rounded corners, and a real rider
+- [ ] The road of a leg is kept in the memory of the API. With more than one API process it has to move to Redis
+- [ ] Decide on and build: chat with the rider, delivery instructions after ordering, and paying a cash order online
 
 ## Shared code and database
 

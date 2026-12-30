@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { GestureResponderEvent } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
 import type { RateDto, ServiceId } from '@shared/contracts/laundry'
 import type { User } from '../../auth'
@@ -7,13 +8,14 @@ import { useAddressBook } from '../../kit/addressBook'
 import { usePages } from '../../kit/pages'
 import { messageOf } from '../../kit/useLoad'
 import { readSaved, storage } from '../../storage'
+import {  } from './look'
 import { changeLine } from './model'
 import type { Cart, Line } from './model'
 
 export type Route =
   | { name: 'shop'; id: string; service?: ServiceId }
   | { name: 'shops'; service?: ServiceId; only?: string; title: string }
-  | { name: 'cart' | 'orders' | 'plans' | 'measurements' | 'services' | 'claims' | 'quick' }
+  | { name: 'cart' | 'orders' | 'plans' | 'measurements' | 'services' | 'claims' | 'quick' | 'account' }
   | { name: 'order' | 'plan'; id: string }
   | { name: 'addresses' | 'new-address' }
 
@@ -41,11 +43,12 @@ export function useAction() {
   return { busy, error, run, setError }
 }
 
+export type Props = { user: User; onClose: () => void; onNotifications: (event: GestureResponderEvent) => void }
 const KEY = 'laundry-carts'
 type Shop = { id: string; name: string }
 
 /** The open pages, the addresses and the carts. A cart is kept on this phone, one for each shop. */
-function useLaundryState(user: User, onClose: () => void) {
+function useLaundryState({ onClose, onNotifications, user }: Props) {
   const pages = usePages<Route>()
   const book = useAddressBook(user.place)
   const [carts, setCarts] = useState<Cart[]>()
@@ -78,12 +81,12 @@ function useLaundryState(user: User, onClose: () => void) {
       dropCart: (shopId: string) => setCarts((now = []) => now.filter((cart) => cart.shopId !== shopId)),
     }
   }, [])
-  return useMemo(() => ({ ...pages, ...actions, book, carts: carts ?? [], cart: carts?.[0], onClose, user }), [pages, actions, book, carts, onClose, user])
+  return useMemo(() => ({ ...pages, ...actions, book, carts: carts ?? [], cart: carts?.[0], onClose, onNotifications, user }), [pages, actions, book, carts, onClose, onNotifications, user])
 }
 
 const LaundryContext = createContext<ReturnType<typeof useLaundryState> | undefined>(undefined)
-export function LaundryProvider({ user, onClose, children }: { user: User; onClose: () => void; children: ReactNode }) {
-  return <LaundryContext value={useLaundryState(user, onClose)}>{children}</LaundryContext>
+export function LaundryProvider({ children, ...props }: Props & { children: ReactNode }) {
+  return <LaundryContext value={useLaundryState(props)}>{children}</LaundryContext>
 }
 export function useLaundry() {
   const laundry = useContext(LaundryContext)

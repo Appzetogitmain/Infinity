@@ -57,6 +57,7 @@
 
 ## Log
 
+- 2026-12-30, aman kuril: the choice of services in the sign-up and "My services" show the pictures of the Customer app (`src/signup/pictures.ts`, made by `design/vendor/service-pictures.py`). A whole card opens its business. A service that opens while it is under review has its own Open button. Seen in the browser preview, not on a phone.
 - 2026-12-29, rituRajsinghchouhan: new native package `react-native-agora` for the calls of Healthcare: run `npm install` and rebuild. The app now declares the camera and the microphone, so `PhotoPickerModule.kt` and `pickFile.ts` ask for the camera before a photo is taken, in every module. Not tried on a phone. iOS was not built.
 - 2026-12-29, rituRajsinghchouhan: Healthcare opens for approved partners (`partners.tsx`, `signup/model.ts`, `signup/load.ts`), and its requests can be accepted from the card over other apps.
 - 2026-12-29, for shubhamjamliya: the browser preview (`npm run web`) asks the live server. To try routes that are not deployed, start it with `API_TARGET=http://localhost:5000`.

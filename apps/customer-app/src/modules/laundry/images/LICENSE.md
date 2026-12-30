@@ -1,0 +1,5 @@
+- `arrow-left.png`, `calendar.png`, `sliders.png`: icons from [Lucide](https://lucide.dev), ISC License
+- `hero`, `wash_fold`, `dry_cleaning`, `steam_ironing`, `shoe_cleaning`, `washer`, and the shirt in `premium_care`: from the design of the Laundry home page of 2026-12-29
+- `sofa_cleaning`, `home_organisation`: rendered from the models `sofa_03` and `drawer_cabinet` of [Poly Haven](https://polyhaven.com), CC0
+- `bag_cleaning`: recoloured from [a photo on Flickr](https://www.flickr.com/photos/198895458@N04/53097411519), CC0
+- `alterations`, `carpet_cleaning`, `concierge`, `curtain_cleaning`, `subscription`, `tailoring`, `wedding_dress`: modelled and rendered for Infinity

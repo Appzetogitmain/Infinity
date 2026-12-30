@@ -5,12 +5,11 @@ import type { RateDto, ServiceId, ShopPage as Shop } from '@shared/contracts/lau
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
-import { CartBar, Chip, Chips, Failed, Field, Header, IconButton, Photo, Press, Sheet, SkeletonList, TextLink, Words, box, icons, text } from '../../kit/parts'
 import { useLoad } from '../../kit/useLoad'
-import { Button, Label, color, themed } from '../../ui'
+import { box, Button, CartBar, Chip, Chips, color, Failed, Field, Header, IconButton, icons, Label, Photo, Press, Sheet, SkeletonList, text, TextLink, themed, Words } from './look'
 import { areaOf, clockText, dayOf, dayText, kindFor, placesOf, quantityOf } from './model'
 import type { Cart } from './model'
-import { Head, Tag, cartPaise, emoji, serviceName } from './parts'
+import { Head, Tag, cartPaise, serviceName } from './parts'
 import { BuySheet } from './Plans'
 import { useAction, useLaundry } from './store'
 
@@ -64,7 +63,7 @@ function Loaded({ shop, start, onChanged }: { shop: Shop; start: ServiceId | und
           {error !== '' && <Words style={text.error}>{error}</Words>}
         </View>
 
-        <Chips>{sold.map((one) => <Chip key={one.service} label={`${emoji[one.service]} ${serviceName(one.service)}`} on={service === one.service} onPress={() => { setService(one.service); setAtHome(undefined) }} />)}</Chips>
+        <Chips>{sold.map((one) => <Chip key={one.service} label={serviceName(one.service)} on={service === one.service} onPress={() => { setService(one.service); setAtHome(undefined) }} />)}</Chips>
         {places.length > 1 && (
           <View style={box.row}><Chip label="At my home" on={kind === 'visit'} onPress={() => setAtHome(true)} /><Chip label="In the shop" on={kind === 'collect'} onPress={() => setAtHome(false)} /></View>
         )}

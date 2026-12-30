@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**; Expense Report is now in Reports & Analytics.
 - 2026-12-29, shubhamjamliya: The Grocery admin menu has the heading **Finance Management**: Seller Commissions, Platform Rates & Fees, User Side Delivery Fee, Seller Settlements (new), Withdrawal Requests and Withdrawal Methods. A payout recorded on Seller Settlements is a `grocery_withdrawals` row already paid, with the admin as `requestedBy` and `paidBy`; it is refused while the seller has a request open and can be taken back. New routes `/settlements` and `/seller-payments/:id/reverse`, contract in `shared/contracts/grocery/withdrawals.ts`, no database change.
 - 2026-12-29, shubhamjamliya: In the Grocery admin menu the order pages are behind one **Orders** button, like Food's. The other headings stay listed open.
 - 2026-12-29, shubhamjamliya: a delivered order now books the captain's pay and cash into the captain wallet. The cash limit page of Grocery, which had no effect, is removed.
@@ -54,4 +55,3 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 - 2026-12-24, shubhamjamliya: Grocery has saved items and ratings like Food: hearts on products and stores, a "Saved" page with a Wishlist tab, "Rate your experience" on a delivered order and a reviews sheet on the store page. Migration `20261224180000_grocery_extras` (rating totals on stores, `grocery_favorites`, `grocery_reviews`) is applied to the development database. No admin page hides a grocery review yet.
 - 2026-12-24, shubhamjamliya: Customer app: a bar at the bottom (Home, Category, Orders, Profile) on the main pages, and coming back to Grocery no longer loads everything again. Fixed the store cards in "Top Sellers", which had no width in the browser preview.
 - 2026-12-24, shubhamjamliya: the first page of Grocery in the Customer app has a strip of three sliding banners (fresh picks, snacks, home essentials). The pictures are in the app (`src/modules/grocery/images`), not on the server; a tap opens the shelf of the store shown.
-- 2026-12-24, shubhamjamliya: the sample stores' and products' photos are now in our own file storage, stored as paths (see the core log). Run `npm run files:pull -- <address>` in `backend` to get them on your PC.

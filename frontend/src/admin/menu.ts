@@ -1,5 +1,5 @@
 import {
-  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, IndianRupee, Package,
+  Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
   RotateCcw, ShieldCheck, Tags, UserCheck, Users, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
@@ -55,11 +55,10 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
       { to: '/admin/captains/wallet-rules', label: 'Wallet Rules', icon: Banknote },
     ],
   },
-  // What captains get. Rides: each fare has its commission. Deliveries: one rule for every service.
+  // What captains get for deliveries: one rule for every service. Ride commission is in the Taxi menu.
   {
     heading: 'Captain Commission',
     links: [
-      { to: '/admin/captains/ride-commission', label: 'Ride Commission', icon: IndianRupee },
       { to: '/admin/captains/delivery-commission', label: 'Delivery Commission', icon: Package },
     ],
   },

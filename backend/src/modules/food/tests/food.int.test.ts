@@ -157,7 +157,7 @@ describe('food', () => {
   it('prices the cart from the menu and explains what is wrong', async () => {
     const priced = await quote({ lines: [{ itemId, quantity: 2, addons: [{ id: addonId }], pricePaise: 1 }] })
     expect(priced.bill).toMatchObject({ itemsPaise: 44_000, gstPaise: 2_200, deliveryPaise: 2_500, platformFeePaise: 1_000 })
-    expect(priced.bill.totalPaise).toBe(49_900)
+    expect(priced.bill.totalPaise).toBe(49_880)
     expect((await quote({ location: far })).problem).toContain('delivers up to')
 
     const bad = async (lines: object[], code: string) =>
@@ -207,7 +207,7 @@ describe('food', () => {
     expect(placed.status).toBe(201)
     const order = foodOrderSchema.parse(placed.body.data)
     // 300 + 15 GST + 25 delivery + 10 fee + 1.80 GST + 10 tip = 361.80
-    expect(order).toMatchObject({ status: 'created', bill: { totalPaise: 36_200 }, next: ['cancelled_by_customer'] })
+    expect(order).toMatchObject({ status: 'created', bill: { totalPaise: 36_180 }, next: ['cancelled_by_customer'] })
     expect((await place(customer, { tipPaise: 1_000 }, key)).body.data.id).toBe(order.id)
 
     const seen = (await call('get', `${shop}/orders/${order.id}`, owner).expect(200)).body.data
@@ -236,8 +236,34 @@ describe('food', () => {
     const row = await db.foodOrder.findUniqueOrThrow({ where: { orderId: order.id } })
     // Restaurant 300 + 15 GST - 30 commission. Driver 30 + 10 tip. The platform keeps the rest.
     expect(row).toMatchObject({
-      paymentStatus: 'paid', restaurantPaise: 28_500, commissionPaise: 3_000, riderPayPaise: 4_000, platformPaise: 3_700,
+      paymentStatus: 'paid', restaurantPaise: 28_500, commissionPaise: 3_000, riderPayPaise: 4_000, platformPaise: 3_680,
     })
+  })
+
+  it('hands a takeaway over at the restaurant, without a delivery partner', async () => {
+    const wanted = { isTakeaway: true, tipPaise: 1_000, address: undefined, location: undefined }
+    const { body } = await place(customer, wanted)
+    const order = foodOrderSchema.parse(body.data)
+    // 300 + 15 GST + 10 fee + 1.80 GST. No delivery fee and no tip.
+    expect(order).toMatchObject({ isTakeaway: true, deliveryOtp: null, bill: { deliveryPaise: 0, tipPaise: 0, totalPaise: 32_680 } })
+    expect(order.address.line).toBe('1 Test Road')
+
+    await kitchen(order.id, 'confirmed').expect(200)
+    const offered = (await call('get', '/driver/offers', only(driver)).expect(200)).body.data as { id: string }[]
+    expect(offered.some(({ id }) => id === order.id)).toBe(false)
+    await call('post', `/driver/orders/${order.id}/accept`, only(driver)).expect(409)
+    await kitchen(order.id, 'delivered').expect(409)
+    await kitchen(order.id, 'ready_for_pickup').expect(200)
+
+    const due = async () =>
+      ((await call('get', '/admin/payouts/restaurants', admin).expect(200)).body.data.rows as { id: string; earnedPaise: number }[])
+        .find(({ id }) => id === restaurantId)?.earnedPaise ?? 0
+    const before = await due()
+    await kitchen(order.id, 'delivered').expect(200)
+    const row = await db.foodOrder.findUniqueOrThrow({ where: { orderId: order.id } })
+    expect(row).toMatchObject({ paymentStatus: 'paid', driverId: null, riderPayPaise: 0, restaurantPaise: 28_500, platformPaise: 4_180 })
+    // It holds all the cash, so it now owes us what is more than its share.
+    expect((await due()) - before).toBe(28_500 - 32_680)
   })
 
   it('locks the delivery code after five wrong tries', async () => {
@@ -317,8 +343,11 @@ describe('food', () => {
       restaurantPaise: add((r) => r.restaurantPaise!),
       commissionPaise: add((r) => r.commissionPaise!),
     })
+    // Nobody drives a takeaway.
+    const driven = rows.filter(({ driverId }) => driverId === driver.id)
+    const addDriven = (pick: (row: (typeof rows)[number]) => number) => driven.reduce((total, row) => total + pick(row), 0)
     expect(report.riders.find(({ id }) => id === driver.id)).toMatchObject({
-      deliveries: rows.length, earnedPaise: add((r) => r.riderPayPaise), cashPaise: add((r) => Number(r.order.totalPaise)),
+      deliveries: driven.length, earnedPaise: addDriven((r) => r.riderPayPaise), cashPaise: addDriven((r) => Number(r.order.totalPaise)),
     })
     expect(report.byStatus.delivered).toBeGreaterThanOrEqual(rows.length)
 

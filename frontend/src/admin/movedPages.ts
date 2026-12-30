@@ -18,7 +18,6 @@ export const movedPages: Record<string, string> = {
   'food/business-setup': '/admin/settings/business-setup',
   'food/delivery-fee/delivery-men': '/admin/captains/delivery-commission',
   'grocery/delivery-fee/delivery-men': '/admin/captains/delivery-commission',
-  'mobility/pricing/rider-commission': '/admin/captains/ride-commission',
   'food/platform-settings/brand': '/admin/settings/business-setup',
   'food/order-cancellation': '/admin/settings/cancellation-rules',
   'food/push-messages': '/admin/notifications',

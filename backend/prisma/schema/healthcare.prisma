@@ -47,6 +47,8 @@ model HealthDoctor {
   place              HealthPlace         @relation(fields: [placeId], references: [id], onDelete: Restrict)
   name               String
   photo              String              @default("")
+  /// The wide picture over the page of the doctor.
+  banner             String              @default("")
   specialties        String[]
   qualification      String
   council            String

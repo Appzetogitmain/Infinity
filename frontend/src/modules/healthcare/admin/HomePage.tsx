@@ -44,7 +44,8 @@ function Form({ saved, onSaved }: { saved: HealthcareHome; onSaved: (home: Healt
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Title"><input required minLength={2} maxLength={30} value={home.title} onChange={(e) => set({ title: e.target.value })} className={box} /></Field>
           <Field label="Words in the search box"><input required minLength={2} maxLength={50} value={home.searchHint} onChange={(e) => set({ searchHint: e.target.value })} className={box} /></Field>
-          <Field label="Line under the title"><input maxLength={80} value={home.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className={box} /></Field>
+          <Field label="Headline (its last word is blue)"><input maxLength={80} value={home.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className={box} /></Field>
+          <ImageField label="Picture next to the headline" folder="healthcare/home" value={home.picture} onChange={(picture) => set({ picture })} note="Square, such as 600 × 600. It is cut into a circle by itself. A PNG or WebP without a background gets a pale blue one. Only a photo you may use, without a watermark. Without one the app shows its own." />
         </div>
       </Panel>
 
@@ -59,14 +60,17 @@ function Form({ saved, onSaved }: { saved: HealthcareHome; onSaved: (home: Healt
       </Panel>
 
       {([
-        ['services', 'Services', 'The tiles of the page. Online consult and My records show only while they are switched on in the developer panel.'],
+        ['services', 'Services', 'The cards of the page: the first four show, the others behind View All. Online consult and My records show only while they are switched on in the developer panel.'],
         ['specialties', 'Specialties', 'The names show on doctors and in the filters too. Without a picture the app draws an icon.'],
       ] as const).map(([part, title, note]) => (
         <Panel key={part} title={title} note={note}>
-          <Rows<{ id: string; name: string; image: string; isShown: boolean }> list={home[part]} nameOf={({ name }) => name} onChange={(list) => set({ [part]: list })}>
+          <Rows<{ id: string; name: string; note?: string; image: string; isShown: boolean }> list={home[part]} nameOf={({ name }) => name} onChange={(list) => set({ [part]: list })}>
             {(one, change) => (
               <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Name"><input required minLength={2} maxLength={40} value={one.name} onChange={(e) => change({ name: e.target.value })} className={box} /></Field>
+                <div className="space-y-4">
+                  <Field label="Name"><input required minLength={2} maxLength={40} value={one.name} onChange={(e) => change({ name: e.target.value })} className={box} /></Field>
+                  {one.note !== undefined && <Field label="Small line under the name"><input maxLength={24} value={one.note} onChange={(e) => change({ note: e.target.value })} className={box} /></Field>}
+                </div>
                 <ImageField label="Picture" folder={`healthcare/${part}`} value={one.image} onChange={(image) => change({ image })} note="Square, such as 300 × 300." />
               </div>
             )}

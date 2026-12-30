@@ -50,3 +50,19 @@ test('opens only the lists that the admin shows and the server offers', () => {
   assert.deepEqual(m.listsOf(home, off), ['checkup'])
   assert.deepEqual(m.listsOf(home, { ...off, chat: true }), ['checkup', 'online'])
 })
+
+test('has every list in one tab', () => {
+  assert.deepEqual([...m.tabLists.doctors, ...m.tabLists.care].sort(), ['checkup', 'clinic', 'doctors', 'home', 'hospital', 'online'])
+})
+
+test('finds the next appointment', () => {
+  const one = (id, status, day) => ({ id, status, startAt: `2026-12-${day}T04:30:00Z`, endAt: `2026-12-${day}T05:00:00Z` })
+  const now = Date.parse('2026-12-28T04:45:00Z')
+  const list = [one('later', 'confirmed', 30), one('now', 'arrived', 28), one('past', 'confirmed', 27), one('off', 'cancelled', 29)]
+  assert.equal(m.nextOf(list, now).id, 'now')
+  assert.equal(m.nextOf([list[2], list[3]], now), undefined)
+})
+
+test('greets by the time of the day', () => {
+  assert.deepEqual([4, 5, 11, 12, 16, 17].map(m.greetingOf), ['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening'])
+})

@@ -134,6 +134,24 @@ describe('Healthcare appointments', () => {
     await call('post', `/healthcare/appointments/${a.body.data.id}/cancel`, customer.auth, {}).expect(200)
   })
 
+  it('shows the owner every request, and later bookings that were confirmed by themselves', async () => {
+    const before = new Date(Date.now() - 60_000).toISOString()
+    const incoming = async (query = '', auth = owner.auth) => (await call('get', `/healthcare/partner/incoming${query}`, auth).expect(200)).body.data.map(({ id }: { id: string }) => id)
+    const [first] = await freeTimes()
+    const id = (await book(customer.auth, first!).expect(201)).body.data.id as string
+    expect(await incoming()).toContain(id)
+    expect(await incoming('', (await login('partner')).auth)).toEqual([])
+    await step(id, { to: 'confirmed' }).expect(200)
+    // The owner answered it, so it is not new.
+    expect(await incoming(`?since=${before}`)).not.toContain(id)
+    await db.healthPlace.update({ where: { id: placeId }, data: { autoConfirm: true } })
+    expect(await incoming(`?since=${before}`)).toContain(id)
+    expect(await incoming(`?since=${new Date(Date.now() + 60_000).toISOString()}`)).not.toContain(id)
+    expect(await incoming()).not.toContain(id)
+    await db.healthPlace.update({ where: { id: placeId }, data: { autoConfirm: false } })
+    await step(id, { reason: 'Test is over', to: 'cancelled' }).expect(200)
+  })
+
   it('goes from the request to a review, and the clinic owes nothing without a commission', async () => {
     const [first] = await freeTimes()
     const id = (await book(customer.auth, first!).expect(201)).body.data.id as string

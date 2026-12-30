@@ -37,3 +37,15 @@ test('starts an online consultation in the call, not with a button', () => {
   assert.deepEqual(m.stepsFor({ ...one, call: { ...call, isClinicIn: true } }, at('2026-12-28T05:10:00Z')), ['no_show', 'cancelled'])
   assert.deepEqual(m.stepsFor({ ...one, status: 'arrived' }, at('2026-12-28T05:10:00Z')), ['completed', 'cancelled'])
 })
+
+test('says how long there is to answer', () => {
+  const now = at('2026-12-28T05:00:00Z')
+  assert.equal(m.timeLeft('2026-12-28T05:04:05Z', now), '4:05')
+  assert.equal(m.timeLeft('2026-12-28T07:10:00Z', now), '2 h 10 min')
+  assert.equal(m.timeLeft('2026-12-28T04:59:00Z', now), '')
+})
+
+test('refuses a request, and cancels what was confirmed', () => {
+  assert.equal(m.refusal('requested'), 'declined')
+  assert.equal(m.refusal('confirmed'), 'cancelled')
+})

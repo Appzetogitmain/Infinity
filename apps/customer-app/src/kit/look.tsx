@@ -61,6 +61,8 @@ const Text = ({ style, ...props }: TextProps) => <NativeText {...props} style={[
 export type Palette = {
   /** Letters of its own for the titles of pages, sheets and notices. Without it: those of the app. */
   heading?: Pick<TextStyle, 'fontFamily' | 'fontWeight'>
+  /** The space over the title of a page, below the clock of the phone. Without it: 8. */
+  headerTop?: number
   /** The colour of the module: buttons, links and what is switched on. */
   accent: string
   /** A darker one that can be read as text on the page. */
@@ -419,7 +421,7 @@ export function makeLook(p: Palette) {
   function Header({ title, icon, onBack, right }: { title: string; icon?: number; onBack: () => void; right?: ReactNode }) {
     const { top } = useSafeAreaInsets()
     return (
-      <View style={[styles.header, { paddingTop: top + 8 }]}>
+      <View style={[styles.header, { paddingTop: top + (p.headerTop ?? 8) }]}>
         <Press accessibilityLabel="Back" hitSlop={6} onPress={onBack} style={styles.round}>
           <Arrow tint={p.text} to="left" />
         </Press>

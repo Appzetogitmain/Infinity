@@ -32,6 +32,11 @@ const param = (req: Request, name: string) => parse(z.object({ [name]: z.uuid() 
 const id = (req: Request) => param(req, 'id')
 const me = (res: Response) => accountOf(res).id
 const key = (req: Request) => parse(z.object({ 'idempotency-key': z.string().min(8).max(100) }), req.headers)['idempotency-key']
+/** Left out by an older app, which then gets only what needs an answer. */
+const since = (req: Request) => {
+  const at = parse(z.object({ since: z.iso.datetime().optional() }), req.query).since
+  return at ? new Date(at) : undefined
+}
 const statusOf = (req: Request) => parse(z.object({ status: z.enum(c.approvalStatuses).optional() }), req.query).status
 
 /* ---------- Customer: looking around needs no login ---------- */
@@ -116,7 +121,7 @@ const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/balance', send(async (_req, res) => ({ balancePaise: await balanceOf(me(res)) })))
   // Asked every few seconds by the open app, for all clinics of the owner at once.
-  .get('/incoming', send((_req, res) => incoming(me(res))))
+  .get('/incoming', send((req, res) => incoming(me(res), since(req))))
   // Not under one clinic: a new owner adds photos while registering the first one.
   .post(
     '/photos',

@@ -36,7 +36,7 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
   const wide = useWide()
   const isSmall = wide < 360
   // The line under the title takes two lines there.
-  const heroHigh = top + HERO + (isSmall ? 20 : 0)
+  const heroHigh = top + 10 + HERO + (isSmall ? 20 : 0)
   const pictureWide = heroHigh * (472 / 388)
   // On a small phone her face starts beside the words, and the edge of the picture is cut.
   const pictureAt = wide - pictureWide < WORDS_WIDE ? { left: WORDS_WIDE } : { right: 0 }
@@ -85,7 +85,7 @@ export function Home({ isInFront, unread, onLocation, onNotifications }: { isInF
       >
         <View style={[styles.hero, { height: heroHigh }]}>
           <Image accessible={false} source={require('./images/hero.webp')} style={[styles.picture, pictureAt, { height: heroHigh, width: pictureWide }]} />
-          <View style={[styles.topRow, { paddingTop: top + 10 }]}>
+          <View style={[styles.topRow, { paddingTop: top + 20 }]}>
             <Press accessibilityLabel="Back to all services" hitSlop={8} onPress={onClose}>
               <View style={styles.back}><Icon size={20} source={icons.chevron} tint={color.navy} /></View>
             </Press>

@@ -57,6 +57,8 @@
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: `makeSkin` takes `headerTop`, the space over the title of a page. Beauty and Healthcare use 18, the others keep 8.
+- 2026-12-30, for shubhamjamliya: Healthcare has a popup for new bookings and a home page like those of Beauty, in blue. Nothing outside its module changed.
 - 2026-12-30, for shubhamjamliya: Healthcare is blue, with a white bar at the bottom. Only its own skin changed.
 - 2026-12-30, aman kuril: the choice of services in the sign-up and "My services" show the pictures of the Customer app (`src/signup/pictures.ts`, made by `design/vendor/service-pictures.py`). A whole card opens its business. A service that opens while it is under review has its own Open button. Seen in the browser preview, not on a phone.
 - 2026-12-29, rituRajsinghchouhan: new native package `react-native-agora` for the calls of Healthcare: run `npm install` and rebuild. The app now declares the camera and the microphone, so `PhotoPickerModule.kt` and `pickFile.ts` ask for the camera before a photo is taken, in every module. Not tried on a phone. iOS was not built.

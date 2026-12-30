@@ -18,6 +18,8 @@ export type ModulePageSpec = {
   action?: string
   /** The connected page. The lists above are then not used. */
   Content?: ComponentType
+  /** The page draws its own heading. */
+  noHeading?: boolean
 }
 
 /** `listed`: its own sidebar heading with the pages under it, not a button that opens them. */

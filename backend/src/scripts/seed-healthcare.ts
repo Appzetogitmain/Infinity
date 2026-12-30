@@ -9,13 +9,35 @@ import { registerPlace, saveDoctor } from '../modules/healthcare/places.service'
 /**
  * Adds three demo clinics for trying Healthcare: node scripts/with-db.mjs tsx src/scripts/seed-healthcare.ts
  * They belong to the test phone of the Vendor app and have "(Demo)" in every name. Safe to run again: a clinic that is
- * there is left alone. There is no demo ambulance and no photo of a person: nobody may call or trust one by mistake.
+ * there is left alone. There is no demo ambulance: nobody may
+ * call one by mistake. The doctors on the photos wear a mask or show no face, so no real person gets a made-up name.
  */
 const OWNER_PHONE = '9999900003'
 const note = 'Demo clinic for testing. Not a real one.'
 const hours = Object.fromEntries(weekdays.map((day) => [day, [{ open: '09:00', close: '20:00' }]]))
 const linkOf = (photo: string) => `https://images.unsplash.com/photo-${photo}?w=1200&h=550&fit=crop&fm=jpg&q=70`
 const photos = { reception: linkOf('1519494026892-80bbd2d6fd0d'), stethoscope: linkOf('1505751172876-fa1923c5c528'), ward: linkOf('1538108149393-fbbd81895907') }
+/** A square around one point of the photo. */
+const portraitOf = (photo: string, x: number, y: number, zoom: number) => `https://images.unsplash.com/photo-${photo}?w=400&h=400&fit=crop&crop=focalpoint&fp-x=${x}&fp-y=${y}&fp-z=${zoom}&fm=jpg&q=80`
+const portraits: Record<string, string> = {
+  'Dr. Asha (Demo)': portraitOf('1638202993928-7267aad84c31', 0.5, 0.66, 1.15),
+  'Dr. Kabir (Demo)': portraitOf('1582750433449-648ed127bb54', 0.5, 0.45, 1.1),
+  'Dr. Meera (Demo)': portraitOf('1527613426441-4da17471b66d', 0.47, 0.38, 1.5),
+  'Dr. Rohan (Demo)': portraitOf('1550831107-1553da8c8464', 0.48, 0.3, 1.1),
+  'Dr. Sana (Demo)': portraitOf('1571772996211-2f02c9727629', 0.47, 0.32, 1.7),
+  'Dr. Dev (Demo)': portraitOf('1532938911079-1b06ac7ceec7', 0.55, 0.5, 1),
+  'Tara (Demo)': portraitOf('1638202993928-7267aad84c31', 0.5, 0.66, 1.15),
+}
+/** Over the page of the doctor: something that fits the specialty. */
+const bannersOf: Record<string, string> = {
+  'Dr. Asha (Demo)': linkOf('1584982751601-97dcc096659c'),
+  'Dr. Kabir (Demo)': linkOf('1515488042361-ee00e0ddd4e4'),
+  'Dr. Meera (Demo)': linkOf('1585421514738-01798e348b17'),
+  'Dr. Rohan (Demo)': linkOf('1530497610245-94d3c16cda28'),
+  'Dr. Sana (Demo)': linkOf('1551076805-e1869033e561'),
+  'Dr. Dev (Demo)': linkOf('1629909613654-28e377c37b09'),
+  'Tara (Demo)': linkOf('1544367567-0f2fcb009e0b'),
+}
 
 type Doctor = Pick<z.input<typeof doctorInputSchema>, 'name' | 'specialties' | 'qualification' | 'experienceYears'> & { rupees: number }
 type Offer = Omit<z.input<typeof offerInputSchema>, 'pricePaise' | 'council' | 'registrationNumber'> & { rupees: number }
@@ -84,6 +106,15 @@ for (const { place, doctors, offers } of demos) {
     db.healthPlace.update({ where: { id }, data: { status: 'approved' } }),
   ])
   console.log(`Added ${place.name}`)
+}
+// Only where there is none: a photo that somebody uploaded stays.
+for (const [name, photo] of Object.entries(portraits)) {
+  const { count } = await db.healthDoctor.updateMany({ where: { name, photo: '', place: { ownerId: owner.id } }, data: { photo } })
+  console.log(count ? `Added the photo of ${name}` : `${name} has a photo already`)
+}
+for (const [name, banner] of Object.entries(bannersOf)) {
+  const { count } = await db.healthDoctor.updateMany({ where: { name, banner: '', place: { ownerId: owner.id } }, data: { banner } })
+  console.log(count ? `Added the banner of ${name}` : `${name} has a banner already`)
 }
 // Two banners to look at. What an admin saved stays.
 const { count } = await db.healthSetting.createMany({

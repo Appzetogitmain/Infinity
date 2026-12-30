@@ -108,7 +108,7 @@ export const foodAdmin: ModuleAdmin = {
     { slug: 'delivery-fee/user', label: 'User Side Delivery Fee', icon: Bike, Content: UserDeliveryFeePage },
     { slug: 'restaurant-withdraws', label: 'Restaurant Settlements', icon: Wallet, Content: RestaurantSettlementsPage },
     { slug: 'restaurant-withdraw-requests', label: 'Withdrawal Requests', icon: HandCoins, Content: WithdrawalRequestsPage },
-    { slug: 'zone-setup', label: 'Delivery Zones', icon: Map, Content: DeliveryZonesPage },
+    { slug: 'zone-setup', label: 'Delivery Zones', icon: Map, Content: DeliveryZonesPage, noHeading: true },
     { slug: 'payments/overview', label: 'Payments Overview', icon: CreditCard, Content: PaymentsOverviewPage },
     { slug: 'payments/all', label: 'All Payments', icon: ReceiptText, Content: PaymentsPage },
     { slug: 'payments/offline', label: 'Offline Payments', icon: Banknote, Content: OfflinePaymentsPage },

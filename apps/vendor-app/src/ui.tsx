@@ -92,12 +92,12 @@ export function Page({
   plain?: boolean
   children: ReactNode
 }) {
-  const { colors, styles } = useSkin()
+  const { colors, headerTop, styles } = useSkin()
   const { top, bottom } = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.page, (plain || (header && !backdrop)) ? styles.pagePlain : null]}>
-      <View style={[styles.header, { paddingTop: top + 8 }]}>
+      <View style={[styles.header, { paddingTop: top + headerTop }]}>
         {backdrop}
         {header ?? (
           <View style={styles.titleRow}>
@@ -692,19 +692,22 @@ const makeStyles = (colors: Palette, bar: Bar, heading: TextStyle, title: TextSt
 })
 
 /** Everything that is drawn from the colours of one skin. */
-export function makeSkin({ colors: own, bar: ownBar, heading = {}, title = {} }: {
+export function makeSkin({ colors: own, bar: ownBar, heading = {}, title = {}, headerTop = 8 }: {
   colors?: Partial<Palette>
   bar?: Partial<Bar>
   /** The letters of every title. */
   heading?: TextStyle
   /** Only the title at the top of a page. */
   title?: TextStyle
+  /** The space over the title of a page, below the clock of the phone. */
+  headerTop?: number
 } = {}) {
   const colors: Palette = { ...plainColors, ...own }
   const bar: Bar = { back: headerColors[0], off: 'rgba(255,255,255,0.65)', on: colors.white, pill: colors.accent, style: {}, ...ownBar }
   return {
     bar,
     colors,
+    headerTop,
     styles: makeStyles(colors, bar, heading, title),
     tones: { body: colors.text, danger: colors.danger, muted: colors.textSecondary, success: colors.success },
     buttonTones: {

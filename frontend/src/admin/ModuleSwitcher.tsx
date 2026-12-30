@@ -5,24 +5,24 @@ import {
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { moduleNames } from './menu'
 
-type Look = { icon: LucideIcon; box: string; row: string; ink: string }
+type Look = { icon: LucideIcon; box: string; line: string; row: string; ink: string }
 
-/** Icon and colour of each module. `box` is the closed box, `row` its hover in the list, `ink` its icon there. */
+/** Icon and colour of each module. `box` is the closed box, `line` the box in Global, where no module is chosen, `row` its hover in the list, `ink` its icon there. */
 const looks: Record<string, Look> = {
-  mobility: { icon: Car, box: 'border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300', row: 'hover:bg-yellow-400 hover:text-black focus-visible:bg-yellow-400 focus-visible:text-black', ink: 'text-yellow-400' },
-  food: { icon: UtensilsCrossed, box: 'border-orange-600 bg-orange-600 text-white hover:bg-orange-500', row: 'hover:bg-orange-600 focus-visible:bg-orange-600', ink: 'text-orange-500' },
-  grocery: { icon: ShoppingBasket, box: 'border-green-600 bg-green-600 text-white hover:bg-green-500', row: 'hover:bg-green-600 focus-visible:bg-green-600', ink: 'text-green-500' },
-  'home-services': { icon: House, box: 'border-blue-600 bg-blue-600 text-white hover:bg-blue-500', row: 'hover:bg-blue-600 focus-visible:bg-blue-600', ink: 'text-blue-400' },
-  repairs: { icon: Wrench, box: 'border-slate-600 bg-slate-600 text-white hover:bg-slate-500', row: 'hover:bg-slate-600 focus-visible:bg-slate-600', ink: 'text-slate-400' },
-  healthcare: { icon: HeartPulse, box: 'border-teal-600 bg-teal-600 text-white hover:bg-teal-500', row: 'hover:bg-teal-600 focus-visible:bg-teal-600', ink: 'text-teal-400' },
-  fitness: { icon: Dumbbell, box: 'border-violet-600 bg-violet-600 text-white hover:bg-violet-500', row: 'hover:bg-violet-600 focus-visible:bg-violet-600', ink: 'text-violet-400' },
-  'pet-care': { icon: PawPrint, box: 'border-amber-700 bg-amber-700 text-white hover:bg-amber-600', row: 'hover:bg-amber-700 focus-visible:bg-amber-700', ink: 'text-amber-500' },
-  warehousing: { icon: Warehouse, box: 'border-cyan-700 bg-cyan-700 text-white hover:bg-cyan-600', row: 'hover:bg-cyan-700 focus-visible:bg-cyan-700', ink: 'text-cyan-400' },
-  b2b: { icon: Building2, box: 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-500', row: 'hover:bg-indigo-600 focus-visible:bg-indigo-600', ink: 'text-indigo-400' },
-  beauty: { icon: Sparkles, box: 'border-pink-600 bg-pink-600 text-white hover:bg-pink-500', row: 'hover:bg-pink-600 focus-visible:bg-pink-600', ink: 'text-pink-400' },
-  laundry: { icon: Shirt, box: 'border-sky-600 bg-sky-600 text-white hover:bg-sky-500', row: 'hover:bg-sky-600 focus-visible:bg-sky-600', ink: 'text-sky-400' },
+  mobility: { icon: Car, box: 'border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300', line: 'border-yellow-400/50 text-yellow-400 hover:bg-yellow-400/15', row: 'hover:bg-yellow-400 hover:text-black focus-visible:bg-yellow-400 focus-visible:text-black', ink: 'text-yellow-400' },
+  food: { icon: UtensilsCrossed, box: 'border-orange-600 bg-orange-600 text-white hover:bg-orange-500', line: 'border-orange-600/50 text-orange-400 hover:bg-orange-600/15', row: 'hover:bg-orange-600 focus-visible:bg-orange-600', ink: 'text-orange-500' },
+  grocery: { icon: ShoppingBasket, box: 'border-green-600 bg-green-600 text-white hover:bg-green-500', line: 'border-green-600/50 text-green-400 hover:bg-green-600/15', row: 'hover:bg-green-600 focus-visible:bg-green-600', ink: 'text-green-500' },
+  'home-services': { icon: House, box: 'border-blue-600 bg-blue-600 text-white hover:bg-blue-500', line: 'border-blue-600/50 text-blue-400 hover:bg-blue-600/15', row: 'hover:bg-blue-600 focus-visible:bg-blue-600', ink: 'text-blue-400' },
+  repairs: { icon: Wrench, box: 'border-slate-600 bg-slate-600 text-white hover:bg-slate-500', line: 'border-slate-500/60 text-slate-300 hover:bg-slate-600/25', row: 'hover:bg-slate-600 focus-visible:bg-slate-600', ink: 'text-slate-400' },
+  healthcare: { icon: HeartPulse, box: 'border-teal-600 bg-teal-600 text-white hover:bg-teal-500', line: 'border-teal-600/50 text-teal-400 hover:bg-teal-600/15', row: 'hover:bg-teal-600 focus-visible:bg-teal-600', ink: 'text-teal-400' },
+  fitness: { icon: Dumbbell, box: 'border-violet-600 bg-violet-600 text-white hover:bg-violet-500', line: 'border-violet-600/50 text-violet-400 hover:bg-violet-600/15', row: 'hover:bg-violet-600 focus-visible:bg-violet-600', ink: 'text-violet-400' },
+  'pet-care': { icon: PawPrint, box: 'border-amber-700 bg-amber-700 text-white hover:bg-amber-600', line: 'border-amber-700/70 text-amber-500 hover:bg-amber-700/15', row: 'hover:bg-amber-700 focus-visible:bg-amber-700', ink: 'text-amber-500' },
+  warehousing: { icon: Warehouse, box: 'border-cyan-700 bg-cyan-700 text-white hover:bg-cyan-600', line: 'border-cyan-700/70 text-cyan-400 hover:bg-cyan-700/15', row: 'hover:bg-cyan-700 focus-visible:bg-cyan-700', ink: 'text-cyan-400' },
+  b2b: { icon: Building2, box: 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-500', line: 'border-indigo-600/50 text-indigo-400 hover:bg-indigo-600/15', row: 'hover:bg-indigo-600 focus-visible:bg-indigo-600', ink: 'text-indigo-400' },
+  beauty: { icon: Sparkles, box: 'border-pink-600 bg-pink-600 text-white hover:bg-pink-500', line: 'border-pink-600/50 text-pink-400 hover:bg-pink-600/15', row: 'hover:bg-pink-600 focus-visible:bg-pink-600', ink: 'text-pink-400' },
+  laundry: { icon: Shirt, box: 'border-sky-600 bg-sky-600 text-white hover:bg-sky-500', line: 'border-sky-600/50 text-sky-400 hover:bg-sky-600/15', row: 'hover:bg-sky-600 focus-visible:bg-sky-600', ink: 'text-sky-400' },
 }
-const plain: Look = { icon: Boxes, box: 'border-neutral-600 bg-neutral-600 text-white hover:bg-neutral-500', row: 'hover:bg-neutral-600', ink: 'text-neutral-300' }
+const plain: Look = { icon: Boxes, box: 'border-neutral-600 bg-neutral-600 text-white hover:bg-neutral-500', line: 'border-neutral-600 text-neutral-300 hover:bg-neutral-600/25', row: 'hover:bg-neutral-600', ink: 'text-neutral-300' }
 
 export const lookOf = (id: string) => looks[id] ?? plain
 
@@ -68,7 +68,7 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
     // On a phone there is no room beside the sidebar, so the list stays inside the screen.
     setAt({ top: box.top, left: Math.min(box.right + GAP, window.innerWidth - WIDTH - 8) })
   }
-  const { icon: Icon, box } = lookOf(shown.id)
+  const { icon: Icon, box, line } = lookOf(shown.id)
   const name = (module: { id: string; name: string }) => moduleNames[module.id] ?? module.name
   const choose = (id: string) => {
     listRef.current?.hidePopover()
@@ -85,7 +85,8 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
 
   return (
     <div ref={boxRef} className="mb-2" onPointerEnter={(e) => hover(e, true)} onPointerLeave={(e) => hover(e, false)}>
-      <div className={`flex h-9 overflow-hidden rounded-lg border text-sm font-bold shadow-sm ${box}`}>
+      {/* Filled only for the open module. In Global that place belongs to the Global button. */}
+      <div className={`flex h-9 overflow-hidden rounded-lg border text-sm font-bold ${activeId ? `shadow-sm ${box}` : line}`}>
         {activeId ? (
           <button {...toggle} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-left">
             {label}
@@ -96,7 +97,7 @@ export function ModuleSwitcher({ modules, activeId, shown, onOpen }: Props) {
             <button type="button" onClick={() => choose(shown.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2.5 text-left">
               {label}
             </button>
-            <button {...toggle} className="flex w-10 items-center justify-center border-l border-black/20">
+            <button {...toggle} className="flex w-10 items-center justify-center border-l border-white/15">
               {arrow}
             </button>
           </>

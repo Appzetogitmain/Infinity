@@ -48,6 +48,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: more space over the header in the Customer and Vendor apps (`headerTop`).
 - 2026-12-29, shubhamjamliya: a product delivery now books the captain's pay and cash into the captain wallet.
 - 2026-12-29, for shubhamjamliya: the home page of the salon in the Vendor app ends with "All bookings and orders" (`Everything.tsx`): All, Bookings, Products, and Others (packages and courses, only when there are any), the newest first. It holds the last 200 bookings and the last 200 orders, 20 at a time. A tap opens the visit, or the one order. No change to the API. Seen in the browser with the local API, not on a phone.
 - 2026-12-29, for shubhamjamliya: a new product order rings in the Vendor app too, with a popup to accept or reject it (`OrderPopup.tsx`; the frame shared with bookings is `AlertPopup.tsx`). New route `GET /beauty/partner/incoming/orders`, no migration. It is pushed to a closed app (`tellSalonOfOrder`); that card only opens the app. **"Accept" is kept on that phone only**: the order stays `placed` until "Packed and ready", so another phone of the owner still rings. Packages and courses do not ring. Tried in the browser with the local API: ring, reject and accept; not on a phone, and no push was sent.

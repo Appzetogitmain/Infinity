@@ -8,11 +8,11 @@ export const areaOf = (points: ZonePoint[]) => `${polygonAreaKm2(points).toLocal
 
 /* ---------- Corners as text ---------- */
 
-const toText = (points: ZonePoint[]) =>
+export const toText = (points: ZonePoint[]) =>
   points.map(({ latitude, longitude }) => `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`).join('\n')
 
 /** One "latitude, longitude" per line. Empty lines are skipped. */
-function fromText(text: string): { points: ZonePoint[]; problem: string } {
+export function fromText(text: string): { points: ZonePoint[]; problem: string } {
   const points: ZonePoint[] = []
   for (const [index, line] of text.split('\n').entries()) {
     const parts = line.split(/[\s,;]+/).filter(Boolean)
@@ -171,7 +171,7 @@ export function ZoneEditor({
           ]}
         />
         <p className="text-xs text-slate-500">
-          Click the drawing to add a corner. Drag a corner to move it. Click the small mark on an edge to add a corner
+          Click the map to add a corner. Drag a corner to move it. Click the small mark on an edge to add a corner
           there. The corners are joined in the order of their numbers, and the last joins the first.
         </p>
         {!restaurants.length && !zones.length && (

@@ -179,7 +179,7 @@ describe('the first page of the app', () => {
 
   it('keeps the order of the admin and adds what the list does not name', () => {
     const { services: list } = healthcareHomeSchema.parse({ services: [{ id: 'checkup', name: 'Tests', isShown: false }] })
-    expect(list[0]).toEqual({ id: 'checkup', name: 'Tests', image: '', isShown: false })
+    expect(list[0]).toEqual({ id: 'checkup', name: 'Tests', note: '', image: '', isShown: false })
     expect(list).toHaveLength(services.length)
     expect(healthcareHomeSchema.parse({ services: list }).services).toEqual(list)
     expect(healthcareHomeSchema.safeParse({ services: [list[0], list[0]] }).success).toBe(false)

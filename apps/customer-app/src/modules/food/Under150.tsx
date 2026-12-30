@@ -10,6 +10,7 @@ import { Customize } from './Customize'
 import { fetchDishes } from './feed'
 import { byShop, distanceOf, lowestPrice, offOf, ratingOf, rupees, timeOf } from './model'
 import { Arrow, CartBar, Chip, Chips, f, Failed, FoodMark, Header, icons, Notice, Photo, Press, Skeleton } from './parts'
+import { NotServed, useNotServed } from './Shops'
 import { useFood } from './store'
 
 const TOP = 150
@@ -39,6 +40,7 @@ export function Under150({ isInFront }: { isInFront: boolean }) {
   )
   const { data, error, isLoading, reload } = useLoad(load, isInFront ? 30_000 : 0, `food:under:${latitude},${longitude}|${price}|${vegOnly}`)
   useAdminChanges(isInFront, reload)
+  const isNotServed = useNotServed(isInFront)
   const refresh = async () => {
     setRefreshing(true)
     await reload()
@@ -53,7 +55,9 @@ export function Under150({ isInFront }: { isInFront: boolean }) {
       <Header onBack={back} title={`Under ₹${TOP}`} />
       <FlatList
         ListEmptyComponent={
-          isLoading ? (
+          isNotServed ? (
+            <NotServed />
+          ) : isLoading ? (
             <View accessibilityLabel="Loading dishes" accessible style={styles.row}>
               <Skeleton height={160} style={styles.cell} />
               <Skeleton height={160} style={styles.cell} />

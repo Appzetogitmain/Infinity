@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { api } from '../../api'
 import { useLoad } from '../../kit/useLoad'
 import { FilterSheet, noFilter } from './Filter'
-import { box, Button, CartBar, Failed, hero, Icon, icons, Label, letters, Notice, Photo, Press, SearchBox, SkeletonList, text, TextLink, v, washer, Words } from './look'
+import { box, CartBar, Failed, hero, Icon, icons, Label, letters, Notice, Photo, Press, SearchBox, SkeletonList, text, TextLink, v, washer, Words } from './look'
 import { columnsFor, dayOf, heroHeight, heroPlace, liveText, planBars, servicesHere } from './model'
 import { cartPaise, Head, OrderRow, ServiceTiles, ShopRow } from './parts'
 import { useLaundry } from './store'
@@ -161,7 +161,7 @@ function Hero({ onPress }: { onPress: () => void }) {
       <View style={styles.heroWords}>
         <Label adjustsFontSizeToFit={false} numberOfLines={3} style={styles.heroTitle}>Schedule a pickup</Label>
         <Words style={styles.heroText}>No need to count or weigh now</Words>
-        <View style={styles.heroButton}><Button label="Book pickup" onPress={onPress} /></View>
+        <Press accessibilityLabel="Book pickup" onPress={onPress} style={styles.heroButton}><Label style={styles.heroButtonText}>Book pickup</Label><Icon size={17} source={icons.arrow} tint={v.white} /></Press>
       </View>
     </View>
   )
@@ -204,10 +204,11 @@ const styles = StyleSheet.create({
 
   hero: { backgroundColor: '#D8EBFD', borderRadius: 20, justifyContent: 'center', overflow: 'hidden' },
   heroPhoto: { position: 'absolute' },
-  heroWords: { gap: 5, paddingLeft: 18, paddingVertical: 16, width: '52%' },
+  heroWords: { gap: 5, paddingLeft: 16, paddingVertical: 14, width: '47%' },
   heroTitle: { ...letters.heroTitle, color: v.text },
   heroText: { ...letters.heroText, color: v.sub },
-  heroButton: { alignSelf: 'flex-start', marginTop: 6, maxWidth: '100%', minWidth: 136 },
+  heroButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: v.blue, borderRadius: 14, flexDirection: 'row', gap: 8, marginTop: 6, minHeight: 42, paddingHorizontal: 14 },
+  heroButtonText: { ...letters.button, color: v.white },
 
   live: { alignItems: 'center', backgroundColor: '#F6FAFF', borderColor: v.edge, borderRadius: 18, borderWidth: 1.5, flexDirection: 'row', gap: 9, padding: 11 },
   asks: { backgroundColor: '#FFF9EB', borderColor: '#F5D48A' },

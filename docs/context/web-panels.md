@@ -31,6 +31,10 @@
 ## Log
 
 - 2026-12-30, shubhamjamliya: Google's map script is loaded in one place now, `shell/googleMaps.ts`, for Rides and the Food maps. The panel maps need the **Google Maps browser key** from the developer panel; without it the Food maps take the server key and Rides shows the free map. A page that draws its own heading says `noHeading` in the module's menu (Food's Delivery Zones). In Global the module button of the sidebar is outline only, so only Global looks chosen.
+- 2026-12-30, for shubhamjamliya: Healthcare admin has the pages Banners and App Home Page.
+- 2026-12-30, rituRajsinghchouhan: Healthcare admin has the page Ambulances. The switch for medical records in the developer panel is now also for chat.
+- 2026-12-29, rituRajsinghchouhan: Healthcare admin has the page Home Care and Check-ups. The developer panel has the section Healthcare: the Agora keys, and the switch for medical records, which stays off until the compliance is signed off.
+- 2026-12-29, rituRajsinghchouhan: Healthcare has its own admin pages and is no longer in `basicModules.ts`.
 - 2026-12-29, shubhamjamliya: **Ride Commission** left Global > Captain Commission for the Taxi menu (Finance & Settlements); Global keeps Delivery Commission. The old address redirects.
 - 2026-12-29, shubhamjamliya: the developer panel sidebar now looks like the admin one: the same logo (from Business Setup), **Infinity Developer** over **Control panel** and the same rows. **Log out** is only in the header's account menu. Tried in a browser with stand-in answers only.
 - 2026-12-29, shubhamjamliya: In Food and Grocery "Delivery Fee" is now **User Side Delivery Fee**. Food's read-only **Payment Gateway Settings** page is removed; the keys are set in the developer panel.
@@ -46,7 +50,3 @@
 - 2026-12-29, shubhamjamliya: new **Settings > Payment Modes** (online, cash, wallet). **Notifications** is now **Broadcast Notifications**, with Partners and Captains. No app reads broadcasts, Push Messages or Notification Templates yet.
 - 2026-12-29, shubhamjamliya: in the Global sidebar **Content & Policies** is one button, closed until it is opened (`closedIcon` in `admin/menu.ts`).
 - 2026-12-29, ratneshranve: the admin panel has all Laundry pages (`src/modules/laundry`) in place of "Coming soon", on `feature/M12-laundry`. Seen in a browser with the real API and an in-memory database. `/vendor` has no Laundry pages: shops use the Vendor app.
-- 2026-12-29, shubhamjamliya: Global > **Ride Commission** has three tables, Ride, Parcel and Outstation, each with the fare and the commission. **Change** opens a popup.
-- 2026-12-29, shubhamjamliya: Global has the heading **Captain Commission**: **Ride Commission** (the Taxi page, one commission for each fare) and **Delivery Commission** (one for every service, the fields of the old Food page). The pay pages of Food and Grocery and the field in Beauty Settings are gone. On a PC Delivery Commission works only after the server is deployed.
-- 2026-12-29, shubhamjamliya: Business Setup has one upload box for each of the five logos. A place with none shows the brand logo, or the Infinity sign (`/favicon.png`). The partner panel uses the restaurant & partner logo.
-- 2026-12-29, shubhamjamliya: one **Business Setup** page with the logo; **Brand & Contact** is gone. The saved logo shows in the admin sidebar and login, the vendor panel and the browser tab. A logo uploaded on a PC is not on the live server: upload it there.

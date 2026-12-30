@@ -26,18 +26,20 @@ import { BeautyModule } from './src/modules/beauty'
 import { FitnessModule } from './src/modules/fitness'
 import { FoodModule } from './src/modules/food'
 import { GroceryModule, warmGrocery } from './src/modules/grocery'
+import { HealthcareModule } from './src/modules/healthcare'
 import { HomeServicesModule } from './src/modules/home-services'
 import { LaundryModule } from './src/modules/laundry'
 import { MobilityModule } from './src/modules/mobility'
 import { PetCareModule } from './src/modules/pet-care'
+import { WarehousingModule } from './src/modules/warehousing'
 import { useNotices } from './src/notices'
 import { AT_HOME, lineOf, metresBetween, titleOf, upToBuilding } from './src/places'
 import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
 
-/** Modules whose card opens. */
-const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care', 'home-services', 'laundry', 'b2b']
+/** Modules whose card opens. Healthcare opens only in a development build: nobody has signed off its compliance yet. */
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care', 'home-services', 'laundry', 'b2b', 'warehousing', ...(__DEV__ ? (['healthcare'] as const) : [])]
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
@@ -177,8 +179,10 @@ export default function App() {
         />
       )}
       {user && module === 'home-services' && <HomeServicesModule onClose={closeModule} user={user} />}
+      {user && module === 'healthcare' && <HealthcareModule onClose={closeModule} user={user} />}
       {user && module === 'laundry' && <LaundryModule onClose={closeModule} onNotifications={(event) => open('notifications', event)} user={user} />}
       {user && module === 'b2b' && <B2bModule onClose={closeModule} user={user} />}
+      {user && module === 'warehousing' && <WarehousingModule onClose={closeModule} />}
       {user && module === 'food' && (
         <FoodModule onClose={closeModule} onLocation={(from) => setPage({ name: 'location', from })} user={user} />
       )}

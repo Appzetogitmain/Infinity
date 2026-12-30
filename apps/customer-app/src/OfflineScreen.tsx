@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { refresh, useNetInfo } from '@react-native-community/netinfo'
 import { useEffect, useState } from 'react'
-import { Animated, Easing, View, useAnimatedValue } from 'react-native'
+import { Animated, Easing, Linking, View, useAnimatedValue } from 'react-native'
+import { emergencyNumbers } from '@shared/contracts/healthcare'
 import { Appear, Button, Icon, Text, color, themed, tone } from './ui'
 
 /** Covers the app while there is no internet and leaves by itself when it returns. */
@@ -67,6 +68,10 @@ export function OfflineScreen() {
           label="Try Again"
           onPress={() => void refresh()}
         />
+        {/* Calls need no internet, and this page covers every other one. */}
+        {emergencyNumbers.map(({ number, name }) => (
+          <Button icon={require('./images/phone-call.png')} key={number} label={`${name}: call ${number}`} onPress={() => void Linking.openURL(`tel:${number}`).catch(() => {})} />
+        ))}
       </View>
     </View>
   )
@@ -105,5 +110,5 @@ const styles = themed(() => ({
     marginTop: 8,
     textAlign: 'center',
   },
-  action: { marginTop: 28 },
+  action: { gap: 12, marginTop: 28 },
 }))

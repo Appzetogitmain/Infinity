@@ -5,6 +5,7 @@ import { sweepVisits } from '../modules/beauty/visits.service'
 import { cancelUnanswered } from '../modules/food/orders.service'
 import { sweep as sweepFitness } from '../modules/fitness/sweep'
 import { cancelUnanswered as cancelUnansweredGrocery } from '../modules/grocery/orders.service'
+import { sweepAppointments } from '../modules/healthcare/appointments.service'
 import { sweepLaundry } from '../modules/laundry/sweep'
 import { sweep } from '../modules/mobility/dispatch.service'
 import { releaseUnpaidRentals } from '../modules/mobility/rental.service'
@@ -17,6 +18,7 @@ export const jobs: Record<string, (job: Job) => Promise<unknown>> = {
   'food.cancel-unanswered': cancelUnanswered,
   'fitness.sweep': sweepFitness,
   'grocery.cancel-unanswered': cancelUnansweredGrocery,
+  'healthcare.sweep': sweepAppointments,
   'laundry.sweep': sweepLaundry,
   'mobility.sweep': sweep,
   'mobility.release-rentals': releaseUnpaidRentals,
@@ -32,6 +34,7 @@ export const schedules: Record<string, number> = {
   'food.cancel-unanswered': 60_000,
   'fitness.sweep': 60_000,
   'grocery.cancel-unanswered': 60_000,
+  'healthcare.sweep': 60_000,
   'laundry.sweep': 60_000,
   'mobility.sweep': 3_000,
   'mobility.release-rentals': 60_000,

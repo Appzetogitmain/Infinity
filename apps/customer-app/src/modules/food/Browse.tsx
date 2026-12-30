@@ -1,29 +1,25 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
-import { Animated, RefreshControl, ScrollView, StyleSheet, TextInput, View, useAnimatedValue, useWindowDimensions } from 'react-native'
+import { Animated, Easing, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View, useAnimatedValue, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { foodCategorySchema, foodOrderSchema, restaurantSchema } from '@shared/contracts/food'
+import { foodOrderSchema, restaurantSchema } from '@shared/contracts/food'
 import { z } from 'zod'
 import { api } from '../../api'
 import voice from '../../NativeVoice'
 import { Appear, Icon, Label } from '../../ui'
-import { DishRow, ShopRow, ShopRowSkeleton } from './Cards'
-import type { FeedDish } from './Cards'
 import { useAdminChanges } from './changes'
-import { Customize } from './Customize'
-import { fetchBanners, fetchDishes } from './feed'
+import { fetchBanners, fetchCategories, fetchDishes, listen } from './feed'
+import type { Category } from './feed'
 import { CHEAP, describeStatus, isCancelled, isLive, isNearAndFast, pickShops } from './model'
 import type { Filter, Item, Sort } from './model'
 import { Banners, CartBar, f, Failed, icons, LiveBar, Notice, Photo, Press, Skeleton } from './parts'
-import { FilterButton, FilterSheet, Recommended, ShopCard, ShopsSkeleton, Title } from './Shops'
+import { FilterButton, FilterSheet, NotServed, Recommended, ShopCard, ShopsSkeleton, Title, useNotServed } from './Shops'
 import { useFood } from './store'
 import type { Banner } from '../../kit/look'
 import { useLoad } from '../../kit/useLoad'
 
 const shopsSchema = z.array(restaurantSchema)
-const categoriesSchema = z.array(foodCategorySchema)
-const allSchema = foodCategorySchema.pick({ image: true })
 const ordersSchema = z.array(foodOrderSchema)
 
 const PAGE = 15
@@ -37,14 +33,12 @@ const noIds: ReadonlySet<string> = new Set()
 const noDishes: Item[] = []
 const hints = ['butter chicken', 'biryani', 'pizza', 'paneer tikka', 'momos', 'burger']
 
-/** The first page: address, search, banners, categories, then the restaurants that deliver here, or what a search finds. */
+/** The first page: address, search, banners, categories, then the restaurants that deliver here. The search box opens the search page. */
 export function Browse({ isInFront }: { isInFront: boolean }) {
   const { top, bottom } = useSafeAreaInsets()
   const { address, cart, open, onClose, pickLocation, tabSpace } = useFood()
   const scrollY = useAnimatedValue(0)
   const { height, width } = useWindowDimensions()
-  const [query, setQuery] = useState('')
-  const [search, setSearch] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [vegMode, setVegMode] = useState(false)
   const [on, setOn] = useState<Filter[]>([])
@@ -52,11 +46,9 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
   const [isFiltering, setIsFiltering] = useState(false)
   const [limit, setLimit] = useState(PAGE)
   const [refreshing, setRefreshing] = useState(false)
-  const [choosing, setChoosing] = useState<FeedDish>()
   const [showingTop, setShowingTop] = useState(false)
   const page = useRef<ComponentRef<typeof ScrollView>>(null)
   const scroll = useRef({ down: 0, up: 0, y: 0 })
-  const isSearching = search !== ''
 
   /** How high the banners are. After that much the categories stay under the search box. */
   const [stop, setStop] = useState(0)
@@ -86,58 +78,41 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
   // A new list is read from its start, so the page goes back to where the categories stop.
   useEffect(() => {
     if (scroll.current.y > stop) page.current?.scrollTo({ animated: false, y: stop })
-  }, [categoryId, on, search, sort, stop, vegMode])
+  }, [categoryId, on, sort, stop, vegMode])
 
-  const listen = async () => {
-    const heard = await voice?.listen('Say a dish or a restaurant').catch(() => undefined)
-    if (heard?.[0]) setQuery(heard[0])
+  const search = (words = '') => open({ name: 'search', veg: vegMode, words })
+  const speak = async () => {
+    const heard = await listen()
+    if (heard) search(heard)
   }
-
-  // Asks the server when the typing stops.
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(query.trim()), 350)
-    return () => clearTimeout(timer)
-  }, [query])
 
   const { latitude, longitude } = address?.location ?? {}
   const fetchShops = useCallback(() => {
     const wanted = {
       ...(latitude === undefined ? {} : { latitude: String(latitude), longitude: String(longitude) }),
-      ...(search && { search }),
       ...(categoryId && { categoryId }),
       ...(vegMode && { pureVeg: 'true' }),
     }
     const asked = Object.entries(wanted).map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
     return api(`/food/restaurants?${asked.join('&')}`, shopsSchema)
-  }, [latitude, longitude, search, categoryId, vegMode])
+  }, [latitude, longitude, categoryId, vegMode])
 
   // Remembered under the place and the filters, so coming back to Food shows the page at once.
   const at = `${latitude},${longitude}|${categoryId}|${vegMode}`
   // Again and again, because restaurants open and close while the page is open.
-  const shops = useLoad(fetchShops, isInFront ? 30_000 : 0, `food:shops:${at}|${search}`)
-  // Some categories are only for the zone the customer is in.
-  const fetchCategories = useCallback(async () => {
-    const [list, all] = await Promise.all([
-      api(`/food/categories${latitude === undefined ? '' : `?latitude=${latitude}&longitude=${longitude}`}`, categoriesSchema),
-      // The admin's picture for "All". Without one, "All" shows the icon of the app.
-      api('/food/categories/all', allSchema).catch(() => ({ image: '' })),
-    ])
-    return [{ id: '', image: all.image, name: 'All' }, ...list]
-  }, [latitude, longitude])
+  const shops = useLoad(fetchShops, isInFront ? 30_000 : 0, `food:shops:${at}`)
+  const place = useMemo(() => (latitude === undefined || longitude === undefined ? undefined : { latitude, longitude }), [latitude, longitude])
+  const loadCategories = useCallback(() => fetchCategories(place), [place])
   // The server tells at once what an admin changes. The 15 seconds are for what it does not hear of, such as a change from another PC.
-  const categories = useLoad(fetchCategories, isInFront ? 15_000 : 0, `food:categories:${latitude},${longitude}`)
+  const categories = useLoad(loadCategories, isInFront ? 15_000 : 0, `food:categories:${latitude},${longitude}`)
   // Extras from the admin. The page is whole without them, so they never show an error.
   const adminBanners = useLoad(fetchBanners, 0, 'food:banners')
 
   // The dish rows are chosen by the server from the open restaurants that deliver here.
-  const place = useMemo(() => (latitude === undefined || longitude === undefined ? undefined : { latitude, longitude }), [latitude, longitude])
   const veg = vegMode || undefined
   const loadStore99 = useCallback(() => fetchDishes(place, { categoryId, kind: 'store99', limit: 10, veg }), [categoryId, place, veg])
-  const loadFound = useCallback(() => (search ? fetchDishes(place, { limit: 20, search, veg }) : Promise.resolve([])), [place, search, veg])
   const store99Dishes = useLoad(loadStore99, 0, `food:store99:${at}`)
-  const foundDishes = useLoad(loadFound)
   const store99 = store99Dishes.data ?? []
-  const dishesFound = search && !foundDishes.isLoading ? (foundDishes.data ?? []) : []
 
   // The two dishes named on the photo of each restaurant.
   const loadPopular = useCallback(() => fetchDishes(place, { categoryId, kind: 'popular', limit: 60, veg }), [categoryId, place, veg])
@@ -167,10 +142,11 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
   }, [needsKnown])
   const known = useLoad(loadKnown)
 
+  const isNotServed = useNotServed(isInFront)
   const all = shops.data ?? []
   // A filter that still waits for its answer does nothing yet, so the page does not go empty for a moment.
   const ready = on.filter((name) => !(name === 'cheap' && cheap.isLoading) && !(name === 'fresh' && known.isLoading))
-  const shown = isSearching ? all : pickShops(all, ready, sort, cheap.data ?? noIds, known.data ?? noIds)
+  const shown = pickShops(all, ready, sort, cheap.data ?? noIds, known.data ?? noIds)
   const recommended = shown.filter((shop) => shop.isOpen).slice(0, RECOMMENDED)
   // The server puts open ones first and then the nearest. Without a location nobody knows which one that is.
   const nearestId = all[0] && all[0].distanceKm !== null && isNearAndFast(all[0]) ? all[0].id : ''
@@ -186,8 +162,6 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
     setSort('best')
   }
   const clear = () => {
-    setQuery('')
-    setSearch('')
     setCategoryId('')
     setVegMode(false)
     clearFilters()
@@ -215,7 +189,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
         : linkType === 'category'
           ? () => setCategoryId(linkValue)
           : linkType === 'search'
-            ? () => setQuery(linkValue)
+            ? () => search(linkValue)
             : undefined
     return {
       id: banner.id,
@@ -252,18 +226,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
       : []),
   ]
 
-  const heading = (title: string, icon: number) => (
-    <View style={styles.headingRow}>
-      <View style={styles.headingIcon}>
-        <Icon size={16} source={icon} tint={f.red} />
-      </View>
-      <Label accessibilityRole="header" style={styles.heading}>
-        {title}
-      </Label>
-    </View>
-  )
   const noMatch = <Notice action={{ label: 'Clear filters', onPress: clear }} icon={icons.search} title="No restaurants match" />
-  const shopList = shown.length === 0 ? noMatch : shown.slice(0, limit).map((shop, i) => <ShopRow index={i} key={shop.id} onOpen={openShop} shop={shop} />)
   const isFiltered = Boolean(categoryId || vegMode || on.length)
 
   return (
@@ -295,29 +258,14 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
         </View>
         <View style={styles.searchRow}>
           <View style={styles.search}>
-            <Icon size={21} source={icons.search} tint={f.red} />
-            <TextInput
-              accessibilityLabel="Search"
-              autoCorrect={false}
-              cursorColor={f.red}
-              editable={isInFront}
-              maxFontSizeMultiplier={1.2}
-              maxLength={60}
-              onChangeText={setQuery}
-              returnKeyType="search"
-              style={styles.searchInput}
-              value={query}
-            />
-            {query === '' && <SearchHint />}
-            {query !== '' && (
-              <Press accessibilityLabel="Clear search" hitSlop={10} onPress={() => setQuery('')}>
-                <Icon size={18} source={icons.close} tint={f.sub} />
-              </Press>
-            )}
+            <Press accessibilityLabel="Search" accessibilityRole="search" onPress={() => search()} style={styles.searchOpen}>
+              <Icon size={21} source={icons.search} tint={f.red} />
+              <SearchHint />
+            </Press>
             {voice && (
               <>
                 <View style={styles.divider} />
-                <Press accessibilityLabel="Search by voice" hitSlop={10} onPress={() => void listen()}>
+                <Press accessibilityLabel="Search by voice" hitSlop={10} onPress={() => void speak()}>
                   <Icon size={20} source={require('../../images/mic.png')} tint={f.red} />
                 </Press>
               </>
@@ -344,11 +292,9 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
       >
         <View onLayout={(event) => setStop(event.nativeEvent.layout.height)} style={styles.top}>
           {/* As high as the strip from the start: the strip has to measure its width before it shows. */}
-          {!isSearching && (
-            <View style={{ minHeight: Math.round((width - 32) * BANNER) }}>
-              <Banners banners={banners} dots={false} ratio={BANNER} round={14} />
-            </View>
-          )}
+          <View style={{ minHeight: Math.round((width - 32) * BANNER) }}>
+            <Banners banners={banners} dots={false} ratio={BANNER} round={14} />
+          </View>
         </View>
 
         <View>
@@ -361,26 +307,18 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
             ]}
           />
           <View style={styles.sticky}>
-            <Categories
-              chosenId={categoryId}
-              list={categories.data ?? (categories.isLoading ? undefined : [{ id: '', image: '', name: 'All' }])}
-              onChoose={setCategoryId}
-            />
+            {!isNotServed && (
+              <Categories
+                chosenId={categoryId}
+                list={categories.data ?? (categories.isLoading ? undefined : [{ id: '', image: '', name: 'All' }])}
+                onChoose={setCategoryId}
+              />
+            )}
           </View>
         </View>
 
-        {isSearching ? (
-          <View style={styles.body}>
-            {shops.error && !shown.length ? (
-              <Failed error={shops.error} onRetry={() => void shops.reload()} />
-            ) : (
-              <>
-                {heading(loadingShops ? 'Searching...' : `Results (${shown.length})`, icons.search)}
-                {!loadingShops && dishesFound.map((dish) => <DishRow dish={dish} key={dish.item.id} onOpen={setChoosing} />)}
-                {loadingShops ? [0, 1, 2].map((i) => <ShopRowSkeleton key={i} />) : shown.length || !dishesFound.length ? shopList : null}
-              </>
-            )}
-          </View>
+        {isNotServed ? (
+          <NotServed />
         ) : loadingShops ? (
           <ShopsSkeleton />
         ) : (
@@ -437,7 +375,6 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
 
       {isInFront && <LiveOrder />}
       <CartBar />
-      {choosing && <Customize item={choosing.item} onClose={() => setChoosing(undefined)} shop={choosing.shop} />}
       {isFiltering && (
         <FilterSheet
           found={shown.length}
@@ -455,6 +392,7 @@ export function Browse({ isInFront }: { isInFront: boolean }) {
 
 /**
  * The categories. The name of the chosen one is red, and the row moves until that one is in the middle.
+ * The last one, "See all", belongs to the app and not to the admin: it opens a sheet with all of them.
  * Without a `list` it shows that they are loading.
  */
 function Categories({
@@ -462,56 +400,142 @@ function Categories({
   chosenId,
   onChoose,
 }: {
-  list: { id: string; image: string; name: string }[] | undefined
+  list: Category[] | undefined
   chosenId: string
   onChoose: (id: string) => void
 }) {
   const { width } = useWindowDimensions()
+  const [showingAll, setShowingAll] = useState(false)
   const row = useRef<ComponentRef<typeof ScrollView>>(null)
   const chosen = Math.max(0, list?.findIndex(({ id }) => id === chosenId) ?? 0)
   useEffect(() => {
     row.current?.scrollTo({ animated: true, x: Math.max(0, (chosen + 0.5) * TAB + 9 - width / 2) })
   }, [chosen, width])
   return (
-    <ScrollView
-      contentContainerStyle={styles.tabs}
-      horizontal
-      keyboardShouldPersistTaps="handled"
-      ref={row}
-      showsHorizontalScrollIndicator={false}
-    >
-      {list
-        ? list.map(({ id, image, name }, i) => (
-            <Press
-              accessibilityLabel={name}
-              accessibilityState={{ selected: i === chosen }}
-              key={id}
-              onPress={() => onChoose(id)}
-              style={styles.tab}
-            >
-              {image === '' ? (
-                <View style={styles.tabIcon}>
-                  <Icon size={28} source={icons.utensils} tint={f.sub} />
-                </View>
-              ) : (
-                <Photo style={styles.tabPhoto} uri={image} />
-              )}
-              <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.tabName, i === chosen && styles.tabNameOn]}>
-                {name}
-              </Label>
-            </Press>
-          ))
-        : [0, 1, 2, 3].map((i) => (
-            <View key={i} style={styles.tab}>
-              <Skeleton height={52} radius={26} width={72} />
-              <Skeleton height={9} radius={5} style={styles.tabWait} width={40} />
+    <>
+      <ScrollView
+        contentContainerStyle={styles.tabs}
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        ref={row}
+        showsHorizontalScrollIndicator={false}
+      >
+        {list
+          ? list.map((category, i) => (
+              <CategoryTile category={category} isOn={i === chosen} key={category.id} onPress={() => onChoose(category.id)} />
+            ))
+          : [0, 1, 2, 3].map((i) => (
+              <View key={i} style={styles.tab}>
+                <Skeleton height={52} radius={26} width={72} />
+                <Skeleton height={9} radius={5} style={styles.tabWait} width={40} />
+              </View>
+            ))}
+        {list && list.length > 1 && (
+          <Press accessibilityLabel="See all categories" onPress={() => setShowingAll(true)} style={styles.tab}>
+            <View style={styles.seeAll}>
+              <Icon size={24} source={require('../../images/services.png')} tint={f.red} />
             </View>
-          ))}
-    </ScrollView>
+            <Label style={styles.tabName}>See all</Label>
+          </Press>
+        )}
+      </ScrollView>
+      {showingAll && list && (
+        <CategorySheet chosenId={list[chosen]?.id} list={list} onChoose={onChoose} onClose={() => setShowingAll(false)} />
+      )}
+    </>
   )
 }
 
-/** `Search "pizza"` while the search box is empty. "Search" stands still. The dish leaves upwards and the next one comes from below. */
+/** The photo of a category with its name below. With `columns` it is that part of the width and larger. */
+export function CategoryTile({
+  category: { image, name },
+  isOn,
+  columns,
+  onPress,
+}: {
+  category: Category
+  isOn: boolean
+  columns?: 3 | 4
+  onPress: () => void
+}) {
+  return (
+    <Press
+      accessibilityLabel={name}
+      accessibilityState={{ selected: isOn }}
+      onPress={onPress}
+      style={columns ? [styles.gridTile, { width: `${100 / columns}%` }] : styles.tab}
+    >
+      {image === '' ? (
+        <View style={columns ? [styles.gridIcon, columns === 3 && styles.gridTall] : styles.tabIcon}>
+          <Icon size={28} source={icons.utensils} tint={f.sub} />
+        </View>
+      ) : (
+        <Photo style={columns ? [styles.gridPhoto, columns === 3 && styles.gridTall] : styles.tabPhoto} uri={image} />
+      )}
+      <Label adjustsFontSizeToFit={false} numberOfLines={2} style={[styles.tabName, columns && styles.gridName, isOn && styles.tabNameOn]}>
+        {name}
+      </Label>
+    </Press>
+  )
+}
+
+/** Every category at once, four in a row. The round button, a tap above the sheet and the back button close it. */
+function CategorySheet({
+  list,
+  chosenId,
+  onChoose,
+  onClose,
+}: {
+  list: Category[]
+  chosenId: string | undefined
+  onChoose: (id: string) => void
+  onClose: () => void
+}) {
+  const { bottom } = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const shown = useAnimatedValue(0)
+  useEffect(() => {
+    Animated.timing(shown, { duration: 260, easing: Easing.out(Easing.cubic), toValue: 1, useNativeDriver: true }).start()
+  }, [shown])
+  const leave = () => Animated.timing(shown, { duration: 180, toValue: 0, useNativeDriver: true }).start(onClose)
+  return (
+    <Modal navigationBarTranslucent onRequestClose={leave} statusBarTranslucent transparent visible>
+      <Animated.View style={[styles.sheetShade, { opacity: shown }]}>
+        <Pressable accessibilityLabel="Close" onPress={leave} style={styles.fill} />
+      </Animated.View>
+      <Animated.View
+        accessibilityViewIsModal
+        pointerEvents="box-none"
+        style={[styles.sheetHost, { transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }]}
+      >
+        <Press accessibilityLabel="Close" hitSlop={8} onPress={leave} style={styles.sheetClose}>
+          <Icon size={22} source={icons.close} tint={f.white} />
+        </Press>
+        <View style={[styles.sheet, { maxHeight: height * 0.75 }]}>
+          <Label accessibilityRole="header" style={styles.sheetTitle}>
+            Cuisines and dishes
+          </Label>
+          <ScrollView contentContainerStyle={[styles.sheetGrid, { paddingBottom: bottom + 20 }]} showsVerticalScrollIndicator={false}>
+            {list.map((category) => (
+              <CategoryTile
+                category={category}
+                columns={4}
+                isOn={category.id === chosenId}
+                key={category.id}
+                onPress={() => {
+                  onChoose(category.id)
+                  leave()
+                }}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      </Animated.View>
+    </Modal>
+  )
+}
+
+/** `Search "pizza"` in the search box. "Search" stands still. The dish leaves upwards and the next one comes from below. */
 function SearchHint() {
   const [turn, setTurn] = useState(0)
   const at = useAnimatedValue(0) // 1 below, 0 in its place, -1 above
@@ -636,8 +660,8 @@ const styles = StyleSheet.create({
     height: 47,
     paddingHorizontal: 11,
   },
-  searchInput: { color: f.text, flex: 1, fontSize: 16, height: 47, padding: 0 },
-  hint: { alignItems: 'center', bottom: 0, flexDirection: 'row', gap: 4, left: 38, overflow: 'hidden', position: 'absolute', right: 43, top: 0 },
+  searchOpen: { alignItems: 'center', flex: 1, flexDirection: 'row', height: 47 },
+  hint: { alignItems: 'center', bottom: 0, flexDirection: 'row', gap: 4, left: 27, overflow: 'hidden', position: 'absolute', right: 0, top: 0 },
   hintText: { color: '#6B7280', fontSize: 16 },
   divider: { backgroundColor: f.line, height: 21, width: 1 },
 
@@ -669,19 +693,28 @@ const styles = StyleSheet.create({
   tabName: { color: f.sub, fontSize: 12, fontWeight: '500', lineHeight: 15, marginTop: 6, textAlign: 'center', width: 84 },
   tabNameOn: { color: f.red, fontWeight: '700' },
   tabWait: { marginBottom: 3, marginTop: 9 },
+  seeAll: { alignItems: 'center', backgroundColor: f.tint, borderRadius: 26, height: 52, justifyContent: 'center', width: 52 },
 
-  body: { marginTop: 2, paddingHorizontal: 16 },
-  waiting: { opacity: 0.5 },
-
-  headingRow: { alignItems: 'center', flexDirection: 'row', marginBottom: 12, marginTop: 14 },
-  headingIcon: {
+  sheetShade: { backgroundColor: f.floating, inset: 0, position: 'absolute' },
+  sheetHost: { flex: 1, justifyContent: 'flex-end' },
+  sheetClose: {
     alignItems: 'center',
-    backgroundColor: f.tint,
-    borderRadius: 8,
-    height: 28,
+    alignSelf: 'center',
+    backgroundColor: f.text,
+    borderRadius: 26,
+    height: 52,
     justifyContent: 'center',
-    marginRight: 8,
-    width: 28,
+    marginBottom: 14,
+    width: 52,
   },
-  heading: { color: f.text, flexShrink: 1, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24 },
+  sheet: { backgroundColor: f.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden', paddingTop: 24 },
+  sheetTitle: { color: f.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.3, lineHeight: 26, paddingHorizontal: 20 },
+  sheetGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, paddingTop: 20, rowGap: 26 },
+  gridTile: { alignItems: 'center' },
+  gridPhoto: { height: 76, resizeMode: 'contain', width: '100%' },
+  gridIcon: { alignItems: 'center', height: 76, justifyContent: 'center' },
+  gridTall: { height: 88 },
+  gridName: { color: f.text, fontSize: 13, lineHeight: 17 },
+
+  waiting: { opacity: 0.5 },
 })

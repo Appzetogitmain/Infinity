@@ -4,7 +4,7 @@ import type { ModuleAdmin } from './moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from './partners/PartnerApplications'
 
 /** Modules without an admin of their own yet. Their partners can already sign up and write to us. */
-const waiting: PartnerService[] = ['home-services', 'repairs', 'healthcare', 'warehousing']
+const waiting: PartnerService[] = ['home-services', 'repairs', 'warehousing']
 
 export const basicAdmins: ModuleAdmin[] = waiting.map((id) => {
   return {

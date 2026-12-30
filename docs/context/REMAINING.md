@@ -8,7 +8,7 @@ Everything we left for later, in one list. The files in this folder say how each
 - Finish it: delete the line, and write it in the log of that area's file.
 - Say what is missing and who can do or decide it. No secrets, customer data or server addresses: this repository is public.
 
-Filled so far: Warehousing, Pet Care, the order tracking of Food, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
+Filled so far: Warehousing, Pet Care, Healthcare, the order tracking of Food, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
 
 ## Warehousing (M09)
 
@@ -18,6 +18,7 @@ Before it goes live:
 - [ ] Ankit reviews the shared changes: the tables, and payments for partners in core
 - [ ] Switch off the two approved "TEST Godown" warehouses in the admin panel, or real sellers can find them
 - [ ] The server team deploys the server **with its worker**. Without the worker no storage day is counted and no monthly invoice is written. Release the Vendor app after it
+- [ ] Put the Google Play address of the Vendor app in `vendorAppLink` (`apps/customer-app/src/modules/warehousing/index.tsx`) once it is published, then build a new Customer app
 
 Not tested:
 
@@ -50,6 +51,38 @@ Known problem:
 - [ ] An insurance contact shows as ₹0 in the push to the partner
 - [ ] Notes of a farm vet that were not sent are lost when the login ends
 
+## Healthcare (M06)
+
+Before it goes live:
+
+- [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
+- [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, `ChatRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
+- [ ] The PM confirms the scope, the ways to pay and the refund rules
+- [ ] Push, and read the result of `tests/healthcare.int.test.ts` on GitHub. It has never run
+- [ ] The server team applies the three Healthcare migrations to `infinity_dev` after a backup
+- [ ] Open an Agora account and save its App ID and certificate in the developer panel. Agora is paid by the minute
+- [ ] Name Agora, the camera, the microphone and medical records in the privacy policy and in the data safety form of Google Play
+
+Not tested:
+
+- [ ] Everything on phones: booking, a video and an audio call, a chat, an ambulance call, a visit at home, a check-up, records
+- [ ] Whether the screen stays on during a call
+- [ ] Taking a photo in the profile, Laundry, Pet Care and the Vendor sign-up, because the camera now asks for permission
+- [ ] An iOS build
+
+Not built:
+
+- [ ] A push for each new chat message. Now only the first message of the clinic sends one, and an open chat asks every 4 seconds
+- [ ] Deleting a chat. Compliance first decides how long the messages are kept
+- [ ] Prescriptions written by the doctor in the app
+- [ ] PDF records from the phone: the server takes them, the Customer app can only send photos
+- [ ] Care for several days or weeks in one booking. Now each visit is booked by itself
+- [ ] Taking the samples of a check-up at home, and sending the result in the app
+- [ ] Ambulances with a landline number: only 10-digit mobile numbers are taken
+- [ ] Change the opening hours of an approved clinic in the Vendor app: the API can, the app has no page
+- [ ] Move an appointment to another time. Now: cancel and book again
+- [ ] A doctor who works at two clinics is two entries, so both can be booked at the same time
+
 ## Captain Wallet
 
 - [ ] Laundry captain pay and cash are not booked into the captain wallet, so the cash limit and withdrawals leave them out. The Laundry developer and Shubham decide
@@ -63,13 +96,14 @@ Known problem:
 ## Food (M02): order tracking
 
 - [ ] Try it on real Android and iOS phones with Google's map: pulling and settling, moving the map inside the page, the rounded corners, and a real rider
-- [ ] Deploy the server before the Customer app with this page is released
 - [ ] The road of a leg is kept in the memory of the API. With more than one API process it has to move to Redis
 - [ ] Decide on and build: chat with the rider, delivery instructions after ordering, and paying a cash order online
 
 ## Food (M02): delivery zones
 
-- [ ] The new zone screens were tried in a browser with made-up answers: save, change and delete one real zone.
+- [ ] Draw the first zone in Food > Delivery Zones. The live site shares the database, so it limits the live restaurant list at once
+- [ ] Deploy, so the live server refuses orders outside the zones, then try it on a phone with a real zone
+- [ ] The new zone screens were tried in a browser with made-up answers: save, change and delete one real zone. The live site shares the database, so an active zone limits it at once.
 - [ ] CityFood's radius and unit of a zone are not there: Infinity stores only the boundary, so they need a database change.
 - [ ] The maps use the server Maps key. Save a second key for browsers, limited to our website, in the developer panel.
 

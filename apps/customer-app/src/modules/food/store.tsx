@@ -21,6 +21,8 @@ export type Route =
   | { name: 'restaurant' | 'table'; id: string }
   | { name: 'cart' | 'orders' | 'saved' | 'dining' | 'under150' }
   | { name: 'order' | 'placed' | 'booking'; id: string }
+  /** `words` are looked for at once. `veg` is the veg mode of the first page. */
+  | { name: 'search'; id?: undefined; veg: boolean; words: string }
   | { name: 'dishes'; id: 'popular' | 'deals' | 'budget' | 'store99' }
 
 type Props = {

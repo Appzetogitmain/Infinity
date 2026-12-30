@@ -277,7 +277,7 @@ function AllZones({ zones, restaurants, onClose }: { zones: ZoneDto[]; restauran
           {active.length > 0 && outside.length > 0 && <p>Outside every active zone: {outside.map((r) => r.name).join(', ')}.</p>}
           <p>
             {active.length
-              ? 'Customers outside every active zone see no restaurants. Dish lists and the checkout do not check zones yet.'
+              ? 'Customers outside every active zone see no restaurants and cannot order a delivery.'
               : 'No zone is active, so every place is served. The first active zone limits the list of restaurants to the zones.'}
           </p>
         </div>

@@ -10,6 +10,7 @@ import { closedReason, describeServing, isServedNow } from './hours'
 import { distanceKm, judgeCoupon, pricePackaging, priceTrip } from './pricing'
 import { radiusOf } from './restaurants.service'
 import { getSettings } from './settings.service'
+import { check } from './zones.service'
 
 /** Rs 10 lakh. */
 const MAX_ORDER_PAISE = 100_000_000
@@ -148,6 +149,8 @@ export async function priceCart(customerId: string, cart: Cart) {
       (riderIncentive.isEnabled && itemsPaise >= riderIncentive.minOrderPaise ? share(itemsPaise, riderIncentive.bps) : 0)
   const captainPaise = isTakeaway ? 0 : deliveryPay
   const radius = radiusOf(restaurant, settings.maxRadiusKm)
+  // The customer collects a takeaway, so only a delivery has to be inside a zone of the admin.
+  const isServed = isTakeaway || !location || (await check(location)).isServed
   const isApplied = Boolean(couponAnswer?.discountPaise)
 
   const quote: Quote = {
@@ -155,6 +158,7 @@ export async function priceCart(customerId: string, cart: Cart) {
     bill: priced.bill,
     distanceKm: km,
     problem:
+      (isServed ? '' : 'Service is not available at this address yet. Please choose another address.') ||
       closedReason(restaurant) ||
       (!isTakeaway && km > radius ? `This restaurant delivers up to ${radius} km. This address is ${km} km away.` : ''),
     coupon: couponAnswer && { code: cart.couponCode, isApplied, message: couponAnswer.message },

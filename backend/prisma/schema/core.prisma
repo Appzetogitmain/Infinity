@@ -61,6 +61,7 @@ model Order {
   warehouseOrder WarehouseOrder?
   fitnessMember  FitnessMembership?
   fitnessPackage FitnessPackage?
+  health         HealthAppointment?
   homeService    HomeServiceBooking?
   laundry        LaundryOrder?
   laundryPlan    LaundrySubscription?

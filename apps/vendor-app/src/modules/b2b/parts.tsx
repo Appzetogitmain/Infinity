@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, Image, Pressable, StyleSheet, View } from 'react-native'
 import { ChevronDown, ImagePlus, X } from 'lucide-react-native'
-import { b2bOrderStateNames, gstStates, stateName } from '@shared/contracts/b2b'
-import type { B2bAddress, B2bOrderState, B2bSupplierOrder } from '@shared/contracts/b2b'
+import { b2bOrderStateNames, b2bReasonSchema, gstStates, stateName } from '@shared/contracts/b2b'
+import type { B2bAddress, B2bBill, B2bOrderState, B2bSupplierOrder } from '@shared/contracts/b2b'
 import { ApiRequestError } from '@shared/contracts/http'
 import { photoUrl } from '../../api'
 import { choosePhoto, uploadPhoto } from '../../photo'
 import { colors } from '../../theme'
-import { Box, Button, Fill, Input, Row, Strong, Tag, Text, useSay } from '../../ui'
+import { Box, Button, Card, Fill, Input, Row, Sheet, Strong, Tag, Text, useSay } from '../../ui'
 import { messageOf, useBusy } from '../../useLoad'
-import { rupees, showTime, toneOf } from './model'
+import { count, rupees, showTime, toneOf } from './model'
 
 export const path = '/b2b/partner'
 
@@ -58,7 +58,7 @@ export const Line = ({ label, value }: { label: string; value: string }) => (
 export const showAddress = ({ line, city, stateCode, pincode }: B2bAddress) => `${line}, ${city}, ${stateName(stateCode)} ${pincode}`
 
 /** The names of the statuses as a supplier reads them. */
-export const statusName = (status: B2bOrderState) => (status === 'placed' ? 'Waiting for you' : status === 'paid' ? 'Paid: dispatch now' : b2bOrderStateNames[status])
+export const statusName = (status: B2bOrderState) => (status === 'placed' ? 'Waiting for you' : status === 'paid' ? 'Paid: pack it now' : status === 'packed' ? 'Packed: ship it' : status === 'arrived' ? 'Buyer confirms' : status === 'problem' ? 'Buyer: not received' : b2bOrderStateNames[status])
 
 export function OrderCard({ order, onPress }: { order: B2bSupplierOrder; onPress: () => void }) {
   return (
@@ -73,6 +73,38 @@ export function OrderCard({ order, onPress }: { order: B2bSupplierOrder; onPress
         <Strong>{rupees(order.bill.totalPaise)}</Strong>
       </Row>
     </Box>
+  )
+}
+
+/** The goods of an order or purchase, and what they cost. */
+export const Items = ({ bill }: { bill: B2bBill }) => (
+  <Card title="Goods">
+    {bill.lines.map((line) => (
+      <Row key={line.productId ?? line.name}>
+        <Fill>
+          <Strong>{line.name}</Strong>
+          <Text tone="muted">{`${count(line.quantity)} ${line.unit} x ${rupees(line.pricePaise)} · GST ${line.gstPercent}%`}</Text>
+        </Fill>
+        <Strong>{rupees(line.amountPaise)}</Strong>
+      </Row>
+    ))}
+    {bill.discountPaise > 0 && <Line label="Offer" value={rupees(-bill.discountPaise)} />}
+    {bill.freightPaise > 0 && <Line label="Freight" value={rupees(bill.freightPaise)} />}
+    <Line label="GST" value={rupees(bill.gstPaise)} />
+    <Line label="Total" value={rupees(bill.totalPaise)} />
+  </Card>
+)
+
+/** Asks for the reason before something is refused, cancelled or complained about. */
+export function ReasonSheet({ title, label, warning, send, busy, onClose, onSend }: { title: string; label: string; warning?: string; send: string; busy: boolean; onClose: () => void; onSend: (body: object) => void }) {
+  const [reason, setReason] = useState('')
+  const checked = b2bReasonSchema.safeParse({ reason })
+  return (
+    <Sheet onClose={onClose} title={title}>
+      <Input label={label} maxLength={200} multiline onChangeText={setReason} value={reason} />
+      {warning ? <Text tone="danger">{warning}</Text> : null}
+      <Button busy={busy} disabled={!checked.success} label={send} onPress={() => checked.success && onSend(checked.data)} tone="danger" />
+    </Sheet>
   )
 }
 

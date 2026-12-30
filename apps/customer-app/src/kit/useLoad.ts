@@ -5,6 +5,9 @@ export const messageOf = (error: unknown) =>
 
 // What was loaded under a key, for as long as the app runs.
 const kept = new Map<string, unknown>()
+/** Keeps something that is known already, such as a product from a list, so its page opens without waiting. */
+export const remember = (key: string, data: unknown) => void kept.set(key, data)
+export const recall = <T>(key: string) => kept.get(key) as T | undefined
 
 /**
  * Loads data when `load` changes, and again every `repeat` milliseconds when that is given.

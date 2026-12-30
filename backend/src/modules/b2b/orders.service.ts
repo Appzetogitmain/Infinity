@@ -5,6 +5,7 @@ import {
   type B2bAdminOrder,
   type B2bBill,
   type B2bCart,
+  type B2bLine,
   type B2bOrder,
   type B2bParty,
   type B2bPaymentMethod,
@@ -21,10 +22,10 @@ import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
 import type { B2bBuyer, B2bSupplier, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { b2bFlow as flow } from './b2b.flow'
-import { adminNext, billOf, buyerMayCancel, commissionOf, DAY_MS, financialYear, invoiceNumber, lineOf, orderNumber, quantityProblem, shownState, supplierMayCancel } from './b2b.rules'
+import { b2bFlow as flow, clockFlow } from './b2b.flow'
+import { adminNext, billOf, buyerMayCancel, DAY_MS, financialYear, invoiceNumber, lineOf, orderNumber, quantityProblem, shownState, supplierMayCancel, withBestDeal } from './b2b.rules'
 import { addressLine, approvedBuyer, buyerParty } from './buyers.service'
-import { getSettings, shownProduct, tiersOf } from './catalog.service'
+import { getSettings, running, shownProduct, tiersOf } from './catalog.service'
 
 const module = 'b2b'
 type Tx = Prisma.TransactionClient
@@ -40,7 +41,8 @@ type Row = Prisma.B2bOrderGetPayload<{ include: typeof include }>
 const partySchema = z.object({ name: z.string(), gstin: z.string(), address: z.string(), stateCode: z.string(), phone: z.string() })
 const stateOf = (row: Row) => shownState(row.order.status, row.paidAt)
 
-function toDto(row: Row, settings?: B2bSettings): B2bOrder {
+/** `isBuyer`: only the buyer sees our bank account. */
+function toDto(row: Row, settings: B2bSettings, isBuyer = false): B2bOrder {
   const status = stateOf(row)
   const history = row.order.events.map((event) => ({ status: event.toStatus, at: event.createdAt.toISOString() }))
   if (row.paidAt) history.push({ status: 'paid', at: row.paidAt.toISOString() })
@@ -59,6 +61,7 @@ function toDto(row: Row, settings?: B2bSettings): B2bOrder {
     bill: {
       lines: b2bLineSchema.array().parse(row.lines),
       goodsPaise: row.goodsPaise,
+      discountPaise: row.discountPaise,
       gstPaise: row.gstPaise,
       freightPaise: row.freightPaise,
       totalPaise: Number(row.order.totalPaise),
@@ -66,12 +69,15 @@ function toDto(row: Row, settings?: B2bSettings): B2bOrder {
     paymentMethod: row.paymentMethod as B2bPaymentMethod,
     isPaid: row.paidAt !== null,
     payBy: status === 'accepted' ? (row.payBy?.toISOString() ?? null) : null,
-    bankDetails: status === 'accepted' && settings?.bankTransferEnabled ? settings.bankDetails : '',
+    bankDetails: isBuyer && status === 'accepted' && settings.bankTransferEnabled ? settings.bankDetails : '',
     transferStatus: row.transferStatus as B2bOrder['transferStatus'],
     transferReference: row.transferReference,
     transport: row.transport,
     trackingNumber: row.trackingNumber,
     dispatchedAt: row.dispatchedAt?.toISOString() ?? null,
+    arrivedAt: row.arrivedAt?.toISOString() ?? null,
+    confirmBy: status === 'arrived' && row.arrivedAt ? new Date(row.arrivedAt.getTime() + settings.confirmDays * DAY_MS).toISOString() : null,
+    problem: row.problem,
     deliveredAt: row.deliveredAt?.toISOString() ?? null,
     invoiceNumber: row.invoiceNumber,
     invoiceDate: row.invoiceDate?.toISOString() ?? null,
@@ -82,12 +88,7 @@ function toDto(row: Row, settings?: B2bSettings): B2bOrder {
   }
 }
 
-const toSupplierDto = (row: Row): B2bSupplierOrder => ({
-  ...toDto(row),
-  commissionPaise: row.commissionPaise,
-  earnPaise: Number(row.order.totalPaise) - row.commissionPaise,
-})
-const toAdminDto = (row: Row): B2bAdminOrder => ({ ...toSupplierDto(row), next: adminNext(stateOf(row)) })
+const toAdminDto = (row: Row, settings: B2bSettings): B2bAdminOrder => ({ ...toDto(row, settings), next: adminNext(stateOf(row)) })
 
 /** Someone else's order is "not found". */
 async function find(orderId: string, whose: { buyerId?: string; supplierId?: string } = {}) {
@@ -97,35 +98,44 @@ async function find(orderId: string, whose: { buyerId?: string; supplierId?: str
 }
 const list = (where: Prisma.B2bOrderWhereInput, take: number) => db.b2bOrder.findMany({ where, include, orderBy: { serial: 'desc' }, take })
 
-export const buyerOrder = async (buyerId: string, id: string) => toDto(await find(id, { buyerId }), await getSettings())
+export const buyerOrder = async (buyerId: string, id: string) => toDto(await find(id, { buyerId }), await getSettings(), true)
 export async function buyerOrders(buyerId: string) {
   const [rows, settings] = await Promise.all([list({ buyerId }, 100), getSettings()])
+  return rows.map((row) => toDto(row, settings, true))
+}
+export const supplierOrder = async (supplierId: string, id: string): Promise<B2bSupplierOrder> => toDto(await find(id, { supplierId }), await getSettings())
+export async function supplierOrders(supplierId: string): Promise<B2bSupplierOrder[]> {
+  const [rows, settings] = await Promise.all([list({ supplierId }, 200), getSettings()])
   return rows.map((row) => toDto(row, settings))
 }
-export const supplierOrder = async (supplierId: string, id: string) => toSupplierDto(await find(id, { supplierId }))
-export const supplierOrders = async (supplierId: string) => (await list({ supplierId }, 200)).map(toSupplierDto)
-export const adminOrder = async (id: string) => toAdminDto(await find(id))
-export const adminOrders = async () => (await list({}, 500)).map(toAdminDto)
+export const adminOrder = async (id: string) => toAdminDto(await find(id), await getSettings())
+export async function adminOrders() {
+  const [rows, settings] = await Promise.all([list({}, 500), getSettings()])
+  return rows.map((row) => toAdminDto(row, settings))
+}
 
 /* ---------- Buying at the listed price ---------- */
 
 /** Prices come from the database. Nothing about money is taken from the app. */
 export async function priced({ supplierId, items }: B2bCart): Promise<B2bBill> {
-  const rows = await db.b2bProduct.findMany({ where: { ...shownProduct, supplierId, id: { in: items.map(({ productId }) => productId) } } })
+  const [rows, deals] = await Promise.all([
+    db.b2bProduct.findMany({ where: { ...shownProduct, supplierId, id: { in: items.map(({ productId }) => productId) } } }),
+    db.b2bPromotion.findMany({ where: { ...running(), supplierId } }),
+  ])
   const bill = billOf(
-    items.map(({ productId, quantity }) => {
+    withBestDeal(items.map(({ productId, quantity }) => {
       const row = rows.find(({ id }) => id === productId)
       if (!row) throw ApiError.conflict('A product in your cart is no longer sold. Please remove it.', 'PRODUCT_GONE')
       const problem = quantityProblem(row, quantity)
       if (problem) throw ApiError.conflict(problem, 'QUANTITY')
       return lineOf({ ...row, tiers: tiersOf(row.tiers) }, quantity)
-    })
+    }), deals)
   )
   mustFit(bill.totalPaise)
   return bill
 }
 
-function mustFit(totalPaise: number) {
+export function mustFit(totalPaise: number) {
   if (totalPaise > B2B_MAX_ORDER_PAISE) throw ApiError.conflict('One order can be up to Rs 2 crore. Please split it.', 'ORDER_TOO_LARGE')
 }
 
@@ -165,9 +175,10 @@ export function orderData({ buyer, supplier, bill, settings, deliverTo, paymentM
     deliverTo,
     lines: bill.lines,
     goodsPaise: bill.goodsPaise,
+    discountPaise: bill.discountPaise,
     gstPaise: bill.gstPaise,
     freightPaise: bill.freightPaise,
-    commissionPaise: commissionOf(bill.goodsPaise, supplier.commissionPercent ?? settings.commissionPercent),
+    commissionPaise: 0,
     poReference,
     note,
     paymentMethod,
@@ -177,6 +188,14 @@ export function orderData({ buyer, supplier, bill, settings, deliverTo, paymentM
 export const payByOf = ({ payDays }: B2bSettings) => new Date(Date.now() + payDays * DAY_MS)
 export const samePlaced = (customerId: string, idempotencyKey: string) =>
   db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
+
+/** Always in the same order, so two carts with the same products cannot wait for each other. */
+export async function takeStock(tx: Tx, lines: readonly B2bLine[]) {
+  for (const { productId, quantity, name } of [...lines].sort((a, b) => (a.productId ?? '').localeCompare(b.productId ?? ''))) {
+    const { count } = productId ? await tx.b2bProduct.updateMany({ where: { id: productId, stock: { gte: quantity } }, data: { stock: { decrement: quantity } } }) : { count: 0 }
+    if (!count) throw ApiError.conflict(`${name} was just sold. Please check the quantity.`, 'QUANTITY')
+  }
+}
 
 export async function place(buyerId: string, input: B2bPlaceOrder, idempotencyKey: string) {
   // The same request again gets the same order, even when prices or stock have moved on.
@@ -199,11 +218,7 @@ export async function place(buyerId: string, input: B2bPlaceOrder, idempotencyKe
     totalPaise: bill.totalPaise,
     idempotencyKey,
     alsoSave: async (tx, { id }) => {
-      // Always in the same order, so two carts with the same products cannot wait for each other.
-      for (const line of [...bill.lines].sort((a, b) => (a.productId ?? '').localeCompare(b.productId ?? ''))) {
-        const { count } = await tx.b2bProduct.updateMany({ where: { id: line.productId ?? '', stock: { gte: line.quantity } }, data: { stock: { decrement: line.quantity } } })
-        if (!count) throw ApiError.conflict(`${line.name} was just sold. Please check the quantity.`, 'QUANTITY')
-      }
+      await takeStock(tx, bill.lines)
       await tx.b2bOrder.create({ data: { ...data, orderId: id } })
     },
   })
@@ -238,7 +253,6 @@ async function end(row: Row, to: 'rejected' | 'cancelled', reason: string, actor
       if (now.paidAt) {
         await postEntry(tx, { accountId: now.buyerId, amountPaise: Number(order.totalPaise), kind: 'refund', reference: `b2b:refund:${now.orderId}` })
       }
-      if (now.quoteId) return // a quotation never took stock
       for (const line of b2bLineSchema.array().parse(now.lines)) {
         if (line.productId) await tx.b2bProduct.updateMany({ where: { id: line.productId }, data: { stock: { increment: line.quantity } } })
       }
@@ -277,6 +291,20 @@ export async function supplierRefuse(supplier: B2bSupplier, id: string, reason: 
   return dto
 }
 
+/** Only a paid order is packed. */
+export async function pack(supplier: B2bSupplier, id: string) {
+  const row = await find(id, { supplierId: supplier.id })
+  await changeOrderStatus({
+    module, flow, id, to: 'packed', actorId: supplier.accountId,
+    alsoSave: async (tx) => {
+      if (!(await tx.b2bOrder.count({ where: { orderId: id, paidAt: { not: null } } }))) throw ApiError.conflict('This order is not paid yet.', 'NOT_PAID')
+    },
+  })
+  const dto = await supplierOrder(supplier.id, id)
+  tell(row.buyerId, dto, 'Your order is packed.')
+  return dto
+}
+
 /** The tax invoice is made when the goods leave, as GST asks. Its number is taken together with the change, so none is skipped. */
 export async function dispatch(supplier: B2bSupplier, id: string, input: { transport: string; trackingNumber: string }) {
   const row = await find(id, { supplierId: supplier.id })
@@ -300,15 +328,44 @@ export async function dispatch(supplier: B2bSupplier, id: string, input: { trans
   return dto
 }
 
-/** The supplier gets the money when the goods have arrived. */
-async function deliver(row: Row, actorId: string, reason?: string) {
+/** The goods are there, says the supplier, or an admin after a complaint. The buyer has some days to disagree. */
+async function markArrived(row: Row, actorId: string, reason?: string) {
   await changeOrderStatus({
-    module, flow, id: row.orderId, to: 'delivered', actorId, reason,
+    module, flow, id: row.orderId, to: 'arrived', actorId, reason,
+    alsoSave: async (tx) => void (await tx.b2bOrder.update({ where: { orderId: row.orderId }, data: { arrivedAt: new Date(), problem: '' } })),
+  })
+  const { confirmDays } = await getSettings()
+  tell(row.buyerId, { id: row.orderId, number: orderNumber(row.serial) }, `Delivered. Please confirm it, or tell us within ${confirmDays} days that it did not arrive.`)
+}
+
+export async function arrived(supplier: B2bSupplier, id: string) {
+  const row = await find(id, { supplierId: supplier.id })
+  if (row.order.status !== 'dispatched') throw ApiError.conflict('This order is not on its way.', 'INVALID_TRANSITION')
+  await markArrived(row, supplier.accountId)
+  return supplierOrder(supplier.id, id)
+}
+
+/** Holds the money until an admin has looked at it. */
+export async function notReceived(buyerId: string, id: string, problem: string) {
+  const row = await find(id, { buyerId })
+  await changeOrderStatus({
+    module, flow, id, to: 'problem', actorId: buyerId, reason: problem,
+    alsoSave: async (tx) => void (await tx.b2bOrder.update({ where: { orderId: id }, data: { problem } })),
+  })
+  const dto = await buyerOrder(buyerId, id)
+  tell(row.supplier.accountId, dto, `The buyer did not receive the goods: ${problem}`)
+  return dto
+}
+
+/** The supplier gets the money when the buyer has the goods. Without an actor it was the clock. */
+async function deliver(row: Row, actorId?: string, reason?: string) {
+  await changeOrderStatus({
+    module, flow: actorId ? flow : clockFlow, id: row.orderId, to: 'delivered', actorId, reason,
     alsoSave: async (tx, order) => {
       await tx.b2bOrder.update({ where: { orderId: row.orderId }, data: { deliveredAt: new Date() } })
       await postEntry(tx, {
         accountId: row.supplier.accountId,
-        amountPaise: Number(order.totalPaise) - row.commissionPaise,
+        amountPaise: Number(order.totalPaise),
         kind: 'b2b.order',
         reference: `b2b:order:${row.orderId}`,
         note: orderNumber(row.serial),
@@ -318,7 +375,7 @@ async function deliver(row: Row, actorId: string, reason?: string) {
       }
     },
   })
-  tell(row.supplier.accountId, { id: row.orderId, number: orderNumber(row.serial) }, 'Delivered. The money is in your balance.')
+  tell(row.supplier.accountId, { id: row.orderId, number: orderNumber(row.serial) }, 'Completed. The money is in your balance.')
 }
 
 export async function received(buyerId: string, id: string) {
@@ -389,10 +446,11 @@ export async function answerTransfer(staffId: string, id: string, isReceived: bo
 
 /* ---------- Admin and the clock ---------- */
 
-export async function adminStatus(staffId: string, id: string, to: 'delivered' | 'cancelled', reason: string) {
+export async function adminStatus(staffId: string, id: string, to: 'arrived' | 'delivered' | 'cancelled', reason: string) {
   const row = await find(id)
   if (!adminNext(stateOf(row)).includes(to)) throw ApiError.conflict('This order cannot move to that status now.', 'INVALID_TRANSITION')
   if (to === 'delivered') await deliver(row, staffId, reason)
+  else if (to === 'arrived') await markArrived(row, staffId, reason)
   else await end(row, 'cancelled', reason, staffId)
   await recordAudit(staffId, 'b2b.order.status', 'b2b_orders', id, { to, reason })
   const dto = await adminOrder(id)
@@ -400,24 +458,29 @@ export async function adminStatus(staffId: string, id: string, to: 'delivered' |
   return dto
 }
 
-/** Runs every few minutes: orders nobody answered and orders nobody paid. */
+/** Runs every few minutes: orders nobody answered, nobody paid, or nobody confirmed. */
 export async function sweep() {
-  const { answerHours } = await getSettings()
-  const [unanswered, late] = await Promise.all([
+  const { answerHours, confirmDays } = await getSettings()
+  const [unanswered, late, unconfirmed] = await Promise.all([
     list({ order: { status: 'placed', createdAt: { lt: new Date(Date.now() - answerHours * 3_600_000) } } }, 100),
     list({ order: { status: 'accepted' }, paidAt: null, transferStatus: { not: 'submitted' }, payBy: { lt: new Date() } }, 100),
+    list({ order: { status: 'arrived' }, arrivedAt: { lt: new Date(Date.now() - confirmDays * DAY_MS) } }, 100),
   ])
-  const finish = async (row: Row, reason: string) => {
+  const attempt = async (row: Row, work: () => Promise<void>) => {
     try {
-      await end(row, 'cancelled', reason, undefined, true)
-      for (const account of [row.buyerId, row.supplier.accountId]) tell(account, { id: row.orderId, number: orderNumber(row.serial) }, reason)
+      await work()
     } catch (error) {
-      // Someone answered or paid at the same moment. The others still have their turn.
-      if (!(error instanceof ApiError)) logger.error({ error, orderId: row.orderId }, 'A B2B order could not be cancelled')
+      // Someone answered, paid or complained at the same moment. The others still have their turn.
+      if (!(error instanceof ApiError)) logger.error({ error, orderId: row.orderId }, 'The clock could not finish a B2B order')
     }
   }
+  const finish = (row: Row, reason: string) =>
+    attempt(row, async () => {
+      await end(row, 'cancelled', reason, undefined, true)
+      for (const account of [row.buyerId, row.supplier.accountId]) tell(account, { id: row.orderId, number: orderNumber(row.serial) }, reason)
+    })
   for (const row of unanswered) await finish(row, 'The supplier did not answer in time.')
   for (const row of late) await finish(row, 'The order was not paid in time.')
-  return { cancelled: unanswered.length + late.length }
+  for (const row of unconfirmed) await attempt(row, () => deliver(row, undefined, `The buyer did not answer for ${confirmDays} days.`))
+  return { cancelled: unanswered.length + late.length, completed: unconfirmed.length }
 }
-

@@ -43,3 +43,10 @@ test('names a started visit by its kind, and shows how long one takes', () => {
   assert.equal(m.describe('confirmed', 'video'), 'Confirmed')
   assert.deepEqual([45, 60, 90].map(m.showMinutes), ['45 min', '1 h', '1 h 30 min'])
 })
+
+test('opens only the lists that the admin shows and the server offers', () => {
+  const home = { services: [{ id: 'checkup', isShown: true }, { id: 'online', isShown: true }, { id: 'clinic', isShown: false }, { id: 'records', isShown: true }] }
+  const off = { chat: false, onlineConsultation: false, records: true }
+  assert.deepEqual(m.listsOf(home, off), ['checkup'])
+  assert.deepEqual(m.listsOf(home, { ...off, chat: true }), ['checkup', 'online'])
+})

@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { View } from 'react-native'
-import { featuresSchema } from '@shared/contracts/healthcare'
+import { featuresSchema, healthcareHomePageSchema, healthcareHomeSchema, specialtyNames } from '@shared/contracts/healthcare'
+import type { Specialty } from '@shared/contracts/healthcare'
 import { api } from '../../api'
 import type { User } from '../../auth'
 import { useAddressBook } from '../../kit/addressBook'
@@ -11,16 +12,21 @@ import { useLoad } from '../../kit/useLoad'
 import { AmbulancesPage } from './Ambulances'
 import { AppointmentPage, AppointmentsPage } from './Appointments'
 import { BookPage } from './Book'
+import { BrowsePage } from './Browse'
 import { CallPage } from './Call'
 import { ChatPage } from './Chat'
 import { DoctorPage, OfferPage, PlacePage } from './Details'
 import { Home } from './Home'
+import { listsOf } from './model'
 import { Loading, box } from './parts'
 import { RecordsPage } from './Records'
 import { HealthcareContext, useHealthcare } from './store'
 import type { Route } from './store'
 
 const fetchFeatures = () => api('/healthcare/features', featuresSchema)
+const fetchHome = () => api('/healthcare/home', healthcareHomePageSchema)
+/** Without an answer the page still opens, so the emergency numbers are always there. */
+const firstHome = { banners: [], home: healthcareHomeSchema.parse({}) }
 const nothing = { chat: false, onlineConsultation: false, records: false }
 
 /** Healthcare & Medical (M06) for customers: doctors, online consultations, care at home, check-ups and records. */
@@ -28,12 +34,18 @@ export function HealthcareModule({ user, onClose }: { user: User; onClose: () =>
   const { pages, open, back, reset } = usePages<Route>()
   const book = useAddressBook(user.place)
   const features = useLoad(fetchFeatures, 0, 'healthcare-features').data ?? nothing
-  const value = useMemo(() => ({ back, book, features, onClose, open, reset, user }), [back, book, features, onClose, open, reset, user])
+  const { data: { banners, home } = firstHome, reload: reloadHome } = useLoad(fetchHome, 0, 'healthcare-home')
+  const nameOf = useCallback((specialty: Specialty) => home.specialties.find(({ id }) => id === specialty)?.name ?? specialtyNames[specialty], [home])
+  const lists = useMemo(() => listsOf(home, features), [features, home])
+  const value = useMemo(
+    () => ({ back, banners, book, features, home, lists, nameOf, onClose, open, reloadHome, reset, user }),
+    [back, banners, book, features, home, lists, nameOf, onClose, open, reloadHome, reset, user]
+  )
   return (
     <HealthcareContext value={value}>
       <Page>
         <View style={box.page}>
-          <Stack back={back} first={() => <Home />} onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{showPage(page, isInFront)}</View>} />
+          <Stack back={back} first={(isInFront) => <Home isInFront={isInFront} />} onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{showPage(page, isInFront)}</View>} />
         </View>
       </Page>
     </HealthcareContext>
@@ -42,6 +54,8 @@ export function HealthcareModule({ user, onClose }: { user: User; onClose: () =>
 
 function showPage(page: Route, isInFront: boolean) {
   switch (page.name) {
+    case 'browse':
+      return <BrowsePage list={page.list} startSpecialty={page.specialty} />
     case 'doctor':
       return <DoctorPage id={page.id} startOnline={page.online ?? false} />
     case 'offer':

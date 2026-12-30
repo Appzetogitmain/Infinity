@@ -19,7 +19,7 @@ import * as offers from './offers.service'
 import { savePhoto } from './photos'
 import * as places from './places.service'
 import * as records from './records.service'
-import { getSettings, saveSettings } from './settings.service'
+import { getBanners, getHome, getSettings, homePage, saveBanners, saveHome, saveSettings } from './settings.service'
 
 /** Sends what the function returns. */
 const send =
@@ -55,6 +55,7 @@ const recordRoutes = Router()
 
 const customerRoutes = Router()
   .get('/features', send(() => getFeatures()))
+  .get('/home', send(() => homePage()))
   .get('/ambulances', send((req) => ambulances.browseAmbulances(parse(c.nearSchema, req.query))))
   .get('/offers', send((req) => offers.browseOffers(parse(c.browseOffersSchema, req.query))))
   .get('/offers/:id', send((req) => offers.getOffer(id(req))))
@@ -136,6 +137,10 @@ const adminRoutes = Router()
   .use(requireStaff('admin'))
   .get('/settings', send(() => getSettings()))
   .put('/settings', send((req, res) => saveSettings(parse(c.healthcareSettingsSchema, req.body), staff(res))))
+  .get('/home', send(() => getHome()))
+  .put('/home', send((req, res) => saveHome(parse(c.healthcareHomeSchema, req.body), staff(res))))
+  .get('/banners', send(() => getBanners()))
+  .put('/banners', send((req, res) => saveBanners(parse(c.healthcareBannersSchema, req.body), staff(res))))
   .get('/places', send((req) => places.listPlaces(statusOf(req))))
   .patch('/places/:id', send((req, res) => places.switchPlace(id(req), staff(res), parse(z.object({ isActive: z.boolean() }), req.body).isActive)))
   .post('/places/:id/decision', send((req, res) => places.decidePlace(id(req), staff(res), parse(decisionSchema, req.body))))

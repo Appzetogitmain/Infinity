@@ -1,37 +1,59 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useCallback, useState } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
 import { emergencyNumbers } from '@shared/contracts/healthcare'
+import type { ServiceId, Specialty } from '@shared/contracts/healthcare'
 import { ApiRequestError } from '@shared/contracts/http'
 import { makeLook } from '../../kit/look'
-import { Press, icons } from '../../kit/parts'
+import { Press, icons as common } from '../../kit/parts'
 import { messageOf } from '../../kit/useLoad'
 import { Icon, Label } from '../../ui'
 
-export { BillCard, Chips, Press, icons } from '../../kit/parts'
+export { BillCard, Chips, Press } from '../../kit/parts'
 
-/** The teal of the Healthcare card on the home page, and the red of an emergency. */
-export const color = { brand: '#027A6B', emergency: '#C81E1E', white: '#FFFFFF' } as const
+export const icons = {
+  ...common,
+  arrow: require('./images/back.png'),
+  calendar: require('./images/calendar.png'),
+  clinic: require('./images/clinic.png'),
+  document: require('../../images/document.png'),
+  hospital: require('./images/hospital.png'),
+  shield: require('./images/shield.png'),
+} as const satisfies Record<string, number>
+/** Drawn until an admin uploads a picture. */
+export const specialtyIcons: Record<Specialty, number> = {
+  bones: require('./images/bones.png'), brain: require('./images/brain.png'), child: require('./images/child.png'), dental: require('./images/dental.png'), elderly: require('./images/elderly.png'),
+  ent: require('./images/ent.png'), eye: require('./images/eye.png'), general: require('./images/general.png'), heart: require('./images/heart.png'), mental: require('./images/mental.png'),
+  physiotherapy: require('./images/physiotherapy.png'), skin: require('./images/skin.png'), stomach: require('./images/stomach.png'), women: require('./images/women.png'),
+}
+export const serviceIcons: Record<ServiceId, number> = {
+  ambulances: require('./images/ambulance.png'), checkup: require('./images/tests.png'), clinic: icons.clinic, doctors: specialtyIcons.general,
+  home: require('./images/home.png'), hospital: icons.hospital, online: require('./images/video.png'), records: icons.document,
+}
+
+/** The blue of Healthcare, and the red of an emergency. The Vendor app has the same blue. */
+export const color = { brand: '#1660E8', dark: '#0B47B8', emergency: '#C81E1E', line: '#DCE6F7', sub: '#4B5A73', text: '#0D1B36', tint: '#E8F0FF', white: '#FFFFFF' } as const
 
 const look = makeLook({
   accent: color.brand,
-  chip: '#EEF3F3',
+  chip: '#F0F4FB',
   danger: '#C81E1E',
   dangerTint: '#FEF2F2',
-  dark: '#025E53',
+  dark: color.dark,
   done: ['#0B7A3B', '#DEF4E3'],
   emptyIcon: icons.person,
-  line: '#DCE6E5',
-  lineLight: '#EAF1F0',
-  muted: '#8A9A99',
-  page: '#F3F8F7',
-  ring: '#A9DDD5',
-  sub: '#526160',
+  line: color.line,
+  lineLight: '#E7EEFA',
+  muted: '#8593AB',
+  page: '#F5F8FE',
+  ring: '#B5CFFF',
+  sub: color.sub,
   success: '#0B7A3B',
-  text: '#12211F',
-  tint: '#DDF3EF',
+  text: color.text,
+  tint: color.tint,
   white: color.white,
 })
-export const { Btn: Button, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Option, Photo, SearchBox, StatusPill, TextLink, Words, box, text } = look
+export const { Banners, Bone, Btn: Button, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Option, Photo, SearchBox, SectionHead, StatusPill, TextLink, Words, box, text } = look
 
 export const call = (number: string) => void Linking.openURL(`tel:${number}`).catch(() => {})
 export const openMap = ({ latitude, longitude }: { latitude: number; longitude: number }) =>

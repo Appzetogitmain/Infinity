@@ -10,9 +10,13 @@ import { messageOf, useBusy } from '../../useLoad'
 import { maskTime, weekdays } from './model'
 import type { HoursForm, Slot } from './model'
 
-/** The teal of Healthcare in the Customer app. */
-export const accent = '#027A6B'
-export const skin = makeSkin({ colors: { accent, line: '#A9DDD5', primary: accent, soft: '#DDF3EF' } })
+/** The blue of Healthcare in the Customer app. */
+export const accent = '#1660E8'
+const soft = '#E8F0FF'
+export const skin = makeSkin({
+  bar: { back: '#FFFFFF', off: '#4B5A73', on: accent, pill: soft, style: { borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: '0px -4px 14px rgba(13, 27, 54, 0.08)' } },
+  colors: { accent, bg: '#F5F8FE', border: '#DCE6F7', deep: '#0B47B8', line: '#B5CFFF', primary: accent, soft, text: '#0D1B36' },
+})
 
 /** The back button of the phone. */
 export function useBack(onBack: (() => void) | undefined) {

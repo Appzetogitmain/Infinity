@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ambulanceInputSchema, bookSchema, chatInputSchema, doctorInputSchema, healthcareSettingsSchema, offerInputSchema, recordInputSchema } from '@contracts/healthcare'
+import { ambulanceInputSchema, bookSchema, chatInputSchema, doctorInputSchema, healthcareBannersSchema, healthcareHomeSchema, healthcareSettingsSchema, homeSections, services, specialties, offerInputSchema, recordInputSchema } from '@contracts/healthcare'
 import { startOfDate } from '@/core/booking/hours'
 import { defineOrderFlow } from '@/core/orders/order-flow'
 import { healthcareFlow } from '../healthcare.flow'
@@ -166,5 +166,33 @@ describe('ambulances', () => {
     expect(ambulanceInputSchema.safeParse(one).success).toBe(true)
     expect(ambulanceInputSchema.safeParse({ ...one, phone: '' }).success).toBe(false)
     expect(ambulanceInputSchema.safeParse({ ...one, registrationNumber: '' }).success).toBe(false)
+  })
+})
+
+describe('the first page of the app', () => {
+  it('is complete before an admin has written it', () => {
+    const home = healthcareHomeSchema.parse({})
+    expect(home.sections.map(({ id }) => id)).toEqual([...homeSections])
+    expect(home.services.map(({ id }) => id)).toEqual([...services])
+    expect(home.specialties.map(({ id }) => id)).toEqual([...specialties])
+  })
+
+  it('keeps the order of the admin and adds what the list does not name', () => {
+    const { services: list } = healthcareHomeSchema.parse({ services: [{ id: 'checkup', name: 'Tests', isShown: false }] })
+    expect(list[0]).toEqual({ id: 'checkup', name: 'Tests', image: '', isShown: false })
+    expect(list).toHaveLength(services.length)
+    expect(healthcareHomeSchema.parse({ services: list }).services).toEqual(list)
+    expect(healthcareHomeSchema.safeParse({ services: [list[0], list[0]] }).success).toBe(false)
+  })
+
+  it('has banners that open something that exists', () => {
+    const id = '0198a000-0000-7000-8000-000000000001'
+    const opens = (linkType: string, linkValue = '') => healthcareBannersSchema.safeParse([{ id, image: '/files/public/healthcare/a.jpg', linkType, linkValue }]).success
+    expect(opens('none')).toBe(true)
+    expect(opens('service', 'checkup')).toBe(true)
+    expect(opens('service', 'heart')).toBe(false)
+    expect(opens('specialty', 'heart')).toBe(true)
+    expect(opens('doctor', id)).toBe(true)
+    expect(opens('doctor', 'heart')).toBe(false)
   })
 })

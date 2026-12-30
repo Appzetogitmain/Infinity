@@ -1,9 +1,11 @@
-import { Ambulance, CalendarDays, HeartPulse, Hospital, LayoutDashboard, Settings, Stethoscope } from 'lucide-react'
+import { Ambulance, CalendarDays, HeartPulse, Hospital, Image, LayoutDashboard, Settings, Smartphone, Stethoscope } from 'lucide-react'
 import type { ModuleAdmin } from '../../admin/moduleAdmin'
 import { partnerDocumentsPage, partnerSignupsPage } from '../../admin/partners/PartnerApplications'
 import { AmbulancesPage } from './admin/Ambulances'
 import { AppointmentsPage, DashboardPage } from './admin/Appointments'
+import { BannersPage } from './admin/Banners'
 import { DoctorsPage } from './admin/Doctors'
+import { HomePage } from './admin/HomePage'
 import { OffersPage } from './admin/Offers'
 import { PlacesPage } from './admin/Places'
 import { SettingsPage } from './admin/Settings'
@@ -15,6 +17,7 @@ export const healthcareAdmin: ModuleAdmin = {
     ['', ['Dashboard']],
     ['OPERATIONS', ['Appointments']],
     ['PEOPLE', ['Doctors', 'Home Care and Check-ups', 'Ambulances', 'Clinics and Hospitals']],
+    ['CUSTOMER APP', ['Banners', 'App Home Page']],
     ['SYSTEM', ['Settings']],
   ],
   links: [
@@ -23,6 +26,8 @@ export const healthcareAdmin: ModuleAdmin = {
     { slug: 'doctors', label: 'Doctors', icon: Stethoscope, Content: DoctorsPage },
     { slug: 'offers', label: 'Home Care and Check-ups', icon: HeartPulse, Content: OffersPage },
     { slug: 'ambulances', label: 'Ambulances', icon: Ambulance, Content: AmbulancesPage },
+    { slug: 'banners', label: 'Banners', icon: Image, Content: BannersPage },
+    { slug: 'app-home', label: 'App Home Page', icon: Smartphone, Content: HomePage },
     { slug: 'settings', label: 'Settings', icon: Settings, Content: SettingsPage },
   ],
   groups: [

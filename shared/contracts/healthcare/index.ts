@@ -75,6 +75,82 @@ export const healthcareSettingsSchema = z.object({
 })
 export type HealthcareSettings = z.infer<typeof healthcareSettingsSchema>
 
+/* ---------- The first page in the Customer app: an admin writes it ---------- */
+
+export const services = ['doctors', 'online', 'home', 'checkup', 'clinic', 'hospital', 'ambulances', 'records'] as const
+export type ServiceId = (typeof services)[number]
+/** The parts of the page. The emergency numbers are not one of them: they always show, and nobody can switch them off. */
+export const homeSections = ['services', 'banners', 'specialties', 'doctors', 'checkups', 'places', 'promises'] as const
+export type HomeSection = (typeof homeSections)[number]
+
+const firstServices: Record<ServiceId, string> = {
+  doctors: 'Doctors', online: 'Online consult', home: 'Care at home', checkup: 'Health check-ups', clinic: 'Clinics', hospital: 'Hospitals', ambulances: 'Ambulances', records: 'My records',
+}
+const firstSections: Record<HomeSection, string> = {
+  services: 'What do you need?', banners: 'Banners', specialties: 'Find by specialty', doctors: 'Doctors near you', checkups: 'Health check-ups', places: 'Clinics and hospitals', promises: 'Why book here',
+}
+/** The order is the order in the app. What the saved list does not name, such as a specialty added later, comes at the end. */
+const complete = <T extends z.ZodType<{ id: string }>>(item: T, all: () => z.infer<T>[]) =>
+  z
+    .array(item)
+    .refine((list) => unique(list.map(({ id }) => id)), 'Something is in the list twice.')
+    .transform((list) => [...list, ...all().filter(({ id }) => !list.some((one) => one.id === id))])
+    .prefault([])
+
+const pictured = { name: text(40).min(2, 'Enter the name.'), image: imageSchema.default(''), isShown: z.boolean().default(true) }
+const serviceItem = z.object({ id: z.enum(services), ...pictured })
+const specialtyItem = z.object({ id: z.enum(specialties), ...pictured })
+const sectionItem = z.object({ id: z.enum(homeSections), title: text(40).min(2, 'Enter the title.'), isShown: z.boolean().default(true) })
+export const healthcareHomeSchema = z.object({
+  title: text(30).min(2, 'Enter the title.').default('Healthcare'),
+  subtitle: text(80).default('Doctors, check-ups and care at home, near you'),
+  searchHint: text(50).min(2, 'Enter the words in the search box.').default('Search doctors, clinics or services'),
+  sections: complete(sectionItem, () => homeSections.map((id) => ({ id, title: firstSections[id], isShown: true }))),
+  services: complete(serviceItem, () => services.map((id) => ({ id, name: firstServices[id], image: '', isShown: true }))),
+  specialties: complete(specialtyItem, () => specialties.map((id) => ({ id, name: specialtyNames[id], image: '', isShown: true }))),
+  promises: z
+    .array(z.object({ title: text(40).min(2, 'Enter the title.'), text: text(120).default('') }))
+    .max(6, 'At most 6.')
+    .default([
+      { title: 'Registration checked', text: 'Every doctor here has a registration number that we checked.' },
+      { title: 'Fee shown first', text: 'You see the fee before you book.' },
+      { title: 'Private', text: 'We never ask about your illness when you book.' },
+    ]),
+})
+export type HealthcareHome = z.infer<typeof healthcareHomeSchema>
+
+export const healthcareBannerLinks = ['none', 'service', 'specialty', 'doctor', 'offer', 'place'] as const
+export type HealthcareBannerLink = (typeof healthcareBannerLinks)[number]
+/** A picture that an admin uploads, with words on it. Without a title it is shown as it is. */
+export const healthcareBannerSchema = z
+  .object({
+    id: z.uuid(),
+    image: imageSchema.refine((image) => image !== '', 'Upload the picture.'),
+    badge: text(30).default(''),
+    title: text(40).default(''),
+    subtitle: text(60).default(''),
+    buttonText: text(20).default(''),
+    linkType: z.enum(healthcareBannerLinks).default('none'),
+    /** A service, a specialty, or the id of what opens. */
+    linkValue: z.string().max(40).default(''),
+    isActive: z.boolean().default(true),
+  })
+  .refine(
+    ({ linkType, linkValue }) => {
+      if (linkType === 'none') return true
+      if (linkType === 'service') return (services as readonly string[]).includes(linkValue)
+      if (linkType === 'specialty') return (specialties as readonly string[]).includes(linkValue)
+      return z.uuid().safeParse(linkValue).success
+    },
+    { path: ['linkValue'], message: 'Choose what the banner opens.' }
+  )
+export type HealthcareBanner = z.infer<typeof healthcareBannerSchema>
+/** All banners in the order they are shown. */
+export const healthcareBannersSchema = z.array(healthcareBannerSchema).max(10, 'At most 10 banners.').refine((list) => unique(list.map(({ id }) => id)), 'Each banner needs its own id.')
+/** What the Customer app reads: the page, and the banners that are switched on. */
+export const healthcareHomePageSchema = z.object({ home: healthcareHomeSchema, banners: healthcareBannersSchema })
+export type HealthcareHomePage = z.infer<typeof healthcareHomePageSchema>
+
 /* ---------- Clinics and hospitals ---------- */
 
 export const placeKinds = ['clinic', 'hospital'] as const

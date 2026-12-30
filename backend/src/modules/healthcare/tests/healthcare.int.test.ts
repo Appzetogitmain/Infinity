@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { weekdays } from '@contracts/booking'
-import { ambulanceSchema, appointmentSchema, callSchema, chatSchema, doctorSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
+import { ambulanceSchema, appointmentSchema, callSchema, chatSchema, doctorSchema, healthcareHomePageSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -307,6 +307,22 @@ describe('Chat consultation', () => {
     await step(id, { to: 'completed' }).expect(200)
     await call('post', mine, patient.auth, { id: randomUUID(), text: 'Late' }).expect(409)
     expect((await call('get', mine, patient.auth).expect(200)).body.data).toMatchObject({ canWrite: false })
+  })
+})
+
+describe('The first page', () => {
+  it('is written by an admin and shows only the banners that are on', async () => {
+    const page = async () => healthcareHomePageSchema.parse((await call('get', '/healthcare/home').expect(200)).body.data)
+    const before = await page()
+    expect(before.banners).toEqual([])
+    const banner = { id: randomUUID(), image: '/files/public/healthcare/a.jpg', title: 'Check-ups', linkType: 'service', linkValue: 'checkup' }
+    await call('put', '/healthcare/admin/banners', owner.auth, [banner]).expect(401)
+    await call('put', '/healthcare/admin/banners', admin, [{ ...banner, linkValue: 'nothing' }]).expect(422)
+    await call('put', '/healthcare/admin/banners', admin, [banner, { ...banner, id: randomUUID(), isActive: false }]).expect(200)
+    await call('put', '/healthcare/admin/home', admin, { ...before.home, title: 'Health' }).expect(200)
+    const after = await page()
+    expect(after.home.title).toBe('Health')
+    expect(after.banners.map(({ id }) => id)).toEqual([banner.id])
   })
 })
 

@@ -177,7 +177,10 @@ export async function openAsClinic(ownerId: string, placeId: string, orderId: st
 
 function readLink(token: string) {
   try {
-    const link = linkSchema.parse(JSON.parse(open(Buffer.from(token, 'base64url').toString(), secret())))
+    const bytes = Buffer.from(token, 'base64url')
+    // Reading base64 ignores letters that do not fit, so a changed link could still open.
+    if (bytes.toString('base64url') !== token) return undefined
+    const link = linkSchema.parse(JSON.parse(open(bytes.toString(), secret())))
     return link.expires > Date.now() ? link.record : undefined
   } catch {
     return undefined

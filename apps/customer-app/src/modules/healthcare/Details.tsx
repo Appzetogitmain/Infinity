@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { doctorSchema, isCall, isOnline, modeNames, offerKindNames, offerModeOf, offerSchema, placePageSchema, reviewSchema, slotListSchema, specialtyNames } from '@shared/contracts/healthcare'
+import { doctorSchema, isCall, isOnline, modeNames, offerKindNames, offerModeOf, offerSchema, placePageSchema, reviewSchema, slotListSchema } from '@shared/contracts/healthcare'
 import type { OnlineMode, PlaceDto } from '@shared/contracts/healthcare'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
-import { DoctorCard } from './Home'
+import { DoctorCard } from './cards'
 import { byDayPart, dateOf, experienceOf, nextDays, ratingOf, showDay, showMinutes, showTime, showWhen } from './model'
 import { Button, Chip, Chips, Failed, Footer, Header, IconButton, Loading, Photo, TextLink, Words, box, call, icons, openMap, text } from './parts'
 import { useHealthcare } from './store'
@@ -72,7 +72,7 @@ function Feedback({ path }: { path: string }) {
 }
 
 export function DoctorPage({ id, startOnline }: { id: string; startOnline: boolean }) {
-  const { back, features, open } = useHealthcare()
+  const { back, features, nameOf, open } = useHealthcare()
   const { picker, startAt, today } = useTimes(`/healthcare/doctors/${id}`)
   const [chosen, setChosen] = useState<'clinic' | OnlineMode>()
   const { data: doctor, error, reload } = useLoad(useCallback(() => api(`/healthcare/doctors/${id}`, doctorSchema), [id]))
@@ -89,7 +89,7 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
           <View style={box.row}>
             <Photo style={styles.photo} uri={doctor.photo} />
             <View style={box.fill}>
-              <Words style={text.strong}>{doctor.specialties.map((one) => specialtyNames[one]).join(', ')}</Words>
+              <Words style={text.strong}>{doctor.specialties.map(nameOf).join(', ')}</Words>
               <Words>{doctor.qualification}</Words>
               <Words>{experienceOf(doctor.experienceYears)}</Words>
               <Words>{ratingOf(doctor)}</Words>

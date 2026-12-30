@@ -1,4 +1,4 @@
-import type { AppointmentDto, AppointmentMode, DoctorDto, HealthcareState, SlotListDto, Specialty } from '@shared/contracts/healthcare'
+import type { AppointmentDto, AppointmentMode, DoctorDto, Features, HealthcareHome, HealthcareState, ServiceId, SlotListDto, Specialty } from '@shared/contracts/healthcare'
 
 /** Words and times of appointments. No screens here. */
 
@@ -90,3 +90,9 @@ export function searchQuery({ search, specialty, place }: Search) {
   ]
   return query.length ? `?${query.join('&')}` : ''
 }
+
+/** The services that open a list. The others have a page of their own. */
+export type ListId = Exclude<ServiceId, 'ambulances' | 'records'>
+/** The lists the customer can open: those the admin shows and this server offers. */
+export const listsOf = ({ services }: Pick<HealthcareHome, 'services'>, features: Features) =>
+  services.flatMap(({ id, isShown }) => (!isShown || id === 'ambulances' || id === 'records' || (id === 'online' && !features.onlineConsultation && !features.chat) ? [] : [id]))

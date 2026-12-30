@@ -19,7 +19,9 @@ Code for all 15 features of the spec is written: doctors, clinics and appointmen
 - **Care at home and check-ups** (`offers.service.ts`): nurse, attendant, patient care, physiotherapy and packages of tests, offered by a clinic and checked by an admin. A visit at home has a largest distance, keeps the way to the next patient free, and a clinic can serve several patients at once
 - **Medical records** (`records.service.ts`): switched off, and every route is "not found", until `HEALTHCARE_RECORDS_ENABLED` is on in the developer panel. **Do not switch it on before the compliance sign-off.** The file and its name are encrypted, the customer agrees before each upload, shares a record with the clinic of one appointment until 7 days after it, sees who opened it, and can delete it. Admins cannot open records
 - An admin approves the clinic, each doctor's registration number **and** each service. A change of what was checked hides it until it is checked again
-- Customer app, Vendor app and admin pages (Dashboard, Appointments, Doctors, Home Care and Check-ups, Ambulances, Clinics and Hospitals, Settings)
+- **The first page of the Customer app is written by an admin** (`settings.service.ts`, keys `home` and `banners` of `health_settings`): its words, banners, the order of its parts, and the name, picture and switch of every service and specialty. Until something is saved, or without internet, the app uses the defaults of the contract. 112 and 108 always show and cannot be switched off
+- The look is blue (`#1660E8`) in the Customer and Vendor app, each in its own `parts.tsx`. The card on the home page of the app and the badge in the admin menu are still teal: they are shared
+- Customer app, Vendor app and admin pages (Dashboard, Appointments, Doctors, Home Care and Check-ups, Ambulances, Clinics and Hospitals, Banners, App Home Page, Settings)
 - **Hidden from customers**: the card opens only in a development build (`built` in `apps/customer-app/App.tsx`), until the compliance is signed off. The Vendor app opens it for approved partners
 - 112 and 108 on the first page, and on the offline page of the whole Customer app, which covers every module without internet
 - For an appointment only the name, age and phone of the patient are kept, and the address for care at home. No symptoms. Push messages name nobody, and every look of an admin at the appointments is in the audit log
@@ -35,6 +37,7 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: blue look, a new first page with lists on a page of their own (`Home.tsx`, `Browse.tsx`, `cards.tsx`), and the admin pages Banners and App Home Page. No new migration, but it needs the table `health_settings` of the first one. Seen in the browser preview with stand-in answers only, not on a phone and not with a database.
 - 2026-12-30, for shubhamjamliya: `main` merged into `feature/M06-healthcare`, and the branch merged into `main`. Not deployed. Healthcare stays hidden from customers in release builds.
 - 2026-12-30, rituRajsinghchouhan: chat consultation (switched off with the medical records) and ambulances. New migration `20270111090000_healthcare_chat_ambulances`, not applied to any database. Run `npx prisma generate`.
 - 2026-12-29, rituRajsinghchouhan: online consultation (Agora), care at home, check-up packages and medical records (switched off). New migration `20270110090000_healthcare_online_home_checkup_records`, not applied to any database. Run `npm install` in `backend` and both apps, `npx prisma generate`, and build the apps again.

@@ -1,12 +1,15 @@
 import { createContext, useContext } from 'react'
-import type { AppointmentDto, DoctorDto, Features, OfferDto, OnlineMode } from '@shared/contracts/healthcare'
+import type { AppointmentDto, DoctorDto, Features, HealthcareBanner, HealthcareHome, OfferDto, OnlineMode, Specialty } from '@shared/contracts/healthcare'
 import type { User } from '../../auth'
 import type { AddressBook } from '../../kit/addressBook'
+import type { ListId } from './model'
 
 /** What is booked: a doctor, or care at home or a check-up. */
 export type Item = { mode: 'clinic' | OnlineMode; doctor: DoctorDto } | { mode: 'home' | 'checkup'; offer: OfferDto }
 
 export type Route =
+  /** A list, with a specialty already chosen. */
+  | { name: 'browse'; list: ListId; specialty?: Specialty }
   /** `online`: opened from the list of online doctors. */
   | { name: 'doctor'; id: string; online?: boolean }
   | { name: 'offer'; id: string }
@@ -27,6 +30,13 @@ export type Healthcare = {
   user: User
   /** What the server offers. Everything is off until it answers. */
   features: Features
+  /** The words, order and pictures of the first page. Those of the contract until the server answers. */
+  home: HealthcareHome
+  banners: HealthcareBanner[]
+  lists: ListId[]
+  /** The name an admin gave the specialty. */
+  nameOf: (specialty: Specialty) => string
+  reloadHome: () => Promise<void>
   /** Undefined until the addresses are read from the phone. */
   book: AddressBook | undefined
   open: (page: Route) => void

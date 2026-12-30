@@ -435,7 +435,7 @@ describe('Beauty money for the admin', () => {
     const money = async () => ownerMoneySchema.parse((await call('get', '/partner/withdrawals', owner).expect(200)).body.data)
     const before = (await money()).balancePaise
     const body = { amountPaise: 60_000, payTo: { type: 'upi', upiId: 'salon@upi' } }
-    await call('post', '/partner/withdrawals', customer, body).expect(401)
+    await call('post', '/partner/withdrawals', customer, body).expect(403)
     await call('post', '/partner/withdrawals', owner, { ...body, amountPaise: before + 100 }).expect(422)
     // Two at the same moment: one of them waits and is refused.
     const twice = await Promise.all([call('post', '/partner/withdrawals', owner, body), call('post', '/partner/withdrawals', owner, body)])

@@ -9,7 +9,14 @@ import './night.css'
 /** "light" or "dark", as it was last chosen on this computer. */
 const LOOK = 'infinity.admin.look'
 
-export function AdminLayout({ user, modules }: { user: Staff; modules: { id: string; name: string }[] }) {
+type Props = {
+  user: Staff
+  modules: { id: string; name: string }[]
+  /** The role of a module admin. An Owner has none, and sees Global too. */
+  role?: string
+}
+
+export function AdminLayout({ user, modules, role }: Props) {
   const [open, setOpen] = useState(false) // mobile drawer
   const [collapsed, setCollapsed] = useState(false)
   /** The open page has a white and a dark look. */
@@ -32,13 +39,14 @@ export function AdminLayout({ user, modules }: { user: Staff; modules: { id: str
       {open && <div className="fixed inset-0 z-[60] bg-gray-900/50 lg:hidden" onClick={() => setOpen(false)} />}
       <AdminSidebar
         modules={modules}
+        hasGlobal={!role}
         open={open}
         collapsed={collapsed}
         onClose={() => setOpen(false)}
         onToggleCollapse={() => setCollapsed(!collapsed)}
       />
       <div className={`flex min-h-0 min-w-0 flex-1 flex-col transition-[margin] duration-300 ${collapsed ? 'lg:ml-20' : 'lg:ml-80'} ${isThemed && isDark ? 'night' : ''}`}>
-        <AdminNavbar user={user} modules={modules} onMenuClick={() => setOpen(!open)} look={isThemed ? { isDark, onToggle: toggleLook } : undefined} />
+        <AdminNavbar user={user} role={role} modules={modules} onMenuClick={() => setOpen(!open)} look={isThemed ? { isDark, onToggle: toggleLook } : undefined} />
         <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-neutral-100 text-neutral-900">
           <ThemedPage.Provider value={{ isDark, setThemed }}>
             <Outlet />

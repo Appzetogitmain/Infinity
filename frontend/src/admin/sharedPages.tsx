@@ -7,7 +7,7 @@ import { moduleAdmins } from './modules'
 import { BusinessSetupPage } from './settings/Business'
 import { CancellationRulesPage } from './settings/Cancellation'
 import { PaymentModesPage } from './settings/PaymentModes'
-import { AdminUsersPage, staffModuleOf } from './staff'
+import { AdminUsersPage, ModuleAdminsPage, staffModuleOf } from './staff'
 import { supportPage } from './support'
 import { tabbed } from './tabbed'
 
@@ -17,6 +17,12 @@ type SharedPage = [path: string, title: string, Content: ComponentType, eyebrow?
 const AdminUsers = () =>
   createElement(AdminUsersPage, {
     modules: Object.values(moduleAdmins).map((admin) => staffModuleOf(admin, moduleNames[admin.id] ?? admin.id)),
+  })
+
+/** An admin for one module, added without making a role first. */
+const ModuleAdmins = () =>
+  createElement(ModuleAdminsPage, {
+    modules: [...new Set(['food', 'grocery', ...Object.keys(moduleAdmins)])].map((id) => ({ id, name: moduleNames[id] ?? id })),
   })
 
 /** One page for each button of a sidebar heading, at /admin/<heading>/<label>. */
@@ -36,4 +42,5 @@ export const sharedPages: SharedPage[] = [
   ...underHeading('settings', 'Settings', [['Business Setup', BusinessSetupPage], ['Payment Modes', PaymentModesPage], ['Cancellation Rules', CancellationRulesPage]]),
   ['notifications', 'Broadcast Notifications', foodNotificationsPage],
   ['admin-users', 'Admin Users & Roles', AdminUsers],
+  ['module-admins', 'Module Admins', ModuleAdmins],
 ]

@@ -2,11 +2,14 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/partners'
+import { allowsModule } from '@contracts/staff'
 import { uploadSingle } from '../../middleware/upload'
 import { ApiError } from '../../utils/ApiError'
 import { parse } from '../../utils/parse'
 import { accountOf, requireAccount } from '../auth/accounts'
 import { staffOf } from '../auth/auth.routes'
+import { changesOnlyOwnLists } from '../staff/staff.reach'
+import { accessOf } from '../staff/staff.service'
 import * as partners from './partners.service'
 
 /** Sends what the function returns. */
@@ -77,4 +80,17 @@ export const adminPartnerRoutes = Router()
     )
   )
   .get('/document-lists', send(() => partners.documentLists()))
-  .put('/document-lists', send((req, res) => partners.saveDocumentLists(parse(c.documentListsSchema, req.body), staff(res))))
+  .put(
+    '/document-lists',
+    send(async (req, res) => {
+      const lists = parse(c.documentListsSchema, req.body)
+      const access = await accessOf(staff(res))
+      if (!access.unrestricted) {
+        const modules = access.permissions.map((item) => item.module).filter((id) => allowsModule(access, id))
+        if (!changesOnlyOwnLists(await partners.documentLists(), lists, modules)) {
+          throw new ApiError(403, 'Only the main admin changes the documents of other partners.', 'NO_ACCESS')
+        }
+      }
+      return partners.saveDocumentLists(lists, staff(res))
+    })
+  )

@@ -118,7 +118,10 @@ Not built:
 
 ## Staff roles (Global > Admin Users & Roles)
 
-- [ ] A role saves which modules an admin may open, but nothing enforces it: `requireModuleAccess` is not attached to any route and the panel hides nothing. An admin with a role can still open everything
+- [ ] Deploy before giving anyone a module admin login: the live server does not limit them yet, and it uses the same accounts, so such a login opens everything there
+- [ ] Try a real module admin login once after the deploy. So far tested with pretend admins only
+- [ ] A role can tick only some page groups of a module, but the ticks are not applied: the admin gets the whole module
+- [ ] A Food admin still sees customers and delivery partners (read only) on the Food dashboard, and can edit the documents asked of delivery partners under Food > Sign-up Documents. Ankit or the head decides if this should be closed
 
 ## Shared code and database
 

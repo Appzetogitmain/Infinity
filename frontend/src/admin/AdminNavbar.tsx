@@ -10,6 +10,8 @@ import { lookOf } from './ModuleSwitcher'
 type Props = {
   user: Staff
   modules: { id: string; name: string }[]
+  /** The role of a module admin. Their search has no Global page. */
+  role?: string
   onMenuClick: () => void
   /** Only for a page with a white and a dark look. */
   look?: { isDark: boolean; onToggle: () => void }
@@ -35,14 +37,14 @@ function Popup({ label, trigger, className, children }: { label: string; trigger
   )
 }
 
-export function AdminNavbar({ user, modules, onMenuClick, look: theme }: Props) {
+export function AdminNavbar({ user, modules, role, onMenuClick, look: theme }: Props) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
 
   const pages = [
-    ...allPages,
+    ...(role ? [] : allPages),
     ...modules.flatMap((m) => {
       const admin = moduleAdmins[m.id]
       if (!admin) return [{ to: pathOf(m.id, ''), label: m.name }]
@@ -132,7 +134,7 @@ export function AdminNavbar({ user, modules, onMenuClick, look: theme }: Props) 
                 <span className="flex size-8 items-center justify-center rounded-full bg-slate-200 text-xs font-medium text-slate-800">{initials}</span>
                 <span className="hidden text-left leading-tight md:block">
                   <span className="block max-w-32 truncate text-[13px] font-medium text-slate-900">{user.name}</span>
-                  <span className="text-xs text-slate-500">Super Admin</span>
+                  <span className="text-xs text-slate-500">{role ?? 'Super Admin'}</span>
                 </span>
                 <ChevronDown size={16} className="hidden text-slate-500 md:block" />
               </>

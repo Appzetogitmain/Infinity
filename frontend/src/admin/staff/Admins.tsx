@@ -232,7 +232,7 @@ function AdminForm({
   )
 }
 
-function PasswordForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (password: string) => Promise<void>; onCancel: () => void }) {
+export function PasswordForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (password: string) => Promise<void>; onCancel: () => void }) {
   const [password, setPassword] = useState('')
   return (
     <form

@@ -18,6 +18,7 @@
 - Order sounds (`core/media/sounds.ts`): `GET /sounds/order` without login, and add, choose and delete under `/developer/order-sounds` (MP3, WAV, OGG or M4A, at most 1 MB). Saving needs `ENCRYPTION_KEY`; without it the built-in sound rings. Unit tests only.
 - Asking delivery partners again (`core/dispatch/calls.ts`), kept in the API's memory: a restart forgets it, and it works with one API process only
 - Booking (`core/booking`): opening hours, free times and a calendar in which one person or chair cannot be booked twice. Beauty is the first module that uses it. Unit tests only; its tables are in a migration that is not applied yet, see In progress.
+- Module admins: an admin with a role reaches only the modules of that role, never Global. `requireStaff('admin')` checks every request (`core/staff/staff.gate.ts`), and `staff.reach.ts` lists what is open; everything else answers 403. **For all developers:** keep a module's admin routes under `/<module>/admin`, add a new shared route to `staff.reach.ts` if module pages need it, and close there any Global page kept in a module's routes. Needs the head's review.
 - Audit log for staff actions
 - Overall report for the admin (`/admin/reports/overall`): orders, completed, cancelled and sales of each module, by day. Needs the head's review.
 - Customers for the admin (`core/customers`, `/admin/customers`): search, filters by joining and order day, sorting, amount spent on delivered or completed orders in all modules, block and unblock. Needs the head's review.
@@ -41,6 +42,7 @@
 
 ## Log
 
+- 2026-12-30, shubhamjamliya: module admins are enforced on the server (`core/staff/staff.gate.ts`, `staff.reach.ts`); `requireModuleAccess` is gone, and `PUT /admin/partners/document-lists` lets a module admin change only their own list. Not deployed.
 - 2026-12-30, shubhamjamliya: `shared/contracts/food/order-desk.ts` has `foodTopsSchema`, `profitQuerySchema`, `foodProfitSchema`, `trendsQuerySchema` and `foodTrendsSchema`, for the Food dashboard. Nothing else in `shared` and nothing in the database changed.
 - 2026-12-30, rituRajsinghchouhan: Healthcare: 2 new tables and one column in its own tables (`20270111090000_healthcare_chat_ambulances`), not run on any database. `HEALTHCARE_RECORDS_ENABLED` now also switches the chat consultation. New shared page `shared/mobile-ui/ChatRoom.tsx`.
 - 2026-12-29, rituRajsinghchouhan: Healthcare: 4 new tables and some columns in its own tables (`20270110090000_healthcare_online_home_checkup_records`), not run on any database. New package `agora-token`. New keys in `app_settings`: `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `HEALTHCARE_RECORDS_ENABLED`. New `shared/mobile-ui/CallRoom.tsx`, which needs `react-native-agora` in the app that uses it.
@@ -60,4 +62,3 @@
 - 2026-12-29, pet care testing: approving a sign-up in the admin panel needs an answer to every paper first (`papersFirst` in `decideApplication`, code `DOCUMENTS_NOT_CHECKED`), for every service. The one approval of Fitness is unchanged: it calls the function without it. Needs the head's look. The integration test was changed too and runs on GitHub.
 - 2026-12-29, harsh: B2B has 13 new tables in `b2b.prisma` and one relation line on `Order`, `b2b`. The migration `20270107090000_b2b` only adds, and has not run on any database. The worker has a new job, `b2b.sweep`. Nothing in `src/core` changed. **Needs the head's review.**
 - 2026-12-28, shubhamjamliya: one wallet for all services: Food can be paid from it (refunded to it on cancel), and admins have a list of all customer wallets (`GET /admin/wallets`). Core and shared changes need the head's review; not deployed.
-- 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.

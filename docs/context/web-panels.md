@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2026-12-30, shubhamjamliya: new **Global > Staff > Module Admins** adds an admin for one module (name, email, password). A module admin sees only that module: no Global button, pages or search results (`admin/access.ts`).
 - 2026-12-30, shubhamjamliya: `MetricGrid` takes an optional `onPick`, so a dashboard can open a window from a box in place of the page of the box. The other dashboards are as before. `Window` takes an optional `overPage`: it is centred beside the admin sidebar, not on the whole screen. A page with a white and a dark look calls `useThemedPage()` (`admin/pageLook.ts`): the header then shows the switch, and `admin/night.css` turns the colour variables dark for header and page. Only the Food dashboard has it. A page marked `bare` in a module menu has no white frame. The header search has a clearer border.
 - 2026-12-30, shubhamjamliya: Google's map script is loaded in one place now, `shell/googleMaps.ts`, for Rides and the Food maps. The panel maps need the **Google Maps browser key** from the developer panel; without it the Food maps take the server key and Rides shows the free map. A page that draws its own heading says `noHeading` in the module's menu (Food's Delivery Zones). In Global the module button of the sidebar is outline only, so only Global looks chosen.
 - 2026-12-30, for shubhamjamliya: Healthcare admin has the pages Banners and App Home Page.
@@ -49,4 +50,3 @@
 - 2026-12-29, shubhamjamliya: Global > Settings > **Cancellation Rules** now covers every service: partners on the left, rules on the right (`admin/settings/Cancellation.tsx`, card in `admin/cancelCard.tsx`). Food, Rides, Beauty and Pet Care can be changed; Grocery, Home Services and Fitness have fixed rules and only show them.
 - 2026-12-29, shubhamjamliya: **Push Messages** and **Notification Templates** are gone from Settings: no app showed them. Their server routes stay. Make one notifications page for every service when the apps can show messages.
 - 2026-12-29, shubhamjamliya: new **Settings > Payment Modes** (online, cash, wallet). **Notifications** is now **Broadcast Notifications**, with Partners and Captains. No app reads broadcasts, Push Messages or Notification Templates yet.
-- 2026-12-29, shubhamjamliya: in the Global sidebar **Content & Policies** is one button, closed until it is opened (`closedIcon` in `admin/menu.ts`).

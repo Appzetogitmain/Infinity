@@ -10,6 +10,8 @@ import { moduleAdmins, pathOf } from './modules'
 
 type Props = {
   modules: { id: string; name: string }[]
+  /** False for a module admin: no Global button and none of its pages. */
+  hasGlobal: boolean
   open: boolean
   collapsed: boolean
   onClose: () => void
@@ -59,7 +61,7 @@ const place = (id: string) => (FIRST.indexOf(id) + 1 || FIRST.length + 1)
 const row =
   'flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-base font-bold focus-visible:outline-2 focus-visible:outline-white'
 
-export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollapse }: Props) {
+export function AdminSidebar({ modules, hasGlobal, open, collapsed, onClose, onToggleCollapse }: Props) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
@@ -89,7 +91,7 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
   const NarrowIcon = activeModule ? lookOf(activeModule.id).icon : Settings
   const admin = activeModule && moduleAdmins[activeModule.id]
   const menu: Section[] = !activeModule
-    ? [
+    ? !hasGlobal ? [] : [
         { heading: '', entries: links },
         ...sections.map(({ heading, links: pages, closedIcon }) =>
           closedIcon ? { heading: '', entries: [{ label: heading, icon: closedIcon, items: pages }] } : { heading, entries: pages }
@@ -231,13 +233,15 @@ export function AdminSidebar({ modules, open, collapsed, onClose, onToggleCollap
           <>
             {/* The modules, each with its icon and colour. "Global" is the button below. */}
             {boxModule && <ModuleSwitcher modules={listed} activeId={activeId} shown={boxModule} onOpen={openModule} />}
-            <Link
-              to="/admin"
-              onClick={onClose}
-              className={`mb-3 flex h-6 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-bold tracking-wide uppercase ${activeModule ? 'border-red-600/50 text-red-400 hover:bg-red-600/15 hover:text-red-300' : 'border-red-600 bg-red-600 text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]'}`}
-            >
-              <Settings size={12} /> Global
-            </Link>
+            {hasGlobal && (
+              <Link
+                to="/admin"
+                onClick={onClose}
+                className={`mb-3 flex h-6 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-bold tracking-wide uppercase ${activeModule ? 'border-red-600/50 text-red-400 hover:bg-red-600/15 hover:text-red-300' : 'border-red-600 bg-red-600 text-white shadow-[0_3px_8px_rgba(0,0,0,0.25)]'}`}
+              >
+                <Settings size={12} /> Global
+              </Link>
+            )}
 
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-300" />

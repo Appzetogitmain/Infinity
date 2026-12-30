@@ -147,7 +147,7 @@ export function PurchasePage({ id, isInFront, problem }: { id: string; isInFront
           </View>
         )}
         <BillCard
-          lines={[['Price', sale.totalPaise], ['Paid', -sale.paidPaise], ['Back in your wallet', sale.refundPaise]]}
+          lines={[['Price', sale.totalPaise + sale.couponPaise], [`Coupon ${sale.couponCode}`, -sale.couponPaise], ['Paid', -sale.paidPaise], ['Back in your wallet', sale.refundPaise]]}
           total={paysLater ? (delivery ? 'To pay at the door' : 'To pay when you collect it') : isSaleOpen(sale) ? 'Still to pay' : 'Total'}
           totalPaise={isSaleOpen(sale) ? sale.duePaise : sale.totalPaise}
         />

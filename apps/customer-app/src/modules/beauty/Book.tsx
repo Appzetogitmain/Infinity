@@ -10,6 +10,7 @@ import { allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { dateOf, nameOf, percent, plansFor, showWhen, toItem } from './model'
 import type { Choice } from './model'
+import { CouponCard, couponOn, useCouponState } from './Coupon'
 import { payFirstTime } from './pay'
 import { BillCard, Button, Chip, Chips, Field, Footer, Header, Option, TextLink, Words, box, text } from './parts'
 import { useAction, useBeauty } from './store'
@@ -38,9 +39,14 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
   const balance = wallet.data?.balancePaise
-  const isShort = payBy === 'wallet' && balance !== undefined && slot !== undefined && balance < slot.totalPaise
   const [isHome, setHome] = useState(false)
   const [saleId, setSale] = useState<string | null>(null)
+  // A coupon is for the services, not for the way, and not together with a package.
+  const servicesPaise = slot ? slot.totalPaise - (isHome ? salon.travelPaise : 0) : 0
+  const coupon = couponOn(useCouponState(), servicesPaise)
+  const discountPaise = saleId ? 0 : coupon.discountPaise
+  const totalPaise = (slot?.totalPaise ?? 0) - discountPaise
+  const isShort = payBy === 'wallet' && balance !== undefined && slot !== undefined && balance < totalPaise
   const loadSales = useCallback(() => api(`/beauty/sales?kind=plan&status=active&salonId=${salon.id}`, salesSchema), [salon.id])
   const plans = plansFor(useLoad(loadSales).data ?? [], picks)
   const place = isHome ? 'home' : 'salon'
@@ -73,7 +79,8 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
       const body = bookVisitSchema.parse({
         adultPresent, health, payBy: payBy === 'wallet' ? 'online' : payBy, isForChild, items: picks.map(toItem), mayKeepNotes, note, place, saleId, salonId: salon.id,
         address: isHome ? address : null,
-        expectedTotalPaise: slot.totalPaise,
+        couponCode: discountPaise ? coupon.code : '',
+        expectedTotalPaise: totalPaise,
         startAt: slot.startAt,
       })
       const text = JSON.stringify(body)
@@ -88,8 +95,8 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
     setTurn((now) => now + 1) // the time or the price may have changed: ask again
   }
 
-  const advancePaise = slot?.advancePaise ?? 0
-  const nowPaise = !slot ? 0 : payBy !== 'salon' ? slot.totalPaise : advancePaise
+  const advancePaise = Math.min(slot?.advancePaise ?? 0, totalPaise)
+  const nowPaise = !slot ? 0 : payBy !== 'salon' ? totalPaise : advancePaise
   const later = isHome ? 'at the visit' : 'at the salon'
 
   return (
@@ -154,7 +161,8 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
               <Option label="The salon may keep notes about my hair, skin and style" on={mayKeepNotes} onPress={() => setKeep(!mayKeepNotes)} role="checkbox" />
               <Field label="Note for the salon (optional)" maxLength={500} multiline onChangeText={setNote} value={note} {...(has('spa') ? { placeholder: 'Soft or firm pressure, or parts to leave out' } : {})} />
             </View>
-            {slot.totalPaise > 0 && (
+            {!saleId && servicesPaise > 0 && <CouponCard amountPaise={servicesPaise} coupon={coupon} salonId={salon.id} usedFor="visit" />}
+            {totalPaise > 0 && (
               <View accessibilityRole="radiogroup" style={box.card}>
                 <Words style={text.strong}>How do you want to pay?</Words>
                 {modes.cash && <Option label={advancePaise ? `${rupees(advancePaise)} now, the rest ${later}` : isHome ? 'At the visit' : 'At the salon'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />}
@@ -182,12 +190,13 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
             )}
             <BillCard
               lines={[
-                ['Services', slot.totalPaise - (isHome ? salon.travelPaise : 0)],
+                ['Services', servicesPaise],
+                ['Coupon', -discountPaise],
                 ['Travel', isHome ? salon.travelPaise : 0],
-                [`To pay ${later}`, nowPaise ? slot.totalPaise - nowPaise : 0],
+                [`To pay ${later}`, nowPaise ? totalPaise - nowPaise : 0],
               ]}
               total={nowPaise ? 'To pay now' : `To pay ${later}`}
-              totalPaise={nowPaise || slot.totalPaise}
+              totalPaise={nowPaise || totalPaise}
             />
           </>
         )}
@@ -196,8 +205,8 @@ export function BookPage({ salon, picks }: { salon: SalonDto; picks: Choice[] })
         {slot && <Words style={[text.strong, styles.when]}>{showWhen(slot.startAt, today)}</Words>}
         <Button
           busy={busy}
-          disabled={!slot || isShort || (isHome && !address) || (slot.totalPaise > 0 && !isOn(payBy))}
-          label={slot ? `Book for ${rupees(slot.totalPaise)}` : 'Choose a time'}
+          disabled={!slot || isShort || (isHome && !address) || (totalPaise > 0 && !isOn(payBy))}
+          label={slot ? `Book for ${rupees(totalPaise)}` : 'Choose a time'}
           onPress={() => void book()}
         />
       </Footer>

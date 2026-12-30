@@ -269,7 +269,11 @@ const itemOf = (row: VisitRow, itemId: string) => {
 async function recount(tx: Tx, orderId: string) {
   const visit = await tx.beautyAppointment.findUniqueOrThrow({ where: { orderId } })
   const items = (await tx.beautyAppointmentItem.findMany({ where: { appointmentId: orderId } })).filter(isLive)
-  await tx.order.update({ where: { id: orderId }, data: { totalPaise: sum(items.map((item) => item.pricePaise)) + visit.travelPaise } })
+  const servicesPaise = sum(items.map((item) => item.pricePaise))
+  // A coupon never takes off more than the services that are left.
+  const couponPaise = Math.min(visit.couponPaise, servicesPaise)
+  if (couponPaise !== visit.couponPaise) await tx.beautyAppointment.update({ where: { orderId }, data: { couponPaise } })
+  await tx.order.update({ where: { id: orderId }, data: { totalPaise: servicesPaise - couponPaise + visit.travelPaise } })
   await freeTime(tx, orderId)
   const placed = items
     .filter((item) => item.state !== 'done')
@@ -471,7 +475,7 @@ export async function closeBill(ownerId: string, salonId: string, orderId: strin
       }
       const totalPaise = Number(row.order.totalPaise)
       const bps = await commissionFor(row, tx)
-      const bill = settle(totalPaise, row.paidPaise, bps, row.travelPaise)
+      const bill = settle(totalPaise, row.paidPaise, bps, row.travelPaise, row.couponPaise)
       if (bill.collectPaise && !input.paidBy) throw ApiError.validation({ paidBy: 'Choose how the customer paid the rest.' })
       const plan = await useSessions(tx, row.items.filter(isLive), 'used', row.salon.ownerId, bps)
       await tx.beautyAppointment.update({
@@ -543,14 +547,15 @@ export async function salonDay(salonId: string, date: string): Promise<SalonDayD
     db.beautyAppointment.aggregate({
       where: { salonId, completedAt: within, order: { status: 'completed' } },
       _count: true,
-      _sum: { paidPaise: true, refundPaise: true, collectedPaise: true, commissionPaise: true, planPaise: true },
+      _sum: { paidPaise: true, refundPaise: true, collectedPaise: true, commissionPaise: true, planPaise: true, couponPaise: true },
     }),
     db.beautyAppointment.count({ where: { salonId, startAt: within, order: { status: 'no_show' } } }),
     shopTotals(salonId, within),
   ])
   const { paidPaise, refundPaise, collectedPaise } = bills._sum
   const planPaise = bills._sum.planPaise ?? 0
-  const onlinePaise = (paidPaise ?? 0) - (refundPaise ?? 0) + planPaise + shop.onlinePaise
+  // The platform pays the coupons to the salon, like an online payment.
+  const onlinePaise = (paidPaise ?? 0) - (refundPaise ?? 0) + (bills._sum.couponPaise ?? 0) + planPaise + shop.onlinePaise
   const salonPaise = (collectedPaise ?? 0) + shop.salonPaise
   const commissionPaise = (bills._sum.commissionPaise ?? 0) + shop.commissionPaise
   return {

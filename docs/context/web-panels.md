@@ -30,6 +30,8 @@
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: Beauty admin has Reports, Payments, Settlements, Withdrawal Requests, Coupons, Reviews and Product Deliveries. Not opened in a browser yet. They need the migration `20270113090000_beauty_admin_money`.
+- 2026-12-30, for shubhamjamliya: Beauty and Healthcare admin have Reports, Payments, Settlements, Withdrawal Requests, Coupons and Reviews, and Beauty also Product Deliveries. Not opened in a browser yet, and they need the two new migrations.
 - 2026-12-30, shubhamjamliya: Google's map script is loaded in one place now, `shell/googleMaps.ts`, for Rides and the Food maps. The panel maps need the **Google Maps browser key** from the developer panel; without it the Food maps take the server key and Rides shows the free map. A page that draws its own heading says `noHeading` in the module's menu (Food's Delivery Zones). In Global the module button of the sidebar is outline only, so only Global looks chosen.
 - 2026-12-30, for shubhamjamliya: Healthcare admin has the pages Banners and App Home Page.
 - 2026-12-30, rituRajsinghchouhan: Healthcare admin has the page Ambulances. The switch for medical records in the developer panel is now also for chat.
@@ -48,5 +50,3 @@
 - 2026-12-29, shubhamjamliya: Global > Settings > **Cancellation Rules** now covers every service: partners on the left, rules on the right (`admin/settings/Cancellation.tsx`, card in `admin/cancelCard.tsx`). Food, Rides, Beauty and Pet Care can be changed; Grocery, Home Services and Fitness have fixed rules and only show them.
 - 2026-12-29, shubhamjamliya: **Push Messages** and **Notification Templates** are gone from Settings: no app showed them. Their server routes stay. Make one notifications page for every service when the apps can show messages.
 - 2026-12-29, shubhamjamliya: new **Settings > Payment Modes** (online, cash, wallet). **Notifications** is now **Broadcast Notifications**, with Partners and Captains. No app reads broadcasts, Push Messages or Notification Templates yet.
-- 2026-12-29, shubhamjamliya: in the Global sidebar **Content & Policies** is one button, closed until it is opened (`closedIcon` in `admin/menu.ts`).
-- 2026-12-29, ratneshranve: the admin panel has all Laundry pages (`src/modules/laundry`) in place of "Coming soon", on `feature/M12-laundry`. Seen in a browser with the real API and an in-memory database. `/vendor` has no Laundry pages: shops use the Vendor app.

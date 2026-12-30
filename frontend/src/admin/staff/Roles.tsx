@@ -1,16 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import { OWNER_ROLE, staffRoleSchema, type StaffPermission, type StaffRoleDto } from '@shared/contracts/staff'
+import { staffRoleSchema, type StaffPermission, type StaffRoleDto } from '@shared/contracts/staff'
 import { Switch } from '@shared/web-ui'
 import { EmptyState, Section } from '../ui'
-import { ActionError, api, Badge, button, control, Field, smallButton, Table, Two, useAction } from './parts'
+import { ActionError, api, button, control, Field, smallButton, Table, Two, useAction } from './parts'
 import type { StaffModule } from './staffModule'
 
 type Props = {
   roles: StaffRoleDto[]
   modules: StaffModule[]
-  /** How many admins have no role. */
-  ownerCount: number
   onChanged: () => Promise<unknown>
 }
 /** Module id to its chosen groups. "*" is the whole module, also the groups added to it later. */
@@ -19,7 +17,7 @@ type RoleBody = { name: string; description: string; permissions: StaffPermissio
 
 const people = (count: number) => `${count} ${count === 1 ? 'admin' : 'admins'}`
 
-export function Roles({ roles, modules, ownerCount, onChanged }: Props) {
+export function Roles({ roles, modules, onChanged }: Props) {
   const { run, busy, error } = useAction()
   /** The role being changed. Without one, the form adds a role. */
   const [editing, setEditing] = useState<StaffRoleDto>()
@@ -58,7 +56,7 @@ export function Roles({ roles, modules, ownerCount, onChanged }: Props) {
     <>
       <Section
         title={editing ? `Change "${editing.name}"` : 'Add a role'}
-        note="Tick what the admins with this role may open. Everything else stays closed for them."
+        note="Tick what the admins with this role may open, then add them under Role Based Admins. For one whole module use Module Admins."
       >
         <RoleForm
           key={editing?.id ?? 'new'}
@@ -76,25 +74,11 @@ export function Roles({ roles, modules, ownerCount, onChanged }: Props) {
       </Section>
 
       {roles.length === 0 ? (
-        <EmptyState
-          title="No roles yet"
-          note={`Every admin is an ${OWNER_ROLE} and can open everything. Add a role above to limit an account.`}
-        />
+        <EmptyState title="No roles yet" note="Add a role above." />
       ) : (
         <Table
           columns={['Role', 'Access', 'Admins', 'Active', 'Actions']}
-          rows={[
-            {
-              key: 'owner',
-              cells: [
-                <Two top={OWNER_ROLE} bottom="Built in. For an admin without a role." />,
-                'Everything, and the only one who manages admins and roles',
-                ownerCount,
-                <Badge tone="good">Always</Badge>,
-                <span className="text-xs text-neutral-400">Cannot be changed</span>,
-              ],
-            },
-            ...roles.map((role) => ({
+          rows={roles.map((role) => ({
               key: role.id,
               cells: [
                 <Two top={role.name} bottom={role.description} />,
@@ -116,8 +100,7 @@ export function Roles({ roles, modules, ownerCount, onChanged }: Props) {
                   </button>
                 </div>,
               ],
-            })),
-          ]}
+          }))}
         />
       )}
     </>

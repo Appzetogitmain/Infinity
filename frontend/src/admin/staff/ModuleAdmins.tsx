@@ -12,26 +12,21 @@ import { LoadState } from '../../shell/Page'
 import { useLoad } from '../../shell/useLoad'
 import { EmptyState, Section } from '../ui'
 import { PasswordForm } from './Admins'
+import { moduleOfRole, moduleRoleNames, type Module } from './kinds'
 import { ActionError, api, button, control, dateTime, Field, smallButton, Table, useAction } from './parts'
-
-type Module = { id: string; name: string }
 
 const MIN_PASSWORD = 10
 
-/** The module a role opens whole, when that is all it opens. */
-const moduleOfRole = (role?: StaffRoleDto) =>
-  role && role.permissions.length === 1 && role.permissions[0]!.groups === '*' ? role.permissions[0]!.module : undefined
-
 /** The role "Food Admin" of a module. It is made the first time an admin of the module is added. */
 async function roleFor(module: Module, roles: StaffRoleDto[]) {
-  const found = roles.find((role) => role.isActive && moduleOfRole(role) === module.id)
+  const found = roles.find((role) => role.isActive && moduleOfRole(role, [module]))
   if (found) return found.id
-  const name = `${module.name} Admin`
-  const taken = roles.some((role) => role.name.toLowerCase() === name.toLowerCase())
+  const [name, other] = moduleRoleNames(module)
+  const taken = roles.some((role) => role.name.toLowerCase() === name!.toLowerCase())
   const made = await api('/roles', staffRoleSchema, {
     method: 'POST',
     body: {
-      name: taken ? `${name} (only ${module.name})` : name,
+      name: taken ? other : name,
       description: `Opens only ${module.name}.`,
       permissions: [{ module: module.id, groups: '*' }],
     },
@@ -102,8 +97,9 @@ function Page({
   }
 
   const rows = admins.flatMap((admin) => {
-    const module = moduleOfRole(roles.find((role) => role.id === admin.role?.id))
-    return module ? [{ admin, module: modules.find((one) => one.id === module)?.name ?? module }] : []
+    const role = roles.find((one) => one.id === admin.role?.id)
+    const module = role && moduleOfRole(role, modules)
+    return module ? [{ admin, module: module.name }] : []
   })
 
   return (

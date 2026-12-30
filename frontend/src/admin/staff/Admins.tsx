@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react'
-import { OWNER_ROLE, staffAdminSchema, type StaffAdminDto, type StaffRoleDto } from '@shared/contracts/staff'
+import { staffAdminSchema, type StaffAdminDto, type StaffRoleDto } from '@shared/contracts/staff'
 import { Switch, Text } from '@shared/web-ui'
 import { EmptyState, Section } from '../ui'
 import { ActionError, api, Badge, button, control, dateTime, Field, smallButton, Table, useAction } from './parts'
 
 type Props = {
+  /** The admins of one kind, the ones this page shows. */
   admins: StaffAdminDto[]
-  roles: StaffRoleDto[]
+  /** The roles to choose from. Without them this is the page of full admins, who have no role. */
+  roles?: StaffRoleDto[]
   /** The signed-in admin, who cannot switch off or demote themself. */
   myId?: string
   onChanged: () => Promise<unknown>
@@ -63,14 +65,13 @@ export function Admins({ admins, roles, myId, onChanged }: Props) {
         </Section>
       ) : (
         <Section
-          title={open ? `Change ${open.admin.name}` : 'Add an admin'}
-          note={`An ${OWNER_ROLE} can open everything. Any other role opens only what the role lists.`}
+          title={open ? `Change ${open.admin.name}` : roles ? 'Add a role based admin' : 'Add an admin'}
+          note={roles ? 'They open only what their role lists.' : 'They open everything: every module, Global and the staff.'}
         >
           <AdminForm
             key={open?.admin.id ?? 'new'}
             admin={open?.admin}
             roles={roles}
-            isMe={open?.admin.id === myId}
             busy={busy}
             onCancel={close}
             onSave={async (body) => {
@@ -87,7 +88,7 @@ export function Admins({ admins, roles, myId, onChanged }: Props) {
       {notice && <Text tone="success">{notice}</Text>}
 
       {admins.length === 0 ? (
-        <EmptyState title="No admins yet" note="Add the first one above. Developer accounts are not shown here." />
+        <EmptyState title={roles ? 'No role based admins yet' : 'No admins yet'} note="Add the first one above. Developer accounts are not shown here." />
       ) : (
         <div className="space-y-3">
           <div className="flex justify-end">
@@ -100,7 +101,7 @@ export function Admins({ admins, roles, myId, onChanged }: Props) {
             />
           </div>
           <Table
-            columns={['Name', 'Email', 'Role', 'Status', 'Last login', 'Actions']}
+            columns={['Name', 'Email', ...(roles ? ['Role'] : []), 'Status', 'Last login', 'Actions']}
             rows={shown.map((admin) => {
               const isMe = admin.id === myId
               return {
@@ -111,7 +112,7 @@ export function Admins({ admins, roles, myId, onChanged }: Props) {
                     {isMe && <Badge tone="plain">You</Badge>}
                   </span>,
                   admin.email,
-                  admin.role ? admin.role.name : <Badge tone="good">{OWNER_ROLE}</Badge>,
+                  ...(roles ? [admin.role?.name] : []),
                   <span className="flex items-center gap-2">
                     <Switch
                       label={`${admin.name} is switched on`}
@@ -145,15 +146,13 @@ export function Admins({ admins, roles, myId, onChanged }: Props) {
 function AdminForm({
   admin,
   roles,
-  isMe,
   busy,
   onSave,
   onCancel,
 }: {
   /** The admin being changed. Without one, the form adds an admin. */
   admin?: StaffAdminDto
-  roles: StaffRoleDto[]
-  isMe: boolean
+  roles?: StaffRoleDto[]
   busy: boolean
   onSave: (body: object) => Promise<boolean>
   onCancel: () => void
@@ -161,24 +160,22 @@ function AdminForm({
   const [name, setName] = useState(admin?.name ?? '')
   const [email, setEmail] = useState(admin?.email ?? '')
   const [password, setPassword] = useState('')
-  /** "" is an Owner. */
-  const [roleId, setRoleId] = useState(admin?.role?.id ?? '')
+  const [roleId, setRoleId] = useState(admin?.role?.id ?? roles?.[0]?.id ?? '')
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const role = { roleId: roleId || null }
-    // Your own role is not sent: the server refuses a change to it.
-    const saved = await onSave(admin ? { name, ...(isMe ? {} : role) } : { name, email, password, ...role })
+    // A full admin has no role. On a change only what this page edits is sent.
+    const role = roles ? { roleId } : {}
+    const saved = await onSave(admin ? { name, ...role } : { name, email, password, roleId: roles ? roleId : null })
     if (saved && !admin) {
       setName('')
       setEmail('')
       setPassword('')
-      setRoleId('')
     }
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+    <form onSubmit={(e) => void submit(e)} className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
       <Field label="Name">
         <input required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={control} />
       </Field>
@@ -207,17 +204,18 @@ function AdminForm({
           />
         </Field>
       )}
-      <Field label="Role" note={isMe ? 'You cannot change your own role.' : undefined}>
-        <select value={roleId} disabled={isMe} onChange={(e) => setRoleId(e.target.value)} className={control}>
-          <option value="">{OWNER_ROLE} (everything)</option>
-          {roles.map((role) => (
-            <option key={role.id} value={role.id}>
-              {role.name}
-              {role.isActive ? '' : ' (switched off)'}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {roles && (
+        <Field label="Role">
+          <select value={roleId} onChange={(e) => setRoleId(e.target.value)} className={control}>
+            {roles.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.name}
+                {role.isActive ? '' : ' (switched off)'}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <div className="flex items-center gap-2 pt-6">
         <button type="submit" disabled={busy} className={button}>
           {admin ? 'Save' : 'Add'}

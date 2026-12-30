@@ -1,7 +1,7 @@
 import {
   Banknote, BarChart3, Bell, Bike, Building2, ClipboardList, Files, HandCoins, History, KeyRound, Package,
   LifeBuoy, Map as MapIcon, MessageSquare, Siren, Star, Headset, LayoutDashboard, Newspaper,
-  RotateCcw, ShieldCheck, Tags, UserCheck, UserCog, Users, UserX, Wallet, type LucideIcon,
+  RotateCcw, ShieldCheck, Tags, UserCheck, UserCog, Users, UsersRound, UserX, Wallet, type LucideIcon,
 } from 'lucide-react'
 
 export type AdminLink = { to: string; label: string; icon: LucideIcon }
@@ -65,9 +65,10 @@ export const sections: { heading: string; links: AdminLink[]; closedIcon?: Lucid
   {
     heading: 'Staff',
     links: [
-      { to: '/admin/admin-users', label: 'Admin Users', icon: ShieldCheck },
-      { to: '/admin/roles', label: 'Roles', icon: KeyRound },
+      { to: '/admin/admin-users', label: 'Admins', icon: ShieldCheck },
       { to: '/admin/module-admins', label: 'Module Admins', icon: UserCog },
+      { to: '/admin/role-admins', label: 'Role Based Admins', icon: UsersRound },
+      { to: '/admin/roles', label: 'Roles', icon: KeyRound },
     ],
   },
   {
@@ -115,7 +116,7 @@ export const allPages = [...links, ...sections.flatMap((section) => section.link
 /** Pages that have no backend yet. */
 export const pending = allPages.filter(
   (item) => !/^\/admin\/(captains|customers|content|settings)/.test(item.to) && ![
-    '/admin', '/admin/categories', '/admin/admin-users', '/admin/roles', '/admin/module-admins', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications', '/admin/reports-analytics',
+    '/admin', '/admin/categories', '/admin/admin-users', '/admin/roles', '/admin/role-admins', '/admin/module-admins', '/admin/support-tickets', '/admin/contact-messages', '/admin/safety', '/admin/notifications', '/admin/reports-analytics',
   ].includes(item.to)
 )
 

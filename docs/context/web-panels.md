@@ -30,9 +30,8 @@
 
 ## Log
 
-- 2026-12-30, for shubhamjamliya: Beauty admin has Reports, Payments, Settlements, Withdrawal Requests, Coupons, Reviews and Product Deliveries. Not opened in a browser yet. They need the migration `20270113090000_beauty_admin_money`.
-- 2026-12-30, for shubhamjamliya: Beauty and Healthcare admin have Reports, Payments, Settlements, Withdrawal Requests, Coupons and Reviews, and Beauty also Product Deliveries. Not opened in a browser yet, and they need the two new migrations.
-- 2026-12-30, for shubhamjamliya: Healthcare admin has Reports, Payments, Settlements, Withdrawal Requests, Coupons, Reviews. Not opened in a browser yet. They need the migration `20270114090000_healthcare_admin_money`.
+- 2026-12-30, for shubhamjamliya: Beauty admin has Reports, Payments, Settlements, Withdrawal Requests, Coupons, Reviews and Product Deliveries. Opened in a browser with stand-in answers only. They need the migration `20270113090000_beauty_admin_money`.
+- 2026-12-30, for shubhamjamliya: Healthcare admin has Reports, Payments, Settlements, Withdrawal Requests, Coupons, Reviews. Opened in a browser with stand-in answers only. They need the migration `20270114090000_healthcare_admin_money`.
 - 2026-12-30, shubhamjamliya: Google's map script is loaded in one place now, `shell/googleMaps.ts`, for Rides and the Food maps. The panel maps need the **Google Maps browser key** from the developer panel; without it the Food maps take the server key and Rides shows the free map. A page that draws its own heading says `noHeading` in the module's menu (Food's Delivery Zones). In Global the module button of the sidebar is outline only, so only Global looks chosen.
 - 2026-12-30, for shubhamjamliya: Healthcare admin has the pages Banners and App Home Page.
 - 2026-12-30, rituRajsinghchouhan: Healthcare admin has the page Ambulances. The switch for medical records in the developer panel is now also for chat.

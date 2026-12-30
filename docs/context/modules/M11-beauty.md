@@ -26,7 +26,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 - Coupons (`coupons.service.ts`): made by an admin, for visits and products, not for packages and courses. The platform pays: the order total is after the coupon, the salon gets its share plus the coupon, and commission is on the full price
 - Withdrawals (`withdrawals.service.ts`): the owner asks, an admin approves, pays outside the app and writes the reference. The money leaves the balance when asked and comes back when rejected or cancelled. One open request per owner. The bank details are encrypted, and looks at them are in the audit log
-- Admin: reports, payments, settlements, withdrawal requests, coupons, product deliveries (ask captains again), reviews. Type check, lint and unit tests pass; the new integration tests and the report queries have never run, and no page was opened
+- Admin: reports, payments, settlements, withdrawal requests, coupons, product deliveries (ask captains again), reviews. Type check, lint and unit tests pass; the report queries ran on `infinity_dev`, and the pages were opened in a browser with stand-in answers. Not tried on a phone
 
 ## Next
 
@@ -41,7 +41,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 - The clinic licence is still a link: an uploaded photo is public, and a licence should be private
 - Uploaded photos are files of the server that got them, while the database is shared: a photo uploaded through a local backend does not show on the live site. `npm run files:pull` brings photos to a PC
 - Try the photo picker on a real phone. It needs a new build of the Vendor app (`react-native-image-picker`)
-- Apply `20270113090000_beauty_admin_money` (new columns and two tables) **before** this code runs
+- `20270113090000_beauty_admin_money` is applied to `infinity_dev` (2026-12-30). Deploy the backend before the next build of the apps
 
 ## Blocked
 
@@ -52,7 +52,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
-- 2026-12-30, for shubhamjamliya: the money side of the admin panel: reports, payments and refunds, salon settlements, withdrawal requests, coupons, product deliveries and reviews. Withdraw page in the Vendor app and coupons in the Customer app. Migration `20270113090000_beauty_admin_money`, not applied: until it is, bookings and orders fail on this code. Run `npx prisma generate`.
+- 2026-12-30, for shubhamjamliya: the money side of the admin panel: reports, payments and refunds, salon settlements, withdrawal requests, coupons, product deliveries and reviews. Withdraw page in the Vendor app and coupons in the Customer app. Migration `20270113090000_beauty_admin_money`, applied to `infinity_dev`. Run `npx prisma generate`.
 - 2026-12-30, for shubhamjamliya: more space over the header in the Customer and Vendor apps (`headerTop`).
 - 2026-12-29, shubhamjamliya: a product delivery now books the captain's pay and cash into the captain wallet.
 - 2026-12-29, for shubhamjamliya: the home page of the salon in the Vendor app ends with "All bookings and orders" (`Everything.tsx`): All, Bookings, Products, and Others (packages and courses, only when there are any), the newest first. It holds the last 200 bookings and the last 200 orders, 20 at a time. A tap opens the visit, or the one order. No change to the API. Seen in the browser with the local API, not on a phone.

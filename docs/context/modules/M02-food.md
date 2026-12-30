@@ -38,6 +38,9 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 
 ## Log
 
+- 2026-12-30, ajaypanchal761: Delivery Zones count for the order too. The quote and the order refuse a delivery outside every active zone (`quote.service.ts`); a takeaway is allowed. The app says "Service not available in your area" on the first page, in the search and on Under ₹150. Not deployed: the live server refuses only by distance until then. Food has no zone yet, so everywhere is still served. Unit tests pass; the message was seen in the browser preview with stand-in answers.
+- 2026-12-30, ajaypanchal761: a tap on the search box of Food opens a search page of its own (`Search.tsx`, route `search`): the categories first, then dishes and restaurants by name or by category. The first page no longer searches by itself; the mic and the search links of banners open the new page. No server change. Tried on an Android phone, except the mic and a banner link.
+- 2026-12-30, ajaypanchal761: the category row of the first Food page ends with **See all**. It belongs to the app, so the admin does not manage it. It opens a sheet with every category, four in a row; a tap on one filters the page. Tried in the browser preview and on an Android phone.
 - 2026-12-29, aman kuril: new tracking page in the Customer app (`Track.tsx`, `TrackMap.tsx`, `tracking.ts`), and `track` in `GET /food/orders/:id` for the customer: the rider's place, the road and the minutes left. A takeaway has its own words there. No migration and no new package. Google gives our server key road routes now; on 25 December it refused them.
 - 2026-12-29, Ankit: the integration test of the reports no longer counts a takeaway as a delivery of the driver.
 - 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**.
@@ -55,6 +58,3 @@ Owner: Dev 3 · Folder: `food` · [Spec](../../modules/M02-food.md)
 - 2026-12-29, shubhamjamliya: a delivered order now books the captain's pay and cash into the captain wallet. The Food captain payout and cash collection pages are removed; `food_payouts` for drivers is no longer written by the panel.
 - 2026-12-29, Ankit: the integration test of the logos asks the shared `/brand` address now.
 - 2026-12-29, shubhamjamliya: Broadcast "Partners" now reaches every partner account, not only restaurant owners. Food orders are refused for a way to pay the admin switched off.
-- 2026-12-29, shubhamjamliya: the captain's pay for an order comes from Global > Captain Commission once saved, with the tip on top; until then Food's own. The page **Delivery Fee Management > Delivery Men** is gone.
-- 2026-12-29, shubhamjamliya: Business Setup and Brand & Contact left the Food content pages (`/food/admin/content/business-setup` and `brand` are gone): they are shared now.
-- 2026-12-29, Ankit: repaired the integration tests of Food, which failed on GitHub since the 28th: they use the shared wallet (`/wallet`, `/admin/wallets`) now, and skip the request limit.

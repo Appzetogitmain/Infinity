@@ -43,6 +43,7 @@
 ## Log
 
 - 2026-12-30, for shubhamjamliya: Healthcare is blue and its first page and banners come from the admin panel ([M06](modules/M06-healthcare.md)). No new package. Seen in the browser preview with stand-in answers only.
+- 2026-12-30, ajaypanchal761: on the home page the location is the first line again and "Hello" is below it. Not seen on a phone yet.
 - 2026-12-30, aman kuril: the Warehousing card is no longer "coming soon". It opens a page about the Vendor app (`src/modules/warehousing`). Customers still do not book Warehousing here, as in the PRD. Its texts are in English until they are added to `en.json` and `npm run translate` runs.
 - 2026-12-29, rituRajsinghchouhan: new native package `react-native-agora` for the calls of Healthcare: run `npm install` and rebuild. It makes the app declare the camera and the microphone, so `PickerModule.kt` now asks for the camera before a photo is taken, in every module. An Android debug build works; not tried on a phone. iOS was not built.
 - 2026-12-29, rituRajsinghchouhan: the offline page has buttons to call 112 and 108, because it covers every module. Healthcare opens only in a development build.

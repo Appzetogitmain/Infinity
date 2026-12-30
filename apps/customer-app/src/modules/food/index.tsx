@@ -10,6 +10,7 @@ import { OrderPage, Orders } from './Orders'
 import { Placed } from './Placed'
 import { Restaurant } from './Restaurant'
 import { Saved } from './Saved'
+import { Search } from './Search'
 import { Page } from '../../kit/parts'
 import type { Tab } from '../../kit/look'
 import { TablePage } from './TablePage'
@@ -71,6 +72,8 @@ function Pages({ isOrders }: { isOrders: boolean }) {
         return <Dining isInFront={isInFront} />
       case 'under150':
         return <Under150 isInFront={isInFront} />
+      case 'search':
+        return <Search isInFront={isInFront} veg={page.veg} words={page.words} />
       case 'saved':
         return <Saved isInFront={isInFront} />
       case 'order':

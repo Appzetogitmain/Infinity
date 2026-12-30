@@ -18,6 +18,7 @@ Before it goes live:
 - [ ] Ankit reviews the shared changes: the tables, and payments for partners in core
 - [ ] Switch off the two approved "TEST Godown" warehouses in the admin panel, or real sellers can find them
 - [ ] The server team deploys the server **with its worker**. Without the worker no storage day is counted and no monthly invoice is written. Release the Vendor app after it
+- [ ] Put the Google Play address of the Vendor app in `vendorAppLink` (`apps/customer-app/src/modules/warehousing/index.tsx`) once it is published, then build a new Customer app
 
 Not tested:
 

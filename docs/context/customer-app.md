@@ -19,6 +19,7 @@
 - The Beauty card opens salons and booking ([M11](modules/M11-beauty.md)). Tried only in the browser preview with stand-in answers.
 - The Pet Care card opens vets, clinics, groomers, dog walks, boarding and daycare ([M08](modules/M08-pet-care.md))
 - The B2B card opens products, quotations and purchase orders for businesses ([M10](modules/M10-b2b.md)). Tried only in the browser preview with stand-in answers.
+- The Warehousing card opens a page that says it runs in the Vendor app ([M09](modules/M09-warehousing.md)). Its Google Play line says "Coming soon"
 
 ## In progress
 
@@ -41,6 +42,7 @@
 
 ## Log
 
+- 2026-12-30, aman kuril: the Warehousing card is no longer "coming soon". It opens a page about the Vendor app (`src/modules/warehousing`). Customers still do not book Warehousing here, as in the PRD. Its texts are in English until they are added to `en.json` and `npm run translate` runs.
 - 2026-12-29, ajaypanchal761: `FoodModule` and `FoodOrdersPage` take `onLocation`, which opens "Select a location" above them. Food no longer uses "Your addresses" (`src/kit/Addresses.tsx`); Beauty and Pet Care still do.
 - 2026-12-29, ratneshranve: Laundry has a look of its own (`src/modules/laundry/look.tsx`, from `makeLook` like Fitness) and takes `onNotifications` from `App.tsx`. No new package.
 - 2026-12-29, shubhamjamliya: every checkout hides a way to pay the admin switched off (`usePaymentModes()` in `src/kit/pay.ts`; a new checkout must use it). An amount still open after a ride can always be paid. Not tried on a phone.

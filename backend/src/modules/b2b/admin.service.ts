@@ -14,7 +14,7 @@ import { recordAudit } from '@/core/audit/audit'
 import { pushNotice } from '@/core/notifications/push'
 import { postEntry } from '@/core/payments/wallet'
 import { ApiError } from '@/utils/ApiError'
-import { DAY_MS, dayInIndia, shownState } from './b2b.rules'
+import { DAY_MS, dayInIndia, dueOf, shownState } from './b2b.rules'
 import { toBuyer } from './buyers.service'
 import { productInclude, supplierInclude, toOwnProduct, toSupplierCard, unique } from './catalog.service'
 import { readPayTo } from './suppliers.service'
@@ -41,20 +41,30 @@ export async function decideBuyer(staffId: string, accountId: string, decision: 
 
 /* ---------- Suppliers ---------- */
 
+/** The statuses of purchases that count as sold to a supplier. */
+const supplied = ['accepted', 'packed', 'dispatched', 'arrived', 'problem', 'delivered']
+
 export async function suppliers(): Promise<B2bAdminSupplier[]> {
-  const rows = await db.b2bSupplier.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 1000,
-    include: { _count: { select: { ...supplierInclude._count.select, orders: true } } },
-  })
+  const include = supplierInclude()
+  const money = { goodsPaise: true, discountPaise: true, gstPaise: true } as const
+  const [rows, bought, sold] = await Promise.all([
+    db.b2bSupplier.findMany({ orderBy: { createdAt: 'desc' }, take: 1000, include: { ...include, _count: { select: { ...include._count.select, orders: true } } } }),
+    db.b2bPurchase.groupBy({ by: ['supplierId'], where: { order: { status: { in: supplied } } }, _sum: money }),
+    db.b2bOrder.groupBy({ by: ['supplierId'], where: { paidAt: { not: null }, order: { status: { not: 'cancelled' } } }, _sum: { ...money, freightPaise: true } }),
+  ])
+  const sumOf = (list: { supplierId: string; _sum: Partial<Record<'goodsPaise' | 'discountPaise' | 'gstPaise' | 'freightPaise', number | null>> }[], id: string) => {
+    const sum = list.find(({ supplierId }) => supplierId === id)?._sum
+    return (sum?.goodsPaise ?? 0) - (sum?.discountPaise ?? 0) + (sum?.gstPaise ?? 0) + (sum?.freightPaise ?? 0)
+  }
   return rows.map((row) => ({
     ...toSupplierCard(row),
     isActive: row.isActive,
-    commissionPercent: row.commissionPercent,
     phone: row.phone,
     gstin: row.gstin,
     isComplete: row.city !== '' && row.gstin !== '',
     orders: row._count.orders,
+    boughtPaise: sumOf(bought, row.id),
+    soldPaise: sumOf(sold, row.id),
     createdAt: row.createdAt.toISOString(),
   }))
 }
@@ -67,21 +77,11 @@ export async function saveSupplier(staffId: string, id: string, rules: B2bSuppli
 /* ---------- Products ---------- */
 
 export async function products(): Promise<B2bAdminProduct[]> {
-  const rows = await db.b2bProduct.findMany({ include: productInclude, orderBy: { updatedAt: 'desc' }, take: 1000 })
+  const rows = await db.b2bProduct.findMany({ include: productInclude(), orderBy: { updatedAt: 'desc' }, take: 1000 })
   return rows.map((row) => ({ ...toOwnProduct(row), createdAt: row.createdAt.toISOString() }))
 }
 
-export async function decideProduct(staffId: string, id: string, decision: B2bDecision) {
-  const row = await unique(() => db.b2bProduct.update({ where: { id }, data: decided(decision), include: { supplier: true } }))
-  await recordAudit(staffId, 'b2b.product.decide', 'b2b_products', id, decision)
-  void pushNotice([row.supplier.accountId], {
-    key: id,
-    title: row.name,
-    body: decision.approve ? 'This product is approved and can be bought now.' : `This product was not approved: ${decision.reason}`,
-  })
-}
-
-export async function saveProduct(staffId: string, id: string, data: { isFeatured: boolean; categoryId: string }) {
+export async function saveProduct(staffId: string, id: string, data: { isFeatured: boolean }) {
   await unique(() => db.b2bProduct.update({ where: { id }, data }))
   await recordAudit(staffId, 'b2b.product.save', 'b2b_products', id, data)
 }
@@ -121,16 +121,18 @@ function topOf<T extends { salesPaise: number }>(rows: Map<string, T>) {
   return [...rows.values()].sort((a, b) => b.salesPaise - a.salesPaise).slice(0, 10)
 }
 
-/** Sales are the paid orders that were not cancelled, with GST and freight. */
+/** Sales are the paid orders of buyers that were not cancelled, with GST and freight. */
 export async function dashboard(days: number): Promise<B2bDashboard> {
   const since = new Date(Date.now() - days * DAY_MS)
-  const [rows, openRfqs, waitingBuyers, waitingProducts, transfers, asked] = await Promise.all([
+  const [rows, purchases, openRfqs, waitingBuyers, orderTransfers, purchaseTransfers, asked, problems] = await Promise.all([
     db.b2bOrder.findMany({ where: { order: { createdAt: { gte: since } } }, include: { order: true, supplier: { select: { name: true } } } }),
+    db.b2bPurchase.findMany({ select: { advancePaise: true, paidPaise: true, order: { select: { status: true, totalPaise: true, createdAt: true } } } }),
     db.b2bRfq.count({ where: { status: 'open' } }),
     db.b2bBuyer.count({ where: { status: 'pending' } }),
-    db.b2bProduct.count({ where: { status: 'pending' } }),
     db.b2bOrder.count({ where: { transferStatus: 'submitted', paidAt: null, order: { status: 'accepted' } } }),
+    db.b2bPurchase.count({ where: { transferStatus: 'submitted' } }),
     db.b2bWithdrawal.count({ where: { status: 'asked' } }),
+    db.order.count({ where: { module: 'b2b', status: 'problem' } }),
   ])
   const byDay = new Map<string, B2bDashboard['byDay'][number]>()
   for (let i = days - 1; i >= 0; i--) {
@@ -139,7 +141,12 @@ export async function dashboard(days: number): Promise<B2bDashboard> {
   }
   const topSuppliers = new Map<string, B2bDashboard['topSuppliers'][number]>()
   const topProducts = new Map<string, B2bDashboard['topProducts'][number]>()
-  const totals = { salesPaise: 0, commissionPaise: 0 }
+  const totals = { salesPaise: 0, suppliedPaise: 0, supplierDuePaise: 0 }
+  for (const { order, ...money } of purchases) {
+    const totalPaise = Number(order.totalPaise)
+    if (supplied.includes(order.status) && order.createdAt >= since) totals.suppliedPaise += totalPaise
+    totals.supplierDuePaise += dueOf(order.status, { ...money, totalPaise })
+  }
   const counts = new Map<string, number>()
   for (const row of rows) {
     const state = shownState(row.order.status, row.paidAt)
@@ -153,7 +160,6 @@ export async function dashboard(days: number): Promise<B2bDashboard> {
     }
     if (!isSale) continue
     totals.salesPaise += salesPaise
-    totals.commissionPaise += row.commissionPaise
     const supplier = topSuppliers.get(row.supplierId) ?? { id: row.supplierId, name: row.supplier.name, orders: 0, salesPaise: 0 }
     topSuppliers.set(row.supplierId, { ...supplier, orders: supplier.orders + 1, salesPaise: supplier.salesPaise + salesPaise })
     for (const line of b2bLineSchema.array().parse(row.lines)) {
@@ -167,7 +173,7 @@ export async function dashboard(days: number): Promise<B2bDashboard> {
     orders: rows.length,
     ...totals,
     openRfqs,
-    waiting: { buyers: waitingBuyers, products: waitingProducts, transfers, withdrawals: asked },
+    waiting: { purchases: purchases.filter(({ order }) => order.status === 'placed').length, problems, buyers: waitingBuyers, transfers: orderTransfers + purchaseTransfers, withdrawals: asked },
     byStatus: b2bOrderStates.map((status) => ({ status, count: counts.get(status) ?? 0 })),
     byDay: [...byDay.values()],
     topSuppliers: topOf(topSuppliers),

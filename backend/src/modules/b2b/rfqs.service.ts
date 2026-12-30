@@ -15,10 +15,10 @@ import { createOrder } from '@/core/orders/orders.service'
 import type { B2bSupplier, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { quotedFlow } from './b2b.flow'
-import { billOf, endOfDay, gstOf, quoteTotal, rfqNumber } from './b2b.rules'
+import { billOf, endOfDay, gstOf, quantityProblem, quoteTotal, rfqNumber } from './b2b.rules'
 import { approvedBuyer } from './buyers.service'
 import { getSettings, shownProduct, shownSupplier, smallSupplier } from './catalog.service'
-import { buyerOrder, orderData, payByOf, samePlaced } from './orders.service'
+import { buyerOrder, orderData, payByOf, samePlaced, takeStock } from './orders.service'
 
 /** Requests for quotation, the quotations and their negotiation. */
 
@@ -26,7 +26,7 @@ const include = {
   buyer: { select: { companyName: true, phone: true } },
   category: { select: { name: true } },
   suppliers: { include: { supplier: { select: { name: true } } } },
-  quotes: { include: { supplier: true, offers: { orderBy: { createdAt: 'asc' as const } } }, orderBy: { createdAt: 'asc' as const } },
+  quotes: { include: { supplier: true, product: true, offers: { orderBy: { createdAt: 'asc' as const } } }, orderBy: { createdAt: 'asc' as const } },
 } satisfies Prisma.B2bRfqInclude
 type Row = Prisma.B2bRfqGetPayload<{ include: typeof include }>
 type QuoteRow = Row['quotes'][number]
@@ -35,6 +35,8 @@ const toQuote = (quote: QuoteRow, quantity: number): B2bQuote => ({
   id: quote.id,
   supplier: smallSupplier(quote.supplier),
   status: quote.status as B2bQuote['status'],
+  productId: quote.productId,
+  productName: quote.product?.name ?? '',
   pricePaise: quote.pricePaise,
   gstPercent: quote.gstPercent,
   hsn: quote.hsn,
@@ -174,13 +176,14 @@ export async function acceptQuote(buyerId: string, quoteId: string, input: B2bAc
   if (repeat) return buyerOrder(buyerId, repeat.id)
 
   const { row, quote } = await openQuote(buyerId, quoteId)
+  if (!quote.product) throw ApiError.conflict('Ask the supplier to send this quotation again.', 'QUOTE_CLOSED')
   if (quote.validUntil <= new Date()) throw ApiError.conflict('This price is no longer valid. Ask the supplier for a new one.', 'QUOTE_EXPIRED')
   const [buyer, settings] = await Promise.all([approvedBuyer(buyerId), getSettings()])
   const amountPaise = quote.pricePaise * row.quantity
   const bill = billOf(
     [{
-      productId: row.productId, name: row.title, image: '', hsn: quote.hsn, unit: row.unit, quantity: row.quantity,
-      pricePaise: quote.pricePaise, gstPercent: quote.gstPercent, amountPaise, gstPaise: gstOf(amountPaise, quote.gstPercent),
+      productId: quote.productId, name: quote.product.name, image: quote.product.images[0] ?? '', hsn: quote.hsn, unit: row.unit, quantity: row.quantity,
+      pricePaise: quote.pricePaise, gstPercent: quote.gstPercent, amountPaise, discountPaise: 0, gstPaise: gstOf(amountPaise, quote.gstPercent),
     }],
     quote.freightPaise
   )
@@ -196,9 +199,10 @@ export async function acceptQuote(buyerId: string, quoteId: string, input: B2bAc
     alsoSave: async (tx, { id }) => {
       // Only one quotation of a request can win, also when two are accepted at the same moment.
       const won = await tx.b2bRfq.updateMany({ where: { id: row.id, status: 'open' }, data: { status: 'awarded', orderId: id } })
-      const { pricePaise, freightPaise, gstPercent, hsn } = quote
-      const same = await tx.b2bQuote.updateMany({ where: { id: quoteId, status: 'sent', pricePaise, freightPaise, gstPercent, hsn }, data: { status: 'accepted' } })
+      const { productId, pricePaise, freightPaise, gstPercent, hsn } = quote
+      const same = await tx.b2bQuote.updateMany({ where: { id: quoteId, status: 'sent', productId, pricePaise, freightPaise, gstPercent, hsn }, data: { status: 'accepted' } })
       if (!won.count || !same.count) throw changed()
+      await takeStock(tx, bill.lines)
       await tx.b2bQuote.updateMany({ where: { rfqId: row.id, status: 'sent' }, data: { status: 'rejected' } })
       await tx.b2bOrder.create({ data: { ...data, orderId: id, payBy: payByOf(settings) } })
     },
@@ -219,7 +223,12 @@ export async function sendQuote(supplier: B2bSupplier, rfqId: string, { message,
   if (!before && row.closesAt <= new Date()) throw ApiError.conflict('The last day for quotations is over.', 'RFQ_CLOSED')
   const until = endOfDay(validUntil)
   if (until <= new Date()) throw ApiError.validation({ validUntil: 'Choose a day that is not over.' })
-  const data = { ...input, validUntil: until, counterPaise: null }
+  const product = await db.b2bProduct.findFirst({ where: { id: input.productId, supplierId: supplier.id, stockItemId: { not: null } } })
+  if (!product) throw ApiError.validation({ productId: 'Choose one of your products.' })
+  if (product.unit !== row.unit) throw ApiError.validation({ productId: `The buyer asks for ${row.unit}, this product is sold by ${product.unit}.` })
+  const problem = quantityProblem({ ...product, moq: 1 }, row.quantity)
+  if (problem) throw ApiError.validation({ productId: `${problem} Buy more from Infinity first.` })
+  const data = { ...input, gstPercent: product.gstPercent, hsn: product.hsn, validUntil: until, counterPaise: null }
   await db.$transaction(async (tx) => {
     if (before) {
       const { count } = await tx.b2bQuote.updateMany({ where: { id: before.id, status: 'sent' }, data })

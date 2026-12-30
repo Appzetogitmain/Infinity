@@ -1,15 +1,16 @@
 /// B2B Procurement (M10). Money is whole paise. Prices are for one unit, before GST.
 
 model B2bCategory {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  name        String       @unique
-  image       String       @default("")
-  description String       @default("")
-  isActive    Boolean      @default(true) @map("is_active")
-  sortOrder   Int          @default(0) @map("sort_order")
+  id          String         @id @default(uuid(7)) @db.Uuid
+  name        String         @unique
+  image       String         @default("")
+  description String         @default("")
+  isActive    Boolean        @default(true) @map("is_active")
+  sortOrder   Int            @default(0) @map("sort_order")
   products    B2bProduct[]
   banners     B2bBanner[]
   rfqs        B2bRfq[]
+  stockItems  B2bStockItem[]
 
   @@map("b2b_categories")
 }
@@ -72,7 +73,7 @@ model B2bSupplier {
   city              String              @default("")
   isActive          Boolean             @default(true) @map("is_active")
   isFeatured        Boolean             @default(false) @map("is_featured")
-  /// Null: the share of the settings.
+  /// Not used: Infinity earns by selling to suppliers, not by a commission.
   commissionPercent Float?              @map("commission_percent")
   ratingSum         Int                 @default(0) @map("rating_sum")
   ratingCount       Int                 @default(0) @map("rating_count")
@@ -83,41 +84,82 @@ model B2bSupplier {
   quotes            B2bQuote[]
   invoiceCounters   B2bInvoiceCounter[]
   withdrawals       B2bWithdrawal[]
+  purchases         B2bPurchase[]
+  promotions        B2bPromotion[]
 
   @@map("b2b_suppliers")
 }
 
+/// What Infinity sells to suppliers. Its name, photos and tax are copied to the products suppliers sell on.
+model B2bStockItem {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  categoryId  String       @map("category_id") @db.Uuid
+  category    B2bCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name        String
+  brand       String       @default("")
+  description String       @default("")
+  images      String[]     @default([])
+  unit        String
+  /// The smallest quantity a supplier can buy.
+  moq         Int
+  pricePaise  Int          @map("price_paise")
+  /// [{ minQuantity, pricePaise }], the smallest quantity first.
+  tiers       Json         @default("[]")
+  gstPercent  Int          @map("gst_percent")
+  hsn         String
+  stock       Int
+  leadDays    Int          @default(3) @map("lead_days")
+  /// [{ label, value }]
+  specs       Json         @default("[]")
+  isActive    Boolean      @default(true) @map("is_active")
+  soldCount   Int          @default(0) @map("sold_count")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  products    B2bProduct[]
+
+  @@index([categoryId, isActive])
+  @@map("b2b_stock_items")
+}
+
+/// What a supplier sells on. Made when goods bought from Infinity arrive; only that adds stock.
 model B2bProduct {
-  id              String      @id @default(uuid(7)) @db.Uuid
-  supplierId      String      @map("supplier_id") @db.Uuid
-  supplier        B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  categoryId      String      @map("category_id") @db.Uuid
-  category        B2bCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  id              String        @id @default(uuid(7)) @db.Uuid
+  supplierId      String        @map("supplier_id") @db.Uuid
+  supplier        B2bSupplier   @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  stockItemId     String?       @map("stock_item_id") @db.Uuid
+  stockItem       B2bStockItem? @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
+  categoryId      String        @map("category_id") @db.Uuid
+  category        B2bCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   name            String
-  brand           String      @default("")
-  description     String      @default("")
-  images          String[]    @default([])
+  brand           String        @default("")
+  description     String        @default("")
+  images          String[]      @default([])
   unit            String
   moq             Int
-  pricePaise      Int         @map("price_paise")
+  pricePaise      Int           @map("price_paise")
   /// [{ minQuantity, pricePaise }], the smallest quantity first.
-  tiers           Json        @default("[]")
-  gstPercent      Int         @map("gst_percent")
+  tiers           Json          @default("[]")
+  gstPercent      Int           @map("gst_percent")
   hsn             String
   stock           Int
-  leadDays        Int         @default(3) @map("lead_days")
+  leadDays        Int           @default(3) @map("lead_days")
   /// [{ label, value }]
-  specs           Json        @default("[]")
+  specs           Json          @default("[]")
   /// The supplier's own switch.
-  isActive        Boolean     @default(true) @map("is_active")
-  isFeatured      Boolean     @default(false) @map("is_featured")
-  /// "pending", "approved" or "rejected".
-  status          String      @default("pending")
-  rejectionReason String      @default("") @map("rejection_reason")
-  soldCount       Int         @default(0) @map("sold_count")
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isActive        Boolean       @default(true) @map("is_active")
+  isFeatured      Boolean       @default(false) @map("is_featured")
+  /// Not used any more, like the reason: every product comes from Infinity.
+  status          String        @default("pending")
+  rejectionReason String        @default("") @map("rejection_reason")
+  boughtCount     Int           @default(0) @map("bought_count")
+  /// What one unit cost the supplier the last time, before GST.
+  buyPricePaise   Int           @default(0) @map("buy_price_paise")
+  soldCount       Int           @default(0) @map("sold_count")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  quotes          B2bQuote[]
 
+  @@unique([supplierId, stockItemId])
   @@index([categoryId, status, isActive])
   @@index([supplierId])
   @@index([status, createdAt])
@@ -172,6 +214,9 @@ model B2bQuote {
   rfq          B2bRfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
   supplierId   String      @map("supplier_id") @db.Uuid
   supplier     B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// Which of the supplier's goods this price is for.
+  productId    String?     @map("product_id") @db.Uuid
+  product      B2bProduct? @relation(fields: [productId], references: [id], onDelete: Restrict)
   pricePaise   Int         @map("price_paise")
   gstPercent   Int         @map("gst_percent")
   hsn          String
@@ -224,6 +269,8 @@ model B2bOrder {
   goodsPaise        Int         @map("goods_paise")
   gstPaise          Int         @map("gst_paise")
   freightPaise      Int         @default(0) @map("freight_paise")
+  discountPaise     Int         @default(0) @map("discount_paise")
+  /// Always 0, see the supplier.
   commissionPaise   Int         @map("commission_paise")
   poReference       String      @default("") @map("po_reference")
   note              String      @default("")
@@ -237,7 +284,11 @@ model B2bOrder {
   transport         String      @default("")
   trackingNumber    String      @default("") @map("tracking_number")
   dispatchedAt      DateTime?   @map("dispatched_at") @db.Timestamptz(3)
+  /// The supplier says that the goods are there. The buyer then confirms, which is "delivered".
+  arrivedAt         DateTime?   @map("arrived_at") @db.Timestamptz(3)
   deliveredAt       DateTime?   @map("delivered_at") @db.Timestamptz(3)
+  /// What the buyer said is wrong.
+  problem           String      @default("")
   invoiceNumber     String      @default("") @map("invoice_number")
   invoiceDate       DateTime?   @map("invoice_date") @db.Timestamptz(3)
   cancelReason      String      @default("") @map("cancel_reason")
@@ -278,4 +329,54 @@ model B2bWithdrawal {
   @@index([status, createdAt])
   @@index([supplierId])
   @@map("b2b_withdrawals")
+}
+
+/// A supplier buys from Infinity: what it keeps beside the shared `orders` row, whose customer is the partner account.
+model B2bPurchase {
+  orderId           String      @id @map("order_id") @db.Uuid
+  order             Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  serial            Int         @unique @default(autoincrement())
+  supplierId        String      @map("supplier_id") @db.Uuid
+  supplier          B2bSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// b2bAddressSchema
+  deliverTo         Json        @map("deliver_to")
+  /// b2bLineSchema[], with the id of the stock item as the product.
+  lines             Json
+  goodsPaise        Int         @map("goods_paise")
+  discountPaise     Int         @default(0) @map("discount_paise")
+  gstPaise          Int         @map("gst_paise")
+  /// Due before the goods are packed, as the settings were on the day of the purchase. The rest is due on arrival.
+  advancePaise      Int         @map("advance_paise")
+  paidPaise         Int         @default(0) @map("paid_paise")
+  note              String      @default("")
+  /// "none", "submitted" or "rejected".
+  transferStatus    String      @default("none") @map("transfer_status")
+  transferReference String      @default("") @map("transfer_reference")
+  transport         String      @default("")
+  trackingNumber    String      @default("") @map("tracking_number")
+  problem           String      @default("")
+  cancelReason      String      @default("") @map("cancel_reason")
+
+  @@index([supplierId])
+  @@index([transferStatus])
+  @@map("b2b_purchases")
+}
+
+/// A discount that counts by itself. Who makes it, gives it.
+model B2bPromotion {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  /// Null: Infinity's offer for suppliers. Else the offer of this supplier for buyers.
+  supplierId       String?      @map("supplier_id") @db.Uuid
+  supplier         B2bSupplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  title            String
+  percent          Int
+  minOrderPaise    Int          @default(0) @map("min_order_paise")
+  maxDiscountPaise Int?         @map("max_discount_paise")
+  startsAt         DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime     @map("ends_at") @db.Timestamptz(3)
+  isActive         Boolean      @default(true) @map("is_active")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([supplierId, endsAt])
+  @@map("b2b_promotions")
 }

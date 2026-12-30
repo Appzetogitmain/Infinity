@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { partnerServices, serviceNames } from '@shared/contracts/partners'
 import type { PartnerService } from '@shared/contracts/partners'
 import { Check } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
+import { Image, Pressable, StyleSheet, Text as NativeText, View } from 'react-native'
 import { kinds } from '../auth/kinds'
-import { colors, fs, shadow } from '../theme'
+import { colors, fs } from '../theme'
 import { Button, Link, Page, Text } from '../ui'
 import { canChoose } from './model'
 import type { MyService } from './model'
+import { pictures } from './pictures'
 import { StepBar } from './StepBar'
 
 const taken = { approved: 'Approved', pending: 'Under review', running: 'Running' } as Record<string, string>
@@ -37,31 +38,33 @@ export function ServicesStep({ mine, onNext, onBack, onLogout }: {
       title="Your services"
     >
       <StepBar at={2} />
-      <Text tone="muted">What do you want to serve? Choose one or more. You can add more later.</Text>
+      <View style={styles.intro}>
+        <NativeText accessibilityRole="header" style={styles.question}>What do you offer?</NativeText>
+        <Text tone="muted">Choose one or more. You can add others later.</Text>
+      </View>
       <View style={styles.cards}>
         {partnerServices.map((service) => {
-          const { examples, Icon } = kinds[service]
           const isFree = canChoose(mine, service)
           const isOn = chosen.includes(service)
           const state = mine.find((one) => one.service === service)?.state ?? ''
           return (
             <Pressable
-              accessibilityLabel={`${serviceNames[service]}${isFree ? '' : `, ${taken[state] ?? ''}`}`}
+              accessibilityLabel={`${serviceNames[service]}, ${isFree ? kinds[service].examples : (taken[state] ?? '')}`}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: isOn, disabled: !isFree }}
               disabled={!isFree}
               key={service}
               onPress={() => toggle(service)}
-              style={({ pressed }) => [styles.card, isOn && styles.cardOn, (pressed || !isFree) && styles.faded]}
+              style={({ pressed }) => [styles.card, isOn && styles.cardOn, pressed && styles.pressed]}
             >
-              <View style={styles.top}>
-                <View style={[styles.icon, isOn && styles.iconOn]}>
-                  <Icon color={isOn ? colors.white : colors.accent} size={20} />
-                </View>
-                {isFree && <View style={[styles.tick, isOn && styles.tickOn]}>{isOn && <Check color={colors.white} size={13} strokeWidth={3} />}</View>}
+              <Image resizeMode="cover" source={pictures[service].tile} style={[styles.picture, !isFree && styles.faded]} />
+              {isFree && <View style={[styles.tick, isOn && styles.tickOn]}>{isOn && <Check color={colors.white} size={15} strokeWidth={3} />}</View>}
+              <View style={styles.words}>
+                <NativeText maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.name}>{serviceNames[service]}</NativeText>
+                <NativeText maxFontSizeMultiplier={1.3} numberOfLines={2} style={[styles.examples, !isFree && styles.taken, state === 'pending' && styles.waiting]}>
+                  {isFree ? kinds[service].examples : (taken[state] ?? '')}
+                </NativeText>
               </View>
-              <NativeText numberOfLines={2} style={styles.name}>{serviceNames[service]}</NativeText>
-              <NativeText numberOfLines={2} style={styles.examples}>{isFree ? examples : (taken[state] ?? '')}</NativeText>
             </Pressable>
           )
         })}
@@ -72,15 +75,32 @@ export function ServicesStep({ mine, onNext, onBack, onLogout }: {
 }
 
 const styles = StyleSheet.create({
-  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1.5, flexBasis: '45%', flexGrow: 1, gap: 6, padding: 12, ...shadow },
-  cardOn: { backgroundColor: colors.soft, borderColor: colors.accent },
-  faded: { opacity: 0.55 },
-  top: { flexDirection: 'row', justifyContent: 'space-between' },
-  icon: { alignItems: 'center', backgroundColor: colors.soft, borderRadius: 19, height: 38, justifyContent: 'center', width: 38 },
-  iconOn: { backgroundColor: colors.primary },
-  tick: { alignItems: 'center', borderColor: colors.border, borderRadius: 11, borderWidth: 2, height: 22, justifyContent: 'center', width: 22 },
+  intro: { gap: 4, paddingBottom: 4, paddingTop: 8 },
+  question: { color: colors.text, fontSize: 24, fontWeight: '800', lineHeight: 30 },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  // The border is always there, so nothing moves when a card is chosen.
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 2, overflow: 'hidden', width: '48.3%' },
+  cardOn: { borderColor: colors.primary },
+  pressed: { opacity: 0.75 },
+  picture: { aspectRatio: 1.5, height: undefined, width: '100%' },
+  faded: { opacity: 0.45 },
+  tick: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: '#CBD5E1',
+    borderRadius: 13,
+    borderWidth: 2,
+    height: 26,
+    justifyContent: 'center',
+    left: 8, // the pictures are empty there
+    position: 'absolute',
+    top: 8,
+    width: 26,
+  },
   tickOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  name: { color: colors.text, fontSize: fs.card, fontWeight: '700', lineHeight: 18 },
-  examples: { color: colors.textSecondary, fontSize: fs.label, lineHeight: 15 },
+  words: { gap: 2, paddingBottom: 12, paddingHorizontal: 12, paddingTop: 10 },
+  name: { color: colors.text, fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  examples: { color: colors.textSecondary, fontSize: fs.secondary, lineHeight: 16 },
+  taken: { color: colors.success, fontWeight: '600' },
+  waiting: { color: colors.warning },
 })

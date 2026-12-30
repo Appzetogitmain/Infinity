@@ -3,6 +3,7 @@
 | File | Purpose |
 |---|---|
 | `splash.mjs` | Splash of the Vendor app: the infinity road lights up (animated WebP), the last frame as a still picture, the wordmark in white and the sound. Needs Node and Chrome |
+| `service-pictures.py` | The picture of each service for the sign-up and "My services", cut from the home cards of the Customer app. Needs Python with Pillow: `python3 design/vendor/service-pictures.py` |
 
 Run from the project folder:
 

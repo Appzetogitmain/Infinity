@@ -38,6 +38,7 @@ Tried in a browser on 2026-12-29 with the real API code and a database in memory
 
 ## Log
 
+- 2026-12-30, aman kuril: the Customer app has one page, which sends people to the Vendor app. When that app is on Google Play, put its address in `vendorAppLink` in `apps/customer-app/src/modules/warehousing/index.tsx`: the "Coming soon" line becomes a button.
 - 2026-12-29, warehousing developer: tried on `infinity_dev` with the real server, the web panels and the Vendor app in a browser: sign-up, papers, approval, contract with a deposit, arrival, orders (five at once for the same stock), picking, packing, dispatch, return, count, transfer, packing job, cold room, end of a contract and its invoice. Every bin agrees with the movements. Fixed: a picker still saw the invitation of a rejected warehouse. Not tried: a phone, a scanner, a sensor, Razorpay, an invoice of a full month. Reads take about 0.4 s from a developer's PC, writes 0.6 to 2 s. The test data stays: two warehouses "TEST Godown" (approved, so a seller can find them), two "TEST Warehouse" (rejected), and the seller "TEST Traders". Switch the two godowns off in the admin panel before real sellers use it.
 - 2026-12-29, warehousing developer: both migrations are applied to `infinity_dev`. No code was deployed.
 - 2026-12-29, warehousing developer: Release 2 is written, with 13 more tables. All sellers' and warehouse pages are on the web and in the app.

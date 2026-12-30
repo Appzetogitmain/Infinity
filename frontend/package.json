@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node init && vite --port 5173 --strictPort",
-    "build": "node init && vite build",
+    "dev": "vite --port 5173 --strictPort",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "build:check": "node init && vite build"
+    "build:check": "vite build"
   },
   "dependencies": {
     "@fontsource/poppins": "5.3.1",

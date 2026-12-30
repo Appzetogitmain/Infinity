@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { bookSchema, doctorInputSchema, healthcareSettingsSchema } from '@contracts/healthcare'
+import { bookSchema, doctorInputSchema, healthcareSettingsSchema, offerInputSchema, recordInputSchema } from '@contracts/healthcare'
 import { startOfDate } from '@/core/booking/hours'
 import { defineOrderFlow } from '@/core/orders/order-flow'
 import { healthcareFlow } from '../healthcare.flow'
 import { photoEnding } from '../photos'
-import { doctorOpen, dueOf, freeStarts, lateFee, needsNewCheck, settle } from '../rules'
+import { typeOfBytes } from '../records.service'
+import { callWindow, doctorOpen, dueOf, freeStarts, freeUnitStarts, lateFee, needsNewCheck, settle } from '../rules'
 
 const HOUR = 3_600_000
 /** A Monday. */
@@ -37,13 +38,19 @@ describe('free times of a doctor', () => {
 })
 
 describe('money', () => {
-  const terms = { paidPaise: 50_000, startAt: new Date(at(12)), freeCancelHours: 2, lateFeeBps: 2_000 }
+  const terms = { paidPaise: 50_000, startAt: new Date(at(12)), freeCancelHours: 2, lateFeeBps: 2_000, mode: 'clinic', clinicJoinedAt: null }
 
   it('keeps a fee only for a late cancel of a confirmed and paid appointment', () => {
     expect(lateFee(terms, 'confirmed', new Date(at(10)))).toBe(0)
     expect(lateFee(terms, 'confirmed', new Date(at(10) + 1))).toBe(10_000)
     expect(lateFee(terms, 'requested', new Date(at(11)))).toBe(0)
     expect(lateFee({ ...terms, paidPaise: 0 }, 'confirmed', new Date(at(11)))).toBe(0)
+  })
+  it('keeps nothing when the doctor did not come to the online consultation', () => {
+    const online = { ...terms, mode: 'video' }
+    expect(lateFee(online, 'confirmed', new Date(at(11)))).toBe(10_000)
+    expect(lateFee(online, 'confirmed', new Date(at(12)))).toBe(0)
+    expect(lateFee({ ...online, clinicJoinedAt: new Date(at(12)) }, 'confirmed', new Date(at(12) + 1))).toBe(10_000)
   })
   it('settles online and at the clinic', () => {
     expect(settle(50_000, 50_000, 1_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 5_000, clinicPaise: 45_000 })
@@ -57,6 +64,48 @@ describe('money', () => {
   })
   it('takes no commission and no late fee until an admin sets them', () => {
     expect(healthcareSettingsSchema.parse({})).toMatchObject({ commissionBps: 0, lateFeeBps: 0 })
+  })
+})
+
+describe('care at home and check-ups', () => {
+  const open = [span(10, 12)]
+  const home = { atHome: true, minutes: 60, travelMinutes: 30 }
+  const free = (units: { id: string; busy: { start: number; end: number }[] }[], work: typeof home, earliest = 0) =>
+    freeUnitStarts(open, units, work, earliest).map(({ start, unitId }) => [start, unitId])
+
+  it('starts a visit at home while the clinic is open, and keeps the way to the next one free', () => {
+    expect(free([{ id: 'a', busy: [] }], home)).toEqual([[at(10), 'a'], [at(10.5), 'a'], [at(11), 'a'], [at(11.5), 'a']])
+    // Until 11:30 with the way, so a visit from 11:00 on is too early.
+    expect(free([{ id: 'a', busy: [{ start: at(10), end: at(11.5) }] }], home)).toEqual([[at(11.5), 'a']])
+    // 10:00 to 11:30 with the way does not fit before a visit at 11:00.
+    expect(free([{ id: 'a', busy: [span(11, 14)] }], home)).toEqual([])
+  })
+  it('takes the next one who is free', () => {
+    expect(free([{ id: 'a', busy: [span(10, 14)] }, { id: 'b', busy: [] }], home)[0]).toEqual([at(10), 'b'])
+  })
+  it('ends a check-up while the clinic is open', () => {
+    expect(free([{ id: 'a', busy: [] }], { atHome: false, minutes: 60, travelMinutes: 0 }, at(10) + 1)).toEqual([[at(10.5), 'a'], [at(11), 'a']])
+  })
+  it('needs a registration for clinical work, and tests for a check-up', () => {
+    const input = { kind: 'attendant', name: 'Day attendant', pricePaise: 80_000, minutes: 480, capacity: 2 }
+    expect(offerInputSchema.safeParse(input).success).toBe(true)
+    expect(offerInputSchema.safeParse({ ...input, kind: 'nurse' }).success).toBe(false)
+    const lab = { ...input, kind: 'checkup', council: 'NABL', registrationNumber: 'MC-1' }
+    expect(offerInputSchema.safeParse(lab).success).toBe(false)
+    expect(offerInputSchema.safeParse({ ...lab, tests: ['Blood sugar'] }).success).toBe(true)
+  })
+})
+
+describe('online consultation and records', () => {
+  it('opens the call 10 minutes early and closes it 15 minutes after the end', () => {
+    expect(callWindow({ startAt: new Date(at(10)), endAt: new Date(at(11)) })).toEqual({ from: new Date(at(10) - 600_000), until: new Date(at(11) + 900_000) })
+  })
+  it('knows a record by its bytes, and keeps none without consent', () => {
+    expect(typeOfBytes(Buffer.from('%PDF-1.7'))).toBe('application/pdf')
+    expect(typeOfBytes(Buffer.from('<html>'))).toBeUndefined()
+    const record = { title: 'Blood test', kind: 'report', patientName: 'Ravi' }
+    expect(recordInputSchema.safeParse(record).success).toBe(false)
+    expect(recordInputSchema.safeParse({ ...record, consent: 'yes' }).success).toBe(true)
   })
 })
 
@@ -76,7 +125,7 @@ describe('checks', () => {
   })
   it('drops symptoms that an app would send', () => {
     const parsed = bookSchema.parse({
-      doctorId: '01890000-0000-7000-8000-000000000000', startAt: '2026-12-28T05:00:00.000Z', payBy: 'clinic', expectedFeePaise: 0,
+      mode: 'clinic', doctorId: '01890000-0000-7000-8000-000000000000', startAt: '2026-12-28T05:00:00.000Z', payBy: 'clinic', expectedFeePaise: 0,
       patient: { name: 'Ravi', age: 30, phone: '9000000001', symptoms: 'Fever' },
     })
     expect(parsed.patient).not.toHaveProperty('symptoms')

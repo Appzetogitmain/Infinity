@@ -4,7 +4,7 @@ Owner: Dev 4 · Folder: `healthcare` · [Spec](../../modules/M06-healthcare.md)
 
 **Status:** In progress
 
-The first release is written: find a doctor, clinic or hospital and book an appointment. **It has never run against a database**: type check, lint, unit tests and builds pass, the integration tests have not run yet, and no screen was opened.
+Written: doctors, clinics and appointments, online consultation, care at home, check-up packages and medical records. **None of it has ever run against a database**: type check, lint, unit tests and app bundles pass, the integration tests have not run yet, and no screen was opened. No call was ever made.
 
 ## Done
 
@@ -12,22 +12,19 @@ The first release is written: find a doctor, clinic or hospital and book an appo
 
 ## In progress
 
-- API (`backend/src/modules/healthcare`): clinics and hospitals, doctors, free times, appointments, payment online, from the wallet or at the clinic, refunds, feedback, settings. Appointments: requested, confirmed, arrived, completed, with rejected, cancelled, expired and did not come
-- An admin approves the clinic **and** each doctor's registration number. A new name, qualification, council, number or specialty hides the doctor until it is checked again
-- Customer app, Vendor app and admin pages (Dashboard, Appointments, Doctors, Clinics and Hospitals, Settings)
+- API (`backend/src/modules/healthcare`): clinics and hospitals, doctors, free times, appointments, payment online, from the wallet or at the clinic, refunds, feedback, settings. Every kind of appointment (`mode`) uses the same flow, payment and refund: requested, confirmed, arrived, completed, with rejected, cancelled, expired and did not come
+- **Online consultation** (`calls.service.ts`, `shared/mobile-ui/CallRoom.tsx`): video or audio with Agora, paid online first. It can be joined from 10 minutes before the start to 15 minutes after the end, and counts as arrived when both sides joined. If the clinic never joins, the customer gets everything back by itself. Hidden until the Agora keys are in the developer panel. Nothing is recorded. See [decision 0006](../../decisions/0006-healthcare-calls-and-records.md)
+- **Care at home and check-ups** (`offers.service.ts`): nurse, attendant, patient care, physiotherapy and packages of tests, offered by a clinic and checked by an admin. A visit at home has a largest distance, keeps the way to the next patient free, and a clinic can serve several patients at once
+- **Medical records** (`records.service.ts`): switched off, and every route is "not found", until `HEALTHCARE_RECORDS_ENABLED` is on in the developer panel. **Do not switch it on before the compliance sign-off.** The file and its name are encrypted, the customer agrees before each upload, shares a record with the clinic of one appointment until 7 days after it, sees who opened it, and can delete it. Admins cannot open records
+- An admin approves the clinic, each doctor's registration number **and** each service. A change of what was checked hides it until it is checked again
+- Customer app, Vendor app and admin pages (Dashboard, Appointments, Doctors, Home Care and Check-ups, Clinics and Hospitals, Settings)
 - **Hidden from customers**: the card opens only in a development build (`built` in `apps/customer-app/App.tsx`), until the compliance is signed off. The Vendor app opens it for approved partners
 - 112 and 108 on the first page, and on the offline page of the whole Customer app, which covers every module without internet
-- Only the name, age and phone of the patient are kept. No symptoms, records or prescriptions. Push messages name nobody, and every look of an admin at the appointments is in the audit log
+- For an appointment only the name, age and phone of the patient are kept, and the address for care at home. No symptoms. Push messages name nobody, and every look of an admin at the appointments is in the audit log
 
 ## Next
 
-- Head's review of `shared/contracts/healthcare`, `healthcare.prisma`, the relation line on `Order` and the job `healthcare.sweep`
-- Push, and read the result of `tests/healthcare.int.test.ts` on GitHub
-- Apply `20270109090000_healthcare` (only new tables) to `infinity_dev` after a backup, then try it with the three test phones
-- Change the opening hours of an approved clinic in the Vendor app: the API can (`PATCH`), the app has no page yet. Doctors have their own hours and days off
-- Move an appointment to another time. Now: cancel and book again
-- A doctor who works at two clinics is two entries, so both can be booked at the same time
-- Not in this release: online consultation, records, home care, ambulance coordination, check-up packages
+What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Blocked
 
@@ -36,6 +33,7 @@ The first release is written: find a doctor, clinic or hospital and book an appo
 
 ## Log
 
+- 2026-12-29, rituRajsinghchouhan: online consultation (Agora), care at home, check-up packages and medical records (switched off). New migration `20270110090000_healthcare_online_home_checkup_records`, not applied to any database. Run `npm install` in `backend` and both apps, `npx prisma generate`, and build the apps again.
 - 2026-12-29, rituRajsinghchouhan: wrote the first release: API, Customer app, Vendor app and admin pages. New migration `20270109090000_healthcare`, not applied to any database. Run `npx prisma generate` after pulling.
 - 2026-12-29, rituRajsinghchouhan: scope of the first release agreed and the open questions updated. Work is on `feature/M06-healthcare`.
 - 2026-12-23, Ankit: created this file from the state of the code.

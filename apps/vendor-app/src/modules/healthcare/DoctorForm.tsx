@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { doctorInputSchema, ownedDoctorSchema, specialties, specialtyNames } from '@shared/contracts/healthcare'
-import type { OwnedDoctorDto, Specialty } from '@shared/contracts/healthcare'
+import { doctorInputSchema, modeNames, onlineModes, ownedDoctorSchema, specialties, specialtyNames } from '@shared/contracts/healthcare'
+import type { OnlineMode, OwnedDoctorDto, Specialty } from '@shared/contracts/healthcare'
 import { api } from '../../api'
 import { Box, Button, Choices, Input, Link, Page, Row, Text } from '../../ui'
 import { addDays, dateOf, fromForm, showDay, toForm, toPaise, wholeNumber } from './model'
@@ -29,6 +29,8 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
     name: doctor?.name ?? '', qualification: doctor?.qualification ?? '', registrationNumber: doctor?.registrationNumber ?? '',
   })
   const [chosen, setChosen] = useState<Specialty[]>(doctor?.specialties ?? [])
+  const [online, setOnline] = useState<OnlineMode[]>(doctor?.onlineModes ?? [])
+  const [onlineFee, setOnlineFee] = useState(doctor?.onlineModes.length ? String(doctor.onlineFeePaise / 100) : '')
   const [photo, setPhoto] = useState(doctor?.photo ? [doctor.photo] : [])
   const [ownHours, setOwnHours] = useState(doctor?.hours != null)
   const [hours, setHours] = useState(() => toForm(doctor?.hours))
@@ -41,11 +43,12 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
     const checked = doctorInputSchema.safeParse({
       ...values, exceptions: daysOff.filter(({ date }) => date >= today), experienceYears: wholeNumber(values.experienceYears), feePaise: toPaise(values.feePaise),
       hours: ownHours ? fromForm(hours) : null, isActive, languages: values.languages.split(',').map((one) => one.trim()).filter(Boolean),
-      minutes: wholeNumber(values.minutes), photo: photo[0] ?? '', specialties: chosen,
+      minutes: wholeNumber(values.minutes), onlineFeePaise: online.length ? toPaise(onlineFee) : 0, onlineModes: online, photo: photo[0] ?? '', specialties: chosen,
     })
     if (!checked.success) {
       const found = problemsIn(checked.error)
       for (const [name, message] of Object.entries(numbers)) if (found[name]) found[name] = message
+      if (found.onlineFeePaise) found.onlineFeePaise = 'Enter the fee, or 0 when it is free.'
       return setErrors({ ...found, all: 'Please correct the fields above.' })
     }
     setErrors({})
@@ -76,6 +79,13 @@ export function DoctorForm({ placeId, doctor, onDone, onBack }: { placeId: strin
       ))}
       <Choices label="Specialties, up to 4" onPress={toggle} options={specialties.map((one) => [one, specialtyNames[one]] as const)} value={chosen} />
       {errors.specialties ? <Text size="caption" tone="danger">{errors.specialties}</Text> : null}
+      <Choices label="Consults online (optional)" onPress={(one) => setOnline((now) => (now.includes(one) ? now.filter((other) => other !== one) : [...now, one]))} options={onlineModes.map((one) => [one, modeNames[one]] as const)} value={online} />
+      {online.length > 0 && (
+        <>
+          <Input error={errors.onlineFeePaise} keyboardType="decimal-pad" label="Fee online (₹)" maxLength={9} onChangeText={setOnlineFee} value={onlineFee} />
+          <Text size="caption" tone="muted">Patients pay online first. Join the call in this app. If nobody joins from your side, the patient gets the money back.</Text>
+        </>
+      )}
       <Photos label="Photo (optional)" list={photo} max={1} onChange={setPhoto} />
       <Box>
         <ToggleRow note="Off: the opening hours of the clinic." onChange={setOwnHours} title="Own working hours" value={ownHours} />

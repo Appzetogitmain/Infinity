@@ -1,4 +1,4 @@
-import type { AppointmentDto, DoctorDto, HealthcareState, SlotListDto, Specialty } from '@shared/contracts/healthcare'
+import type { AppointmentDto, AppointmentMode, DoctorDto, HealthcareState, SlotListDto, Specialty } from '@shared/contracts/healthcare'
 
 /** Words and times of appointments. No screens here. */
 
@@ -51,7 +51,20 @@ const names: Record<HealthcareState, string> = {
   no_show: 'Missed',
   requested: 'Waiting for the clinic to accept',
 }
-export const describe = (status: HealthcareState) => names[status]
+const started: Partial<Record<AppointmentMode, string>> = { audio: 'You are in the consultation', home: 'The visit has started', video: 'You are in the consultation' }
+export const describe = (status: HealthcareState, mode: AppointmentMode = 'clinic') => (status === 'arrived' && started[mode]) || names[status]
+/** Where the rest is paid, in words. */
+export const payAt = (mode: AppointmentMode) => (mode === 'home' ? 'at the visit' : 'at the clinic')
+
+/** Whether the call can be joined now, or why not yet. Null: there is no call. */
+export function callNote(call: AppointmentDto['call'], now: number, today: string) {
+  if (!call || now >= Date.parse(call.until)) return null
+  if (now < Date.parse(call.from)) return { canJoin: false, note: `You can join from ${showWhen(call.from, today)}.` }
+  return { canJoin: true, note: call.isClinicIn ? 'The doctor is waiting for you in the call.' : 'You can join now and wait for the doctor.' }
+}
+export const showMinutes = (minutes: number) =>
+  minutes < 60 ? `${minutes} min` : [`${Math.floor(minutes / 60)} h`, minutes % 60 ? `${minutes % 60} min` : ''].filter(Boolean).join(' ')
+
 export const isOpen = (status: HealthcareState) => ['awaiting_payment', 'requested', 'confirmed', 'arrived'].includes(status)
 export const toneOf = (status: HealthcareState) => (isOpen(status) ? ('live' as const) : status === 'completed' ? ('done' as const) : ('off' as const))
 

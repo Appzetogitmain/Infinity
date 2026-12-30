@@ -1,7 +1,9 @@
 package com.infinity.vendor
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -16,13 +18,14 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.uimanager.ViewManager
 import java.io.File
 import kotlin.concurrent.thread
 
 /**
  * Opens the phone's own camera or gallery, as in the Customer app. The app only gets what the person picks there,
- * so it needs no permission.
+ * so it needs no permission, except for the camera (see askForCamera).
  */
 class PhotoPickerModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context), ActivityEventListener {
@@ -39,7 +42,21 @@ class PhotoPickerModule(private val context: ReactApplicationContext) :
   /** Gives the address of a small copy of the photo, or "" when nothing was picked. */
   @ReactMethod
   fun photo(camera: Boolean, promise: Promise) {
-    UiThreadUtil.runOnUiThread { open(camera, promise) }
+    UiThreadUtil.runOnUiThread { if (camera) askForCamera(promise) else open(false, promise) }
+  }
+
+  /** The calls of Healthcare declare the camera permission, and then Android opens the camera only after it is granted. */
+  private fun askForCamera(promise: Promise) {
+    val activity = context.currentActivity
+    when {
+      context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> open(true, promise)
+      activity is PermissionAwareActivity ->
+        activity.requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA) { _, _, results ->
+          if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) open(true, promise) else promise.resolve("")
+          true
+        }
+      else -> promise.resolve("")
+    }
   }
 
   private fun shotAddress(): Uri = FileProvider.getUriForFile(context, "${context.packageName}.camera", shot)

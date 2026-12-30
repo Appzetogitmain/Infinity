@@ -1,20 +1,32 @@
 import { useMemo } from 'react'
 import { View } from 'react-native'
+import { featuresSchema } from '@shared/contracts/healthcare'
+import { api } from '../../api'
 import type { User } from '../../auth'
+import { useAddressBook } from '../../kit/addressBook'
+import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack, usePages } from '../../kit/pages'
 import { Page } from '../../kit/parts'
+import { useLoad } from '../../kit/useLoad'
 import { AppointmentPage, AppointmentsPage } from './Appointments'
 import { BookPage } from './Book'
-import { DoctorPage, PlacePage } from './Details'
+import { CallPage } from './Call'
+import { DoctorPage, OfferPage, PlacePage } from './Details'
 import { Home } from './Home'
-import { box } from './parts'
-import { HealthcareContext } from './store'
+import { Loading, box } from './parts'
+import { RecordsPage } from './Records'
+import { HealthcareContext, useHealthcare } from './store'
 import type { Route } from './store'
 
-/** Healthcare & Medical (M06) for customers: find a doctor and book an appointment. */
+const fetchFeatures = () => api('/healthcare/features', featuresSchema)
+const nothing = { onlineConsultation: false, records: false }
+
+/** Healthcare & Medical (M06) for customers: doctors, online consultations, care at home, check-ups and records. */
 export function HealthcareModule({ user, onClose }: { user: User; onClose: () => void }) {
   const { pages, open, back, reset } = usePages<Route>()
-  const value = useMemo(() => ({ back, onClose, open, reset, user }), [back, onClose, open, reset, user])
+  const book = useAddressBook(user.place)
+  const features = useLoad(fetchFeatures, 0, 'healthcare-features').data ?? nothing
+  const value = useMemo(() => ({ back, book, features, onClose, open, reset, user }), [back, book, features, onClose, open, reset, user])
   return (
     <HealthcareContext value={value}>
       <Page>
@@ -29,14 +41,29 @@ export function HealthcareModule({ user, onClose }: { user: User; onClose: () =>
 function showPage(page: Route, isInFront: boolean) {
   switch (page.name) {
     case 'doctor':
-      return <DoctorPage id={page.id} />
+      return <DoctorPage id={page.id} startOnline={page.online ?? false} />
+    case 'offer':
+      return <OfferPage id={page.id} />
     case 'place':
       return <PlacePage id={page.id} />
     case 'book':
-      return <BookPage doctor={page.doctor} startAt={page.startAt} />
+      return <BookPage item={page.item} startAt={page.startAt} />
+    case 'addresses':
+    case 'newAddress':
+      return <AddressPage isNew={page.name === 'newAddress'} />
+    case 'call':
+      return <CallPage appointment={page.appointment} />
+    case 'records':
+      return <RecordsPage appointment={page.appointment} />
     case 'appointment':
       return <AppointmentPage id={page.id} isInFront={isInFront} problem={page.problem} />
     case 'appointments':
       return <AppointmentsPage isInFront={isInFront} />
   }
+}
+
+function AddressPage({ isNew }: { isNew: boolean }) {
+  const { back, book, open } = useHealthcare()
+  if (!book) return <Loading />
+  return isNew ? <NewAddress back={back} book={book} /> : <Addresses back={back} book={book} onNew={() => open({ name: 'newAddress' })} />
 }

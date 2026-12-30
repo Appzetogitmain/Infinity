@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Linking } from 'react-native'
-import { appointmentSchema } from '@shared/contracts/healthcare'
+import { appointmentSchema, isOnline, modeNames } from '@shared/contracts/healthcare'
 import type { AppointmentDto, PartnerStep } from '@shared/contracts/healthcare'
 import { api } from '../../api'
 import { Box, Button, Choices, Fill, Input, Link, Row, Sheet, Strong, Tag, Text } from '../../ui'
-import { dateOf, rupees, showDay, showTime, statusNames, stepsFor, toneOf } from './model'
+import { canJoin, dateOf, rupees, showDay, showTime, statusNames, stepsFor, toneOf } from './model'
 import { useAct } from './parts'
+import { SharedRecords } from './SharedRecords'
 
 const labels: Record<PartnerStep['to'], string> = {
   arrived: 'Patient has arrived', cancelled: 'Cancel', completed: 'Finish visit', confirmed: 'Accept', declined: 'Reject', no_show: 'Did not come',
@@ -13,10 +14,13 @@ const labels: Record<PartnerStep['to'], string> = {
 const payments = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']] as const
 
 /** One appointment with its next steps. `ask` opens a sheet, which belongs to the page and not to the card. */
-export function AppointmentCard({ one, now, busy, onStep, onAsk }: {
+export function AppointmentCard({ one, now, busy, hasRecords, onCall, onStep, onAsk }: {
   one: AppointmentDto
   now: number
   busy: boolean
+  /** The server keeps medical records, so patients may have shared some. */
+  hasRecords: boolean
+  onCall: (one: AppointmentDto) => void
   onStep: (one: AppointmentDto, step: PartnerStep) => void
   onAsk: (one: AppointmentDto, to: Asked['to']) => void
 }) {
@@ -30,7 +34,7 @@ export function AppointmentCard({ one, now, busy, onStep, onAsk }: {
       <Row>
         <Fill>
           <Strong>{showDay(dateOf(one.startAt), dateOf(now))}, {showTime(one.startAt)}</Strong>
-          <Text size="caption" tone="muted">#{one.number} · {one.doctor.name}</Text>
+          <Text size="caption" tone="muted">#{one.number} · {modeNames[one.mode]} · {one.title}</Text>
         </Fill>
         <Tag label={statusNames[one.status]} tone={toneOf(one.status)} />
       </Row>
@@ -38,10 +42,20 @@ export function AppointmentCard({ one, now, busy, onStep, onAsk }: {
         <Fill><Text>{one.patient.name}, {one.patient.age} years</Text></Fill>
         <Link label="Call" onPress={() => void Linking.openURL(`tel:+91${one.patient.phone}`).catch(() => {})} />
       </Row>
+      {one.address ? (
+        <Row>
+          <Fill><Text>{[one.address.line, one.address.landmark, `${one.address.city} ${one.address.pincode}`].filter(Boolean).join(', ')}</Text></Fill>
+          <Link label="Map" onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${one.address!.location.latitude},${one.address!.location.longitude}`).catch(() => {})} />
+        </Row>
+      ) : null}
       <Text tone="muted">{rupees(one.feePaise)} · {one.duePaise > 0 ? `${rupees(one.duePaise)} to collect` : one.paidPaise > 0 ? 'Paid' : 'Nothing to pay'}</Text>
       {one.reason ? <Text tone="muted">{one.reason}</Text> : null}
+      {isOnline(one.mode) && one.call ? (
+        canJoin(one.call, now) ? <Button label="Join the call" onPress={() => onCall(one)} /> : <Text tone="muted">You can join the call 10 minutes before the start.</Text>
+      ) : null}
+      {hasRecords && ['requested', 'confirmed', 'arrived', 'completed'].includes(one.status) ? <SharedRecords one={one} /> : null}
       {stepsFor(one, now).map((to, i) => (
-        <Button busy={busy} key={to} label={labels[to]} onPress={() => press(to)} tone={to === 'declined' || to === 'cancelled' ? 'danger' : i ? 'soft' : 'primary'} />
+        <Button busy={busy} key={to} label={to === 'arrived' && one.mode === 'home' ? 'Visit has started' : labels[to]} onPress={() => press(to)} tone={to === 'declined' || to === 'cancelled' ? 'danger' : i ? 'soft' : 'primary'} />
       ))}
     </Box>
   )

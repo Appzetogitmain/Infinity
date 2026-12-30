@@ -136,6 +136,11 @@ android {
     }
 }
 
+// Nobody shares a screen in a call. Without this the app asks for a permission that Google Play wants explained.
+configurations.all {
+    exclude group: 'io.agora.rtc', module: 'full-screen-sharing'
+}
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")

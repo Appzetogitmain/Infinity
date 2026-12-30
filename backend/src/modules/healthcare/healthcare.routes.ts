@@ -11,8 +11,12 @@ import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
 import * as appointments from './appointments.service'
 import { anyAppointment, get, incoming, list, ofCustomer, ofPlace } from './appointments.view'
+import { joinCall } from './calls.service'
+import { getFeatures } from './features'
+import * as offers from './offers.service'
 import { savePhoto } from './photos'
 import * as places from './places.service'
+import * as records from './records.service'
 import { getSettings, saveSettings } from './settings.service'
 
 /** Sends what the function returns. */
@@ -30,7 +34,30 @@ const statusOf = (req: Request) => parse(z.object({ status: z.enum(c.approvalSta
 
 /* ---------- Customer: looking around needs no login ---------- */
 
+const recordRoutes = Router()
+  .use(records.whileRecordsAreOn)
+  // Before the login check: the viewer of the phone opens it.
+  .get('/file/:token', (req, res) => records.sendRecord(res, parse(z.object({ token: z.string().max(1000) }), req.params).token))
+  .use(requireAccount('customer'))
+  .get('/', send((_req, res) => records.listRecords(me(res))))
+  .post(
+    '/',
+    uploadSingle('file', 'document', 10),
+    send((req, res) => records.addRecord(me(res), parse(c.recordInputSchema, req.body), req.file?.buffer), 201)
+  )
+  .delete('/:id', send((req, res) => records.deleteRecord(me(res), id(req))))
+  .get('/:id/log', send((req, res) => records.recordLog(me(res), id(req))))
+  .post('/:id/link', send((req, res) => records.openAsCustomer(me(res), id(req)), 201))
+  .post('/:id/shares', send((req, res) => records.shareRecord(me(res), id(req), parse(c.shareRecordSchema, req.body).appointmentId), 201))
+  .delete('/:id/shares/:appointmentId', send((req, res) => records.unshareRecord(me(res), id(req), param(req, 'appointmentId'))))
+
 const customerRoutes = Router()
+  .get('/features', send(() => getFeatures()))
+  .get('/offers', send((req) => offers.browseOffers(parse(c.browseOffersSchema, req.query))))
+  .get('/offers/:id', send((req) => offers.getOffer(id(req))))
+  .get('/offers/:id/slots', send((req) => appointments.offerSlots(id(req), parse(c.slotsQuerySchema, req.query).date)))
+  .get('/offers/:id/reviews', send((req) => offers.offerReviews(id(req))))
+  .use('/records', recordRoutes)
   .get('/doctors', send((req) => places.browseDoctors(parse(c.browseSchema, req.query))))
   .get('/doctors/:id', send((req) => places.getDoctor(id(req))))
   .get('/doctors/:id/slots', send((req) => appointments.slots(id(req), parse(c.slotsQuerySchema, req.query).date)))
@@ -42,6 +69,7 @@ const customerRoutes = Router()
   .get('/appointments', send((req, res) => list(ofCustomer(me(res)), parse(c.listAppointmentsSchema, req.query))))
   .get('/appointments/:id', send((req, res) => appointments.customerAppointment(me(res), id(req))))
   .post('/appointments/:id/cancel', send((req, res) => appointments.cancelAsCustomer(me(res), id(req), parse(c.cancelSchema, req.body ?? {}).reason)))
+  .post('/appointments/:id/call', send((req, res) => joinCall(ofCustomer(me(res)), 'customer', id(req))))
   .post('/appointments/:id/review', send((req, res) => appointments.review(me(res), id(req), parse(c.reviewInputSchema, req.body)), 201))
 
 /* ---------- Clinic ---------- */
@@ -59,8 +87,18 @@ const placeRoutes = Router({ mergeParams: true })
   .get('/doctors', send((req) => places.listDoctors(place(req))))
   .post('/doctors', send((req) => places.saveDoctor(place(req), parse(c.doctorInputSchema, req.body)), 201))
   .put('/doctors/:id', send((req) => places.saveDoctor(place(req), parse(c.doctorInputSchema, req.body), id(req))))
+  .get('/offers', send((req) => offers.listOffers(place(req))))
+  .post('/offers', send((req) => offers.saveOffer(place(req), parse(c.offerInputSchema, req.body)), 201))
+  .put('/offers/:id', send((req) => offers.saveOffer(place(req), parse(c.offerInputSchema, req.body), id(req))))
   .get('/appointments', send((req) => list(ofPlace(place(req)), parse(c.listAppointmentsSchema, req.query))))
   .get('/appointments/:id', send((req) => get(ofPlace(place(req)), id(req))))
+  .post('/appointments/:id/call', send((req) => joinCall(ofPlace(place(req)), 'clinic', id(req))))
+  .get('/appointments/:id/records', records.whileRecordsAreOn, send((req) => records.sharedRecords(place(req), id(req))))
+  .post(
+    '/appointments/:id/records/:recordId/link',
+    records.whileRecordsAreOn,
+    send((req, res) => records.openAsClinic(me(res), place(req), id(req), param(req, 'recordId')), 201)
+  )
   .post('/appointments/:id/status', send((req, res) => appointments.partnerStep(me(res), place(req), id(req), parse(c.partnerStepSchema, req.body))))
 
 const partnerRoutes = Router()
@@ -93,6 +131,8 @@ const adminRoutes = Router()
   .post('/places/:id/decision', send((req, res) => places.decidePlace(id(req), staff(res), parse(decisionSchema, req.body))))
   .get('/doctors', send((req) => places.listAllDoctors(statusOf(req))))
   .post('/doctors/:id/decision', send((req, res) => places.decideDoctor(id(req), staff(res), parse(decisionSchema, req.body))))
+  .get('/offers', send((req) => offers.listAllOffers(statusOf(req))))
+  .post('/offers/:id/decision', send((req, res) => offers.decideOffer(id(req), staff(res), parse(decisionSchema, req.body))))
   // Who sees which doctor is medical data, so every look is in the audit log.
   .get(
     '/appointments',

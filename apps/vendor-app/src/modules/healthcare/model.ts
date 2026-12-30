@@ -1,4 +1,4 @@
-import type { AppointmentDto, HealthcareState, PartnerStep } from '@shared/contracts/healthcare'
+import type { AppointmentDto, HealthcareState, OnlineMode, PartnerStep } from '@shared/contracts/healthcare'
 import type { WeekHours, Weekday } from '@shared/contracts/booking'
 
 /** Words, times and steps of appointments for the clinic. No screens here. */
@@ -32,11 +32,16 @@ export const toneOf = (status: HealthcareState) =>
   : status === 'requested' || status === 'awaiting_payment' ? ('warning' as const)
   : status === 'arrived' ? ('info' as const) : ('danger' as const)
 
+const online: readonly string[] = ['video', 'audio'] satisfies OnlineMode[]
+export const canJoin = (call: AppointmentDto['call'], now: number) => call !== null && now >= Date.parse(call.from) && now < Date.parse(call.until)
+
 /** What the clinic can do with an appointment now, the usual step first. */
-export function stepsFor({ status, startAt }: Pick<AppointmentDto, 'status' | 'startAt'>, now: number): PartnerStep['to'][] {
+export function stepsFor({ status, startAt, mode, call }: Pick<AppointmentDto, 'status' | 'startAt' | 'mode' | 'call'>, now: number): PartnerStep['to'][] {
   if (status === 'requested') return ['confirmed', 'declined']
   if (status === 'arrived') return ['completed', 'cancelled']
   if (status !== 'confirmed') return []
+  // It starts by itself when both are in the call. Only a clinic that waited there can say that nobody came.
+  if (online.includes(mode)) return [...(call?.isClinicIn && Date.parse(startAt) <= now ? (['no_show'] as const) : []), 'cancelled']
   return [
     ...(dateOf(startAt) === dateOf(now) ? (['arrived'] as const) : []),
     ...(Date.parse(startAt) <= now ? (['no_show'] as const) : []),

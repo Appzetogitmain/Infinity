@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { locationSchema, phoneSchema } from '../accounts'
+import { addressSchema } from '../addresses'
 import { dayExceptionsSchema, weekHoursSchema } from '../booking'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
 
 /**
- * Contracts for Healthcare & Medical (M06), first release: find a doctor, clinic or hospital and book an appointment.
- * No symptoms, prescriptions or records are asked or kept. Money is whole paise; percentages are bps: 1550 is 15.5%.
+ * Contracts for Healthcare & Medical (M06): find a doctor, clinic or hospital, and book an appointment, an online
+ * consultation, care at home or a health check-up. No symptoms are asked. Medical records exist only while the server
+ * has them switched on. Money is whole paise; percentages are bps: 1550 is 15.5%.
  */
 const bps = z.number().int().min(0).max(10_000)
 const text = (max: number) => z.string().trim().max(max)
@@ -30,6 +32,27 @@ export const emergencyNumbers = [
   { number: '112', name: 'Emergency' },
   { number: '108', name: 'Ambulance' },
 ] as const
+
+/** What this server offers now. The apps hide the rest. */
+export const featuresSchema = z.object({
+  /** The keys of the calling service are saved. */
+  onlineConsultation: z.boolean(),
+  /** Off until the compliance is signed off. */
+  records: z.boolean(),
+})
+export type Features = z.infer<typeof featuresSchema>
+
+/* ---------- Kinds of appointments ---------- */
+
+export const onlineModes = ['video', 'audio'] as const
+export type OnlineMode = (typeof onlineModes)[number]
+/** "clinic": the patient goes to the doctor. "home": somebody comes. "checkup": tests at the clinic. */
+export const appointmentModes = ['clinic', ...onlineModes, 'home', 'checkup'] as const
+export type AppointmentMode = (typeof appointmentModes)[number]
+export const modeNames: Record<AppointmentMode, string> = {
+  clinic: 'Visit at the clinic', video: 'Video consultation', audio: 'Audio consultation', home: 'Care at home', checkup: 'Health check-up',
+}
+export const isOnline = (mode: AppointmentMode): mode is OnlineMode => mode === 'video' || mode === 'audio'
 
 /* ---------- Settings of the admin ---------- */
 
@@ -124,6 +147,9 @@ export const doctorInputSchema = z.object({
   languages: z.array(text(30).min(2)).max(10).refine(unique, 'A language is in the list twice.').default([]),
   about: text(500).default(''),
   feePaise: paiseSchema.max(10_000_000, 'This fee is too high.'),
+  /** Empty: the doctor gives no online consultations. */
+  onlineModes: z.array(z.enum(onlineModes)).max(2).refine(unique, 'It is in the list twice.').default([]),
+  onlineFeePaise: paiseSchema.max(10_000_000, 'This fee is too high.').default(0),
   /** How long one appointment takes. */
   minutes: z.number().int().min(5, 'At least 5 minutes.').max(180),
   /** Null: the opening hours of the clinic. */
@@ -145,6 +171,8 @@ const doctorFields = {
   languages: z.array(z.string()),
   about: z.string(),
   feePaise: z.number().int(),
+  onlineModes: z.array(z.enum(onlineModes)),
+  onlineFeePaise: z.number().int(),
   minutes: z.number().int(),
   /** One decimal. 0: not rated yet. */
   rating: z.number(),
@@ -172,10 +200,92 @@ export const browseSchema = z
     search: text(60).optional(),
     specialty: z.enum(specialties).optional(),
     kind: z.enum(placeKinds).optional(),
+    /** Only doctors who also consult online. */
+    online: z.stringbool().optional(),
   })
   .refine((q) => (q.latitude === undefined) === (q.longitude === undefined), { path: ['latitude'], message: 'Send both latitude and longitude.' })
 export type Browse = z.infer<typeof browseSchema>
 export const placePageSchema = z.object({ place: placeSchema, doctors: z.array(doctorSchema) })
+
+/* ---------- Care at home and check-up packages ---------- */
+
+export const offerKinds = ['nurse', 'attendant', 'patient_care', 'physiotherapy', 'checkup'] as const
+export type OfferKind = (typeof offerKinds)[number]
+export const offerKindNames: Record<OfferKind, string> = {
+  nurse: 'Nurse', attendant: 'Attendant', patient_care: 'Patient care', physiotherapy: 'Physiotherapy at home', checkup: 'Health check-up',
+}
+/** Clinical work, so a registered professional or laboratory answers for it. */
+export const needsRegistration = (kind: OfferKind) => kind === 'nurse' || kind === 'physiotherapy' || kind === 'checkup'
+export const offerModeOf = (kind: OfferKind) => (kind === 'checkup' ? ('checkup' as const) : ('home' as const))
+
+export const offerInputSchema = z
+  .object({
+    kind: z.enum(offerKinds),
+    name: text(100).min(3, 'Enter the name.'),
+    about: text(1000).default(''),
+    pricePaise: paiseSchema.min(100, 'Enter the price.').max(10_000_000, 'This price is too high.'),
+    /** One visit. A whole day of care is 720. */
+    minutes: z.number().int().min(10, 'At least 10 minutes.').max(720, 'At most 12 hours.'),
+    /** Kept free after a visit at home, for the way to the next one. */
+    travelMinutes: z.number().int().min(0).max(180).default(0),
+    /** How far somebody comes. Not used for a check-up. */
+    radiusKm: z.number().int().min(1).max(50).default(10),
+    /** How many can be served at the same time. */
+    capacity: z.number().int().min(1, 'At least 1.').max(50),
+    /** What a check-up contains. */
+    tests: z.array(text(80).min(2)).max(100).refine(unique, 'A test is in the list twice.').default([]),
+    /** Such as "Do not eat for 10 hours before". */
+    preparation: text(500).default(''),
+    council: text(120).default(''),
+    registrationNumber: text(60).default(''),
+    isActive: z.boolean().default(true),
+  })
+  .superRefine((offer, ctx) => {
+    if (needsRegistration(offer.kind) && offer.council.length < 3) ctx.addIssue({ code: 'custom', path: ['council'], message: 'Enter who registered the professional or laboratory.' })
+    if (needsRegistration(offer.kind) && offer.registrationNumber.length < 2) ctx.addIssue({ code: 'custom', path: ['registrationNumber'], message: 'Enter the registration number.' })
+    if (offer.kind === 'checkup' && !offer.tests.length) ctx.addIssue({ code: 'custom', path: ['tests'], message: 'Enter the tests in this package.' })
+  })
+export type OfferInput = z.infer<typeof offerInputSchema>
+
+const offerFields = {
+  id: z.uuid(),
+  kind: z.enum(offerKinds),
+  name: z.string(),
+  about: z.string(),
+  pricePaise: z.number().int(),
+  minutes: z.number().int(),
+  radiusKm: z.number().int(),
+  tests: z.array(z.string()),
+  preparation: z.string(),
+  council: z.string(),
+  registrationNumber: z.string(),
+  rating: z.number(),
+  ratingCount: z.number().int(),
+}
+export const offerSchema = z.object({ ...offerFields, place: placeSchema })
+export type OfferDto = z.infer<typeof offerSchema>
+export const ownedOfferSchema = z.object({
+  ...offerFields,
+  placeId: z.uuid(),
+  placeName: z.string(),
+  travelMinutes: z.number().int(),
+  capacity: z.number().int(),
+  isActive: z.boolean(),
+  status: z.enum(approvalStatuses),
+  rejectionReason: z.string(),
+})
+export type OwnedOfferDto = z.infer<typeof ownedOfferSchema>
+
+export const browseOffersSchema = z
+  .object({
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    mode: z.enum(['home', 'checkup']),
+    kind: z.enum(offerKinds).optional(),
+    search: text(60).optional(),
+  })
+  .refine((q) => (q.latitude === undefined) === (q.longitude === undefined), { path: ['latitude'], message: 'Send both latitude and longitude.' })
+export type BrowseOffers = z.infer<typeof browseOffersSchema>
 
 /* ---------- Appointments ---------- */
 
@@ -193,14 +303,18 @@ export const patientSchema = z.object({
   age: z.number().int().min(0).max(120, 'Enter a valid age.'),
   phone: phoneSchema,
 })
-export const bookSchema = z.object({
-  doctorId: z.uuid(),
+const bookFields = {
   startAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
   /** What the customer saw. A different fee now is refused. */
   expectedFeePaise: paiseSchema,
   patient: patientSchema,
-})
+}
+export const bookSchema = z.discriminatedUnion('mode', [
+  z.object({ ...bookFields, mode: z.enum(['clinic', ...onlineModes]), doctorId: z.uuid() }),
+  z.object({ ...bookFields, mode: z.literal('home'), offerId: z.uuid(), address: addressSchema }),
+  z.object({ ...bookFields, mode: z.literal('checkup'), offerId: z.uuid() }),
+])
 export type Book = z.infer<typeof bookSchema>
 
 export const healthcareStates = [
@@ -212,7 +326,16 @@ export const appointmentSchema = z.object({
   id: z.uuid(),
   number: z.string(),
   status: z.enum(healthcareStates),
-  doctor: z.object({ id: z.uuid(), name: z.string(), photo: z.string(), qualification: z.string(), specialties: z.array(z.enum(specialties)) }),
+  mode: z.enum(appointmentModes),
+  /** The doctor, or the care or package that was booked. */
+  title: z.string(),
+  /** Null for care at home and check-ups. */
+  doctor: z.object({ id: z.uuid(), name: z.string(), photo: z.string(), qualification: z.string(), specialties: z.array(z.enum(specialties)) }).nullable(),
+  offer: z.object({ id: z.uuid(), kind: z.enum(offerKinds), name: z.string(), tests: z.array(z.string()), preparation: z.string() }).nullable(),
+  /** Where somebody comes, for care at home. */
+  address: addressSchema.nullable(),
+  /** When the call of an online consultation can be joined. Null: there is none, or not now. */
+  call: z.object({ from: z.iso.datetime(), until: z.iso.datetime(), isClinicIn: z.boolean() }).nullable(),
   place: z.object({ id: z.uuid(), name: z.string(), phone: z.string(), addressLine: z.string(), location: locationSchema }),
   patient: z.object({ name: z.string(), age: z.number().int(), phone: z.string() }),
   startAt: z.iso.datetime(),
@@ -259,3 +382,53 @@ export const reviewSchema = z.object({ id: z.uuid(), customerName: z.string(), r
 export type ReviewDto = z.infer<typeof reviewSchema>
 
 export const balanceSchema = z.object({ balancePaise: z.number().int() })
+
+/* ---------- Online consultation ---------- */
+
+/** What an app needs to join the call. The token opens only this call, and only for a short time. */
+export const callSchema = z.object({
+  appId: z.string(),
+  channel: z.string(),
+  uid: z.number().int(),
+  token: z.string(),
+  mode: z.enum(onlineModes),
+  /** The call ends by itself at this time. */
+  until: z.iso.datetime(),
+})
+export type CallDto = z.infer<typeof callSchema>
+
+/* ---------- Medical records: only while the server has them switched on ---------- */
+
+export const recordKinds = ['prescription', 'report', 'scan', 'vaccination', 'other'] as const
+export type RecordKind = (typeof recordKinds)[number]
+export const recordKindNames: Record<RecordKind, string> = {
+  prescription: 'Prescription', report: 'Test report', scan: 'Scan or X-ray', vaccination: 'Vaccination', other: 'Other',
+}
+/** Sent as form fields beside the file. */
+export const recordInputSchema = z.object({
+  title: text(100).min(2, 'Enter a name for this record.'),
+  kind: z.enum(recordKinds),
+  patientName: text(80).min(2, 'Enter the name of the patient.'),
+  /** The customer agrees that we keep it. Without this nothing is saved. */
+  consent: z.literal('yes', 'Please agree first that we keep this record.'),
+})
+export type RecordInput = z.infer<typeof recordInputSchema>
+export const recordSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  kind: z.enum(recordKinds),
+  patientName: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  createdAt: z.iso.datetime(),
+})
+export type RecordDto = z.infer<typeof recordSchema>
+export const ownRecordSchema = recordSchema.extend({
+  /** Clinics that can read it now. */
+  shares: z.array(z.object({ appointmentId: z.uuid(), number: z.string(), placeName: z.string(), until: z.iso.datetime() })),
+})
+export type OwnRecordDto = z.infer<typeof ownRecordSchema>
+export const shareRecordSchema = z.object({ appointmentId: z.uuid() })
+/** Works for two minutes without a login, so the phone can open the file in its own viewer. */
+export const recordLinkSchema = z.object({ path: z.string() })
+export const recordLogSchema = z.array(z.object({ action: z.enum(['add', 'share', 'unshare', 'open']), by: z.string(), /** The clinic it was shared with. */ place: z.string(), at: z.iso.datetime() }))

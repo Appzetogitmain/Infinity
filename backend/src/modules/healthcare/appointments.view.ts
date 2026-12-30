@@ -1,12 +1,13 @@
-import type { AppointmentDto, HealthcareState, ListAppointments, Specialty } from '@contracts/healthcare'
+import { addressSchema } from '@contracts/addresses'
+import { isOnline, type AppointmentDto, type AppointmentMode, type HealthcareState, type ListAppointments, type OfferKind, type Specialty } from '@contracts/healthcare'
 import { db } from '@/config/database'
 import { addDays, startOfDate } from '@/core/booking/hours'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { customerCanCancel } from './healthcare.flow'
-import { dueOf, lateFee } from './rules'
+import { callWindow, dueOf, lateFee } from './rules'
 
-export const parts = { order: true, place: true, doctor: true, review: { select: { id: true } } } as const satisfies Prisma.HealthAppointmentInclude
+export const parts = { order: true, place: true, doctor: true, offer: true, review: { select: { id: true } } } as const satisfies Prisma.HealthAppointmentInclude
 export type AppointmentRow = Prisma.HealthAppointmentGetPayload<{ include: typeof parts }>
 
 /** Whose appointments somebody may see. Another person's is "not found". */
@@ -15,15 +16,27 @@ export const ofCustomer = (customerId: string): Scope => ({ order: { customerId 
 export const ofPlace = (placeId: string): Scope => ({ placeId })
 export const anyAppointment: Scope = {}
 
+/** The call of an online consultation, while it is still to come or going on. */
+function callOf(row: AppointmentRow): AppointmentDto['call'] {
+  if (!isOnline(row.mode as AppointmentMode) || !['confirmed', 'arrived'].includes(row.order.status)) return null
+  const { from, until } = callWindow(row)
+  return { from: from.toISOString(), until: until.toISOString(), isClinicIn: row.clinicJoinedAt !== null }
+}
+
 export function toDto(row: AppointmentRow): AppointmentDto {
   const status = row.order.status as HealthcareState
   const feePaise = Number(row.order.totalPaise)
-  const { doctor, place } = row
+  const { doctor, offer, place } = row
   return {
     id: row.orderId,
     number: row.number,
     status,
-    doctor: { id: doctor.id, name: doctor.name, photo: doctor.photo, qualification: doctor.qualification, specialties: doctor.specialties as Specialty[] },
+    mode: row.mode as AppointmentMode,
+    title: doctor?.name ?? offer?.name ?? '',
+    doctor: doctor && { id: doctor.id, name: doctor.name, photo: doctor.photo, qualification: doctor.qualification, specialties: doctor.specialties as Specialty[] },
+    offer: offer && { id: offer.id, kind: offer.kind as OfferKind, name: offer.name, tests: offer.tests, preparation: offer.preparation },
+    address: row.address === null ? null : addressSchema.parse(row.address),
+    call: callOf(row),
     place: { id: place.id, name: place.name, phone: place.phone, addressLine: place.addressLine, location: { latitude: place.latitude, longitude: place.longitude } },
     patient: { name: row.patientName, age: row.patientAge, phone: row.patientPhone },
     startAt: row.startAt.toISOString(),

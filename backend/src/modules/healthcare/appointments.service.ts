@@ -1,20 +1,23 @@
 import { randomInt } from 'node:crypto'
 import type { DayExceptions, WeekHours } from '@contracts/booking'
-import type { AppointmentDto, Book, HealthcareState, PartnerStep, ReviewInput, SlotListDto } from '@contracts/healthcare'
+import { isOnline, type AppointmentDto, type AppointmentMode, type Book, type HealthcareState, type PartnerStep, type ReviewInput, type SlotListDto } from '@contracts/healthcare'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { recordAudit } from '@/core/audit/audit'
 import { freeTime, lockCalendar, takenBetween, takeTime } from '@/core/booking/calendar'
-import { addDays, afterOpenMinutes, dateOf } from '@/core/booking/hours'
+import { addDays, afterOpenMinutes, dateOf, openOn } from '@/core/booking/hours'
+import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postEntry } from '@/core/payments/wallet'
 import { assertPaymentChoice } from '@/core/settings/payment-modes'
 import type { HealthPlace, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { anyAppointment, find, get, ofCustomer, ofPlace, parts, type AppointmentRow } from './appointments.view'
+import { agoraKeys } from './features'
 import { flowFrom, healthcareFlow as flow } from './healthcare.flow'
+import { loadOffer } from './offers.service'
 import { publicDoctor, publicPlace } from './places.service'
-import { doctorOpen, dueOf, freeStarts, lateFee, settle, shareOf } from './rules'
+import { callWindow, doctorOpen, dueOf, freeStarts, freeUnitStarts, lateFee, settle, shareOf } from './rules'
 import { getSettings } from './settings.service'
 import { closeClinicCard, tellClinic, tellCustomer } from './tell'
 
@@ -40,21 +43,47 @@ async function loadDoctor(id: string) {
   return row
 }
 
-export async function slots(doctorId: string, date: string): Promise<SlotListDto> {
-  const [doctor, settings] = await Promise.all([loadDoctor(doctorId), getSettings()])
-  const none = (emptyReason: string) => ({ slots: [], emptyReason })
-  if (!doctor.place.isTakingBookings) return none('This clinic takes no bookings at the moment.')
+type Free = { slots: { start: number; end: number; busyUntil: number; resourceId: string }[]; emptyReason: string }
+const none = (emptyReason: string): Free => ({ slots: [], emptyReason })
+const NO_TIME = 'No free time on this day. Please try another day.'
+
+/** Why nothing at all can be booked on this day, or ''. */
+async function closedReason(place: HealthPlace, date: string) {
+  const { maxDaysAhead } = await getSettings()
+  if (!place.isTakingBookings) return 'This clinic takes no bookings at the moment.'
   const today = dateOf(new Date())
-  if (date < today) return none('This day is over.')
-  if (date > addDays(today, settings.maxDaysAhead)) return none(`You can book up to ${settings.maxDaysAhead} days ahead.`)
+  if (date < today) return 'This day is over.'
+  return date > addDays(today, maxDaysAhead) ? `You can book up to ${maxDaysAhead} days ahead.` : ''
+}
+
+async function doctorTimes(doctor: Awaited<ReturnType<typeof loadDoctor>>, date: string): Promise<Free> {
+  const closed = await closedReason(doctor.place, date)
+  if (closed) return none(closed)
   const open = doctorOpen(date, doctor.place, doctor)
   if (!open.length) return none('The doctor is not available on this day.')
-  const busy = (await takenBetween([doctorId], { start: open[0]!.start, end: open.at(-1)!.end })).get(doctorId) ?? []
+  const busy = (await takenBetween([doctor.id], { start: open[0]!.start, end: open.at(-1)!.end })).get(doctor.id) ?? []
   const found = freeStarts(open, busy, doctor.minutes, Date.now())
-  return found.length
-    ? { emptyReason: '', slots: found.map(({ start, end }) => ({ startAt: new Date(start).toISOString(), endAt: new Date(end).toISOString() })) }
-    : none('No free time on this day. Please try another day.')
+  return found.length ? { emptyReason: '', slots: found.map(({ start, end }) => ({ start, end, busyUntil: end, resourceId: doctor.id })) } : none(NO_TIME)
 }
+
+async function offerTimes(offer: Awaited<ReturnType<typeof loadOffer>>, date: string): Promise<Free> {
+  const { place, units, minutes, travelMinutes } = offer
+  const closed = await closedReason(place, date)
+  if (closed) return none(closed)
+  const open = openOn(date, place.hours as WeekHours, place.exceptions as DayExceptions)
+  if (!open.length) return none('The clinic is closed on this day.')
+  const last = open.at(-1)!.end + (minutes + travelMinutes) * MINUTE
+  const busy = await takenBetween(units, { start: open[0]!.start, end: last })
+  const work = { atHome: offer.kind !== 'checkup', minutes, travelMinutes }
+  const found = freeUnitStarts(open, units.map((id) => ({ id, busy: busy.get(id) ?? [] })), work, Date.now())
+  return found.length ? { emptyReason: '', slots: found.map(({ unitId, ...slot }) => ({ ...slot, resourceId: unitId })) } : none(NO_TIME)
+}
+
+const toSlots = ({ slots: found, emptyReason }: Free): SlotListDto => ({
+  emptyReason, slots: found.map(({ start, end }) => ({ startAt: new Date(start).toISOString(), endAt: new Date(end).toISOString() })),
+})
+export const slots = async (doctorId: string, date: string) => toSlots(await doctorTimes(await loadDoctor(doctorId), date))
+export const offerSlots = async (offerId: string, date: string) => toSlots(await offerTimes(await loadOffer(offerId), date))
 
 /* ---------- Booking ---------- */
 
@@ -75,39 +104,61 @@ async function checkLimits(tx: Tx, customerId: string) {
   if (open.reduce((sum, { _count }) => sum + _count, 0) > MAX_OPEN) throw refuse('You have many appointments ahead. Please finish some of them first.', 'TOO_MANY_APPOINTMENTS')
 }
 
+/** What is booked, what it costs and who does it, for each kind of appointment. */
+async function whatIsBooked(input: Book) {
+  if (input.mode === 'home' || input.mode === 'checkup') {
+    const offer = await loadOffer(input.offerId)
+    if ((offer.kind === 'checkup') !== (input.mode === 'checkup')) throw ApiError.notFound('Service')
+    if (input.mode === 'home' && metersBetween(offer.place, input.address.location) > offer.radiusKm * 1000) {
+      throw refuse(`This service comes up to ${offer.radiusKm} km. Please choose another one or another address.`, 'TOO_FAR')
+    }
+    return { place: offer.place, pricePaise: offer.pricePaise, ids: { offerId: offer.id }, times: (date: string) => offerTimes(offer, date) }
+  }
+  const doctor = await loadDoctor(input.doctorId)
+  const online = isOnline(input.mode)
+  if (online) {
+    if (!doctor.onlineModes.includes(input.mode)) throw refuse('This doctor does not offer this kind of consultation.')
+    if (!(await agoraKeys())) throw refuse('Online consultation is not available now.', 'CALLS_UNAVAILABLE')
+  }
+  const pricePaise = online ? doctor.onlineFeePaise : doctor.feePaise
+  // Nobody can collect money in a call.
+  if (online && pricePaise > 0 && input.payBy !== 'online') throw ApiError.validation({ payBy: 'Please pay online for this consultation.' })
+  return { place: doctor.place, pricePaise, ids: { doctorId: doctor.id }, times: (date: string) => doctorTimes(doctor, date) }
+}
+
 export async function book(customerId: string, input: Book, idempotencyKey: string): Promise<AppointmentDto> {
   // A repeated request gets the appointment it made the first time, also when that has changed since.
   const earlier = await db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
   if (earlier) return get(ofCustomer(customerId), earlier.id)
 
-  const [doctor, settings] = await Promise.all([loadDoctor(input.doctorId), getSettings()])
-  const { place, feePaise } = doctor
+  const [{ place, pricePaise: feePaise, ids, times }, settings] = await Promise.all([whatIsBooked(input), getSettings()])
   if (input.expectedFeePaise !== feePaise) throw refuse('The fee has changed. Please check it again.', 'PRICE_CHANGED')
   const startAt = new Date(input.startAt)
-  const { slots: free, emptyReason } = await slots(doctor.id, dateOf(startAt))
-  const slot = free.find((one) => one.startAt === startAt.toISOString())
+  const { slots: free, emptyReason } = await times(dateOf(startAt))
+  const slot = free.find(({ start }) => start === startAt.getTime())
   if (!slot) throw emptyReason ? refuse(emptyReason, 'SLOT_TAKEN') : taken()
   if (feePaise > 0) await assertPaymentChoice(input.payBy === 'clinic' ? 'cash' : 'online')
 
   const paysNow = input.payBy === 'online' && feePaise > 0
   const initial = paysNow ? 'awaiting_payment' : place.autoConfirm ? 'confirmed' : 'requested'
   const answerBy = paysNow ? new Date(Date.now() + settings.payWithinMinutes * MINUTE) : initial === 'requested' ? await answerTime(place, startAt) : null
-  const endAt = new Date(slot.endAt)
+  const endAt = new Date(slot.end)
 
   const order = await createOrder({
     module, flow: flowFrom(initial), customerId, totalPaise: feePaise, idempotencyKey,
     alsoSave: async (tx, { id }) => {
       await checkLimits(tx, customerId)
       // Two people who want the same time wait for each other here, and the second one is told that it is gone.
-      await lockCalendar(tx, [doctor.id])
+      await lockCalendar(tx, [slot.resourceId])
       await tx.healthAppointment.create({
         data: {
-          orderId: id, number: newNumber(), placeId: place.id, doctorId: doctor.id, startAt, endAt, payBy: input.payBy, answerBy,
+          orderId: id, number: newNumber(), placeId: place.id, ...ids, mode: input.mode, startAt, endAt, payBy: input.payBy, answerBy,
+          ...(input.mode === 'home' ? { address: input.address } : {}),
           patientName: input.patient.name, patientAge: input.patient.age, patientPhone: input.patient.phone,
           commissionBps: settings.commissionBps, freeCancelHours: settings.freeCancelHours, lateFeeBps: settings.lateFeeBps,
         },
       })
-      await takeTime(tx, module, id, [{ resourceId: doctor.id, start: startAt.getTime(), end: endAt.getTime() }])
+      await takeTime(tx, module, id, [{ resourceId: slot.resourceId, start: slot.start, end: slot.busyUntil }])
     },
   })
   if (initial !== 'awaiting_payment') void tellClinic(order.id)
@@ -149,7 +200,7 @@ async function end(orderId: string, { to, actorId, reason, byCustomer = false }:
 
 export async function cancelAsCustomer(customerId: string, orderId: string, reason: string) {
   const { order } = await find(ofCustomer(customerId), orderId)
-  if (order.status === 'arrived') throw refuse('You are already at the clinic. Please ask at the desk.')
+  if (order.status === 'arrived') throw refuse('This appointment has already started. Please talk to the clinic.')
   await end(orderId, { to: 'cancelled', actorId: customerId, reason, byCustomer: true })
   return get(ofCustomer(customerId), orderId)
 }
@@ -231,6 +282,7 @@ async function complete(ownerId: string, orderId: string, paidBy: string | null)
 export async function partnerStep(ownerId: string, placeId: string, orderId: string, step: PartnerStep) {
   const scope = ofPlace(placeId)
   const row = await find(scope, orderId)
+  const online = isOnline(row.mode as AppointmentMode)
   if (step.to === 'confirmed') {
     // The flow allows this step after a payment, but only `settlePaid` may take it.
     if (row.order.status === 'awaiting_payment') throw refuse('The customer has not paid yet.')
@@ -241,12 +293,16 @@ export async function partnerStep(ownerId: string, placeId: string, orderId: str
     void closeClinicCard(orderId)
     void tellCustomer(orderId)
   } else if (step.to === 'arrived') {
+    if (online) throw refuse('An online consultation starts when both sides are in the call.')
     if (dateOf(row.startAt) !== dateOf(new Date())) throw refuse('A patient can arrive on the day of the appointment.')
     await changeOrderStatus({ module, flow, id: orderId, to: 'arrived', actorId: ownerId })
   } else if (step.to === 'completed') {
     await complete(ownerId, orderId, step.paidBy)
   } else if (step.to === 'no_show') {
     if (row.startAt > new Date()) throw refuse('The appointment has not started yet.')
+    // Otherwise a clinic that never joined could keep the late fee.
+    if (online && !row.clinicJoinedAt) throw refuse('Please join the call first and wait for the patient.')
+    if (online && row.customerJoinedAt) throw refuse('The patient was in the call. Please cancel it instead, or join again.')
     await end(orderId, { to: 'no_show', actorId: ownerId, reason: 'The patient did not come.' })
   } else {
     await end(orderId, { to: step.to, actorId: ownerId, reason: step.reason })
@@ -260,9 +316,11 @@ export async function review(customerId: string, orderId: string, input: ReviewI
   const row = await find(ofCustomer(customerId), orderId)
   if (row.order.status !== 'completed') throw refuse('You can rate an appointment after it is finished.', 'NOT_COMPLETED')
   await db.$transaction(async (tx) => {
-    const { count } = await tx.healthReview.createMany({ data: [{ appointmentId: orderId, doctorId: row.doctorId, customerId, ...input }], skipDuplicates: true })
+    const { count } = await tx.healthReview.createMany({ data: [{ appointmentId: orderId, doctorId: row.doctorId, offerId: row.offerId, customerId, ...input }], skipDuplicates: true })
     if (!count) throw refuse('You have already rated this appointment.', 'ALREADY_REVIEWED')
-    await tx.healthDoctor.update({ where: { id: row.doctorId }, data: { ratingSum: { increment: input.rating }, ratingCount: { increment: 1 } } })
+    const data = { ratingSum: { increment: input.rating }, ratingCount: { increment: 1 } }
+    if (row.doctorId) await tx.healthDoctor.update({ where: { id: row.doctorId }, data })
+    if (row.offerId) await tx.healthOffer.update({ where: { id: row.offerId }, data })
   })
 }
 
@@ -278,5 +336,12 @@ export async function sweepAppointments() {
     if (order.status === 'requested') await end(orderId, { to: 'declined', reason: 'The clinic did not answer in time.' }).catch(ignoreConflict)
     else if (paidPaise > 0) await settlePaid(orderId)
     else await end(orderId, { to: 'expired', reason: 'The appointment was not paid in time.' }).catch(ignoreConflict)
+  }
+  // The clinic never came to the call: the customer gets everything back without asking for it.
+  const missed = await db.healthAppointment.findMany({
+    where: { mode: { in: ['video', 'audio'] }, clinicJoinedAt: null, endAt: { lte: new Date() }, order: { status: 'confirmed' } }, orderBy: { endAt: 'asc' }, take: 200,
+  })
+  for (const { orderId, startAt, endAt } of missed) {
+    if (callWindow({ startAt, endAt }).until <= new Date()) await end(orderId, { to: 'cancelled', reason: 'The doctor did not join the consultation.' }).catch(ignoreConflict)
   }
 }

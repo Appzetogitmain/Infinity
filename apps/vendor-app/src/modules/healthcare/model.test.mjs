@@ -26,3 +26,14 @@ test('keeps working hours through the form, without closed days', () => {
   assert.deepEqual(m.fromForm(m.toForm(hours)), hours)
   assert.equal(m.maskTime('0930'), '09:30')
 })
+
+test('starts an online consultation in the call, not with a button', () => {
+  const call = { from: '2026-12-28T04:50:00Z', until: '2026-12-28T05:45:00Z', isClinicIn: false }
+  const one = { call, mode: 'video', startAt, status: 'confirmed' }
+  assert.equal(m.canJoin(call, at('2026-12-28T04:49:00Z')), false)
+  assert.equal(m.canJoin(call, at('2026-12-28T04:50:00Z')), true)
+  assert.equal(m.canJoin(null, at('2026-12-28T05:00:00Z')), false)
+  assert.deepEqual(m.stepsFor(one, at('2026-12-28T05:10:00Z')), ['cancelled'])
+  assert.deepEqual(m.stepsFor({ ...one, call: { ...call, isClinicIn: true } }, at('2026-12-28T05:10:00Z')), ['no_show', 'cancelled'])
+  assert.deepEqual(m.stepsFor({ ...one, status: 'arrived' }, at('2026-12-28T05:10:00Z')), ['completed', 'cancelled'])
+})

@@ -60,6 +60,7 @@ function List({ doctors, onDone }: { doctors: OwnedDoctorDto[]; onDone: () => Pr
               ['Languages', open.languages.join(', ') || 'Not given'],
               ['Clinic', open.placeName],
               ['Appointment', `${rupees(open.feePaise)}, ${open.minutes} minutes`],
+              ['Online consultation', open.onlineModes.length ? `${open.onlineModes.map(words).join(' and ')}, ${rupees(open.onlineFeePaise)}` : 'No'],
             ] as const).map(([name, value]) => <div key={name}><dt className="text-xs text-slate-500">{name}</dt><dd className="font-medium">{value}</dd></div>)}
           </dl>
           <div className="flex flex-wrap items-center gap-3">

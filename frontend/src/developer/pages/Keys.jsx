@@ -99,6 +99,11 @@ const SECTIONS = [
     keys: ["VOIP_ENABLED", "APNS_TEAM_ID", "APNS_KEY_ID", "APNS_VOIP_P8_PATH", "APNS_VOIP_PFX_PATH", "APNS_VOIP_CERT_PASSWORD", "APNS_PRODUCTION", "APNS_VOIP_TOPIC", "APNS_VOIP_TOPIC_RESTAURANT", "APNS_VOIP_TOPIC_DELIVERY", "APNS_TOPIC", "APNS_TOPIC_RESTAURANT", "APNS_TOPIC_DELIVERY"],
   },
   {
+    id: "healthcare", title: "Healthcare", icon: PhoneCall, source: "db", collapsible: true,
+    subtitle: "Agora for video and audio consultations, and the switch for medical records.",
+    keys: ["AGORA_APP_ID", "AGORA_APP_CERTIFICATE", "HEALTHCARE_RECORDS_ENABLED"],
+  },
+  {
     id: "obd", title: "Voice call alerts", icon: PhoneIncoming, source: "db", collapsible: true, toggleKey: "OBD_ENABLED",
     subtitle: "Automated phone calls (OBD) that alert restaurants about new orders.",
     keys: ["OBD_ENABLED", "OBD_API_URL", "OBD_UKEY", "OBD_SERVICENO", "OBD_VOICEFILE", "OBD_IVRTEMPLATEID", "OBD_SOURCETYPE", "OBD_CAMPAIGNTYPE", "OBD_FILETYPE", "OBD_RETRYDURATION", "OBD_DTMFLENGTH", "OBD_WAITDURATION"],
@@ -197,6 +202,9 @@ const FIELDS = {
   APNS_VOIP_CERT_PASSWORD: { label: "Certificate password", type: "secret" },
   VOIP_ENABLED: { label: "VoIP calls", type: "bool", hint: "Turn on to send incoming-call alerts to iPhones. Off: no VoIP push is sent." },
   OBD_ENABLED: { label: "Voice call alerts", type: "bool", hint: "Turn on to phone restaurants about unaccepted orders. Off: no calls are made." },
+  AGORA_APP_ID: { label: "Agora App ID", hint: "Agora Console → Project management. Patients can consult online once both fields are filled in." },
+  AGORA_APP_CERTIFICATE: { label: "Agora primary certificate", type: "secret", hint: "Stays on the server, which makes a short token for each call." },
+  HEALTHCARE_RECORDS_ENABLED: { label: "Medical records", type: "bool", hint: "Keep this off until the compliance is signed off. On: customers can store medical records, encrypted. Off: nobody can add or open one." },
   APNS_PRODUCTION: { label: "Production APNs", type: "bool", hint: "Off uses Apple's sandbox (development builds)." },
   APNS_VOIP_TOPIC: { label: "VoIP topic (default)", ph: "com.yourapp.voip" },
   APNS_VOIP_TOPIC_RESTAURANT: { label: "VoIP topic · Restaurant app", ph: "com.yourapp.restaurant.voip" },

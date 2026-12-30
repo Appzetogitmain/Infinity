@@ -2,7 +2,7 @@ import type { Decision } from '@contracts/accounts'
 import type { DayExceptions, WeekHours } from '@contracts/booking'
 import {
   specialties, specialtyNames, type ApprovalStatus, type Browse, type DoctorDto, type DoctorInput, type OwnedDoctorDto, type OwnedPlaceDto,
-  type PlaceDto, type PlaceInput, type PlaceUpdate, type ReviewDto, type Specialty,
+  type OnlineMode, type PlaceDto, type PlaceInput, type PlaceUpdate, type ReviewDto, type Specialty,
 } from '@contracts/healthcare'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
@@ -14,11 +14,11 @@ import { needsNewCheck } from './rules'
 /** What customers may see: the clinic and the doctor are both checked by an admin and switched on. */
 export const publicPlace = { status: 'approved', isActive: true } as const
 export const publicDoctor = { status: 'approved', isActive: true } as const
-const withDoctors = { doctors: { where: publicDoctor, select: { specialties: true } } } as const
+export const withDoctors = { doctors: { where: publicDoctor, select: { specialties: true } } } as const
 
-type PlaceRow = HealthPlace & { doctors: { specialties: string[] }[] }
+export type PlaceRow = HealthPlace & { doctors: { specialties: string[] }[] }
 
-function toPlaceDto(row: PlaceRow, here?: Point): PlaceDto {
+export function toPlaceDto(row: PlaceRow, here?: Point): PlaceDto {
   return {
     id: row.id,
     kind: row.kind as PlaceDto['kind'],
@@ -49,6 +49,11 @@ const toOwnedPlace = (row: PlaceRow): OwnedPlaceDto => ({
   createdAt: row.createdAt.toISOString(),
 })
 
+export const ratingOf = ({ ratingSum, ratingCount }: { ratingSum: number; ratingCount: number }) => ({
+  rating: ratingCount ? Math.round((ratingSum / ratingCount) * 10) / 10 : 0,
+  ratingCount,
+})
+
 const doctorFields = (row: HealthDoctor) => ({
   id: row.id,
   name: row.name,
@@ -61,9 +66,10 @@ const doctorFields = (row: HealthDoctor) => ({
   languages: row.languages,
   about: row.about,
   feePaise: row.feePaise,
+  onlineModes: row.onlineModes as OnlineMode[],
+  onlineFeePaise: row.onlineFeePaise,
   minutes: row.minutes,
-  rating: row.ratingCount ? Math.round((row.ratingSum / row.ratingCount) * 10) / 10 : 0,
-  ratingCount: row.ratingCount,
+  ...ratingOf(row),
 })
 const toDoctorDto = (row: HealthDoctor & { place: PlaceRow }, here?: Point): DoctorDto => ({ ...doctorFields(row), place: toPlaceDto(row.place, here) })
 const toOwnedDoctor = (row: HealthDoctor & { place: { name: string } }): OwnedDoctorDto => ({
@@ -76,15 +82,15 @@ const toOwnedDoctor = (row: HealthDoctor & { place: { name: string } }): OwnedDo
   status: row.status as ApprovalStatus,
   rejectionReason: row.rejectionReason,
 })
-const placeName = { place: { select: { name: true } } } as const
+export const placeName = { place: { select: { name: true } } } as const
 
 /* ---------- Customer ---------- */
 
-const hereOf = ({ latitude, longitude }: Browse): Point | undefined =>
+export const hereOf = ({ latitude, longitude }: { latitude?: number | undefined; longitude?: number | undefined }): Point | undefined =>
   latitude !== undefined && longitude !== undefined ? { latitude, longitude } : undefined
 /** "dentist" also finds the specialty, not only a name. */
 const specialtiesLike = (search: string) => specialties.filter((one) => `${one} ${specialtyNames[one]}`.toLowerCase().includes(search.toLowerCase()))
-const contains = (search: string) => ({ contains: search, mode: 'insensitive' }) as const
+export const contains = (search: string) => ({ contains: search, mode: 'insensitive' }) as const
 
 export async function browsePlaces(query: Browse): Promise<PlaceDto[]> {
   const { radiusKm, search, specialty, kind } = query
@@ -110,12 +116,14 @@ export async function browsePlaces(query: Browse): Promise<PlaceDto[]> {
 }
 
 export async function browseDoctors(query: Browse): Promise<DoctorDto[]> {
-  const { radiusKm, search, specialty, kind } = query
+  const { radiusKm, search, specialty, kind, online } = query
   const here = hereOf(query)
   const rows = await db.healthDoctor.findMany({
     where: {
       ...publicDoctor,
-      place: { ...publicPlace, ...(kind ? { kind } : {}), ...(here ? boxAround(here, radiusKm) : {}) },
+      place: { ...publicPlace, ...(kind ? { kind } : {}), ...(here && !online ? boxAround(here, radiusKm) : {}) },
+      // An online consultation has no distance.
+      ...(online ? { onlineModes: { isEmpty: false } } : {}),
       ...(specialty ? { specialties: { has: specialty } } : {}),
       ...(search
         ? { OR: [{ name: contains(search) }, { place: { name: contains(search) } }, { specialties: { hasSome: specialtiesLike(search) } }] }
@@ -127,7 +135,7 @@ export async function browseDoctors(query: Browse): Promise<DoctorDto[]> {
   })
   return rows
     .map((row) => toDoctorDto(row, here))
-    .filter(({ place }) => place.distanceKm === null || place.distanceKm <= radiusKm)
+    .filter(({ place }) => online || place.distanceKm === null || place.distanceKm <= radiusKm)
     .sort(
       (a, b) =>
         Number(b.place.isTakingBookings) - Number(a.place.isTakingBookings) ||
@@ -148,8 +156,9 @@ export async function getDoctor(id: string) {
   return toDoctorDto(row)
 }
 
-export async function reviews(doctorId: string): Promise<ReviewDto[]> {
-  const rows = await db.healthReview.findMany({ where: { doctorId, doctor: { ...publicDoctor, place: publicPlace } }, orderBy: { createdAt: 'desc' }, take: 100 })
+export const reviews = (doctorId: string) => reviewsOf({ doctorId, doctor: { ...publicDoctor, place: publicPlace } })
+export async function reviewsOf(where: Prisma.HealthReviewWhereInput): Promise<ReviewDto[]> {
+  const rows = await db.healthReview.findMany({ where, orderBy: { createdAt: 'desc' }, take: 100 })
   const people = await db.account.findMany({ where: { id: { in: rows.map((row) => row.customerId) } }, select: { id: true, name: true } })
   const names = new Map(people.map(({ id, name }) => [id, name]))
   return rows.map(({ id, customerId, rating, comment, createdAt }) => ({
@@ -212,7 +221,7 @@ export const listPlaces = async (status?: ApprovalStatus) =>
 export const listAllDoctors = async (status?: ApprovalStatus) =>
   (await db.healthDoctor.findMany({ where: status ? { status } : {}, include: placeName, orderBy: { createdAt: 'desc' }, take: 500 })).map(toOwnedDoctor)
 
-const answerOf = (answer: Decision) =>
+export const answerOf = (answer: Decision) =>
   answer.decision === 'approve' ? { status: 'approved', rejectionReason: '' } : { status: 'rejected', rejectionReason: answer.reason }
 
 async function changePlace(id: string, staffId: string, action: string, data: { isActive?: boolean; status?: string; rejectionReason?: string }) {

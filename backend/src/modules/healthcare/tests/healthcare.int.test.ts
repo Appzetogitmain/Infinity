@@ -2,13 +2,14 @@ import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { weekdays } from '@contracts/booking'
-import { appointmentSchema, doctorSchema, slotListSchema } from '@contracts/healthcare'
+import { appointmentSchema, callSchema, doctorSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
 import { addDays, dateOf } from '@/core/booking/hours'
 import { balanceOf, postEntry } from '@/core/payments/wallet'
+import { saveAppSettings } from '@/core/settings/app-settings'
 import { settlePaid, sweepAppointments } from '../appointments.service'
 
 // These tests ask more often than one address may in a minute.
@@ -18,7 +19,7 @@ vi.mock('@/middleware/rateLimiter', () => {
 })
 
 type Auth = Record<string, string>
-const call = (method: 'get' | 'post' | 'put' | 'patch', path: string, auth: Auth = {}, body?: object) => {
+const call = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, auth: Auth = {}, body?: object) => {
   const sent = request(app)[method](`/api/v1${path}`).set(auth)
   return body ? sent.send(body) : sent
 }
@@ -44,6 +45,7 @@ let owner: Person
 let customer: Person
 let placeId: string
 let doctorId: string
+let adminId: string
 const doctor = {
   name: 'Asha Rao', specialties: ['heart'], qualification: 'MBBS, MD', council: 'Test Medical Council', registrationNumber: `T-${randomUUID()}`,
   experienceYears: 8, feePaise: FEE, minutes: 30,
@@ -51,12 +53,13 @@ const doctor = {
 
 beforeAll(async () => {
   const token = newToken()
-  await db.adminUser.create({
+  const staff = await db.adminUser.create({
     data: {
       email: `health-${randomUUID()}@example.com`, name: 'Admin', passwordHash: 'x',
       sessions: { create: { tokenHash: hashToken(token), panel: 'admin', expiresAt } },
     },
   })
+  adminId = staff.id
   admin = { Authorization: `Bearer ${token}` }
   owner = await login('partner')
   customer = await login('customer')
@@ -78,7 +81,7 @@ const freeTimes = async () =>
   slotListSchema.parse((await call('get', `/healthcare/doctors/${doctorId}/slots?date=${tomorrow}`).expect(200)).body.data).slots.map(({ startAt }) => startAt)
 const book = (auth: Auth, startAt: string, more: object = {}, key: string = randomUUID()) =>
   call('post', '/healthcare/appointments', { ...auth, 'Idempotency-Key': key }, {
-    doctorId, startAt, payBy: 'clinic', expectedFeePaise: FEE, patient: { name: 'Ravi', age: 30, phone: '9000000001' }, ...more,
+    mode: 'clinic', doctorId, startAt, payBy: 'clinic', expectedFeePaise: FEE, patient: { name: 'Ravi', age: 30, phone: '9000000001' }, ...more,
   })
 const step = (orderId: string, body: object, by = owner.auth) =>
   call('post', `/healthcare/partner/places/${placeId}/appointments/${orderId}/status`, by, body)
@@ -183,5 +186,134 @@ describe('Healthcare appointments', () => {
     await call('get', '/healthcare/admin/appointments', customer.auth).expect(401)
     await call('get', '/healthcare/admin/appointments', admin).expect(200)
     expect(await db.auditLog.count({ where })).toBe(before + 1)
+  })
+})
+
+const address = { label: 'Home', line: '2 Test Road', landmark: '', city: 'Indore', pincode: '452001', location: { latitude: 22.73, longitude: 75.86 } }
+const topUp = (id: string, amountPaise: number) =>
+  db.$transaction((tx) => postEntry(tx, { accountId: id, amountPaise, kind: 'topup', reference: `test:${randomUUID()}` }))
+
+describe('Care at home and check-ups', () => {
+  const nurse = { kind: 'nurse', name: 'Nurse visit', pricePaise: 60_000, minutes: 60, travelMinutes: 30, radiusKm: 5, capacity: 1, council: 'Test Nursing Council', registrationNumber: 'N-1' }
+
+  it('is checked by an admin, comes only so far, and sends one nurse to one patient at a time', async () => {
+    const offerId = (await call('post', `/healthcare/partner/places/${placeId}/offers`, owner.auth, nurse).expect(201)).body.data.id as string
+    await call('get', `/healthcare/offers/${offerId}`).expect(404)
+    await call('post', `/healthcare/admin/offers/${offerId}/decision`, admin, { decision: 'approve' }).expect(200)
+    offerSchema.parse((await call('get', `/healthcare/offers/${offerId}`).expect(200)).body.data)
+    const near = await call('get', '/healthcare/offers?mode=home&latitude=22.73&longitude=75.86').expect(200)
+    expect(near.body.data.map(({ id }: { id: string }) => id)).toContain(offerId)
+    const far = await call('get', '/healthcare/offers?mode=home&latitude=22.9&longitude=75.86').expect(200)
+    expect(far.body.data.map(({ id }: { id: string }) => id)).not.toContain(offerId)
+
+    const times = async () =>
+      slotListSchema.parse((await call('get', `/healthcare/offers/${offerId}/slots?date=${tomorrow}`).expect(200)).body.data).slots.map(({ startAt }) => startAt)
+    const [first, second] = await times()
+    const visit = (auth: Auth, more: object = {}) =>
+      book(auth, first!, { mode: 'home', offerId, doctorId: undefined, address, expectedFeePaise: nurse.pricePaise, ...more })
+    await visit(customer.auth, { address: { ...address, location: { latitude: 22.9, longitude: 75.86 } } }).expect(409)
+    await visit(customer.auth, { mode: 'checkup' }).expect(404)
+    const other = await login('customer')
+    const answers = await Promise.all([visit(customer.auth), visit(other.auth)])
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409])
+    const made = appointmentSchema.parse(answers.find(({ status }) => status === 201)!.body.data)
+    expect(made).toMatchObject({ mode: 'home', title: 'Nurse visit', doctor: null, address })
+    // The visit and the way after it are taken too.
+    expect(await times()).not.toContain(second)
+  })
+})
+
+describe('Online consultation', () => {
+  const settings = { AGORA_APP_ID: 'a'.repeat(32), AGORA_APP_CERTIFICATE: 'b'.repeat(32) }
+  afterAll(() => saveAppSettings({ AGORA_APP_ID: '', AGORA_APP_CERTIFICATE: '' }, adminId))
+
+  /** A paid and confirmed video consultation that starts now. */
+  async function consultation(person: Person) {
+    await topUp(person.id, 30_000)
+    const [first] = await freeTimes()
+    const id = (await book(person.auth, first!, { mode: 'video', payBy: 'online', expectedFeePaise: 30_000 }).expect(201)).body.data.id as string
+    await call('post', '/payments/wallet', person.auth, { orderId: id }).expect(200)
+    await settlePaid(id)
+    await step(id, { to: 'confirmed' }).expect(200)
+    return id
+  }
+  const move = (orderId: string, minutes: number) =>
+    db.healthAppointment.update({ where: { orderId }, data: { startAt: new Date(Date.now() + minutes * 60_000), endAt: new Date(Date.now() + (minutes + 30) * 60_000) } })
+
+  it('needs the keys and a payment, and starts when both sides are in the call', async () => {
+    await call('put', `/healthcare/partner/places/${placeId}/doctors/${doctorId}`, owner.auth, { ...doctor, onlineModes: ['video'], onlineFeePaise: 30_000 }).expect(200)
+    const [first] = await freeTimes()
+    await book(customer.auth, first!, { mode: 'video', payBy: 'online', expectedFeePaise: 30_000 }).expect(409)
+    await saveAppSettings(settings, adminId)
+    await book(customer.auth, first!, { mode: 'video', payBy: 'clinic', expectedFeePaise: 30_000 }).expect(422)
+    await book(customer.auth, first!, { mode: 'audio', payBy: 'online', expectedFeePaise: 30_000 }).expect(409)
+
+    const patient = await login('customer')
+    const id = await consultation(patient)
+    const join = (auth: Auth) => call('post', `/healthcare/appointments/${id}/call`, auth)
+    const joinClinic = () => call('post', `/healthcare/partner/places/${placeId}/appointments/${id}/call`, owner.auth)
+    await join(patient.auth).expect(409)
+    await move(id, 0)
+    await join(customer.auth).expect(404)
+    const mine = callSchema.parse((await join(patient.auth).expect(200)).body.data)
+    expect(await statusOf(id)).toBe('confirmed')
+    await step(id, { to: 'no_show' }).expect(409)
+    const theirs = callSchema.parse((await joinClinic().expect(200)).body.data)
+    expect([theirs.channel, theirs.uid === mine.uid]).toEqual([mine.channel, false])
+    expect(await statusOf(id)).toBe('arrived')
+    await step(id, { to: 'completed' }).expect(200)
+  })
+
+  it('gives everything back when the doctor never joined', async () => {
+    const patient = await login('customer')
+    const id = await consultation(patient)
+    await move(id, -60)
+    await sweepAppointments()
+    expect(await statusOf(id)).toBe('cancelled')
+    expect(await balanceOf(patient.id)).toBe(30_000)
+  })
+})
+
+describe('Medical records', () => {
+  const file = Buffer.from('%PDF-1.7 secret result')
+  const add = (auth: Auth, consent = 'yes') =>
+    request(app).post('/api/v1/healthcare/records').set(auth).field({ title: 'Blood test', kind: 'report', patientName: 'Ravi', consent }).attach('file', file, { filename: 'a.pdf', contentType: 'application/pdf' })
+  afterAll(() => saveAppSettings({ HEALTHCARE_RECORDS_ENABLED: '' }, adminId))
+
+  it('does not exist until it is switched on', async () => {
+    await call('get', '/healthcare/records', customer.auth).expect(404)
+    await add(customer.auth).expect(404)
+  })
+
+  it('is encrypted, and opens only for the customer and the clinic they chose', async () => {
+    await saveAppSettings({ HEALTHCARE_RECORDS_ENABLED: 'true' }, adminId)
+    const patient = await login('customer')
+    await add(patient.auth, 'no').expect(422)
+    const id = (await add(patient.auth).expect(201)).body.data.id as string
+    const row = await db.healthRecord.findUniqueOrThrow({ where: { id } })
+    expect(row.details).not.toContain('Blood')
+    await call('post', `/healthcare/records/${id}/link`, customer.auth).expect(404)
+
+    const [first] = await freeTimes()
+    const appointmentId = (await book(patient.auth, first!).expect(201)).body.data.id as string
+    const shared = `/healthcare/partner/places/${placeId}/appointments/${appointmentId}/records`
+    expect((await call('get', shared, owner.auth).expect(200)).body.data).toEqual([])
+    await call('post', `${shared}/${id}/link`, owner.auth).expect(404)
+    await call('post', `/healthcare/records/${id}/shares`, patient.auth, { appointmentId }).expect(201)
+    expect((await call('get', shared, owner.auth).expect(200)).body.data).toHaveLength(1)
+    const link = (await call('post', `${shared}/${id}/link`, owner.auth).expect(201)).body.data.path as string
+    const opened = await request(app).get(`/api/v1${link}`).buffer().expect(200)
+    expect(opened.headers['cache-control']).toBe('private, no-store')
+    expect(Buffer.from(opened.body as Buffer).toString()).toBe(file.toString())
+    await call('get', `${link}x`).expect(404)
+
+    const log = await call('get', `/healthcare/records/${id}/log`, patient.auth).expect(200)
+    expect(log.body.data.map(({ action, by }: { action: string; by: string }) => [action, by])).toEqual([['open', 'Test Clinic'], ['share', 'You'], ['add', 'You']])
+
+    await call('delete', `/healthcare/records/${id}/shares/${appointmentId}`, patient.auth).expect(200)
+    await call('post', `${shared}/${id}/link`, owner.auth).expect(404)
+    expect(ownRecordSchema.array().parse((await call('get', '/healthcare/records', patient.auth).expect(200)).body.data)[0]!.shares).toEqual([])
+    await call('delete', `/healthcare/records/${id}`, patient.auth).expect(200)
+    await call('get', link).expect(404)
   })
 })

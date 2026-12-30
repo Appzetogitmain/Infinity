@@ -8,7 +8,7 @@ Everything we left for later, in one list. The files in this folder say how each
 - Finish it: delete the line, and write it in the log of that area's file.
 - Say what is missing and who can do or decide it. No secrets, customer data or server addresses: this repository is public.
 
-Filled so far: Warehousing, Pet Care, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
+Filled so far: Warehousing, Pet Care, Healthcare, and what both need from shared code. The other modules still list theirs under **Next** and **Blocked** in [their own files](modules/); their developers add them here.
 
 ## Warehousing (M09)
 
@@ -49,6 +49,37 @@ Known problem:
 - [ ] Ankit looks at the shared files Pet Care changed. They are listed in [its file](modules/M08-pet-care.md)
 - [ ] An insurance contact shows as ₹0 in the push to the partner
 - [ ] Notes of a farm vet that were not sent are lost when the login ends
+
+## Healthcare (M06)
+
+Before it goes live:
+
+- [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
+- [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
+- [ ] The PM confirms the scope, the ways to pay and the refund rules
+- [ ] Push, and read the result of `tests/healthcare.int.test.ts` on GitHub. It has never run
+- [ ] The server team applies both Healthcare migrations to `infinity_dev` after a backup
+- [ ] Open an Agora account and save its App ID and certificate in the developer panel. Agora is paid by the minute
+- [ ] Name Agora, the camera, the microphone and medical records in the privacy policy and in the data safety form of Google Play
+
+Not tested:
+
+- [ ] Everything on phones: booking, a video and an audio call, a visit at home, a check-up, records
+- [ ] Whether the screen stays on during a call
+- [ ] Taking a photo in the profile, Laundry, Pet Care and the Vendor sign-up, because the camera now asks for permission
+- [ ] An iOS build
+
+Not built:
+
+- [ ] Chat consultation. Its messages would be medical data
+- [ ] Prescriptions written by the doctor in the app
+- [ ] PDF records from the phone: the server takes them, the Customer app can only send photos
+- [ ] Care for several days or weeks in one booking. Now each visit is booked by itself
+- [ ] Taking the samples of a check-up at home, and sending the result in the app
+- [ ] Ambulance coordination. The app shows 112 and 108
+- [ ] Change the opening hours of an approved clinic in the Vendor app: the API can, the app has no page
+- [ ] Move an appointment to another time. Now: cancel and book again
+- [ ] A doctor who works at two clinics is two entries, so both can be booked at the same time
 
 ## Captain Wallet
 

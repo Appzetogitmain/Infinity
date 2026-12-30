@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
-import { appointmentSchema, healthcareStates, type AppointmentDto, type HealthcareState } from '@shared/contracts/healthcare'
+import { appointmentSchema, healthcareStates, isOnline, modeNames, type AppointmentDto, type HealthcareState } from '@shared/contracts/healthcare'
 import { rupees, words } from '../../../admin/kit'
 import { ActionError, box, Cell, control, Field, Pill, plainButton, SearchBox, smallButton, StatCards, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -64,19 +64,19 @@ function List({ list, onDone }: { list: AppointmentDto[]; onDone: () => Promise<
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState<string>()
   const query = search.trim().toLowerCase()
-  const rows = list.filter(({ number, place, doctor, patient }) => `${number} ${place.name} ${doctor.name} ${patient.name} ${patient.phone}`.toLowerCase().includes(query))
+  const rows = list.filter(({ number, place, title, patient }) => `${number} ${place.name} ${title} ${patient.name} ${patient.phone}`.toLowerCase().includes(query))
   const { shown, pager } = usePager(rows)
   const open = list.find(({ id }) => id === openId)
   return (
     <div className="space-y-4">
-      <SearchBox label="Search by number, clinic, doctor or patient" value={search} onChange={setSearch} />
-      <TableCard columns={['Number', 'When', 'Clinic', 'Doctor', 'Patient', 'Fee', 'Status', 'Action']} isEmpty={!rows.length} empty="No appointments found" footer={pager}>
+      <SearchBox label="Search by number, clinic, doctor, service or patient" value={search} onChange={setSearch} />
+      <TableCard columns={['Number', 'When', 'Clinic', 'Doctor or service', 'Patient', 'Fee', 'Status', 'Action']} isEmpty={!rows.length} empty="No appointments found" footer={pager}>
         {shown.map((one) => (
           <tr key={one.id}>
             <Cell className="font-semibold">#{one.number}</Cell>
             <Cell className="whitespace-nowrap">{when(one.startAt)}</Cell>
             <Cell>{one.place.name}</Cell>
-            <Cell>{one.doctor.name}</Cell>
+            <Cell>{one.title}<br /><span className="text-xs text-slate-500">{modeNames[one.mode]}</span></Cell>
             <Cell>{one.patient.name}<br /><span className="text-xs text-slate-500">{one.patient.phone}</span></Cell>
             <Cell>{rupees(one.feePaise)}</Cell>
             <Cell><Pill tone={stateTone(one.status)}>{words(one.status)}</Pill></Cell>
@@ -107,8 +107,11 @@ function Details({ one, onClose, onDone }: { one: AppointmentDto; onClose: () =>
       {...(isOpen ? { isBlocked: busy || reason.trim().length < 3, onSubmit: () => void cancel(), submit: 'Cancel this appointment' } : {})}
     >
       <p><Pill tone={stateTone(one.status)}>{words(one.status)}</Pill> {one.reason}</p>
-      <p>{one.doctor.name} · Patient {one.patient.name}, {one.patient.age} years, {one.patient.phone}</p>
+      <p>{one.title} · {modeNames[one.mode]}</p>
+      <p>Patient {one.patient.name}, {one.patient.age} years, {one.patient.phone}</p>
       <p>Fee {rupees(one.feePaise)} · Paid {rupees(one.paidPaise)} · Refunded {rupees(one.refundPaise)} · {one.payBy === 'online' ? 'Pays online' : 'Pays at the clinic'}</p>
+      {one.address && <p>Comes to {[one.address.line, one.address.landmark, one.address.city, one.address.pincode].filter(Boolean).join(', ')}</p>}
+      {isOnline(one.mode) && one.call && <p>{one.call.isClinicIn ? 'The clinic has joined the call.' : 'The clinic has not joined the call yet.'}</p>}
       {isOpen && (
         <Field label="Reason to cancel" note="The patient gets back everything that was paid. Both sides see the reason.">
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={box} />

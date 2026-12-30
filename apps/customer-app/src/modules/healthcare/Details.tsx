@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { doctorSchema, placePageSchema, reviewSchema, slotListSchema, specialtyNames } from '@shared/contracts/healthcare'
-import type { PlaceDto } from '@shared/contracts/healthcare'
+import { doctorSchema, isOnline, modeNames, offerKindNames, offerModeOf, offerSchema, placePageSchema, reviewSchema, slotListSchema, specialtyNames } from '@shared/contracts/healthcare'
+import type { OnlineMode, PlaceDto } from '@shared/contracts/healthcare'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { useLoad } from '../../kit/useLoad'
 import { DoctorCard } from './Home'
-import { byDayPart, dateOf, experienceOf, nextDays, ratingOf, showDay, showTime, showWhen } from './model'
+import { byDayPart, dateOf, experienceOf, nextDays, ratingOf, showDay, showMinutes, showTime, showWhen } from './model'
 import { Button, Chip, Chips, Failed, Footer, Header, IconButton, Loading, Photo, TextLink, Words, box, call, icons, openMap, text } from './parts'
 import { useHealthcare } from './store'
 
@@ -15,7 +15,7 @@ const reviewList = z.array(reviewSchema)
 /** The days that are shown. The server says when a day is too far ahead. */
 const DAYS = 30
 
-const Where = ({ place, onOpen }: { place: PlaceDto; onOpen?: () => void }) => (
+const Where = ({ place, onOpen }: { place: PlaceDto; onOpen?: (() => void) | undefined }) => (
   <View style={box.card}>
     <View style={box.between}>
       <View style={box.fill}>
@@ -29,17 +29,58 @@ const Where = ({ place, onOpen }: { place: PlaceDto; onOpen?: () => void }) => (
   </View>
 )
 
-export function DoctorPage({ id }: { id: string }) {
-  const { back, open } = useHealthcare()
+/** The free times of a doctor or a service, day by day. `path` is the one it belongs to. */
+function useTimes(path: string) {
   const [today] = useState(() => dateOf(Date.now()))
   const [date, setDate] = useState(today)
   const [startAt, setStartAt] = useState('')
+  const times = useLoad(useCallback(() => api(`${path}/slots?date=${date}`, slotListSchema), [path, date]))
+  const picker = (
+    <>
+      <Words style={text.strong}>Choose a day</Words>
+      <Chips>
+        {nextDays(today, DAYS).map((day) => (
+          <Chip key={day} label={showDay(day, today)} on={day === date} onPress={() => { setDate(day); setStartAt('') }} />
+        ))}
+      </Chips>
+      {times.isLoading ? <Loading />
+      : !times.data ? <Failed error={times.error ?? ''} onRetry={() => void times.reload()} />
+      : times.data.slots.length === 0 ? <Words>{times.data.emptyReason}</Words>
+      : byDayPart(times.data.slots).map(([name, slots]) => (
+        <View key={name} style={styles.part}>
+          <Words style={text.small}>{name}</Words>
+          <View style={styles.times}>
+            {slots.map((slot) => <Chip key={slot.startAt} label={showTime(slot.startAt)} on={slot.startAt === startAt} onPress={() => setStartAt(slot.startAt)} />)}
+          </View>
+        </View>
+      ))}
+    </>
+  )
+  return { picker, startAt, today }
+}
+
+function Feedback({ path }: { path: string }) {
+  const { data = [] } = useLoad(useCallback(() => api(`${path}/reviews`, reviewList), [path]))
+  const said = data.filter(({ comment }) => comment).slice(0, 10)
+  if (!said.length) return null
+  return (
+    <View style={box.card}>
+      <Words style={text.strong}>Feedback</Words>
+      {said.map((review) => <Words key={review.id}>{'★'.repeat(review.rating)} {review.customerName} {review.comment}</Words>)}
+    </View>
+  )
+}
+
+export function DoctorPage({ id, startOnline }: { id: string; startOnline: boolean }) {
+  const { back, features, open } = useHealthcare()
+  const { picker, startAt, today } = useTimes(`/healthcare/doctors/${id}`)
+  const [chosen, setChosen] = useState<'clinic' | OnlineMode>()
   const { data: doctor, error, reload } = useLoad(useCallback(() => api(`/healthcare/doctors/${id}`, doctorSchema), [id]))
-  const times = useLoad(useCallback(() => api(`/healthcare/doctors/${id}/slots?date=${date}`, slotListSchema), [id, date]))
-  const { data: reviews = [] } = useLoad(useCallback(() => api(`/healthcare/doctors/${id}/reviews`, reviewList), [id]))
   if (!doctor) return <><Header onBack={back} title="Doctor" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
 
-  const said = reviews.filter(({ comment }) => comment).slice(0, 10)
+  const modes = ['clinic', ...(features.onlineConsultation ? doctor.onlineModes : [])] as const
+  const mode = chosen ?? (startOnline ? modes.find(isOnline) : undefined) ?? 'clinic'
+  const fee = isOnline(mode) ? doctor.onlineFeePaise : doctor.feePaise
   return (
     <>
       <Header onBack={back} title={doctor.name} />
@@ -59,35 +100,64 @@ export function DoctorPage({ id }: { id: string }) {
           <Words style={text.small}>Registration {doctor.registrationNumber}, {doctor.council}</Words>
         </View>
         <Where onOpen={() => open({ id: doctor.place.id, name: 'place' })} place={doctor.place} />
-        <Words style={text.strong}>Choose a day</Words>
-        <Chips>
-          {nextDays(today, DAYS).map((day) => (
-            <Chip key={day} label={showDay(day, today)} on={day === date} onPress={() => { setDate(day); setStartAt('') }} />
-          ))}
-        </Chips>
-        {times.isLoading ? <Loading />
-        : !times.data ? <Failed error={times.error ?? ''} onRetry={() => void times.reload()} />
-        : times.data.slots.length === 0 ? <Words>{times.data.emptyReason}</Words>
-        : byDayPart(times.data.slots).map(([name, slots]) => (
-          <View key={name} style={styles.part}>
-            <Words style={text.small}>{name}</Words>
-            <View style={styles.times}>
-              {slots.map((slot) => <Chip key={slot.startAt} label={showTime(slot.startAt)} on={slot.startAt === startAt} onPress={() => setStartAt(slot.startAt)} />)}
-            </View>
-          </View>
-        ))}
-        {said.length > 0 && (
-          <View style={box.card}>
-            <Words style={text.strong}>Feedback</Words>
-            {said.map((review) => <Words key={review.id}>{'★'.repeat(review.rating)} {review.customerName} {review.comment}</Words>)}
-          </View>
+        {modes.length > 1 && (
+          <>
+            <Words style={text.strong}>How do you want to consult?</Words>
+            <Chips>{modes.map((one) => <Chip key={one} label={modeNames[one]} on={one === mode} onPress={() => setChosen(one)} />)}</Chips>
+          </>
         )}
+        {picker}
+        <Feedback path={`/healthcare/doctors/${id}`} />
       </ScrollView>
       <Footer problem="">
         <Button
           disabled={!startAt}
-          label={startAt ? `Continue: ${showWhen(startAt, today)}` : `Choose a time${doctor.feePaise ? ` · ${rupees(doctor.feePaise)}` : ''}`}
-          onPress={() => open({ doctor, name: 'book', startAt })}
+          label={startAt ? `Continue: ${showWhen(startAt, today)}` : `Choose a time${fee ? ` · ${rupees(fee)}` : ''}`}
+          onPress={() => open({ item: { doctor, mode }, name: 'book', startAt })}
+        />
+      </Footer>
+    </>
+  )
+}
+
+/** Care at home or a check-up package. */
+export function OfferPage({ id }: { id: string }) {
+  const { back, open } = useHealthcare()
+  const path = `/healthcare/offers/${id}`
+  const { picker, startAt, today } = useTimes(path)
+  const { data: offer, error, reload } = useLoad(useCallback(() => api(path, offerSchema), [path]))
+  if (!offer) return <><Header onBack={back} title="Service" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
+  return (
+    <>
+      <Header onBack={back} title={offer.name} />
+      <ScrollView contentContainerStyle={box.content}>
+        <View style={box.card}>
+          <Words style={text.strong}>{offerKindNames[offer.kind]}</Words>
+          <Words>{rupees(offer.pricePaise)} · {showMinutes(offer.minutes)} · {ratingOf(offer)}</Words>
+          {offer.about !== '' && <Words>{offer.about}</Words>}
+          {offer.registrationNumber !== '' && <Words style={text.small}>Registration {offer.registrationNumber}, {offer.council}</Words>}
+        </View>
+        {offer.tests.length > 0 && (
+          <View style={box.card}>
+            <Words style={text.strong}>Tests in this package ({offer.tests.length})</Words>
+            {offer.tests.map((test) => <Words key={test}>• {test}</Words>)}
+          </View>
+        )}
+        {offer.preparation !== '' && (
+          <View style={box.card}>
+            <Words style={text.strong}>Before you come</Words>
+            <Words>{offer.preparation}</Words>
+          </View>
+        )}
+        <Where onOpen={undefined} place={offer.place} />
+        {picker}
+        <Feedback path={path} />
+      </ScrollView>
+      <Footer problem="">
+        <Button
+          disabled={!startAt}
+          label={startAt ? `Continue: ${showWhen(startAt, today)}` : `Choose a time · ${rupees(offer.pricePaise)}`}
+          onPress={() => open({ item: { mode: offerModeOf(offer.kind), offer }, name: 'book', startAt })}
         />
       </Footer>
     </>

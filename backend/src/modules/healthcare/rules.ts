@@ -1,5 +1,5 @@
 import type { DayExceptions, WeekHours } from '@contracts/booking'
-import type { DoctorInput, HealthcareState } from '@contracts/healthcare'
+import { isOnline, type AppointmentMode, type DoctorInput, type HealthcareState } from '@contracts/healthcare'
 import { openOn, overlap, type Span } from '@/core/booking/hours'
 import { findStarts } from '@/core/booking/slots'
 
@@ -7,13 +7,24 @@ const HOUR = 3_600_000
 
 export const shareOf = (paise: number, bps: number) => Math.round((paise * bps) / 10_000)
 
-type Terms = { paidPaise: number; startAt: Date; freeCancelHours: number; lateFeeBps: number }
+/* ---------- Online consultation ---------- */
+
+const MINUTE = 60_000
+/** When the call can be joined: a little before the start, and some time after the planned end. */
+export const callWindow = ({ startAt, endAt }: { startAt: Date; endAt: Date }) => ({
+  from: new Date(startAt.getTime() - 10 * MINUTE),
+  until: new Date(endAt.getTime() + 15 * MINUTE),
+})
+
+type Terms = { paidPaise: number; startAt: Date; freeCancelHours: number; lateFeeBps: number; mode: string; clinicJoinedAt: Date | null }
 /**
  * What is kept when the customer cancels late or does not come: a part of what was paid online. Nothing while the
- * clinic has not confirmed. A customer who pays at the clinic owes nothing.
+ * clinic has not confirmed. A customer who pays at the clinic owes nothing, and neither does one whose doctor did not
+ * come to the online consultation.
  */
-export function lateFee({ paidPaise, startAt, freeCancelHours, lateFeeBps }: Terms, status: HealthcareState, now = new Date()) {
+export function lateFee({ paidPaise, startAt, freeCancelHours, lateFeeBps, mode, clinicJoinedAt }: Terms, status: HealthcareState, now = new Date()) {
   if (status !== 'confirmed' || startAt.getTime() - now.getTime() >= freeCancelHours * HOUR) return 0
+  if (isOnline(mode as AppointmentMode) && !clinicJoinedAt && now >= startAt) return 0
   return shareOf(paidPaise, lateFeeBps)
 }
 
@@ -50,6 +61,26 @@ export function freeStarts(open: Span[], busy: Span[], minutes: number, earliest
   // Core asks for a room too. A doctor has their own, so it is always free.
   const step = { work, people: [{ id: 'doctor', open, busy }], places: [{ id: 'room', open, busy: [] }] }
   return findStarts([step], open, minutes, earliest).map(({ start }) => ({ start, end: start + minutes * 60_000 }))
+}
+
+type Unit = { id: string; busy: Span[] }
+/**
+ * Every time at which one of the units is free. A visit at home only has to start while the clinic is open, and its way
+ * to the next visit is kept free. A check-up also has to end while it is open.
+ */
+export function freeUnitStarts(open: Span[], units: Unit[], work: { atHome: boolean; minutes: number; travelMinutes: number }, earliest: number) {
+  const step = (work.atHome ? 30 : Math.min(work.minutes, 30)) * MINUTE
+  const found: { start: number; end: number; busyUntil: number; unitId: string }[] = []
+  for (const span of open) {
+    for (let start = span.start; start < span.end; start += step) {
+      const end = start + work.minutes * MINUTE
+      const busyUntil = work.atHome ? end + work.travelMinutes * MINUTE : end
+      if (start < earliest || (!work.atHome && end > span.end)) continue
+      const unit = units.find(({ busy }) => !busy.some((taken) => taken.start < busyUntil && start < taken.end))
+      if (unit) found.push({ start, end, busyUntil, unitId: unit.id })
+    }
+  }
+  return found
 }
 
 type Identity = Pick<DoctorInput, 'name' | 'specialties' | 'qualification' | 'council' | 'registrationNumber'>

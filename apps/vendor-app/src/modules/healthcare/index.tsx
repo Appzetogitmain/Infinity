@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
-import { appointmentSchema, balanceSchema, ownedDoctorSchema, ownedPlaceSchema, specialtyNames } from '@shared/contracts/healthcare'
-import type { AppointmentDto, OwnedDoctorDto, OwnedPlaceDto } from '@shared/contracts/healthcare'
-import { CalendarDays, House, Menu, Stethoscope } from 'lucide-react-native'
+import { appointmentSchema, balanceSchema, featuresSchema, offerKindNames, ownedDoctorSchema, ownedOfferSchema, ownedPlaceSchema, specialtyNames } from '@shared/contracts/healthcare'
+import type { AppointmentDto, OwnedDoctorDto, OwnedOfferDto, OwnedPlaceDto } from '@shared/contracts/healthcare'
+import { CalendarDays, HeartPulse, House, Menu, Stethoscope } from 'lucide-react-native'
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import type { PartnerModuleProps } from '../../partners'
@@ -10,17 +10,20 @@ import { Box, Button, Card, Choices, Empty, Failed, Fill, Loading, Page, Row, Sk
 import { useLoad } from '../../useLoad'
 import { useRing } from '../../useRing'
 import { AppointmentCard, StepSheet, useSteps } from './Appointment'
+import { CallPage } from './Call'
 import { DoctorForm } from './DoctorForm'
 import { addDays, dateOf, rupees, showDay } from './model'
 import { skin, ToggleRow, useAct, useBack } from './parts'
+import { OfferForm } from './OfferForm'
 import { PlaceForm } from './PlaceForm'
 
 const appointmentList = z.array(appointmentSchema)
 const fetchPlaces = () => api('/healthcare/partner/places', z.array(ownedPlaceSchema))
 const fetchIncoming = () => api('/healthcare/partner/incoming', appointmentList)
 const fetchBalance = () => api('/healthcare/partner/balance', balanceSchema)
+const fetchFeatures = () => api('/healthcare/features', featuresSchema)
 const nothing = () => Promise.resolve<AppointmentDto[]>([])
-const tabs = [['home', 'Home', House], ['calendar', 'Calendar', CalendarDays], ['doctors', 'Doctors', Stethoscope], ['more', 'More', Menu]] as const
+const tabs = [['home', 'Home', House], ['calendar', 'Calendar', CalendarDays], ['doctors', 'Doctors', Stethoscope], ['services', 'Services', HeartPulse], ['more', 'More', Menu]] as const
 type Tab = (typeof tabs)[number][0]
 /** Long, short, long, and again. */
 const RING = [0, 800, 500, 800, 500]
@@ -78,13 +81,19 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   const [picked, setPicked] = useState(today)
   const [doctorForm, setDoctorForm] = useState<{ doctor?: OwnedDoctorDto }>()
   const closeDoctor = useCallback(() => setDoctorForm(undefined), [])
-  useBack(doctorForm ? closeDoctor : undefined)
+  const [offerForm, setOfferForm] = useState<{ offer?: OwnedOfferDto }>()
+  const closeOffer = useCallback(() => setOfferForm(undefined), [])
+  const [calling, setCalling] = useState<AppointmentDto>()
+  const leaveCall = useCallback(() => setCalling(undefined), [])
+  useBack(calling ? leaveCall : doctorForm ? closeDoctor : offerForm ? closeOffer : undefined)
+  const features = useLoad(fetchFeatures, 0, 'healthcare-features').data
   const { act, busy: saving } = useAct()
   const isApproved = place.status === 'approved'
   const base = `/healthcare/partner/places/${place.id}`
   const date = tab === 'calendar' ? picked : today
 
   const doctors = useLoad(useCallback(() => api(`${base}/doctors`, z.array(ownedDoctorSchema)), [base]), 60_000)
+  const offers = useLoad(useCallback(() => api(`${base}/offers`, z.array(ownedOfferSchema)), [base]), 60_000)
   const day = useLoad(useCallback(() => api(`${base}/appointments?date=${date}&limit=200`, appointmentList), [base, date]), 20_000)
   // For all clinics of the owner, so none is missed while another one is open.
   const incoming = useLoad(places.some(({ status }) => status === 'approved') ? fetchIncoming : nothing, 5000)
@@ -93,16 +102,21 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
   /** Requests whose sound was switched off. A new one rings again. */
   const [quiet, setQuiet] = useState<readonly string[]>([])
   const isRinging = asked.some(({ id }) => !quiet.includes(id))
-  useRing(isRinging, RING)
+  // Never over the voice of a patient.
+  useRing(isRinging && !calling, RING)
 
-  const refresh = () => Promise.all([reload(), doctors.reload(), day.reload(), incoming.reload(), balance.reload()])
+  const refresh = () => Promise.all([reload(), doctors.reload(), offers.reload(), day.reload(), incoming.reload(), balance.reload()])
   const steps = useSteps(refresh)
+  if (calling) return <CallPage one={calling} onLeave={() => { leaveCall(); void refresh() }} />
+  if (offerForm) {
+    return <OfferForm offer={offerForm.offer} onBack={closeOffer} onDone={async () => { await offers.reload(); closeOffer() }} placeId={place.id} />
+  }
   if (doctorForm) {
     return <DoctorForm doctor={doctorForm.doctor} onBack={closeDoctor} onDone={async () => { await doctors.reload(); closeDoctor() }} placeId={place.id} />
   }
 
   const update = (body: object) => void act(async () => { await api(base, ownedPlaceSchema, { body, method: 'PATCH' }); await reload() }, 'Saved.')
-  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} key={one.id} now={now} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
+  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={setCalling} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
   const live = ['confirmed', 'arrived']
   const shown = day.isLoading ? undefined : day.data?.filter(({ status }) => tab === 'calendar' || live.includes(status))
   return (
@@ -150,6 +164,27 @@ function Clinic({ place, places, reload, onChoose, onForm, children }: {
                   <Text size="caption" tone="muted">{rupees(doctor.feePaise)} · {doctor.minutes} min{doctor.isActive ? '' : ' · Switched off'}</Text>
                 </Fill>
                 <Tag label={approvalWords[doctor.status][0]} tone={approvalWords[doctor.status][1]} />
+              </Row>
+            </Box>
+          ))}
+        </>
+      )}
+
+      {tab === 'services' && (
+        <>
+          <Text tone="muted">Care at home, such as a nurse or physiotherapy, and health check-up packages.</Text>
+          <Button label="Add a service" onPress={() => setOfferForm({})} />
+          {!offers.data ? offers.error ? <Failed error={offers.error} onRetry={() => void offers.reload()} /> : <Loading />
+          : offers.data.length === 0 ? <Empty icon={HeartPulse}>Patients can book a service after an admin has checked it.</Empty>
+          : offers.data.map((offer) => (
+            <Box key={offer.id} onPress={() => setOfferForm({ offer })}>
+              <Row>
+                <Fill>
+                  <Strong>{offer.name}</Strong>
+                  <Text size="caption" tone="muted">{offerKindNames[offer.kind]}</Text>
+                  <Text size="caption" tone="muted">{rupees(offer.pricePaise)} · {offer.minutes} min{offer.isActive ? '' : ' · Switched off'}</Text>
+                </Fill>
+                <Tag label={approvalWords[offer.status][0]} tone={approvalWords[offer.status][1]} />
               </Row>
             </Box>
           ))}

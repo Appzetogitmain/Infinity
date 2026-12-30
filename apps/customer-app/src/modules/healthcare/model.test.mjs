@@ -27,3 +27,19 @@ test('builds the search', () => {
   assert.equal(m.searchQuery({ search: ' ', specialty: undefined, place: undefined }), '')
   assert.equal(m.searchQuery({ search: 'eye & ear', specialty: 'eye', place: { latitude: 1, longitude: 2 } }), '?latitude=1&longitude=2&specialty=eye&search=eye%20%26%20ear')
 })
+
+test('says when a call can be joined', () => {
+  const call = { from: '2026-12-28T04:20:00Z', until: '2026-12-28T05:15:00Z', isClinicIn: false }
+  const at = (iso) => m.callNote(call, Date.parse(iso), '2026-12-28')
+  assert.equal(m.callNote(null, 0, '2026-12-28'), null)
+  assert.deepEqual(at('2026-12-28T04:00:00Z'), { canJoin: false, note: 'You can join from Today, 9:50 am.' })
+  assert.equal(at('2026-12-28T04:20:00Z').canJoin, true)
+  assert.equal(at('2026-12-28T05:15:00Z'), null)
+})
+
+test('names a started visit by its kind, and shows how long one takes', () => {
+  assert.equal(m.describe('arrived'), 'You are at the clinic')
+  assert.equal(m.describe('arrived', 'home'), 'The visit has started')
+  assert.equal(m.describe('confirmed', 'video'), 'Confirmed')
+  assert.deepEqual([45, 60, 90].map(m.showMinutes), ['45 min', '1 h', '1 h 30 min'])
+})

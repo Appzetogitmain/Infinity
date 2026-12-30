@@ -41,6 +41,7 @@
 
 ## Log
 
+- 2026-12-29, rituRajsinghchouhan: Healthcare: 4 new tables and some columns in its own tables (`20270110090000_healthcare_online_home_checkup_records`), not run on any database. New package `agora-token`. New keys in `app_settings`: `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `HEALTHCARE_RECORDS_ENABLED`. New `shared/mobile-ui/CallRoom.tsx`, which needs `react-native-agora` in the app that uses it.
 - 2026-12-29, rituRajsinghchouhan: Healthcare: new `healthcare.prisma` with 5 tables, one relation line on `Order` (`health`) and the job `healthcare.sweep`. The migration `20270109090000_healthcare` only adds, and has not run on any database. Nothing in `src/core` changed. Needs the head's review.
 - 2026-12-29, shubhamjamliya: one captain wallet for every job, with a cash limit and a smallest withdrawal that an admin sets. Run the migration `20270107090000_captain_wallet` with the next deploy.
 - 2026-12-29, warehousing developer: 13 more tables in `warehousing.prisma`, with the migration `20270108090000_warehousing_release_2`. It only adds, and has not run on `infinity_dev`. Money for storage invoices goes to the partner with `postEntry` (`warehousing.invoice`). Needs the head's review.
@@ -60,5 +61,3 @@
 - 2026-12-28, rituRajsinghchouhan: `onlineDriversNear` takes every delivery job of the contract, so also `beauty`.
 - 2026-12-28, shubhamjamliya (approved by them; **needs the head's review**): admins can hide a module from customers (`GET`/`PATCH /admin/modules`, Owners only to change; public `GET /modules` lists what the apps show). It is saved as a `shown:<module>` row of `module_settings`, so no migration. The developer's switch still turns the module's API off; the admin's does not.
 - 2026-12-28, pet care developer: 45 new tables in `pet-care.prisma` for the rest of Pet Care, and their relation lines in `core.prisma`. The migrations `20270101090000_pet_packs` and `20270102090000_pet_care_rest` only add, and have not run on any database. No core code changed.
-- 2026-12-28, ratneshranve: 23 more Fitness tables in `fitness.prisma` (releases 2 and 3) and one more relation line on `Order`, `fitnessPackage`. Migrations `20261229090000_fitness_release_2` and `20261230090000_fitness_services` are applied to `infinity_dev` and not on `main` yet. Nothing in `src/core` changed.
-- 2026-12-28, ratneshranve: `pushNotice` in `core/notifications/push.ts` sends an ordinary notification to customers, for every module, and `PUT /accounts/push-device` now takes customers too. New migration `20261229090000_fitness_closures`: one table and five columns, only in Fitness tables. Applied to `infinity_dev` the same day.

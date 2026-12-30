@@ -8,9 +8,10 @@ import { api } from '../../api'
 import { Appear, Icon, Label } from '../../ui'
 import { BookingList, useTables } from './Booking'
 import { countOfSold, describeStatus, isCancelled, isLive, reorder, rupees, showDate, stepOf, stepsOf } from './model'
-import { box, Btn, Chip, Chips, f, Failed, Header, icons, Notice, Press, SectionTitle, SkeletonList, StatusPill, text, Tile, Words } from './parts'
+import { box, Btn, Chips, f, Failed, Header, icons, Press, SectionTitle, SkeletonList, text, Tile, useLook, Words } from './parts'
 import { OrderBill, OrderItems } from './OrderParts'
 import { Rate } from './Rate'
+import type { Shades } from './parts'
 import { useFood } from './store'
 import { Track } from './Track'
 import { tellPayment } from './tracking'
@@ -32,13 +33,13 @@ type Group = keyof typeof groups
 
 const tabs = ['Orders', 'Bookings'] as const
 
-/** What the customer ordered for home, and the tables they booked with their bills. */
-export function Orders({ title = 'Orders', onBack, onOrder }: { title?: string; onBack: () => void; onOrder?: () => void }) {
+/** What the customer ordered for home, and the tables they booked with their bills. Drawn in the look around it. */
+export function OrderLists() {
+  const { styles } = useLook(makeStyles)
   const tables = useTables(true)
   const [tab, setTab] = useState<(typeof tabs)[number]>('Orders')
   return (
     <>
-      <Header onBack={onBack} title={title} />
       <View style={styles.top}>
         <View accessibilityRole="tablist" style={styles.tabs}>
           {tabs.map((name) => (
@@ -48,13 +49,14 @@ export function Orders({ title = 'Orders', onBack, onOrder }: { title?: string; 
           ))}
         </View>
       </View>
-      {tab === 'Bookings' ? <BookingList tables={tables} /> : <FoodOrders onOrder={onOrder} />}
+      {tab === 'Bookings' ? <BookingList tables={tables} /> : <FoodOrders />}
     </>
   )
 }
 
-function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
+function FoodOrders() {
   const { open, tabSpace } = useFood()
+  const { Chip, f, Failed, Notice, StatusPill, styles, Tile } = useLook(makeStyles)
   const { bottom } = useSafeAreaInsets()
   const { data: first, error, reload } = useLoad(fetchFirst, 30_000, 'food:orders')
   const [older, setOlder] = useState<FoodOrderDto[]>([])
@@ -102,7 +104,7 @@ function FoodOrders({ onOrder }: { onOrder: (() => void) | undefined }) {
             orders.length ? (
               <Notice icon={icons.receipt} title={`No ${group.toLowerCase()} orders`} />
             ) : (
-              <Notice action={onOrder && { label: 'Order now', onPress: onOrder }} icon={icons.receipt} title="No food orders yet" />
+              <Notice icon={icons.receipt} title="No food orders yet" />
             )
           ) : error ? (
             <Failed error={error} onRetry={() => void reload()} />
@@ -296,7 +298,7 @@ function Finished({ order, error, onChanged }: { order: FoodOrderDto; error: str
   )
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (f: Shades) => StyleSheet.create({
   more: { alignItems: 'center', paddingVertical: 8 },
   top: { gap: 10, paddingBottom: 10, paddingHorizontal: 16 },
   tabs: { backgroundColor: f.chip, borderColor: f.line, borderRadius: 24, borderWidth: 1, flexDirection: 'row', height: 46, padding: 4 },
@@ -349,5 +351,5 @@ const styles = StyleSheet.create({
   },
   heroTitle: { color: f.white, fontSize: 21, fontWeight: '700', lineHeight: 27, marginTop: 10 },
   heroText: { color: '#FFFFFFE6', fontSize: 13, marginTop: 2 },
-
 })
+const styles = makeStyles(f)

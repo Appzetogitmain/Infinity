@@ -3,6 +3,7 @@ import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { weekdays } from '@contracts/booking'
 import { ambulanceSchema, appointmentSchema, callSchema, chatSchema, doctorSchema, healthcareHomePageSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
+import { adminHealthWithdrawalSchema, healthPaymentSchema, healthReportSchema, ownerMoneySchema, settlementSchema } from '@contracts/healthcare/admin'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -132,6 +133,24 @@ describe('Healthcare appointments', () => {
     const [a, b] = [await book(customer.auth, first!, {}, key).expect(201), await book(customer.auth, first!, {}, key).expect(201)]
     expect(b.body.data.id).toBe(a.body.data.id)
     await call('post', `/healthcare/appointments/${a.body.data.id}/cancel`, customer.auth, {}).expect(200)
+  })
+
+  it('shows the owner every request, and later bookings that were confirmed by themselves', async () => {
+    const before = new Date(Date.now() - 60_000).toISOString()
+    const incoming = async (query = '', auth = owner.auth) => (await call('get', `/healthcare/partner/incoming${query}`, auth).expect(200)).body.data.map(({ id }: { id: string }) => id)
+    const [first] = await freeTimes()
+    const id = (await book(customer.auth, first!).expect(201)).body.data.id as string
+    expect(await incoming()).toContain(id)
+    expect(await incoming('', (await login('partner')).auth)).toEqual([])
+    await step(id, { to: 'confirmed' }).expect(200)
+    // The owner answered it, so it is not new.
+    expect(await incoming(`?since=${before}`)).not.toContain(id)
+    await db.healthPlace.update({ where: { id: placeId }, data: { autoConfirm: true } })
+    expect(await incoming(`?since=${before}`)).toContain(id)
+    expect(await incoming(`?since=${new Date(Date.now() + 60_000).toISOString()}`)).not.toContain(id)
+    expect(await incoming()).not.toContain(id)
+    await db.healthPlace.update({ where: { id: placeId }, data: { autoConfirm: false } })
+    await step(id, { reason: 'Test is over', to: 'cancelled' }).expect(200)
   })
 
   it('goes from the request to a review, and the clinic owes nothing without a commission', async () => {
@@ -387,5 +406,56 @@ describe('Medical records', () => {
     expect(ownRecordSchema.array().parse((await call('get', '/healthcare/records', patient.auth).expect(200)).body.data)[0]!.shares).toEqual([])
     await call('delete', `/healthcare/records/${id}`, patient.auth).expect(200)
     await call('get', link).expect(404)
+  })
+})
+
+describe('Healthcare money for the admin', () => {
+  it('takes a coupon off a booking once for each customer', async () => {
+    const code = `H${randomInt(1e8)}`
+    const coupon = { code, usedFor: 'doctor', discountType: 'percent', percentBps: 2_000, perUserLimit: 1 }
+    await call('post', '/healthcare/admin/coupons', owner.auth, coupon).expect(401)
+    await call('post', '/healthcare/admin/coupons', admin, coupon).expect(201)
+    const buyer = await login('customer')
+    const [first] = await freeTimes()
+    await book(buyer.auth, first!, { couponCode: code }).expect(409)
+    const more = { couponCode: code, expectedFeePaise: FEE * 0.8 }
+    const booked = appointmentSchema.parse((await book(buyer.auth, first!, more).expect(201)).body.data)
+    expect(booked).toMatchObject({ feePaise: FEE * 0.8, couponPaise: FEE * 0.2 })
+    await book(buyer.auth, (await freeTimes())[0]!, more).expect(409)
+    await call('post', `/healthcare/appointments/${booked.id}/cancel`, buyer.auth, {}).expect(200)
+  })
+
+  it('holds the money of a payout request until an admin answers', async () => {
+    await postEntry(db, { accountId: owner.id, amountPaise: 100_000, kind: 'healthcare.appointment', reference: `test:${randomUUID()}` })
+    const before = await balanceOf(owner.id)
+    const path = '/healthcare/partner/withdrawals'
+    const body = { amountPaise: 60_000, payTo: { type: 'upi', upiId: 'clinic@upi' } }
+    const twice = await Promise.all([call('post', path, owner.auth, body), call('post', path, owner.auth, body)])
+    expect(twice.map(({ status }) => status).sort()).toEqual([201, 409])
+    expect(await balanceOf(owner.id)).toBe(before - 60_000)
+    const listed = adminHealthWithdrawalSchema.array().parse((await call('get', '/healthcare/admin/withdrawals?status=requested', admin).expect(200)).body.data)
+    const first = ownerMoneySchema.parse((await call('get', path, owner.auth).expect(200)).body.data).requests[0]!
+    expect(listed.find(({ id }) => id === first.id)?.payTo).toEqual(body.payTo)
+    const answer = (id: string, sent: object) => call('post', `/healthcare/admin/withdrawals/${id}/answer`, admin, sent)
+    await answer(first.id, { to: 'paid', reference: 'UTR1' }).expect(409)
+    await answer(first.id, { to: 'rejected', reason: 'Wrong UPI' }).expect(200)
+    expect(await balanceOf(owner.id)).toBe(before)
+    const second = ownerMoneySchema.parse((await call('post', path, owner.auth, body).expect(201)).body.data).requests[0]!
+    await answer(second.id, { to: 'approved' }).expect(200)
+    await answer(second.id, { to: 'paid', reference: 'UTR2' }).expect(200)
+    const rows = settlementSchema.array().parse((await call('get', '/healthcare/admin/settlements', admin).expect(200)).body.data)
+    expect(rows.find(({ ownerId }) => ownerId === owner.id)).toMatchObject({ paidPaise: 60_000, balancePaise: before - 60_000 })
+  })
+
+  it('gives reports and payments to admins only, and records who looked', async () => {
+    const today = dateOf(new Date())
+    const path = `/healthcare/admin/report?from=${today}&to=${today}`
+    await call('get', path, owner.auth).expect(401)
+    healthReportSchema.parse((await call('get', path, admin).expect(200)).body.data)
+    for (const view of ['all', 'online', 'clinic', 'refunded']) {
+      healthPaymentSchema.array().parse((await call('get', `/healthcare/admin/payments?view=${view}`, admin).expect(200)).body.data)
+    }
+    expect(await db.auditLog.count({ where: { action: 'healthcare.payments.read', actorId: adminId } })).toBe(4)
+    await call('get', '/healthcare/admin/reviews', admin).expect(200)
   })
 })

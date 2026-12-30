@@ -21,28 +21,30 @@ export const mapLink = ({ location }: Pick<Shop, 'location'>) => `https://www.go
 export const showWay = (shop: Shop) =>
   void Linking.openURL(mapLink(shop)).catch(() => Alert.alert('Could not open the map', shop.addressLine))
 
-/** The page of the bar at the bottom for eating out: the tables this customer booked, then every restaurant that takes bookings. */
-export function Dining({ isInFront }: { isInFront: boolean }) {
-  const { address, back, cart, open, tabSpace } = useFood()
-  const { bottom } = useSafeAreaInsets()
-  const [query, setQuery] = useState('')
-  const [refreshing, setRefreshing] = useState(false)
-  const { latitude, longitude } = address?.location ?? {}
+/** Every restaurant that takes bookings, the nearest first. */
+export function usePlaces(isInFront: boolean) {
+  const { latitude, longitude } = useFood().address?.location ?? {}
   const load = useCallback(
     () => api(`/food/dining${latitude === undefined ? '' : `?latitude=${latitude}&longitude=${longitude}`}`, placesSchema),
     [latitude, longitude]
   )
-  const { data, error, isLoading, reload } = useLoad(load, isInFront ? 30_000 : 0, `food:dining:${latitude},${longitude}`)
+  const places = useLoad(load, isInFront ? 30_000 : 0, `food:dining:${latitude},${longitude}`)
+  useAdminChanges(isInFront, places.reload)
+  return places
+}
+
+/** The page of the bar at the bottom for eating out: the tables this customer booked, then every restaurant that takes bookings. */
+export function Dining({ isInFront }: { isInFront: boolean }) {
+  const { back, cart, open, tabSpace } = useFood()
+  const { bottom } = useSafeAreaInsets()
+  const [refreshing, setRefreshing] = useState(false)
+  const { data, error, isLoading, reload } = usePlaces(isInFront)
   const tables = useTables(isInFront)
-  useAdminChanges(isInFront, reload)
   const refresh = async () => {
     setRefreshing(true)
     await Promise.all([reload(), tables.reload()])
     setRefreshing(false)
   }
-
-  const wanted = query.trim().toLowerCase()
-  const places = (data ?? []).filter(({ restaurant: { name, area, cuisines } }) => [name, area, ...cuisines].join(' ').toLowerCase().includes(wanted))
 
   return (
     <>
@@ -53,8 +55,6 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
             <SkeletonList heights={[230, 230]} />
           ) : error && !data ? (
             <Failed error={error} onRetry={() => void reload()} />
-          ) : wanted ? (
-            <Notice action={{ label: 'Clear search', onPress: () => setQuery('') }} body="Try another name, area or food." icon={icons.search} title="No restaurants found" />
           ) : (
             <Notice body="Please check again soon." icon={icons.store} title="No restaurants take table bookings yet" />
           )
@@ -65,14 +65,16 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
               <BookingCard booking={booking} key={booking.id} onOpen={() => open({ name: 'booking', id: booking.id })} />
             ))}
             <Words>Eat out today. Find a place, see its photos and pick a table.</Words>
-            <SearchBox editable={isInFront} label="Search a restaurant or an area" onChange={setQuery} value={query} />
+            <Press accessibilityLabel="Search for restaurant" onPress={() => open({ name: 'diningSearch' })}>
+              <View pointerEvents="none">
+                <SearchBox editable={false} label="Search for restaurant" onChange={() => {}} value="" />
+              </View>
+            </Press>
           </View>
         }
         contentContainerStyle={[styles.content, { paddingBottom: bottom + tabSpace + (cart ? 110 : 24) }]}
-        data={places}
+        data={data ?? []}
         keyExtractor={({ restaurant }) => restaurant.id}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl colors={[f.red]} onRefresh={() => void refresh()} refreshing={refreshing} tintColor={f.red} />}
         renderItem={({ item }) => <Place onOpen={() => open({ name: 'table', id: item.restaurant.id })} place={item} />}
         showsVerticalScrollIndicator={false}
@@ -82,7 +84,7 @@ export function Dining({ isInFront }: { isInFront: boolean }) {
   )
 }
 
-/** One restaurant on a card: a wide photo with its rating, what it is and where, and the two things to do. */
+/** One restaurant on a card: a wide photo with its rating, what it is and where, and the button to book. The way there is on its own page. */
 function Place({ place: { restaurant: shop, dining }, onOpen }: { place: DiningPlaceDto; onOpen: () => void }) {
   const where = [shop.addressLine, shop.area, shop.city].filter(Boolean).join(', ')
   return (
@@ -109,15 +111,10 @@ function Place({ place: { restaurant: shop, dining }, onOpen }: { place: DiningP
           </View>
         </View>
       </Press>
-      <View style={styles.buttons}>
-        <Press accessibilityLabel={`Book a table at ${shop.name}`} onPress={onOpen} style={[styles.button, styles.fill]}>
-          <Icon size={15} source={icons.utensils} tint={f.white} />
-          <Label style={styles.buttonText}>Book table</Label>
-        </Press>
-        <Press accessibilityLabel={`Directions to ${shop.name}`} onPress={() => showWay(shop)} style={[styles.button, styles.way]}>
-          <Icon size={18} source={icons.locate} tint={f.red} />
-        </Press>
-      </View>
+      <Press accessibilityLabel={`Book a table at ${shop.name}`} onPress={onOpen} style={styles.button}>
+        <Icon size={15} source={icons.utensils} tint={f.white} />
+        <Label style={styles.buttonText}>Book table</Label>
+      </Press>
     </View>
   )
 }
@@ -146,7 +143,6 @@ const styles = StyleSheet.create({
   line: { color: f.sub, fontSize: 12.5, lineHeight: 18 },
   where: { alignItems: 'center', flexDirection: 'row', gap: 5, marginTop: 4 },
   km: { color: f.text, fontSize: 12.5, fontWeight: '600' },
-  buttons: { flexDirection: 'row', gap: 10, paddingBottom: 14, paddingHorizontal: 14 },
   button: {
     alignItems: 'center',
     backgroundColor: f.red,
@@ -155,7 +151,8 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 46,
     justifyContent: 'center',
+    marginBottom: 14,
+    marginHorizontal: 14,
   },
-  way: { backgroundColor: f.tint, width: 46 },
   buttonText: { color: f.white, fontSize: 14, fontWeight: '700' },
 })

@@ -24,6 +24,10 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 - Courses (F14): seats, dates, and full price back until the days the salon sets
 - Packages, products and courses are orders of their own (`sale.flow.ts`), next to the visits (`beauty.flow.ts`)
 
+- Coupons (`coupons.service.ts`): made by an admin, for visits and products, not for packages and courses. The platform pays: the order total is after the coupon, the salon gets its share plus the coupon, and commission is on the full price
+- Withdrawals (`withdrawals.service.ts`): the owner asks, an admin approves, pays outside the app and writes the reference. The money leaves the balance when asked and comes back when rejected or cancelled. One open request per owner. The bank details are encrypted, and looks at them are in the audit log
+- Admin: reports, payments, settlements, withdrawal requests, coupons, product deliveries (ask captains again), reviews. Type check, lint and unit tests pass; the report queries ran on `infinity_dev`, and the pages were opened in a browser with stand-in answers. Not tried on a phone
+
 ## Next
 
 - **Deploy the backend before the next build of the Vendor app**: the app needs `GET /beauty/partner/incoming` and `/incoming/orders`, without them nothing rings
@@ -37,7 +41,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 - The clinic licence is still a link: an uploaded photo is public, and a licence should be private
 - Uploaded photos are files of the server that got them, while the database is shared: a photo uploaded through a local backend does not show on the live site. `npm run files:pull` brings photos to a PC
 - Try the photo picker on a real phone. It needs a new build of the Vendor app (`react-native-image-picker`)
-- A Withdraw page for salon owners: they only see their balance
+- `20270113090000_beauty_admin_money` is applied to `infinity_dev` (2026-12-30). Deploy the backend before the next build of the apps
 
 ## Blocked
 
@@ -48,6 +52,8 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-30, for shubhamjamliya: the money side of the admin panel: reports, payments and refunds, salon settlements, withdrawal requests, coupons, product deliveries and reviews. Withdraw page in the Vendor app and coupons in the Customer app. Migration `20270113090000_beauty_admin_money`, applied to `infinity_dev`. Run `npx prisma generate`.
+- 2026-12-30, for shubhamjamliya: more space over the header in the Customer and Vendor apps (`headerTop`).
 - 2026-12-29, shubhamjamliya: a product delivery now books the captain's pay and cash into the captain wallet.
 - 2026-12-29, for shubhamjamliya: the home page of the salon in the Vendor app ends with "All bookings and orders" (`Everything.tsx`): All, Bookings, Products, and Others (packages and courses, only when there are any), the newest first. It holds the last 200 bookings and the last 200 orders, 20 at a time. A tap opens the visit, or the one order. No change to the API. Seen in the browser with the local API, not on a phone.
 - 2026-12-29, for shubhamjamliya: a new product order rings in the Vendor app too, with a popup to accept or reject it (`OrderPopup.tsx`; the frame shared with bookings is `AlertPopup.tsx`). New route `GET /beauty/partner/incoming/orders`, no migration. It is pushed to a closed app (`tellSalonOfOrder`); that card only opens the app. **"Accept" is kept on that phone only**: the order stays `placed` until "Packed and ready", so another phone of the owner still rings. Packages and courses do not ring. Tried in the browser with the local API: ring, reject and accept; not on a phone, and no push was sent.
@@ -66,5 +72,3 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 - 2026-12-28, rituRajsinghchouhan: salon owners upload photos of the salon, services, staff, packages, products and courses (`POST /beauty/partner/photos`, `photos.ts`). The Customer app shows them all. The demo salons have photos (links to Unsplash).
 - 2026-12-28, rituRajsinghchouhan: added `src/scripts/seed-beauty.ts` and ran it on `infinity_dev`: three demo salons in Indore, owned by the vendor test phone. Fixed the shop routes, which had no contracts under `npm run dev` (`export *`).
 - 2026-12-28, rituRajsinghchouhan: added release 2: bridal, home visits, packages, memberships, products, laser and courses. New migration `20261229100000_beauty_release_2` (new tables and columns, `chair_id` of a visit may be empty), not applied. Run `npx prisma generate` after pulling.
-- 2026-12-28, rituRajsinghchouhan: added makeup, spa and hair treatment, rooms next to chairs, and women's and men's services. New migration `20261228100000_beauty_rooms` (one column), not applied. Run `npx prisma generate` after pulling.
-- 2026-12-26, rituRajsinghchouhan: wrote the first release: API, Customer app, Vendor app and admin pages. The migration is not applied, so the apps get errors from the server until it is.

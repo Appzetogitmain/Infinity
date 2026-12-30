@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BackHandler, Image, StyleSheet, View } from 'react-native'
+import { BackHandler, Image, StyleSheet, Text as NativeText, View } from 'react-native'
 import { ApiRequestError } from '@shared/contracts/http'
 import { ImagePlus } from 'lucide-react-native'
 import type { z } from 'zod'
@@ -14,9 +14,19 @@ import type { HoursForm, Slot } from './model'
 export const accent = '#1660E8'
 const soft = '#E8F0FF'
 export const skin = makeSkin({
+  headerTop: 18,
   bar: { back: '#FFFFFF', off: '#4B5A73', on: accent, pill: soft, style: { borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: '0px -4px 14px rgba(13, 27, 54, 0.08)' } },
   colors: { accent, bg: '#F5F8FE', border: '#DCE6F7', deep: '#0B47B8', line: '#B5CFFF', primary: accent, soft, text: '#0D1B36' },
 })
+
+export const { colors } = skin
+
+/** The first letters of a patient. */
+export const Avatar = ({ name, size }: { name: string; size: number }) => (
+  <View style={[styles.avatar, { borderRadius: size / 2, height: size, width: size }]}>
+    <NativeText style={[styles.avatarText, { fontSize: size * 0.36 }]}>{name.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join('')}</NativeText>
+  </View>
+)
 
 /** The back button of the phone. */
 export function useBack(onBack: (() => void) | undefined) {
@@ -107,7 +117,7 @@ export function HoursEditor({ form, onChange, errors }: { form: HoursForm; onCha
 }
 
 /** Photos that everyone can see. Never for a certificate. */
-export function Photos({ label, list, max, onChange }: { label: string; list: string[]; max: number; onChange: (list: string[]) => void }) {
+export function Photos({ label, list, max, onChange, isWide = false }: { isWide?: boolean; label: string; list: string[]; max: number; onChange: (list: string[]) => void }) {
   const { act, busy } = useAct()
   const [picked, setPicked] = useState(list)
   const change = (next: string[]) => {
@@ -127,7 +137,7 @@ export function Photos({ label, list, max, onChange }: { label: string; list: st
       <View style={styles.photos}>
         {picked.map((path, i) => (
           <View key={path} style={styles.photoBox}>
-            <Image accessibilityLabel={`Photo ${i + 1}`} source={{ uri: photoUrl(path) }} style={styles.photo} />
+            <Image accessibilityLabel={`Photo ${i + 1}`} source={{ uri: photoUrl(path) }} style={isWide ? styles.wide : styles.photo} />
             <Link danger label="Remove" onPress={() => change(picked.filter((one) => one !== path))} />
           </View>
         ))}
@@ -138,8 +148,11 @@ export function Photos({ label, list, max, onChange }: { label: string; list: st
 }
 
 const styles = StyleSheet.create({
+  avatar: { alignItems: 'center', backgroundColor: colors.soft, justifyContent: 'center' },
+  avatarText: { color: colors.primary, fontWeight: '800' },
   day: { gap: 8 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   photoBox: { alignItems: 'center', gap: 6 },
   photo: { borderRadius: 14, height: 84, width: 84 },
+  wide: { borderRadius: 14, height: 104, width: 208 },
 })

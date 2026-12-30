@@ -2,6 +2,8 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/beauty'
+import * as a from '@contracts/beauty/admin'
+import * as cp from '@contracts/beauty/coupons'
 import * as d from '@contracts/beauty/delivery'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
@@ -9,15 +11,18 @@ import { uploadSingle } from '@/middleware/upload'
 import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
 import * as booking from './booking.service'
+import * as coupons from './coupons.service'
 import * as delivery from './delivery.service'
 import { savePhoto } from './photos'
 import { tellSalon } from './push'
+import * as reports from './reports.service'
 import * as sales from './sales.service'
 import * as salons from './salons.service'
 import { activeBanners, getBanners, getSettings, saveBanners, saveSettings } from './settings.service'
 import * as shops from './shop.service'
 import * as visits from './visits.service'
 import { adminScope, customerScope, getVisit, incomingVisits, listVisits, ownerScope } from './visits.view'
+import * as withdrawals from './withdrawals.service'
 
 /** Sends what the function returns. */
 const send =
@@ -52,7 +57,15 @@ const customerRoutes = Router()
   .get('/salons/:id/shop', send((req) => shops.publicShop(id(req))))
   .get('/salons/:id/reviews', send((req) => salons.reviews(id(req))))
   .post('/slots/search', send((req) => booking.searchSlots(parse(c.slotSearchSchema, req.body))))
-  .use(['/appointments', '/repairs', '/favorites', '/sales'], requireAccount('customer'))
+  .use(['/appointments', '/repairs', '/favorites', '/sales', '/coupons'], requireAccount('customer'))
+  .get(
+    '/coupons',
+    send((req) => {
+      const { salonId, usedFor } = parse(cp.listBeautyOffersSchema, req.query)
+      return coupons.listOffers(salonId, usedFor)
+    })
+  )
+  .post('/coupons/check', send((req, res) => coupons.checkCoupon(me(res), parse(cp.checkCouponSchema, req.body))))
   .get('/favorites', send((_req, res) => salons.favorites(me(res))))
   .put('/favorites/:id', send((req, res) => salons.saveFavorite(me(res), id(req))))
   .delete('/favorites/:id', send((req, res) => salons.removeFavorite(me(res), id(req))))
@@ -181,6 +194,9 @@ const salonRoutes = Router({ mergeParams: true })
 const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/balance', send((_req, res) => visits.ownerBalance(me(res))))
+  .get('/withdrawals', send((_req, res) => withdrawals.ownerMoney(me(res))))
+  .post('/withdrawals', send((req, res) => withdrawals.askWithdrawal(me(res), parse(a.askWithdrawalSchema, req.body)), 201))
+  .post('/withdrawals/:id/cancel', send((req, res) => withdrawals.cancelWithdrawal(me(res), id(req))))
   // Asked every few seconds by the open app, for all salons of the owner at once.
   .get('/incoming', send((req, res) => incomingVisits(me(res), since(req))))
   .get('/incoming/orders', send((req, res) => sales.incomingOrders(me(res), since(req))))
@@ -229,6 +245,19 @@ const adminRoutes = Router()
   )
   .get('/sales', send((req) => sales.listSales(sales.anySale, parse(c.listSalesSchema, req.query))))
   .post('/sales/:id/cancel', send((req, res) => sales.cancelSaleAsAdmin(staff(res), id(req), parse(c.endSaleSchema, req.body).reason)))
+  .get('/report', send((req) => reports.report(parse(a.reportRangeSchema, req.query))))
+  .get('/payments', send((req) => reports.payments(parse(a.listPaymentsSchema, req.query).view)))
+  .get('/settlements', send(() => withdrawals.settlements()))
+  .get('/withdrawals', send((req, res) => withdrawals.listWithdrawals(staff(res), parse(a.listBeautyWithdrawalsSchema, req.query).status)))
+  .post('/withdrawals/:id/answer', send((req, res) => withdrawals.answerWithdrawal(staff(res), id(req), parse(a.answerWithdrawalSchema, req.body))))
+  .get('/reviews', send(() => reports.listReviews()))
+  .delete('/reviews/:id', send((req, res) => reports.removeReview(staff(res), id(req))))
+  .get('/deliveries', send(() => reports.deliveries()))
+  .post('/deliveries/:id/ask-captains', send((req, res) => reports.askCaptains(staff(res), id(req))))
+  .get('/coupons', send(() => coupons.listCoupons()))
+  .post('/coupons', send((req, res) => coupons.saveCoupon(null, staff(res), parse(cp.beautyCouponInputSchema, req.body)), 201))
+  .put('/coupons/:id', send((req, res) => coupons.saveCoupon(id(req), staff(res), parse(cp.beautyCouponInputSchema, req.body))))
+  .delete('/coupons/:id', send((req, res) => coupons.removeCoupon(id(req), staff(res))))
   .get('/visits', send((req) => listVisits(adminScope, parse(c.listVisitsSchema, req.query))))
   .get('/visits/:id', send((req) => getVisit(adminScope, id(req))))
   .post(

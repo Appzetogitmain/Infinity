@@ -39,6 +39,7 @@ export const skin = makeSkin({
     style: { borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: '0px -4px 14px rgba(18, 21, 43, 0.08)' },
   },
   colors,
+  headerTop: 18,
   heading: serif,
   title: { fontSize: 24 },
 })

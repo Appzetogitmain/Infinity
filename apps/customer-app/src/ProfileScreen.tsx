@@ -135,7 +135,6 @@ export function ProfileScreen({
                     icon={require('./images/coupon.png')}
                     label="Coupons & offers"
                     onPress={(event) => open('offers', event)}
-                    value="View all"
                   />
                 </View>
                 <Group onOpen={open} rows={activity} title="Your activity" />
@@ -220,7 +219,7 @@ export function ProfileScreen({
       {page?.name === 'offers' && (
         <OffersScreen from={page.from} onClose={closePage} onModule={onModule} />
       )}
-      {page?.name === 'orders' && <FoodOrdersPage onClose={closePage} onLocation={setPlacing} user={user} />}
+      {page?.name === 'orders' && <FoodOrdersPage from={page.from} onClose={closePage} onLocation={setPlacing} user={user} />}
       {placing && <LocationScreen from={placing} onClose={() => setPlacing(undefined)} onSave={onSave} user={user} />}
       {page?.name === 'wallet' && <WalletScreen from={page.from} onClose={closePage} />}
       {page?.name === 'about' && <AboutScreen from={page.from} onClose={closePage} />}
@@ -260,7 +259,7 @@ function Tile({
 }: {
   icon: number
   label: string
-  value: string
+  value?: string
   onPress: (event: GestureResponderEvent) => void
 }) {
   return (
@@ -274,7 +273,7 @@ function Tile({
       </View>
       <View style={styles.fill}>
         <Label numberOfLines={2} style={styles.tileLabel}>{label}</Label>
-        <Label style={styles.tileValue}>{value}</Label>
+        {value !== undefined && <Label style={styles.tileValue}>{value}</Label>}
       </View>
     </Pressable>
   )

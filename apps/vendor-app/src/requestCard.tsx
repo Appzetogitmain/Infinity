@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Alert, AppState, NativeModules, PermissionsAndroid, Platform, StyleSheet, Text, View } from 'react-native'
+import { useEffect } from 'react'
+import { Alert, AppState, NativeModules, PermissionsAndroid, Platform } from 'react-native'
 import { z } from 'zod'
 import { api } from './api'
-import { colors, fs, shadow } from './theme'
-import { Button } from './ui'
+import { readSaved, storage } from './storage'
 import { messageOf } from './useLoad'
 
 // Android: RequestCardPackage.kt. There is none in the browser preview or on iOS.
@@ -16,7 +15,6 @@ const card = NativeModules.RequestCard as
       consume: () => Promise<string | null>
       /** Missing in a build from before the card had "Reject". */
       consumeReject?: () => Promise<string | null>
-      showTest: () => void
     }
   | undefined
 
@@ -43,53 +41,47 @@ export const takeReject = async () => (await card?.consumeReject?.()) ?? undefin
 /** A phone that is logged out stops ringing. */
 export const forgetRequestCard = () => card?.setSignedIn(false)
 
-/**
- * Draw it while someone is logged in. It registers the phone for new orders, acts on "Accept" of the
- * card, and asks once for "Display over other apps".
- */
-export function RequestCardPrompt() {
-  const [step, setStep] = useState<'unknown' | 'allow' | 'test' | 'closed'>('unknown')
+/** Once on this phone, as a partner who says no should not be asked at every start. Logging out clears it. */
+const ASKED = 'askedOverlay'
 
+/**
+ * Android has no popup of its own for "Display over other apps", only a page in the settings.
+ * So its standard dialog asks, and "Allow" opens that page.
+ */
+async function askOverlay() {
+  if (!card || (await card.canDrawOverlays()) || (await readSaved<boolean>(ASKED))) return
+  await storage.setItem(ASKED, 'true')
+  Alert.alert('Show new orders over other apps?', 'You can then accept an order while you use another app. Turn on Infinity Vendor on the next page.', [
+    { style: 'cancel', text: "Don't allow" },
+    { onPress: () => card.openOverlaySettings(), text: 'Allow' },
+  ])
+}
+
+/**
+ * While someone is logged in: registers the phone for new orders and acts on "Accept" of the card.
+ * The permissions are asked when a business is open, not during the sign-up: only then can orders come.
+ */
+export function useRequestCard(isLoggedIn: boolean, isBusinessOpen: boolean) {
   useEffect(() => {
-    if (!card) return
+    if (!card || !isLoggedIn) return
     card.setSignedIn(true)
-    const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
-    if (permission && Number(Platform.Version) >= 33) void PermissionsAndroid.request(permission)
     const check = () => {
       register().catch(() => undefined) // no push until the next time the app is opened
       acceptFromCard().catch((e: unknown) => Alert.alert('Could not accept', messageOf(e)))
-      void card.canDrawOverlays().then((isAllowed) =>
-        setStep((now) => {
-          if (now === 'closed') return now
-          if (!isAllowed) return 'allow'
-          return now === 'unknown' ? 'closed' : 'test' // just allowed: offer to try it
-        })
-      )
     }
     check()
     const change = AppState.addEventListener('change', (state) => state === 'active' && check())
     return () => change.remove()
-  }, [])
+  }, [isLoggedIn])
 
-  if (!card || (step !== 'allow' && step !== 'test')) return null
-  const isAllow = step === 'allow'
-
-  return (
-    <View accessibilityRole="alert" style={styles.box}>
-      <Text style={styles.title}>{isAllow ? 'Show new orders over other apps' : 'Allowed'}</Text>
-      <Text style={styles.text}>
-        {isAllow
-          ? 'A card with Accept then comes up while you use another app. Turn on "Display over other apps" for Infinity Vendor.'
-          : 'See how a new order will look.'}
-      </Text>
-      <Button label={isAllow ? 'Allow' : 'Show a test card'} onPress={() => (isAllow ? card.openOverlaySettings() : card.showTest())} />
-      <Button label={isAllow ? 'Later' : 'Close'} onPress={() => setStep('closed')} tone="soft" />
-    </View>
-  )
+  useEffect(() => {
+    if (!card || !isLoggedIn || !isBusinessOpen) return
+    const ask = async () => {
+      const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+      // Android's own popup. Before Android 13 notifications need no permission.
+      if (permission && Number(Platform.Version) >= 33) await PermissionsAndroid.request(permission)
+      await askOverlay()
+    }
+    ask().catch(() => undefined) // asked again the next time a business is opened
+  }, [isLoggedIn, isBusinessOpen])
 }
-
-const styles = StyleSheet.create({
-  box: { ...shadow, backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, borderWidth: 1, bottom: 96, gap: 8, left: 12, padding: 16, position: 'absolute', right: 12 },
-  title: { color: colors.text, fontSize: fs.section, fontWeight: '700' },
-  text: { color: colors.textSecondary, fontSize: fs.body, lineHeight: 19 },
-})

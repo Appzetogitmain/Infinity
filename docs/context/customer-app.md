@@ -7,7 +7,8 @@
 - Splash with sound
 - Login by phone code, connected to the backend
 - Coupons & offers in the profile (`src/OffersScreen.tsx`): the Food coupons that work at every restaurant and the Mobility promo codes, from the server. A coupon of one restaurant shows only in its cart. Fitness has no list of codes for customers and a Grocery order takes no code yet, so theirs are not there: add them to `sources`
-- Home, profile and offline screens, and pages for services, history, wallet, notifications, about, terms and privacy
+- Home, profile and offline screens, and pages for services, wallet, notifications, about, terms and privacy
+- "Orders & bookings" (`FoodOrdersPage` of Food) opens from the History tab of the home page and from the profile. It has only Food and Dining
 - The street the phone is in is found at each start and shown on the home page. Food and Grocery deliver there until the customer picks another address. Mobility finds its pickup itself. The customer can also pick a place on a map or by search and save addresses (`src/LocationScreen.tsx`, `src/AddAddressScreen.tsx`)
 - Place search and addresses come from Google through our server, and from the phone when the server has no answer (`src/PlaceSearch.tsx`). The new address of Beauty and Pet Care (`src/kit/Addresses.tsx`) can be searched, and fills in street, city and pincode. Tried in the browser preview, not on a phone yet
 - Edit profile with a photo from the camera or gallery, email, date of birth and gender
@@ -35,13 +36,16 @@
 ## Blocked
 
 - Photo, email, birth date, gender, addresses, theme and language are only on the phone, and logging out deletes them, until the backend stores them
-- Bookings and notifications show no real data until their backend exists
+- "Orders & bookings" shows only Food and Dining until the other modules add theirs. Notifications show no real data until their backend exists
 - One wallet (`GET /wallet`) pays in every module. Adding money uses Razorpay and has not been tried with real keys.
 - Login on the live server needs SMS keys. Test phones from the developer panel can log in without them after the next deployment ([core](core.md))
 - The free map pictures are only for testing and light use. A busy app needs a paid provider ([decision 0005](../decisions/0005-maps-and-places.md)).
 
 ## Log
 
+- 2026-12-30, ajaypanchal761: the History tab of the home page shows "Orders & bookings", as in the profile, with the tab bar below it. Its lists follow the theme of the app (`appLook()` and `Look` in `modules/food/parts.tsx`); an open order keeps the red of Food and covers the bar. `src/HistoryScreen.tsx` is gone. "Coupons & offers" in the profile no longer says "View all".
+- 2026-12-30, for shubhamjamliya: `makeLook` takes `headerTop`, the space over the title of a page. Beauty and Healthcare use 18, the others keep 8.
+- 2026-12-30, for shubhamjamliya: Healthcare has the `TabBar` of the kit at the bottom of its main pages, uses the letters of Figtree like Grocery, and takes `onLocation` and `onNotifications` from `App.tsx`.
 - 2026-12-30, for shubhamjamliya: Healthcare is blue and its first page and banners come from the admin panel ([M06](modules/M06-healthcare.md)). No new package. Seen in the browser preview with stand-in answers only.
 - 2026-12-30, ajaypanchal761: on the home page the location is the first line again and "Hello" is below it. Not seen on a phone yet.
 - 2026-12-30, aman kuril: the Warehousing card is no longer "coming soon". It opens a page about the Vendor app (`src/modules/warehousing`). Customers still do not book Warehousing here, as in the PRD. Its texts are in English until they are added to `en.json` and `npm run translate` runs.
@@ -61,8 +65,6 @@
 - 2026-12-28, rituRajsinghchouhan: Beauty products can be delivered: the customer chooses home or the salon, sees the delivery charge, the captain and the 4-digit code. Seen in the browser preview with made-up answers, not on a phone.
 - 2026-12-28, rituRajsinghchouhan: the Shop tab of Beauty is a compact list with the description of each item; a tap opens all of it.
 - 2026-12-28, ajaypanchal761: the clock of Food has its red on Android 12 and newer too: a theme item must be in both `values/styles.xml` and `values-v31/styles.xml`.
-- 2026-12-28, ajaypanchal761: Food, Bookings: "Pay bill" opens the booking, where the customer pays online or from the wallet and can add what is missing. My Wallet in the profile is still a placeholder that shows ₹0.00: it does not read `/wallet` yet.
-- 2026-12-28, ajaypanchal761: "Orders & bookings" in the profile opens a page (`FoodOrdersPage` of Food) with the tabs Orders and Bookings. It has only Food and Dining; other modules can add theirs. The History tab of the home page is still empty.
 - 2026-12-28, ajaypanchal761: new native package `@react-native-community/datetimepicker` for the clock of the phone (Food, Dining): run `npm install` and rebuild. Its colour is the style `Clock` in `styles.xml`.
 - 2026-12-28, pet care developer: Pet Care has a new first page, a page with all services and a bar at the bottom, in teal after a given design, and shows every service without a pet. Seen on a phone. Looking at the shop, stays and photographers without a pet needs the new server.
 - 2026-12-28, shubhamjamliya: Home, search and All Services leave out modules an admin hid (`GET /modules`, read when the screen is made). Without an answer all are shown. Not tried on a phone.

@@ -25,12 +25,26 @@ export function showTime(iso: string) {
 
 export const statusNames: Record<HealthcareState, string> = {
   arrived: 'Arrived', awaiting_payment: 'Waiting for payment', cancelled: 'Cancelled', completed: 'Completed', confirmed: 'Confirmed',
-  declined: 'Rejected', expired: 'Not paid in time', no_show: 'Did not come', requested: 'Waiting for your answer',
+  declined: 'Rejected', expired: 'Not paid in time', no_show: 'Did not come', requested: 'New request',
 }
 export const toneOf = (status: HealthcareState) =>
   status === 'confirmed' || status === 'completed' ? ('success' as const)
   : status === 'requested' || status === 'awaiting_payment' ? ('warning' as const)
   : status === 'arrived' ? ('info' as const) : ('danger' as const)
+
+/** How long the clinic still has: "4:05" in the last hour, "2 h 10 min" before. Empty when the time is over. */
+export function timeLeft(until: string, now: number) {
+  const seconds = Math.floor((Date.parse(until) - now) / 1000)
+  if (seconds <= 0) return ''
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`
+}
+/** The step that says no: a request is declined, one that was confirmed is cancelled. */
+export const refusal = (status: HealthcareState) => (status === 'requested' ? ('declined' as const) : ('cancelled' as const))
+export function greeting(now: number) {
+  const hour = new Date(now + IST).getUTCHours()
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}
 
 const online: readonly string[] = ['video', 'audio', 'chat'] satisfies OnlineMode[]
 export const canJoin = (call: AppointmentDto['call'], now: number) => call !== null && now >= Date.parse(call.from) && now < Date.parse(call.until)

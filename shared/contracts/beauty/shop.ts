@@ -3,6 +3,7 @@ import { locationSchema } from '../accounts'
 import { addressSchema } from '../addresses'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
+import { couponCodeSchema } from './coupons'
 
 /** What a salon sells besides visits: packages and memberships (F11, F15), products (F12) and courses (F14). */
 const text = (max: number) => z.string().trim().max(max)
@@ -121,6 +122,7 @@ export const buySchema = z.discriminatedUnion('kind', [
     kind: z.literal('product'),
     /** "salon" is later: at the salon, or in cash at the door. */
     payBy: z.enum(['online', 'salon']),
+    couponCode: couponCodeSchema,
     /** Home delivery. Null: the customer collects it at the salon. */
     address: addressSchema.nullable().default(null),
     lines: z
@@ -164,7 +166,10 @@ export const saleSchema = z.object({
     })
   ),
   discountBps: z.number().int(),
+  /** What the customer pays, after the coupon. */
   totalPaise: z.number().int(),
+  couponCode: z.string().default(''),
+  couponPaise: z.number().int().default(0),
   paidPaise: z.number().int(),
   duePaise: z.number().int(),
   /** Only for home delivery. */

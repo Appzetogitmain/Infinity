@@ -13,6 +13,7 @@ import { assertPaymentChoice } from '@/core/settings/payment-modes'
 import type { HealthPlace, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { anyAppointment, find, get, ofCustomer, ofPlace, parts, type AppointmentRow } from './appointments.view'
+import { couponFor, holdCoupon } from './coupons.service'
 import { onlineModesNow } from './features'
 import { flowFrom, healthcareFlow as flow } from './healthcare.flow'
 import { loadOffer } from './offers.service'
@@ -131,7 +132,11 @@ export async function book(customerId: string, input: Book, idempotencyKey: stri
   const earlier = await db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
   if (earlier) return get(ofCustomer(customerId), earlier.id)
 
-  const [{ place, pricePaise: feePaise, ids, times }, settings] = await Promise.all([whatIsBooked(input), getSettings()])
+  const [{ place, pricePaise, ids, times }, settings] = await Promise.all([whatIsBooked(input), getSettings()])
+  const isCare = input.mode === 'home' || input.mode === 'checkup'
+  const asked = { code: input.couponCode, placeId: place.id, usedFor: isCare ? ('care' as const) : ('doctor' as const), amountPaise: pricePaise }
+  const coupon = await couponFor(customerId, asked)
+  const feePaise = pricePaise - (coupon?.couponPaise ?? 0)
   if (input.expectedFeePaise !== feePaise) throw refuse('The fee has changed. Please check it again.', 'PRICE_CHANGED')
   const startAt = new Date(input.startAt)
   const { slots: free, emptyReason } = await times(dateOf(startAt))
@@ -150,9 +155,10 @@ export async function book(customerId: string, input: Book, idempotencyKey: stri
       await checkLimits(tx, customerId)
       // Two people who want the same time wait for each other here, and the second one is told that it is gone.
       await lockCalendar(tx, [slot.resourceId])
+      await holdCoupon(tx, coupon, customerId, asked)
       await tx.healthAppointment.create({
         data: {
-          orderId: id, number: newNumber(), placeId: place.id, ...ids, mode: input.mode, startAt, endAt, payBy: input.payBy, answerBy,
+          orderId: id, number: newNumber(), placeId: place.id, ...ids, mode: input.mode, startAt, endAt, payBy: input.payBy, answerBy, ...coupon,
           ...(input.mode === 'home' ? { address: input.address } : {}),
           ...(input.mode === 'chat' ? { chatConsentAt: new Date() } : {}),
           patientName: input.patient.name, patientAge: input.patient.age, patientPhone: input.patient.phone,
@@ -267,11 +273,11 @@ async function complete(ownerId: string, orderId: string, paidBy: string | null)
     module, flow, id: orderId, to: 'completed', actorId: ownerId,
     alsoSave: async (tx, { customerId }) => {
       const row = await lock(tx, orderId)
-      const bill = settle(Number(row.order.totalPaise), row.paidPaise, row.commissionBps)
+      const bill = settle(Number(row.order.totalPaise), row.paidPaise, row.commissionBps, row.couponPaise)
       if (bill.collectPaise && !paidBy) throw ApiError.validation({ paidBy: 'Choose how the patient paid.' })
       await tx.healthAppointment.update({
         where: { orderId },
-        data: { collectedPaise: bill.collectPaise, collectedBy: bill.collectPaise ? paidBy! : '', refundPaise: bill.refundPaise, commissionPaise: bill.commissionPaise },
+        data: { collectedPaise: bill.collectPaise, collectedBy: bill.collectPaise ? paidBy! : '', refundPaise: bill.refundPaise, commissionPaise: bill.commissionPaise, completedAt: new Date() },
       })
       await freeTime(tx, orderId, new Date())
       await postEntry(tx, { accountId: customerId, amountPaise: bill.refundPaise, kind: 'refund', reference: `healthcare-refund:${orderId}` })

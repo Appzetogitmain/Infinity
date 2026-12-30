@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
 import { appointmentSchema, beautyStates, type AppointmentDto, type BeautyState } from '@shared/contracts/beauty'
+import { adminBeautyWithdrawalSchema, beautyReportSchema } from '@shared/contracts/beauty/admin'
 import { rupees, words } from '../../../admin/kit'
 import { ActionError, box, Cell, control, Field, Pill, plainButton, SearchBox, smallButton, StatCards, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
@@ -8,6 +9,7 @@ import { useLoad } from '../../../shell/useLoad'
 import { api, canCancel, todayInIndia, visitTone, when } from './api'
 
 const listSchema = z.array(appointmentSchema)
+const withdrawalsSchema = z.array(adminBeautyWithdrawalSchema)
 const LIMIT = 200
 
 /** The visits of one date, or the latest ones. */
@@ -34,15 +36,20 @@ export function VisitsPage() {
   )
 }
 
-const fetchToday = () => api(`/visits?date=${todayInIndia()}&limit=${LIMIT}`, listSchema)
+const fetchToday = async () => {
+  const today = todayInIndia()
+  const [visits, report, waiting] = await Promise.all([
+    api(`/visits?date=${today}&limit=${LIMIT}`, listSchema), api(`/report?from=${today}&to=${today}`, beautyReportSchema), api('/withdrawals?status=requested', withdrawalsSchema),
+  ])
+  return { visits, totals: report.totals, waiting: waiting.length }
+}
 
 export function DashboardPage() {
   const state = useLoad(fetchToday)
   return (
     <LoadState {...state}>
-      {(visits) => {
+      {({ visits, totals, waiting }) => {
         const count = (...statuses: BeautyState[]) => visits.filter(({ status }) => statuses.includes(status)).length
-        const sales = visits.filter(({ status }) => status === 'completed').reduce((sum, { totalPaise }) => sum + totalPaise, 0)
         return (
           <div className="space-y-6">
             <StatCards
@@ -50,9 +57,11 @@ export function DashboardPage() {
                 { label: 'Visits today', value: visits.length },
                 { label: 'Waiting for an answer', value: count('requested', 'rescheduled', 'awaiting_payment'), tone: 'amber' },
                 { label: 'Completed today', value: count('completed'), tone: 'green' },
-                { label: 'Sales of completed visits', value: rupees(sales), tone: 'green' },
                 { label: 'Cancelled or declined', value: count('cancelled', 'declined', 'expired'), tone: 'red' },
                 { label: 'Did not come', value: count('no_show'), tone: 'red' },
+                { label: 'Sales today', value: rupees(totals.salesPaise), note: 'Visits, products and courses that were finished', tone: 'green' },
+                { label: 'Commission today', value: rupees(totals.commissionPaise), tone: 'green' },
+                { label: 'Payout requests to answer', value: waiting, note: 'Under Withdrawal Requests', tone: 'amber' },
               ]}
             />
             <List visits={visits} onDone={state.reload} />
@@ -124,7 +133,7 @@ function Details({ visit, onClose, onDone }: { visit: AppointmentDto; onClose: (
           </li>
         ))}
       </ul>
-      <p>Total {rupees(visit.totalPaise)}{visit.travelPaise > 0 && ` with ${rupees(visit.travelPaise)} travel`}{visit.advancePaise > 0 && ` · Advance ${rupees(visit.advancePaise)}`} · Paid {rupees(visit.paidPaise)} · Refunded {rupees(visit.refundPaise)} · {visit.payBy === 'online' ? 'Pays online' : 'Pays at the salon'}</p>
+      <p>Total {rupees(visit.totalPaise)}{visit.couponPaise > 0 && ` after coupon ${visit.couponCode} (${rupees(visit.couponPaise)})`}{visit.travelPaise > 0 && ` with ${rupees(visit.travelPaise)} travel`}{visit.advancePaise > 0 && ` · Advance ${rupees(visit.advancePaise)}`} · Paid {rupees(visit.paidPaise)} · Refunded {rupees(visit.refundPaise)} · {visit.payBy === 'online' ? 'Pays online' : 'Pays at the salon'}</p>
       {isOpen && (
         <Field label="Reason to cancel" note="The customer gets back everything that was paid. Both sides see the reason.">
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={box} />

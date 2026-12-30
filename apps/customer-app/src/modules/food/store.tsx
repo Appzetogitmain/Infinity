@@ -19,7 +19,7 @@ type Saved = { cart: Cart | null }
 
 export type Route =
   | { name: 'restaurant' | 'table'; id: string }
-  | { name: 'cart' | 'orders' | 'saved' | 'dining' | 'under150' }
+  | { name: 'cart' | 'saved' | 'dining' | 'diningSearch' | 'under150' }
   | { name: 'order' | 'placed' | 'booking'; id: string }
   /** `words` are looked for at once. `veg` is the veg mode of the first page. */
   | { name: 'search'; id?: undefined; veg: boolean; words: string }
@@ -34,7 +34,7 @@ type Props = {
 
 const KEY = 'food'
 /** The pages that stand beside the first page in the bar at the bottom. */
-const tabPages: Route['name'][] = ['under150', 'dining', 'orders']
+const tabPages: Route['name'][] = ['under150', 'dining']
 const heartKey = (kind: Favorite['kind'], id: string) => `${kind}:${id}`
 
 /** The cart, kept on this phone, the address, the hearts and the open pages. */

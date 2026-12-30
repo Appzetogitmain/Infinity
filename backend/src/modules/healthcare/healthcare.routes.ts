@@ -2,6 +2,8 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod'
 import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/healthcare'
+import * as a from '@contracts/healthcare/admin'
+import * as cp from '@contracts/healthcare/coupons'
 import { recordAudit } from '@/core/audit/audit'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
@@ -14,12 +16,15 @@ import * as appointments from './appointments.service'
 import { anyAppointment, get, incoming, list, ofCustomer, ofPlace } from './appointments.view'
 import { joinCall } from './calls.service'
 import { readChat, sendMessage, whileChatIsOn } from './chat.service'
+import * as coupons from './coupons.service'
 import { getFeatures } from './features'
 import * as offers from './offers.service'
 import { savePhoto } from './photos'
 import * as places from './places.service'
 import * as records from './records.service'
+import * as reports from './reports.service'
 import { getBanners, getHome, getSettings, homePage, saveBanners, saveHome, saveSettings } from './settings.service'
+import * as withdrawals from './withdrawals.service'
 
 /** Sends what the function returns. */
 const send =
@@ -32,6 +37,11 @@ const param = (req: Request, name: string) => parse(z.object({ [name]: z.uuid() 
 const id = (req: Request) => param(req, 'id')
 const me = (res: Response) => accountOf(res).id
 const key = (req: Request) => parse(z.object({ 'idempotency-key': z.string().min(8).max(100) }), req.headers)['idempotency-key']
+/** Left out by an older app, which then gets only what needs an answer. */
+const since = (req: Request) => {
+  const at = parse(z.object({ since: z.iso.datetime().optional() }), req.query).since
+  return at ? new Date(at) : undefined
+}
 const statusOf = (req: Request) => parse(z.object({ status: z.enum(c.approvalStatuses).optional() }), req.query).status
 
 /* ---------- Customer: looking around needs no login ---------- */
@@ -68,7 +78,15 @@ const customerRoutes = Router()
   .get('/doctors/:id/reviews', send((req) => places.reviews(id(req))))
   .get('/places', send((req) => places.browsePlaces(parse(c.browseSchema, req.query))))
   .get('/places/:id', send((req) => places.placePage(id(req))))
-  .use('/appointments', requireAccount('customer'))
+  .use(['/appointments', '/coupons'], requireAccount('customer'))
+  .get(
+    '/coupons',
+    send((req) => {
+      const { placeId, usedFor } = parse(cp.listHealthCouponsSchema, req.query)
+      return coupons.listOffers(placeId, usedFor)
+    })
+  )
+  .post('/coupons/check', send((req, res) => coupons.checkCoupon(me(res), parse(cp.checkCouponSchema, req.body))))
   .post('/appointments', send((req, res) => appointments.book(me(res), parse(c.bookSchema, req.body), key(req)), 201))
   .get('/appointments', send((req, res) => list(ofCustomer(me(res)), parse(c.listAppointmentsSchema, req.query))))
   .get('/appointments/:id', send((req, res) => appointments.customerAppointment(me(res), id(req))))
@@ -115,8 +133,11 @@ const placeRoutes = Router({ mergeParams: true })
 const partnerRoutes = Router()
   .use(requireAccount('partner'))
   .get('/balance', send(async (_req, res) => ({ balancePaise: await balanceOf(me(res)) })))
+  .get('/withdrawals', send((_req, res) => withdrawals.ownerMoney(me(res))))
+  .post('/withdrawals', send((req, res) => withdrawals.askWithdrawal(me(res), parse(a.askWithdrawalSchema, req.body)), 201))
+  .post('/withdrawals/:id/cancel', send((req, res) => withdrawals.cancelWithdrawal(me(res), id(req))))
   // Asked every few seconds by the open app, for all clinics of the owner at once.
-  .get('/incoming', send((_req, res) => incoming(me(res))))
+  .get('/incoming', send((req, res) => incoming(me(res), since(req))))
   // Not under one clinic: a new owner adds photos while registering the first one.
   .post(
     '/photos',
@@ -150,6 +171,17 @@ const adminRoutes = Router()
   .post('/offers/:id/decision', send((req, res) => offers.decideOffer(id(req), staff(res), parse(decisionSchema, req.body))))
   .get('/ambulances', send((req) => ambulances.listAllAmbulances(statusOf(req))))
   .post('/ambulances/:id/decision', send((req, res) => ambulances.decideAmbulance(id(req), staff(res), parse(decisionSchema, req.body))))
+  .get('/report', send((req) => reports.report(parse(a.reportRangeSchema, req.query))))
+  .get('/payments', send((req, res) => reports.payments(staff(res), parse(a.listPaymentsSchema, req.query).view)))
+  .get('/settlements', send(() => withdrawals.settlements()))
+  .get('/withdrawals', send((req, res) => withdrawals.listWithdrawals(staff(res), parse(a.listHealthWithdrawalsSchema, req.query).status)))
+  .post('/withdrawals/:id/answer', send((req, res) => withdrawals.answerWithdrawal(staff(res), id(req), parse(a.answerWithdrawalSchema, req.body))))
+  .get('/reviews', send((_req, res) => reports.listReviews(staff(res))))
+  .delete('/reviews/:id', send((req, res) => reports.removeReview(staff(res), id(req))))
+  .get('/coupons', send(() => coupons.listCoupons()))
+  .post('/coupons', send((req, res) => coupons.saveCoupon(null, staff(res), parse(cp.healthCouponInputSchema, req.body)), 201))
+  .put('/coupons/:id', send((req, res) => coupons.saveCoupon(id(req), staff(res), parse(cp.healthCouponInputSchema, req.body))))
+  .delete('/coupons/:id', send((req, res) => coupons.removeCoupon(id(req), staff(res))))
   // Who sees which doctor is medical data, so every look is in the audit log.
   .get(
     '/appointments',

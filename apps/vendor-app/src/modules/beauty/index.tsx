@@ -21,6 +21,7 @@ import { askKey, dateOf, missingSteps, nextUp, refusal } from './model'
 import type { Part } from './model'
 import { CloseDayPage, More, ReviewsPage, SalesPage, SettingsPage } from './More'
 import type { MorePage } from './More'
+import { WithdrawPage } from './Withdraw'
 import { OrderPopup } from './OrderPopup'
 import { OrdersPage } from './Orders'
 import { useAct, useBack, useToday } from './parts'
@@ -290,6 +291,7 @@ function Salon({ salon, salons, user, asked, askedError, answers, busy, startWit
     }
     if (over.name === 'settings') return <SettingsPage onBack={close} onDone={async () => { await salonSaved(); close() }} salon={salon} />
     if (over.name === 'closeDay') return <CloseDayPage onBack={close} onDone={salonSaved} onOpen={(id) => setOver({ id, name: 'visit' })} salon={salon} />
+    if (over.name === 'withdraw') return <WithdrawPage onBack={close} />
     if (over.name === 'sales') return <SalesPage onBack={close} salon={salon} />
     if (over.name === 'reviews') return <ReviewsPage onBack={close} salon={salon} />
     if (over.name === 'clinic') return <ClinicPage onBack={close} onDone={async () => { await reload(); close() }} salon={salon} />

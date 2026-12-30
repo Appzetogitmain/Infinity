@@ -148,7 +148,7 @@ function Menu({
                     <Icon size={12} source={icons.star} tint={f.white} />
                     <Label style={styles.rateText}>{shop.rating.toFixed(1)}</Label>
                   </View>
-                  <Label style={styles.rateCount}>{shop.ratingCount} reviews</Label>
+                  <Label style={styles.rateCount}>{shop.ratingCount} {shop.ratingCount === 1 ? 'review' : 'reviews'}</Label>
                 </Press>
               )}
             </View>
@@ -332,7 +332,6 @@ function Reviews({ shop, onClose }: { shop: MenuDto['restaurant']; onClose: () =
         </View>
       </View>
       {data ? (
-        // A restaurant can have a rating and nothing written: the ratings it came with have no words.
         data.length === 0 ? (
           <Words>No written reviews yet.</Words>
         ) : (

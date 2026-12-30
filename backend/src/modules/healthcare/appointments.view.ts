@@ -43,6 +43,8 @@ export function toDto(row: AppointmentRow): AppointmentDto {
     endAt: row.endAt.toISOString(),
     payBy: row.payBy as AppointmentDto['payBy'],
     feePaise,
+    couponCode: row.couponCode,
+    couponPaise: row.couponPaise,
     paidPaise: row.paidPaise + row.collectedPaise,
     duePaise: dueOf(status, feePaise, row.paidPaise, row.collectedPaise),
     refundPaise: row.refundPaise,
@@ -80,10 +82,20 @@ export async function list(scope: Scope, { status, date, before, limit }: ListAp
   return rows.map(toDto)
 }
 
-/** What the clinics of this owner have to answer now, the oldest first. */
-export async function incoming(ownerId: string) {
+/**
+ * What the owner has to look at now, in all their clinics, the oldest first: requests to answer and, with `since`,
+ * later bookings that a clinic confirmed by itself.
+ */
+export async function incoming(ownerId: string, since?: Date) {
   const rows = await db.healthAppointment.findMany({
-    where: { place: { ownerId }, order: { status: 'requested' } }, include: parts, orderBy: { createdAt: 'asc' }, take: 50,
+    where: {
+      place: { ownerId },
+      OR: [
+        { order: { status: 'requested' } },
+        ...(since ? [{ order: { status: 'confirmed' }, place: { autoConfirm: true }, createdAt: { gt: since }, startAt: { gt: new Date() } }] : []),
+      ],
+    },
+    include: parts, orderBy: { createdAt: 'asc' }, take: 50,
   })
   return rows.map(toDto)
 }

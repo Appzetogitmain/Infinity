@@ -55,6 +55,9 @@ Known problem:
 
 Before it goes live:
 
+- [ ] Read the new cases of `tests/healthcare.int.test.ts` on GitHub. The admin report was tried on `infinity_dev`
+- [ ] Try a coupon and a withdrawal with the test phones. The admin pages were only opened with stand-in answers
+- [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
 - [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
 - [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, `ChatRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
 - [ ] The PM confirms the scope, the ways to pay and the refund rules
@@ -82,6 +85,12 @@ Not built:
 - [ ] Change the opening hours of an approved clinic in the Vendor app: the API can, the app has no page
 - [ ] Move an appointment to another time. Now: cancel and book again
 - [ ] A doctor who works at two clinics is two entries, so both can be booked at the same time
+
+## Beauty (M11): admin money
+
+- [ ] Read the new cases of `tests/beauty.int.test.ts` on GitHub. The admin report was tried on `infinity_dev`
+- [ ] Try a coupon and a withdrawal with the test phones. The admin pages were only opened with stand-in answers
+- [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
 
 ## Captain Wallet
 

@@ -188,7 +188,6 @@ function Place({ place: { restaurant: shop, dining }, isInFront }: { place: Dini
             <Fact icon={icons.clock} words={hours} />
             <Fact icon={icons.pin} words={where} />
             <Ticks names={dining.amenities} title="Facilities" />
-            <Ticks names={[...(shop.isPureVeg ? ['Pure veg'] : []), ...shop.cuisines]} title="Food served here" />
           </View>
         </Part>
       </ScrollView>

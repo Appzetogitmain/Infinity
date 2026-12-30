@@ -3,19 +3,21 @@
  * What they sell is chosen after it, in `src/signup`. The login is saved by `checkOtp` in `src/auth.ts`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text as NativeText, View, useWindowDimensions } from 'react-native'
 import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native'
 import { OTP_LENGTH, phoneSchema } from '@shared/contracts/accounts'
 import { ApiRequestError } from '@shared/contracts/http'
-import { Handshake, Send, User as UserIcon } from 'lucide-react-native'
+import { ArrowLeft } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { BrandLogo } from '../BrandLogo'
 import { checkOtp, sendOtp } from '../auth'
 import type { User } from '../auth'
+import { Action } from '../signup/fields'
 import { colors } from '../theme'
-import { Button, Link, Text } from '../ui'
+import { Link, RoundButton, Text } from '../ui'
 import { messageOf, useBusy } from '../useLoad'
-import { commonPhoto } from './kinds'
-import { Centered, CodeBoxes, ErrorText, Hero, PhoneField, Sheet, Steps, StepTitle, TermsCheck, TimerPill, TrustNote, prettyPhone } from './ui'
+import { Showcase } from './Showcase'
+import { CodeBoxes, Countdown, ErrorText, PhoneField, TermsCheck, prettyPhone } from './ui'
 
 export type AuthFlowProps = {
   /** Called once, when the partner is logged in. */
@@ -28,7 +30,7 @@ const HOLD_SECONDS = 30
 const RETRY_SECONDS = 5
 
 export function AuthFlow({ onDone }: AuthFlowProps) {
-  const { bottom } = useSafeAreaInsets()
+  const { top, bottom } = useSafeAreaInsets()
   const { height } = useWindowDimensions()
   const [isCodeStep, setIsCodeStep] = useState(false)
   const [phone, setPhone] = useState('')
@@ -59,10 +61,10 @@ export function AuthFlow({ onDone }: AuthFlowProps) {
 
   // Where the parts of the screen are, to bring the button above the keyboard.
   const scroller = useRef<ScrollViewInstance>(null)
-  const place = useRef({ isKeyboardOpen: false, view: 0, sheet: 0, form: 0, action: 0 })
+  const place = useRef({ isKeyboardOpen: false, view: 0, form: 0, action: 0 })
   const showAction = useCallback(() => {
-    const { isKeyboardOpen, view, sheet, form, action } = place.current
-    if (isKeyboardOpen && view > 0) scroller.current?.scrollTo({ animated: true, y: Math.max(0, sheet + form + action + 16 - view) })
+    const { isKeyboardOpen, view, form, action } = place.current
+    if (isKeyboardOpen && view > 0) scroller.current?.scrollTo({ animated: true, y: Math.max(0, form + action + 16 - view) })
   }, [])
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -83,9 +85,6 @@ export function AuthFlow({ onDone }: AuthFlowProps) {
   const viewLaidOut = (event: LayoutChangeEvent) => {
     place.current.view = event.nativeEvent.layout.height
     showAction()
-  }
-  const sheetLaidOut = (event: LayoutChangeEvent) => {
-    place.current.sheet = event.nativeEvent.layout.y
   }
   const formLaidOut = (event: LayoutChangeEvent) => {
     place.current.form = event.nativeEvent.layout.y
@@ -172,84 +171,76 @@ export function AuthFlow({ onDone }: AuthFlowProps) {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.screen}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       <ScrollView
         bounces={false}
-        contentContainerStyle={styles.grow}
+        contentContainerStyle={[styles.grow, { paddingBottom: bottom + 24 }]}
         keyboardShouldPersistTaps="handled"
         onLayout={viewLaidOut}
         ref={scroller}
         showsVerticalScrollIndicator={false}
       >
+        {!isCodeStep && <Showcase height={Math.round(Math.min(height * 0.4, 380))} />}
         {isCodeStep ? (
-          <Hero height={Math.round(height * 0.32)} image={commonPhoto} onBack={goBack} subtitle="One quick step and you are in." title="Verify Your Number" />
-        ) : (
-          <Hero height={Math.round(height * 0.46)} icon={Handshake} image={commonPhoto} leaves subtitle="One login for every service you offer." title="Join as a Partner" />
-        )}
-        <Sheet bottom={bottom} onLayout={sheetLaidOut}>
-          <Steps at={isCodeStep ? 1 : 0} />
-          {isCodeStep ? (
-            <View key="code" onLayout={formLaidOut} style={styles.form}>
-              <StepTitle title={`Enter the ${OTP_LENGTH}-digit Code`}>
-                {sent.unsure
-                  ? `A code was asked for +91 ${prettyPhone(sent.to)} a moment ago. Enter it, or resend when the timer ends.`
-                  : `Sent to +91 ${prettyPhone(sent.to)}`}
-              </StepTitle>
-              <View style={styles.code}>
-                <CodeBoxes
-                  error={error !== ''}
-                  length={OTP_LENGTH}
-                  onChange={(next) => {
-                    if (busy) return // the code being checked stays in the boxes
-                    setCode(next)
-                    if (next !== '') setError('')
-                  }}
-                  onSubmit={verify}
-                  shake={refusals}
-                  value={code}
-                />
-                {error !== '' && <ErrorText center>{error}</ErrorText>}
-                {__DEV__ && (
-                  <Centered>
-                    <Text size="caption" tone="success">On a test server the code is 123456.</Text>
-                  </Centered>
-                )}
-              </View>
-              <View onLayout={actionLaidOut} style={styles.action}>
-                <Button busy={busy} disabled={code.length !== OTP_LENGTH} label={busy ? 'Verifying...' : 'Verify & continue'} onPress={verify} />
-              </View>
-              <Centered>
-                {wait > 0 ? <TimerPill seconds={wait} /> : <Link disabled={busy} label="Resend code" onPress={() => send(true)} />}
-              </Centered>
-              <Centered>
-                <Link disabled={busy} label="Wrong number? Change it" onPress={goBack} />
-              </Centered>
+          <View key="code" onLayout={formLaidOut} style={[styles.form, { paddingTop: top + 8 }]}>
+            <RoundButton icon={ArrowLeft} label="Back" onPress={goBack} />
+            <View style={styles.words}>
+              <NativeText accessibilityRole="header" maxFontSizeMultiplier={1.3} style={styles.title}>Enter the code</NativeText>
+              <NativeText style={styles.about}>
+                {sent.unsure ? 'A code was asked for a moment ago for ' : `We sent ${OTP_LENGTH} digits by SMS to `}
+                <NativeText style={styles.strong}>+91 {prettyPhone(sent.to)}</NativeText>
+                {sent.unsure ? '. Enter it, or ask for a new one when the time is up.' : ''}
+              </NativeText>
+              <Link disabled={busy} label="Change number" onPress={goBack} />
             </View>
-          ) : (
-            <View key="phone" onLayout={formLaidOut} style={styles.form}>
-              <StepTitle icon={UserIcon} title="Log In or Sign Up">
-                Enter your mobile number. We will send you a {OTP_LENGTH}-digit code by SMS.
-              </StepTitle>
-              <PhoneField
-                error={error}
+            <View style={styles.code}>
+              <CodeBoxes
+                error={error !== ''}
+                length={OTP_LENGTH}
                 onChange={(next) => {
-                  if (busy) return // the number being sent stays in the field
-                  setPhone(next)
-                  setError('')
+                  if (busy) return // the code being checked stays in the boxes
+                  setCode(next)
+                  if (next !== '') setError('')
                 }}
-                onSubmit={() => {
-                  if (canSend) send(false)
-                }}
-                value={phone}
+                onSubmit={verify}
+                shake={refusals}
+                value={code}
               />
-              <TermsCheck checked={agreed} disabled={busy} onChange={setAgreed} />
-              <View onLayout={actionLaidOut} style={styles.action}>
-                <Button busy={busy} disabled={!canSend} icon={Send} label={busy ? 'Sending...' : held ? `Try again in ${wait}s` : 'Send OTP'} onPress={() => send(false)} />
-              </View>
-              <TrustNote>New here? After the code you add your details and choose your services. Already a partner? The code logs you in.</TrustNote>
+              {error !== '' && <ErrorText>{error}</ErrorText>}
+              {__DEV__ && <Text size="caption" tone="success">On a test server the code is 123456.</Text>}
             </View>
-          )}
-        </Sheet>
+            <View onLayout={actionLaidOut}>
+              <Action busy={busy} disabled={code.length !== OTP_LENGTH} label={busy ? 'Checking the code' : 'Continue'} onPress={verify} />
+            </View>
+            <View style={styles.resend}>
+              {wait > 0 ? <Countdown seconds={wait} /> : <Link disabled={busy} label="Send a new code" onPress={() => send(true)} />}
+            </View>
+          </View>
+        ) : (
+          <View key="phone" onLayout={formLaidOut} style={styles.form}>
+            <View style={styles.words}>
+              <BrandLogo size={52} />
+              <NativeText accessibilityRole="header" maxFontSizeMultiplier={1.3} style={styles.title}>Bring your business to Infinity</NativeText>
+              <NativeText style={styles.about}>New or already a partner, start with your mobile number. We send you a code by SMS.</NativeText>
+            </View>
+            <PhoneField
+              error={error}
+              onChange={(next) => {
+                if (busy) return // the number being sent stays in the field
+                setPhone(next)
+                setError('')
+              }}
+              onSubmit={() => {
+                if (canSend) send(false)
+              }}
+              value={phone}
+            />
+            <TermsCheck checked={agreed} disabled={busy} onChange={setAgreed} />
+            <View onLayout={actionLaidOut}>
+              <Action busy={busy} disabled={!canSend} label={busy ? 'Sending the code' : held ? `Try again in ${wait}s` : 'Get the code'} onPress={() => send(false)} />
+            </View>
+          </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   )
@@ -258,7 +249,11 @@ export function AuthFlow({ onDone }: AuthFlowProps) {
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.surface, flex: 1 },
   grow: { flexGrow: 1 },
-  form: { marginTop: 18 },
-  code: { marginBottom: 8, marginTop: 26 },
-  action: { marginTop: 20 },
+  form: { gap: 20, paddingHorizontal: 22, paddingTop: 20 },
+  words: { gap: 6 },
+  title: { color: colors.text, fontSize: 27, fontWeight: '800', lineHeight: 34 },
+  about: { color: colors.textSecondary, fontSize: 15, lineHeight: 22 },
+  strong: { color: colors.text, fontWeight: '700' },
+  code: { gap: 8 },
+  resend: { alignItems: 'center', minHeight: 32 },
 })

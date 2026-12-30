@@ -9,6 +9,7 @@ import { newId, rupees } from '../../kit/format'
 import { AddMoney } from '../../AddMoney'
 import { allowedWay, fetchWallet, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
+import { CouponCard, couponOn, useCouponState } from './Coupon'
 import { dateOf, kmBetween, percent, savingOf, showDay } from './model'
 import { BillCard, Button, Chip, Chips, Failed, Footer, Header, Label, Notice, Option, Photo, Press, SkeletonList, Stepper, TextLink, Words, box, color, icons, text, themed, useWide } from './parts'
 import { payFirstTime } from './pay'
@@ -33,6 +34,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
   // Paying at the salon or at the door is cash.
   const isOn = (way: 'online' | 'salon' | 'wallet') => modes[way === 'salon' ? 'cash' : way]
   const payBy = allowedWay(chosen, ['salon', 'online', 'wallet'] as const, isOn)
+  const couponState = useCouponState()
   const [adding, setAdding] = useState(false)
   const wallet = useLoad(fetchWallet)
   const balance = wallet.data?.balancePaise
@@ -59,7 +61,8 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
   const isFar = delivery && address ? kmBetween(delivery.location, address.location) > delivery.radiusKm : false
   const isHome = delivery !== null && wantsHome
   const goodsPaise = lines.reduce((sum, { paise }) => sum + paise, 0)
-  const cartPaise = goodsPaise + (isHome ? delivery.feePaise : 0)
+  const coupon = couponOn(couponState, goodsPaise)
+  const cartPaise = goodsPaise - coupon.discountPaise + (isHome ? delivery.feePaise : 0)
 
   const buy = async (order: WithoutSalon<z.input<typeof buySchema>>) => {
     const worked = await run(async () => {
@@ -147,6 +150,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
               )}
             </View>
           )}
+          <CouponCard amountPaise={goodsPaise} coupon={coupon} salonId={salon.id} usedFor="product" />
           <View accessibilityRole="radiogroup" style={box.card}>
             <Words style={text.strong}>{isHome ? 'How do you want to pay?' : 'Collect it at the salon. How do you want to pay?'}</Words>
             {modes.cash && <Option label={isHome ? 'Cash when it is delivered' : 'When I collect it'} on={payBy === 'salon'} onPress={() => setPayBy('salon')} role="radio" />}
@@ -166,7 +170,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
               </>
             )}
           </View>
-          {isHome && delivery.feePaise > 0 && <BillCard lines={[['Products', goodsPaise], ['Delivery', delivery.feePaise]]} total="Total" totalPaise={cartPaise} />}
+          {cartPaise !== goodsPaise && <BillCard lines={[['Products', goodsPaise], ['Coupon', -coupon.discountPaise], ['Delivery', isHome ? delivery.feePaise : 0]]} total="Total" totalPaise={cartPaise} />}
           </>
         )}
 
@@ -201,7 +205,7 @@ export function ShopPage({ salon, start, pick }: { salon: Pick<SalonDto, 'id' | 
               busy={busy}
               disabled={!isOn(payBy) || (isHome && (!address || isFar)) || (payBy === 'wallet' && balance !== undefined && balance < cartPaise)}
               label={`${payBy === 'salon' ? 'Order' : 'Pay'} · ${rupees(cartPaise)}`}
-              onPress={() => void buy({ address: isHome && address ? address : null, expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy: payBy === 'wallet' ? 'online' : payBy })}
+              onPress={() => void buy({ address: isHome && address ? address : null, couponCode: coupon.code, expectedTotalPaise: cartPaise, kind: 'product', lines: lines.map(({ productId, quantity }) => ({ productId, quantity })), payBy: payBy === 'wallet' ? 'online' : payBy })}
             />
           </Footer>
         </SafeAreaInsetsContext>

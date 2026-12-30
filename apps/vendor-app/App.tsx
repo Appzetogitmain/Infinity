@@ -8,7 +8,7 @@ import type { User } from './src/auth'
 import { AuthFlow } from './src/auth/index' // './src/auth' alone is the saved login
 import { partnerTypes } from './src/partners'
 import type { PartnerType } from './src/partners'
-import { RequestCardPrompt, forgetRequestCard } from './src/requestCard'
+import { forgetRequestCard, useRequestCard } from './src/requestCard'
 import { PartnerHome } from './src/signup/PartnerHome'
 import { readSaved, storage } from './src/storage'
 import { colors } from './src/theme'
@@ -49,16 +49,12 @@ export default function App() {
     )
   // The server ended the session, for example because the account was blocked.
   useEffect(() => onSessionExpired(() => void logout()))
+  useRequestCard(Boolean(user), type !== undefined && !showSplash)
 
   const screen = () => {
     if (user === undefined) return null // read in a moment, behind the splash
     if (user) {
-      return (
-        <>
-          <PartnerHome onLogout={() => void logout()} onOpen={chooseType} open={type} user={user} />
-          <RequestCardPrompt />
-        </>
-      )
+      return <PartnerHome onLogout={() => void logout()} onOpen={chooseType} open={type} user={user} />
     }
     return <AuthFlow onDone={setUser} />
   }

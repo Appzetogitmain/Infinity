@@ -17,8 +17,8 @@ export const offerList = z.array(offerSchema)
 const homeKinds = offerKinds.filter((kind) => kind !== 'checkup')
 const nothing: { doctors: DoctorDto[]; places: PlaceDto[]; offers: OfferDto[] } = { doctors: [], offers: [], places: [] }
 
-/** Everything of one kind near the customer, with a search. */
-export function BrowsePage({ list, startSpecialty }: { list: ListId; startSpecialty: Specialty | undefined }) {
+/** Everything of one kind near the customer, with a search. `only`: the lists of a tab. Without it, all of them. */
+export function BrowsePage({ list, startSpecialty, only, onBack }: { list: ListId; startSpecialty?: Specialty | undefined; only?: readonly ListId[]; onBack?: () => void }) {
   const { back, home, lists, user } = useHealthcare()
   const [part, setPart] = useState(list)
   const [typed, setTyped] = useState('')
@@ -45,16 +45,18 @@ export function BrowsePage({ list, startSpecialty }: { list: ListId; startSpecia
   }, [kind, part, query])
   const { data, error, isLoading, reload } = useLoad(load)
   // A list that a banner opened shows too, also when its tile is hidden.
-  const parts = home.services.flatMap(({ id, name }) => (id === part || lists.some((one) => one === id) ? [{ id: id as ListId, name }] : []))
+  const parts = home.services.flatMap(({ id, name }) => (id === part || (lists.some((one) => one === id) && (!only || only.some((one) => one === id))) ? [{ id: id as ListId, name }] : []))
 
   return (
     <>
-      <Header onBack={back} title={parts.find(({ id }) => id === part)?.name ?? home.title} />
+      <Header onBack={onBack ?? back} title={parts.find(({ id }) => id === part)?.name ?? home.title} />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl onRefresh={() => void reload()} refreshing={false} />}>
         <SearchBox editable label={home.searchHint} onChange={setTyped} value={typed} />
-        <Chips>
-          {parts.map(({ id, name }) => <Chip key={id} label={name} on={part === id} onPress={() => setPart(id)} />)}
-        </Chips>
+        {parts.length > 1 && (
+          <Chips>
+            {parts.map(({ id, name }) => <Chip key={id} label={name} on={part === id} onPress={() => setPart(id)} />)}
+          </Chips>
+        )}
         {!isOffer && (
           <Chips>
             <Chip label="All" on={!specialty} onPress={() => setSpecialty(undefined)} />

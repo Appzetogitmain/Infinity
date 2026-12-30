@@ -5,11 +5,11 @@ import type { AppointmentDto, PartnerStep } from '@shared/contracts/healthcare'
 import { api } from '../../api'
 import { Box, Button, Choices, Fill, Input, Link, Row, Sheet, Strong, Tag, Text } from '../../ui'
 import { canJoin, dateOf, rupees, showDay, showTime, statusNames, stepsFor, toneOf } from './model'
-import { useAct } from './parts'
+import { Avatar, useAct } from './parts'
 import { SharedRecords } from './SharedRecords'
 
 const labels: Record<PartnerStep['to'], string> = {
-  arrived: 'Patient has arrived', cancelled: 'Cancel', completed: 'Finish visit', confirmed: 'Accept', declined: 'Reject', no_show: 'Did not come',
+  arrived: 'Arrived', cancelled: 'Cancel', completed: 'Finish visit', confirmed: 'Accept', declined: 'Reject', no_show: 'Did not come',
 }
 const payments = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']] as const
 
@@ -27,6 +27,7 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
   onStep: (one: AppointmentDto, step: PartnerStep) => void
   onAsk: (one: AppointmentDto, to: Asked['to']) => void
 }) {
+  const steps = stepsFor(one, now)
   const press = (to: PartnerStep['to']) => {
     if (to === 'declined' || to === 'cancelled' || (to === 'completed' && one.duePaise > 0)) return onAsk(one, to)
     if (to === 'completed') return onStep(one, { paidBy: null, to })
@@ -35,14 +36,18 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
   return (
     <Box alert={one.status === 'requested'}>
       <Row>
+        <Avatar name={one.patient.name} size={46} />
         <Fill>
-          <Strong>{showDay(dateOf(one.startAt), dateOf(now))}, {showTime(one.startAt)}</Strong>
-          <Text size="caption" tone="muted">#{one.number} · {modeNames[one.mode]} · {one.title}</Text>
+          <Strong>{one.patient.name}, {one.patient.age}</Strong>
+          <Text size="caption" tone="muted">{showDay(dateOf(one.startAt), dateOf(now))}, {showTime(one.startAt)}</Text>
         </Fill>
         <Tag label={statusNames[one.status]} tone={toneOf(one.status)} />
       </Row>
       <Row>
-        <Fill><Text>{one.patient.name}, {one.patient.age} years</Text></Fill>
+        <Fill>
+          <Text>{one.title}</Text>
+          <Text size="caption" tone="muted">{modeNames[one.mode]}, #{one.number}</Text>
+        </Fill>
         <Link label="Call" onPress={() => void Linking.openURL(`tel:+91${one.patient.phone}`).catch(() => {})} />
       </Row>
       {one.address ? (
@@ -51,16 +56,20 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
           <Link label="Map" onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${one.address!.location.latitude},${one.address!.location.longitude}`).catch(() => {})} />
         </Row>
       ) : null}
-      <Text tone="muted">{rupees(one.feePaise)} · {one.duePaise > 0 ? `${rupees(one.duePaise)} to collect` : one.paidPaise > 0 ? 'Paid' : 'Nothing to pay'}</Text>
+      <Text tone="muted">{rupees(one.feePaise)}{one.couponPaise > 0 ? ` after a coupon of ${rupees(one.couponPaise)}, which Infinity pays to you` : ''} · {one.duePaise > 0 ? `${rupees(one.duePaise)} to collect` : one.paidPaise > 0 ? 'Paid' : 'Nothing to pay'}</Text>
       {one.reason ? <Text tone="muted">{one.reason}</Text> : null}
       {isOnline(one.mode) && one.call ? (
         canJoin(one.call, now) ? <Button label={one.mode === 'chat' ? 'Open the chat' : 'Join the call'} onPress={() => onCall(one)} /> : <Text tone="muted">You can join 10 minutes before the start.</Text>
       ) : null}
       {hasChat && one.mode === 'chat' && one.status === 'completed' ? <Link label="Read the chat" onPress={() => onCall(one)} /> : null}
       {hasRecords && ['requested', 'confirmed', 'arrived', 'completed'].includes(one.status) ? <SharedRecords one={one} /> : null}
-      {stepsFor(one, now).map((to, i) => (
-        <Button busy={busy} key={to} label={to === 'arrived' && one.mode === 'home' ? 'Visit has started' : labels[to]} onPress={() => press(to)} tone={to === 'declined' || to === 'cancelled' ? 'danger' : i ? 'soft' : 'primary'} />
-      ))}
+      {steps.length > 0 && (
+        <Row>
+          {steps.map((to, i) => (
+            <Fill key={to}><Button busy={busy} label={to === 'arrived' && one.mode === 'home' ? 'Visit has started' : labels[to]} onPress={() => press(to)} tone={to === 'declined' || to === 'cancelled' ? 'danger' : i ? 'soft' : 'primary'} /></Fill>
+          ))}
+        </Row>
+      )}
     </Box>
   )
 }

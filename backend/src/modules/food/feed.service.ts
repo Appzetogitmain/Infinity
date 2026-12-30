@@ -14,6 +14,7 @@ import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { inCategory, shownCategory } from './categories'
+import { changed } from './changes'
 import { menuParts, onSale, toMenuItem } from './menu.service'
 import { browse, toRestaurantDto } from './restaurants.service'
 import { getStore99 } from './store99.service'
@@ -151,6 +152,7 @@ export async function addReview(customerId: string, orderId: string, { rating, c
       data: { ratingSum: { increment: rating }, ratingCount: { increment: 1 } },
     }),
   ])
+  changed() // the open apps show the new rating at once
   return toReviewDto(review)
 }
 
@@ -189,7 +191,7 @@ export const adminReviews = async (restaurantId?: string) =>
 export async function setReviewHidden(id: string, staffId: string, isHidden: boolean) {
   const review = await db.foodReview.findUnique({ where: { id } })
   if (!review) throw ApiError.notFound('Review')
-  const changed = await db.$transaction(async (tx) => {
+  const isFlipped = await db.$transaction(async (tx) => {
     // Only the request that really flips it moves the totals, so two clicks at once cannot count twice.
     const { count } = await tx.foodReview.updateMany({ where: { id, isHidden: !isHidden }, data: { isHidden } })
     if (!count) return false
@@ -201,6 +203,6 @@ export async function setReviewHidden(id: string, staffId: string, isHidden: boo
     })
     return true
   })
-  if (changed) await recordAudit(staffId, isHidden ? 'food.review.hide' : 'food.review.show', 'food_review', id)
+  if (isFlipped) await recordAudit(staffId, isHidden ? 'food.review.hide' : 'food.review.show', 'food_review', id)
   return toAdminReview(await db.foodReview.findUniqueOrThrow({ where: { id }, include: reviewParts }))
 }

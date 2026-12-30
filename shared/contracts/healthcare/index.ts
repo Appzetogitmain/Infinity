@@ -4,6 +4,7 @@ import { addressSchema } from '../addresses'
 import { dayExceptionsSchema, weekHoursSchema } from '../booking'
 import { imageSchema } from '../files'
 import { paiseSchema } from '../orders'
+import { couponCodeSchema } from './coupons'
 
 /**
  * Contracts for Healthcare & Medical (M06): find a doctor, clinic or hospital, and book an appointment, an online
@@ -72,6 +73,8 @@ export const healthcareSettingsSchema = z.object({
   /** Only opening hours count. */
   answerWithinMinutes: z.number().int().min(5).max(1440).default(60),
   maxDaysAhead: z.number().int().min(1).max(180).default(30),
+  /** The least a clinic owner can ask to be paid. */
+  minWithdrawalPaise: paiseSchema.min(100, 'At least ₹1.').max(10_000_000, 'At most ₹1,00,000.').default(10_000),
 })
 export type HealthcareSettings = z.infer<typeof healthcareSettingsSchema>
 
@@ -83,12 +86,15 @@ export type ServiceId = (typeof services)[number]
 export const homeSections = ['services', 'banners', 'specialties', 'doctors', 'checkups', 'places', 'promises'] as const
 export type HomeSection = (typeof homeSections)[number]
 
-const firstServices: Record<ServiceId, string> = {
-  doctors: 'Doctors', online: 'Online consult', home: 'Care at home', checkup: 'Health check-ups', clinic: 'Clinics', hospital: 'Hospitals', ambulances: 'Ambulances', records: 'My records',
+const firstServices: Record<ServiceId, [name: string, note: string]> = {
+  doctors: ['Doctors', 'Book a visit'], online: ['Online', 'Talk to a doctor'], home: ['Home care', 'Nurse at home'], checkup: ['Check-ups', 'Full body tests'],
+  clinic: ['Clinics', 'Near you'], hospital: ['Hospitals', 'Near you'], ambulances: ['Ambulances', 'Call one'], records: ['My records', 'Your reports'],
 }
 const firstSections: Record<HomeSection, string> = {
-  services: 'What do you need?', banners: 'Banners', specialties: 'Find by specialty', doctors: 'Doctors near you', checkups: 'Health check-ups', places: 'Clinics and hospitals', promises: 'Why book here',
+  services: 'Our services', banners: 'Banners', specialties: 'Find by specialty', doctors: 'Doctors near you', checkups: 'Health check-ups', places: 'Clinics and hospitals', promises: 'Why book here',
 }
+/** Off until an admin switches them on: the Doctors and Care tabs have them, and the first page stays short. */
+const firstOff: readonly HomeSection[] = ['checkups', 'places', 'promises']
 /** The order is the order in the app. What the saved list does not name, such as a specialty added later, comes at the end. */
 const complete = <T extends z.ZodType<{ id: string }>>(item: T, all: () => z.infer<T>[]) =>
   z
@@ -98,15 +104,18 @@ const complete = <T extends z.ZodType<{ id: string }>>(item: T, all: () => z.inf
     .prefault([])
 
 const pictured = { name: text(40).min(2, 'Enter the name.'), image: imageSchema.default(''), isShown: z.boolean().default(true) }
-const serviceItem = z.object({ id: z.enum(services), ...pictured })
+const serviceItem = z.object({ id: z.enum(services), ...pictured, /** Small, under the name. */ note: text(24).default('') })
 const specialtyItem = z.object({ id: z.enum(specialties), ...pictured })
 const sectionItem = z.object({ id: z.enum(homeSections), title: text(40).min(2, 'Enter the title.'), isShown: z.boolean().default(true) })
 export const healthcareHomeSchema = z.object({
   title: text(30).min(2, 'Enter the title.').default('Healthcare'),
-  subtitle: text(80).default('Doctors, check-ups and care at home, near you'),
+  /** The headline. */
+  subtitle: text(80).default('Take care of your health.'),
+  /** Next to the headline. Without one the app shows its own. */
+  picture: imageSchema.default(''),
   searchHint: text(50).min(2, 'Enter the words in the search box.').default('Search doctors, clinics or services'),
-  sections: complete(sectionItem, () => homeSections.map((id) => ({ id, title: firstSections[id], isShown: true }))),
-  services: complete(serviceItem, () => services.map((id) => ({ id, name: firstServices[id], image: '', isShown: true }))),
+  sections: complete(sectionItem, () => homeSections.map((id) => ({ id, title: firstSections[id], isShown: !firstOff.includes(id) }))),
+  services: complete(serviceItem, () => services.map((id) => ({ id, name: firstServices[id][0], note: firstServices[id][1], image: '', isShown: true }))),
   specialties: complete(specialtyItem, () => specialties.map((id) => ({ id, name: specialtyNames[id], image: '', isShown: true }))),
   promises: z
     .array(z.object({ title: text(40).min(2, 'Enter the title.'), text: text(120).default('') }))
@@ -220,6 +229,8 @@ export type OwnedPlaceDto = z.infer<typeof ownedPlaceSchema>
 export const doctorInputSchema = z.object({
   name: text(80).min(2, 'Enter the name.'),
   photo: imageSchema.default(''),
+  /** The wide picture over the page of the doctor. An older app leaves it out, and then it stays as it is. */
+  banner: imageSchema.optional(),
   specialties: z.array(z.enum(specialties)).min(1, 'Choose a specialty.').max(4).refine(unique, 'A specialty is in the list twice.'),
   qualification: text(120).min(2, 'Enter the qualification, such as MBBS, MD.'),
   /** Who registered this person, such as "Madhya Pradesh Medical Council". */
@@ -245,6 +256,8 @@ const doctorFields = {
   id: z.uuid(),
   name: z.string(),
   photo: z.string(),
+  /** Missing from an older server. */
+  banner: z.string().default(''),
   specialties: z.array(z.enum(specialties)),
   qualification: z.string(),
   council: z.string(),
@@ -388,7 +401,8 @@ export const patientSchema = z.object({
 const bookFields = {
   startAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
-  /** What the customer saw. A different fee now is refused. */
+  couponCode: couponCodeSchema,
+  /** What the customer saw, after the coupon. A different fee now is refused. */
   expectedFeePaise: paiseSchema,
   patient: patientSchema,
 }
@@ -428,7 +442,10 @@ export const appointmentSchema = z.object({
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
+  /** What the customer pays, after the coupon. */
   feePaise: z.number().int(),
+  couponCode: z.string().default(''),
+  couponPaise: z.number().int().default(0),
   paidPaise: z.number().int(),
   duePaise: z.number().int(),
   refundPaise: z.number().int(),

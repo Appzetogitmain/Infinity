@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { appointmentSchema, marketSchema, salonDaySchema, saleSchema, shopItemSchema, shopSchema, slotListSchema } from '@contracts/beauty'
+import { adminBeautyWithdrawalSchema, beautyPaymentSchema, beautyReportSchema, ownerMoneySchema, settlementSchema } from '@contracts/beauty/admin'
 import { beautyDeliverySchema } from '@contracts/beauty/delivery'
 import { weekdays } from '@contracts/booking'
 import { app } from '@/app'
@@ -403,5 +404,69 @@ describe('Beauty packages, products, courses, home and laser', () => {
     await call('post', `${base()}/staff`, owner, { name: 'Tara', gender: 'female', qualification: 'Laser technician', serviceIds }).expect(201)
     const found = slotListSchema.parse((await call('post', '/slots/search', {}, search).expect(200)).body.data)
     expect(found.slots.length).toBeGreaterThan(0)
+  })
+})
+
+describe('Beauty money for the admin', () => {
+  it('takes a coupon off a booking and refuses its second use', async () => {
+    const code = `T${randomInt(1e8)}`
+    const coupon = { code, discountType: 'flat', flatPaise: 10_000, perUserLimit: 1 }
+    await call('post', '/admin/coupons', owner, coupon).expect(401)
+    await call('post', '/admin/coupons', admin, coupon).expect(201)
+    await call('post', '/admin/coupons', admin, coupon).expect(422)
+    const buyer = await login('customer')
+    const check = { code, salonId, usedFor: 'visit', amountPaise: 50_000 }
+    expect((await call('post', '/coupons/check', buyer, check).expect(200)).body.data.discountPaise).toBe(10_000)
+    const [first, second] = await slots()
+    const visit = (startAt: string, expectedTotalPaise: number) =>
+      call('post', '/appointments', { ...buyer, 'Idempotency-Key': randomUUID() }, { salonId, items: items(), startAt, payBy: 'salon', couponCode: code, expectedTotalPaise })
+    await visit(first!.startAt, 50_000).expect(409)
+    const booked = appointmentSchema.parse((await visit(first!.startAt, 40_000).expect(201)).body.data)
+    expect(booked).toMatchObject({ totalPaise: 40_000, couponPaise: 10_000 })
+    await visit((second ?? first)!.startAt, 40_000).expect(409)
+    // A cancelled visit gives the coupon back.
+    await call('post', `/appointments/${booked.id}/cancel`, buyer, {}).expect(200)
+    expect((await call('post', '/coupons/check', buyer, check).expect(200)).body.data.discountPaise).toBe(10_000)
+  })
+
+  it('holds the money of a payout request, and gives it back when it is rejected', async () => {
+    const { id: accountId } = await db.beautySalon.findUniqueOrThrow({ where: { id: salonId } }).then(({ ownerId }) => ({ id: ownerId }))
+    await db.walletEntry.create({ data: { accountId, amountPaise: 100_000, kind: 'beauty.visit', reference: `test:${randomUUID()}` } })
+    const money = async () => ownerMoneySchema.parse((await call('get', '/partner/withdrawals', owner).expect(200)).body.data)
+    const before = (await money()).balancePaise
+    const body = { amountPaise: 60_000, payTo: { type: 'upi', upiId: 'salon@upi' } }
+    await call('post', '/partner/withdrawals', customer, body).expect(403)
+    await call('post', '/partner/withdrawals', owner, { ...body, amountPaise: before + 100 }).expect(422)
+    // Two at the same moment: one of them waits and is refused.
+    const twice = await Promise.all([call('post', '/partner/withdrawals', owner, body), call('post', '/partner/withdrawals', owner, body)])
+    expect(twice.map(({ status }) => status).sort()).toEqual([201, 409])
+    expect((await money()).balancePaise).toBe(before - 60_000)
+
+    const listed = adminBeautyWithdrawalSchema.array().parse((await call('get', '/admin/withdrawals?status=requested', admin).expect(200)).body.data)
+    const { id, payTo } = listed.find(({ salons }) => salons.includes('Test Salon'))!
+    expect(payTo).toEqual(body.payTo)
+    await call('post', `/admin/withdrawals/${id}/answer`, admin, { to: 'paid', reference: 'UTR1' }).expect(409)
+    await call('post', `/admin/withdrawals/${id}/answer`, admin, { to: 'rejected', reason: 'Wrong UPI' }).expect(200)
+    await call('post', `/admin/withdrawals/${id}/answer`, admin, { to: 'rejected', reason: 'Wrong UPI' }).expect(409)
+    expect((await money()).balancePaise).toBe(before)
+
+    const again = ownerMoneySchema.parse((await call('post', '/partner/withdrawals', owner, body).expect(201)).body.data).requests[0]!
+    await call('post', `/admin/withdrawals/${again.id}/answer`, admin, { to: 'approved' }).expect(200)
+    await call('post', `/partner/withdrawals/${again.id}/cancel`, owner).expect(409)
+    await call('post', `/admin/withdrawals/${again.id}/answer`, admin, { to: 'paid', reference: 'UTR123' }).expect(200)
+    const rows = settlementSchema.array().parse((await call('get', '/admin/settlements', admin).expect(200)).body.data)
+    expect(rows.find(({ ownerId }) => ownerId === accountId)).toMatchObject({ paidPaise: 60_000, requestedPaise: 0, balancePaise: before - 60_000 })
+  })
+
+  it('counts the finished visits, and is only for admins', async () => {
+    const today = dateOf(new Date())
+    await call('get', `/admin/report?from=${today}&to=${today}`, owner).expect(401)
+    await call('get', `/admin/report?from=${tomorrow}&to=${today}`, admin).expect(422)
+    beautyReportSchema.parse((await call('get', `/admin/report?from=${today}&to=${today}`, admin).expect(200)).body.data)
+    for (const view of ['all', 'online', 'salon', 'refunded']) {
+      beautyPaymentSchema.array().parse((await call('get', `/admin/payments?view=${view}`, admin).expect(200)).body.data)
+    }
+    await call('get', '/admin/reviews', admin).expect(200)
+    await call('get', '/admin/deliveries', admin).expect(200)
   })
 })

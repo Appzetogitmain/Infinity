@@ -29,17 +29,56 @@ export function lateFee({ paidPaise, startAt, freeCancelHours, lateFeeBps, mode,
 }
 
 /** How a completed appointment is settled between the customer, the clinic and the platform. */
-export function settle(feePaise: number, paidPaise: number, commissionBps: number) {
+export function settle(feePaise: number, paidPaise: number, commissionBps: number, couponPaise = 0) {
   const onlinePaise = Math.min(paidPaise, feePaise)
-  const commissionPaise = shareOf(feePaise, commissionBps)
+  // The platform pays the coupon, so the clinic earns, and pays commission on, its own price.
+  const commissionPaise = shareOf(feePaise + couponPaise, commissionBps)
   return {
     collectPaise: feePaise - onlinePaise,
     refundPaise: paidPaise - onlinePaise,
     commissionPaise,
     /** Below zero: the clinic took the money itself and owes the commission. */
-    clinicPaise: onlinePaise - commissionPaise,
+    clinicPaise: onlinePaise + couponPaise - commissionPaise,
   }
 }
+
+/* ---------- Coupons ---------- */
+
+type Coupon = {
+  placeId: string | null; usedFor: string; discountType: string; percentBps: number; flatPaise: number; maxDiscountPaise: number; minOrderPaise: number
+  isFirstOrderOnly: boolean; usageLimit: number | null; perUserLimit: number | null; startsAt: Date | null; endsAt: Date | null; isActive: boolean
+}
+type Use = {
+  placeId: string; usedFor: 'doctor' | 'care'; amountPaise: number
+  /** Appointments of this customer that were not cancelled, those of them with this coupon, and those of everybody with it. */
+  previousOrders: number; timesUsed: number; everyUse: number
+}
+
+/** The discount in whole rupees, or why there is none, in words for the customer. */
+export function judgeCoupon(coupon: Coupon | null, use: Use, now = new Date()): { discountPaise: number; message: string } {
+  const no = (message: string) => ({ discountPaise: 0, message })
+  if (!coupon) return no('This coupon code does not exist.')
+  if (coupon.endsAt && coupon.endsAt <= now) return no('This coupon has expired.')
+  if (!coupon.isActive || (coupon.startsAt && coupon.startsAt > now)) return no('This coupon is not active now.')
+  if (coupon.placeId && coupon.placeId !== use.placeId) return no('This coupon is not valid at this clinic.')
+  if (coupon.usedFor !== 'all' && coupon.usedFor !== use.usedFor) {
+    return no(coupon.usedFor === 'doctor' ? 'This coupon is only for doctors.' : 'This coupon is only for care at home and check-ups.')
+  }
+  if (coupon.isFirstOrderOnly && use.previousOrders > 0) return no('This coupon is only for your first booking.')
+  if (use.amountPaise < coupon.minOrderPaise) return no(`This coupon needs at least ₹${coupon.minOrderPaise / 100}.`)
+  if (coupon.perUserLimit !== null && use.timesUsed >= coupon.perUserLimit) return no('You have already used this coupon.')
+  if (coupon.usageLimit !== null && use.everyUse >= coupon.usageLimit) return no('This coupon has been used up.')
+  const off = coupon.discountType === 'percent' ? shareOf(use.amountPaise, coupon.percentBps) : coupon.flatPaise
+  const capped = coupon.discountType === 'percent' && coupon.maxDiscountPaise ? Math.min(off, coupon.maxDiscountPaise) : off
+  const discountPaise = Math.floor(Math.min(capped, use.amountPaise) / 100) * 100
+  return discountPaise ? { discountPaise, message: '' } : no('This coupon gives no discount here.')
+}
+
+/* ---------- Payout requests ---------- */
+
+/** What a request must be just before an admin answers it. */
+export const withdrawalBefore = (to: 'approved' | 'rejected' | 'paid') =>
+  to === 'approved' ? ['requested'] : to === 'paid' ? ['approved'] : ['requested', 'approved']
 
 /** What is still to be paid. */
 export function dueOf(status: string, feePaise: number, paidPaise: number, collectedPaise = 0) {

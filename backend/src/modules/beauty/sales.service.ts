@@ -13,6 +13,7 @@ import { postEntry } from '@/core/payments/wallet'
 import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
+import { couponFor, holdCoupon } from './coupons.service'
 import { newNumber } from './number'
 import type { Line } from './planner.service'
 import { closeOrderCard, tellSalonOfOrder } from './push'
@@ -90,6 +91,8 @@ function toDto(row: SaleRow, isCustomer: boolean, person?: Person, rider?: Rider
     sessions: [...sessions.values()],
     discountBps: row.discountBps,
     totalPaise: totalOf(row),
+    couponCode: row.couponCode,
+    couponPaise: row.couponPaise,
     paidPaise: row.paidPaise + row.collectedPaise,
     duePaise: dueOf(row),
     delivery: row.address
@@ -140,6 +143,15 @@ export async function listSales(scope: Scope, { kind, status, salonId, limit }: 
     include: saleParts, orderBy: { createdAt: 'desc' }, take: limit,
   })
   return toDtos(rows, isCustomer)
+}
+
+/** Orders of products that are brought to the customer, the newest first. For the admin. */
+export async function listDeliverySales() {
+  const rows = await db.beautySale.findMany({
+    where: { kind: 'product', deliveryOtp: { not: '' } }, include: saleParts, orderBy: { createdAt: 'desc' }, take: 300,
+  })
+  const dtos = await toDtos(rows, false)
+  return rows.map((row, i) => ({ row, dto: dtos[i]! }))
 }
 
 /** Product orders to pack that were made after `since`, in all salons of the owner, the oldest first. */
@@ -241,7 +253,9 @@ export async function buy(customerId: string, input: Buy, idempotencyKey: string
   const { save, lines, ...wanted } = await wantedOf(input)
   const goodsPaise = lines.reduce((sum, { quantity, pricePaise }) => sum + quantity * pricePaise, 0)
   const delivery = input.kind === 'product' && input.address ? await deliveryOf(input.salonId, input.address, goodsPaise) : undefined
-  const totalPaise = goodsPaise + (delivery?.deliveryPaise ?? 0)
+  const asked = { code: input.kind === 'product' ? input.couponCode : '', salonId: input.salonId, usedFor: 'product' as const, amountPaise: goodsPaise }
+  const coupon = await couponFor(customerId, asked)
+  const totalPaise = goodsPaise - (coupon?.couponPaise ?? 0) + (delivery?.deliveryPaise ?? 0)
   if (totalPaise !== input.expectedTotalPaise) throw refuse('The price has changed. Please check it again.', 'PRICE_CHANGED')
   const payBy = input.kind === 'product' ? input.payBy : 'online'
   if (totalPaise > 0) await assertPaymentChoice(payBy === 'salon' ? 'cash' : 'online')
@@ -252,9 +266,10 @@ export async function buy(customerId: string, input: Buy, idempotencyKey: string
     module, flow: { ...saleFlow, initial }, customerId, totalPaise, idempotencyKey,
     alsoSave: async (tx, { id: orderId }) => {
       await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${customerId}::uuid FOR UPDATE`
+      await holdCoupon(tx, coupon, customerId, asked)
       await tx.beautySale.create({
         data: {
-          ...wanted, ...delivery, orderId, salonId: input.salonId, number: newNumber('S'), kind: input.kind, lines, payBy,
+          ...wanted, ...delivery, ...coupon, orderId, salonId: input.salonId, number: newNumber('S'), kind: input.kind, lines, payBy,
           answerBy: initial === 'awaiting_payment' ? new Date(Date.now() + payWithinMinutes * MINUTE) : null,
         },
       })
@@ -413,7 +428,7 @@ export async function complete(orderId: string, bps: number, paidBy: string | nu
     alsoSave: async (tx) => {
       const row = await lock(tx, orderId)
       if (row.driverId !== driverId) throw refuse('A delivery partner has this order now.', 'NOT_ALLOWED')
-      const bill = settleProducts(totalOf(row), row.paidPaise, bps, row.deliveryPaise, driverId !== null)
+      const bill = settleProducts(totalOf(row), row.paidPaise, bps, row.deliveryPaise, driverId !== null, row.couponPaise)
       if (bill.collectPaise && !paidBy) throw ApiError.validation({ paidBy: 'Choose how the customer paid.' })
       await tx.beautySale.update({
         where: { orderId },
@@ -543,13 +558,13 @@ export async function shopTotals(salonId: string, within: { gte: Date; lt: Date 
   const add = (driverId: null | { not: null }) =>
     db.beautySale.aggregate({
       where: { salonId, driverId, kind: { in: ['product', 'course'] }, completedAt: within, order: { status: 'completed' } },
-      _sum: { paidPaise: true, collectedPaise: true, commissionPaise: true, deliveryPaise: true },
+      _sum: { paidPaise: true, collectedPaise: true, commissionPaise: true, deliveryPaise: true, couponPaise: true },
     })
   const [{ _sum: own }, { _sum: byRider }] = await Promise.all([add(null), add({ not: null })])
   // What a delivery partner collected goes to the platform, like an online payment. The delivery charge is not the salon's.
-  const viaRiders = (byRider.paidPaise ?? 0) + (byRider.collectedPaise ?? 0) - (byRider.deliveryPaise ?? 0)
+  const viaRiders = (byRider.paidPaise ?? 0) + (byRider.collectedPaise ?? 0) + (byRider.couponPaise ?? 0) - (byRider.deliveryPaise ?? 0)
   return {
-    onlinePaise: (own.paidPaise ?? 0) + viaRiders,
+    onlinePaise: (own.paidPaise ?? 0) + (own.couponPaise ?? 0) + viaRiders,
     salonPaise: own.collectedPaise ?? 0,
     commissionPaise: (own.commissionPaise ?? 0) + (byRider.commissionPaise ?? 0),
   }

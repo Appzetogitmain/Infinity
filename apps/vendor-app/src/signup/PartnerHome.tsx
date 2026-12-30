@@ -17,7 +17,7 @@ import { ServicesStep } from './ServicesStep'
 const REFRESH_MS = 30_000
 
 /** A screen the partner moved to. Without one, `firstScreen` decides. */
-type Screen = { name: 'details' | 'choose' | 'services' } | { name: 'apply'; services: readonly PartnerService[] }
+type Screen = { name: 'details' | 'choose' | 'services' } | { name: 'apply'; services: readonly PartnerService[]; page: number }
 
 /**
  * Everything after the login: the sign-up, the list of the partner's services, and the business that is open.
@@ -60,6 +60,7 @@ export function PartnerHome({ user, open, onOpen, onLogout }: {
   const back =
     at?.name === 'details' && (mine.length || data?.signup.profile) ? { name: mine.length ? ('services' as const) : ('choose' as const) }
     : at?.name === 'choose' ? (mine.length ? { name: 'services' as const } : { name: 'details' as const })
+    : at?.name === 'apply' && at.page > 0 ? { ...at, page: at.page - 1 }
     : at?.name === 'apply' ? (at.services.length === 1 && mine.some(({ service }) => service === at.services[0]) ? { name: 'services' as const } : { name: 'choose' as const })
     : undefined
 
@@ -119,7 +120,7 @@ export function PartnerHome({ user, open, onOpen, onLogout }: {
         mine={mine}
         onBack={goBack}
         onLogout={onLogout}
-        onNext={(services) => setScreen({ name: 'apply', services })}
+        onNext={(services) => setScreen({ name: 'apply', page: 0, services })}
       />
     )
   }
@@ -135,6 +136,8 @@ export function PartnerHome({ user, open, onOpen, onLogout }: {
           const [service] = at.services
           if (at.services.length === 1 && service && opensEarly.includes(service)) onOpen(service)
         }}
+        onPage={(page) => setScreen({ ...at, page })}
+        page={at.page}
         services={at.services}
         signup={data.signup}
       />
@@ -146,7 +149,7 @@ export function PartnerHome({ user, open, onOpen, onLogout }: {
       mine={mine}
       // The details come first for someone whose business was running before sign-ups existed.
       onAdd={() => setScreen({ name: data.signup.profile ? 'choose' : 'details' })}
-      onFix={(service) => setScreen({ name: 'apply', services: [service] })}
+      onFix={(service) => setScreen({ name: 'apply', page: 0, services: [service] })}
       onLogout={onLogout}
       onOpen={(service) => {
         setScreen({ name: 'services' })

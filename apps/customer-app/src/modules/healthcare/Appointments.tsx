@@ -6,15 +6,16 @@ import { api } from '../../api'
 import { rupees } from '../../kit/format'
 import { payFromBalance, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
+import { Icon } from '../../ui'
 import { callNote, cancelNote, dateOf, describe, isOpen, payAt, showWhen, toneOf } from './model'
-import { Button, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Press, StatusPill, TextLink, Words, box, call, icons, openMap, text, useAction } from './parts'
+import { Button, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Press, StatusPill, TextLink, Words, box, call, color, icons, openMap, text, useAction } from './parts'
 import { payOnline } from './pay'
 import { useHealthcare } from './store'
 
 const list = z.array(appointmentSchema)
 const reasons = ['The time does not suit me', 'I booked by mistake', 'I found another doctor', 'I feel better', 'Something else'] as const
 
-export function AppointmentsPage({ isInFront }: { isInFront: boolean }) {
+export function AppointmentsPage({ isInFront, onBack }: { isInFront: boolean; onBack?: () => void }) {
   const { back, open } = useHealthcare()
   const [today] = useState(() => dateOf(Date.now()))
   const { data, error, reload } = useLoad(useCallback(() => api('/healthcare/appointments?limit=100', list), []), isInFront ? 30_000 : 0)
@@ -22,19 +23,21 @@ export function AppointmentsPage({ isInFront }: { isInFront: boolean }) {
   const sorted = data && [...data.filter(({ status }) => isOpen(status)).reverse(), ...data.filter(({ status }) => !isOpen(status))]
   return (
     <>
-      <Header onBack={back} title="My appointments" />
+      <Header onBack={onBack ?? back} title="My appointments" />
       {!sorted ? error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading /> : (
         <ScrollView contentContainerStyle={box.content} refreshControl={<RefreshControl onRefresh={() => void reload()} refreshing={false} />}>
           {sorted.length === 0 && <Notice body="Book a doctor or a service and the appointment shows here." title="No appointments yet" />}
           {sorted.map((one) => (
             <Press accessibilityLabel={`Appointment: ${one.title}, ${describe(one.status, one.mode)}`} key={one.id} onPress={() => open({ id: one.id, name: 'appointment' })} style={box.card}>
               <View style={box.between}>
-                <Words style={text.strong}>{one.title}</Words>
-                <Words style={text.small}>#{one.number}</Words>
+                <View style={box.fill}>
+                  <Words style={text.strong}>{one.title}</Words>
+                  <Words style={text.small}>{modeNames[one.mode]} for {one.patient.name}</Words>
+                </View>
+                <StatusPill label={describe(one.status, one.mode)} tone={toneOf(one.status)} />
               </View>
-              <Words>{showWhen(one.startAt, today)} · {one.place.name}</Words>
-              <Words>{modeNames[one.mode]} for {one.patient.name}</Words>
-              <View style={box.row}><StatusPill label={describe(one.status, one.mode)} tone={toneOf(one.status)} /></View>
+              <View style={box.row}><Icon size={16} source={icons.calendar} tint={color.brand} /><Words>{showWhen(one.startAt, today)}</Words></View>
+              <View style={box.row}><Icon size={16} source={icons.pin} tint={color.brand} /><Words>{one.place.name}</Words></View>
             </Press>
           ))}
         </ScrollView>
@@ -96,7 +99,8 @@ export function AppointmentPage({ id, isInFront, problem = '' }: { id: string; i
           <Button label="Share medical records" onPress={() => open({ appointment: data, name: 'records' })} tone="plain" />
         )}
         <View style={box.card}>
-          <View style={box.between}><Words>{doctor ? 'Consultation fee' : 'Price'}</Words><Words style={text.strong}>{rupees(data.feePaise)}</Words></View>
+          <View style={box.between}><Words>{doctor ? 'Consultation fee' : 'Price'}</Words><Words style={text.strong}>{rupees(data.feePaise + data.couponPaise)}</Words></View>
+          {data.couponPaise > 0 && <View style={box.between}><Words>Coupon {data.couponCode}</Words><Words style={text.strong}>-{rupees(data.couponPaise)}</Words></View>}
           {data.paidPaise > 0 && <View style={box.between}><Words>Paid</Words><Words>{rupees(data.paidPaise)}</Words></View>}
           {data.refundPaise > 0 && <View style={box.between}><Words>Back in your wallet</Words><Words>{rupees(data.refundPaise)}</Words></View>}
           {data.duePaise > 0 && <View style={box.between}><Words>{mustPay ? 'To pay now' : `To pay ${payAt(mode)}`}</Words><Words>{rupees(data.duePaise)}</Words></View>}

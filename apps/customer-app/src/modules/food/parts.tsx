@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { createContext, useContext, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
 import type { ViewStyle } from 'react-native'
 import { makeLook } from '../../kit/look'
 import { Press, icons } from '../../kit/parts'
-import { Icon, Label } from '../../ui'
+import { Icon, Label, color, theme } from '../../ui'
+import type { ThemeName } from '../../theme'
 import { countOf, rupees, totalOf } from './model'
 import { useFood } from './store'
 
@@ -37,15 +38,37 @@ export const f = {
   rate: '#00A754',
 }
 
-const look = makeLook({
-  ...f,
-  accent: f.red,
-  done: [f.successText, f.successTint],
-  emptyIcon: icons.utensils,
-  // Grey, so "Cancelled" does not look like the red of an order on its way.
-  off: [f.sub, f.chip],
-  ring: '#FECDD3',
+export type Shades = typeof f
+const lookIn = (shades: Shades, ring: string) => ({
+  ...makeLook({
+    ...shades,
+    accent: shades.red,
+    done: [shades.successText, shades.successTint],
+    emptyIcon: icons.utensils,
+    // Grey, so "Cancelled" does not look like the red of an order on its way.
+    off: [shades.sub, shades.chip],
+    ring,
+  }),
+  f: shades,
 })
+const look = lookIn(f, '#FECDD3')
+
+let painted: { look: typeof look; name: ThemeName } | undefined
+/** The same pieces in the theme the user picked, for a page of Food that opens outside Food. */
+export function appLook() {
+  if (painted?.name !== theme) {
+    const { brand, field, line, page, text: ink, textMuted } = color
+    painted = { look: lookIn({ ...f, chip: field, dark: brand, line, lineLight: line, page, red: brand, sub: textMuted, text: ink, tint: field }, line), name: theme }
+  }
+  return painted.look
+}
+/** The look of the lists of orders and tables: that of Food, unless a page around them gives another. */
+export const Look = createContext(look)
+/** The look around this component, with the styles that `make` draws in its colours. */
+export function useLook<S>(make: (shades: Shades) => S) {
+  const around = useContext(Look)
+  return { ...around, styles: useMemo(() => make(around.f), [around, make]) }
+}
 
 export const {
   Arrow,
@@ -127,13 +150,16 @@ export function Stars({ value, size = 14, onPick }: { value: number; size?: numb
 }
 
 /** Blocks shown while a page of cards loads. */
-export const SkeletonList = ({ heights }: { heights: number[] }) => (
-  <View accessibilityLabel="Loading" accessible style={styles.skeletons}>
-    {heights.map((height, i) => (
-      <Skeleton height={height} key={i} radius={22} />
-    ))}
-  </View>
-)
+export function SkeletonList({ heights }: { heights: number[] }) {
+  const { Bone } = useContext(Look)
+  return (
+    <View accessibilityLabel="Loading" accessible style={styles.skeletons}>
+      {heights.map((height, i) => (
+        <Bone height={height} key={i} radius={22} />
+      ))}
+    </View>
+  )
+}
 
 /** A ground that goes from one colour to another. The browser preview has another name for it. */
 export const shade = (css: string): ViewStyle => (Platform.OS === 'web' ? ({ backgroundImage: css } as ViewStyle) : { experimental_backgroundImage: css })

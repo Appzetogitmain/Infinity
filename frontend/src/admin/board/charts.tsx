@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
-import { labelEvery, PAD, scaleTop, useWidth } from './OrderCharts'
+import { labelEvery, PAD, scaleTop, useWidth } from './columns'
 
-/* The charts of the dashboard: columns with a track, a smooth line and a ring. Drawn by hand. */
+/* The charts of a dashboard. Every module may use them: columns with a track, a smooth line and a ring. Drawn by hand. */
 
 export const ink = { red: '#ef4444', blue: '#3b82f6', amber: '#c98500', green: '#16a34a' }
 

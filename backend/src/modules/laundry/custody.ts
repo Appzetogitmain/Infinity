@@ -4,6 +4,7 @@ import type { DeliveryPay } from '@contracts/captain-pay'
 import { db } from '@/config/database'
 import { metersBetween } from '@/core/location/geo'
 import type { LaundryOrder } from '@/generated/prisma/client'
+import { postDelivery } from '@/core/payments/captain-wallet'
 import { journeyPay, type OwnPay } from './rules'
 import { getSettings } from './settings.service'
 import { newCode, refuse, type Tx } from './store'
@@ -66,4 +67,13 @@ export async function openTask(tx: Tx, shared: DeliveryPay | null, order: ForTas
   return tx.laundryTask.create({
     data: { orderId: order.orderId, leg, attempt: attempts + 1, by, staffId, code: newCode(), windowAt, bagCodes, ...routeOf(shop, address, by, settings, shared), status: isGiven ? 'assigned' : 'open', assignedAt: isGiven ? new Date() : null },
   })
+}
+
+/**
+ * A captain finished a journey: the pay is theirs and the cash they took is ours, in the one wallet they have for every job.
+ * An order has two journeys, so each is booked under its own id. Call it in the change that ends the journey.
+ */
+export async function bookJourney(tx: Tx, taskId: string) {
+  const { driverId, status, payPaise, cashPaise } = await tx.laundryTask.findUniqueOrThrow({ where: { id: taskId } })
+  if (driverId && status === 'done') await postDelivery(tx, { driverId, orderId: taskId, payPaise, cashPaise })
 }

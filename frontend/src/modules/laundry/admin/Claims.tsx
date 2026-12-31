@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react'
+import { AlarmClock, CircleHelp, Eye, IndianRupee } from 'lucide-react'
 import { z } from 'zod'
 import { claimDecisions, problemNames } from '@shared/contracts/laundry'
 import { adminClaimSchema, type AdminClaim } from '@shared/contracts/laundry/admin'
 import { inForm, rupees, toPaise, words } from '../../../admin/kit'
-import { ActionError, box, button, Cell, Field, Pill, PillTabs, plainButton, SearchBox, smallButton, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
+import { ActionError, box, button, Cell, Field, IconButton, Pill, PillTabs, plainButton, SearchBox, StatCards, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { photoUrl } from '../../../shell/session'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
@@ -35,23 +36,25 @@ function List({ claims, onChanged }: { claims: AdminClaim[]; onChanged: () => Pr
   const [openId, setOpenId] = useState<string>()
   const query = search.trim().toLowerCase()
   const rows = claims.filter((claim) => `${claim.number} ${claim.orderNumber} ${claim.shopName} ${claim.customer.name} ${claim.customer.phone}`.toLowerCase().includes(query))
-  const { shown, pager } = usePager(rows)
+  const { shown, start, pager } = usePager(rows)
   const open = claims.find(({ id }) => id === openId)
   return (
-    <>
+    <div className="space-y-6">
+      <StatCards stats={[{ label: 'Complaints in this list', value: claims.length, icon: CircleHelp }, { label: 'Nobody has taken', value: claims.filter(({ status }) => status === 'open').length, icon: Eye, tone: 'red' }, { label: 'Answer is late', value: claims.filter(({ isLate }) => isLate).length, icon: AlarmClock, tone: 'amber' }, { label: 'Given back', value: rupees(claims.reduce((sum, one) => sum + one.refundPaise, 0)), icon: IndianRupee, tone: 'green' }]} />
       <Toolbar note="Take a case, look at what was recorded, then decide. A missing record is no proof against the customer or the shop."><SearchBox label="Case, order, shop or customer" value={search} onChange={setSearch} /></Toolbar>
-      <TableCard columns={['Case', 'Problem', 'Customer', 'Shop', 'Next answer', 'Status', 'Action']} isEmpty={!rows.length} empty="No complaints" footer={pager}>
-        {shown.map((claim) => (
-          <tr key={claim.id}>
+      <TableCard columns={['SI', 'Case', 'Problem', 'Customer', 'Shop', 'Next answer', 'Status', 'Action']} isEmpty={!rows.length} empty="No Data Found" emptyNote="No complaints here" footer={pager}>
+        {shown.map((claim, i) => (
+          <tr key={claim.id} className="hover:bg-slate-50/80">
+            <Cell>{start + i + 1}</Cell>
             <Cell className="font-semibold text-slate-900">{claim.number}<br /><span className="text-xs font-normal text-slate-500">#{claim.orderNumber}, {when(claim.createdAt)}</span></Cell><Cell>{problemNames[claim.problem]}</Cell><Cell>{claim.customer.name}<br /><span className="text-xs text-slate-500">{claim.customer.phone}</span></Cell><Cell>{claim.shopName}</Cell>
             <Cell className={claim.isLate ? 'font-semibold text-rose-700' : ''}>{['open', 'checking'].includes(claim.status) ? when(claim.nextUpdateAt) : '-'}</Cell>
             <Cell><Pill tone={claim.status === 'open' ? 'red' : claim.status === 'checking' ? 'amber' : 'green'}>{words(claim.status)}</Pill>{claim.isMine && <><br /><span className="text-xs text-slate-500">Yours</span></>}</Cell>
-            <Cell><button type="button" className={smallButton} onClick={() => setOpenId(claim.id)}>Open</button></Cell>
+            <Cell><IconButton icon={Eye} label={`Open case ${claim.number}`} onClick={() => setOpenId(claim.id)} /></Cell>
           </tr>
         ))}
       </TableCard>
       {open && <Details key={`${open.id}-${open.status}`} claim={open} onClose={() => setOpenId(undefined)} onChanged={onChanged} />}
-    </>
+    </div>
   )
 }
 

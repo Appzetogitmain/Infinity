@@ -301,8 +301,10 @@ export async function answer(id: string, staffId: string, { answer: what, reason
   if (!from.includes(shop.approvalStatus)) throw ApiError.conflict('This shop was just updated. Please refresh.', 'SHOP_CHANGED')
   if (what === 'approve') {
     if (shop.missing.length) throw new ApiError(422, `Not ready: ${shop.missing.join(' ')}`, 'NOT_READY')
-    // It refuses while a paper that is asked for is missing or was sent back.
-    if (shop.signup?.status === 'pending') await decideApplication(shop.signup.id, staffId, { decision: 'approve' })
+    // Papers that were sent back, or never sent, have to come first. The core refuses when one is missing or has expired.
+    if (shop.signup && !['pending', 'approved'].includes(shop.signup.status)) throw ApiError.conflict('The papers of the sign-up were sent back or not sent yet. The owner must send them first.', 'PAPERS_SENT_BACK')
+    // Each paper needs its own answer before, so nobody is approved with papers that no one opened.
+    if (shop.signup?.status === 'pending') await decideApplication(shop.signup.id, staffId, { decision: 'approve' }, { papersFirst: true })
     await db.laundryService.updateMany({ where: { shopId: id, isOn: true, approvalStatus: 'pending' }, data: { approvalStatus: 'approved' } })
   }
   const approvalStatus = { approve: 'approved', reject: 'rejected', suspend: 'suspended', restore: 'approved' }[what]

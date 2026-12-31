@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { imageSchema } from '../files'
 import { applicationStatuses } from '../partners'
 import { claimDecisions, claimSchema, daySchema, orderCardSchema, orderSchema, paise, photosSchema, serviceIds, subscriptionStates, taskSchema, text, type ServiceId } from './index'
+import { paymentStates } from './board'
 import { offeredSchema, ownShopSchema } from './partner'
+import { laundryStates } from './states'
 
 /** Contracts of the Laundry pages in the admin panel (M12). 1200 bps is 12%. */
 
@@ -43,22 +45,20 @@ export const answerServiceSchema = z.object({ isApproved: z.boolean(), reason: t
 export type AnswerService = z.infer<typeof answerServiceSchema>
 
 const count = z.number().int()
-export const summarySchema = z.object({
-  shops: count, waitingShops: count, waitingServices: count, ordersToday: count, pickups: count, processing: count, ready: count, out: count, late: count, awaiting: count, subscribers: count, openClaims: count,
-  /** Journeys that nobody took. */
-  withoutRider: count, grams: count, grossPaise: count, platformPaise: count, duePaise: count, averagePaise: count, rewashes: count, cancelled: count,
-  days: z.array(z.object({ day: daySchema, orders: count, grossPaise: count })), services: z.array(z.object({ service: z.enum(serviceIds), orders: count, paise: count })),
-  topShops: z.array(z.object({ id: z.uuid(), name: z.string(), orders: count, grossPaise: count, late: count })),
-})
-export type Summary = z.infer<typeof summarySchema>
 export const rangeSchema = z.object({ from: daySchema, to: daySchema, city: text(80).default('') }).refine(({ from, to }) => from <= to, { path: ['to'], message: 'The last day is before the first.' })
 export type Range = z.infer<typeof rangeSchema>
 
 export const adminListSchema = z.object({
-  group: z.enum(['all', 'open', 'awaiting', 'late', 'visits', 'counter', 'done', 'cancelled']).default('open'), search: text(60).default(''), shopId: z.uuid().optional(), page: z.coerce.number().int().min(1).default(1),
+  group: z.enum(['all', 'new', 'coming', 'open', 'awaiting', 'working', 'late', 'visits', 'counter', 'done', 'cancelled']).default('open'), search: text(60).default(''), shopId: z.uuid().optional(), page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50), status: z.enum(laundryStates).optional(), payBy: z.enum(['online', 'cash']).optional(), from: daySchema.optional(), to: daySchema.optional(),
+  minPaise: z.coerce.number().int().min(0).optional(), maxPaise: z.coerce.number().int().min(0).optional(),
 })
 export type AdminList = z.infer<typeof adminListSchema>
-export const adminOrderCardSchema = orderCardSchema.extend({ customer: z.object({ name: z.string(), phone: z.string() }) })
+export const adminOrderCardSchema = orderCardSchema.extend({
+  customer: z.object({ name: z.string(), phone: z.string() }), payBy: z.enum(['online', 'cash']), payment: z.enum(paymentStates),
+  /** The rider of the journey that runs now, or of the last one. */
+  rider: z.object({ name: z.string(), phone: z.string() }).nullable(),
+})
 export type AdminOrderCard = z.infer<typeof adminOrderCardSchema>
 export const adminOrdersSchema = z.object({ total: count, rows: z.array(adminOrderCardSchema) })
 export const adminOrderSchema = orderSchema.extend({
@@ -70,6 +70,9 @@ export type AdminOrder = z.infer<typeof adminOrderSchema>
 
 export const adminTaskSchema = taskSchema.omit({ code: true }).extend({ orderId: z.uuid(), number: z.string(), shopName: z.string(), city: z.string(), isUnprocessed: z.boolean(), cashPaise: count, payPaise: count })
 export type AdminTask = z.infer<typeof adminTaskSchema>
+export const taskHistoryQuerySchema = z.object({ search: text(60).default(''), from: daySchema.optional(), to: daySchema.optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(5000).default(25) })
+export const taskHistorySchema = z.object({ total: count, rows: z.array(adminTaskSchema) })
+export type TaskHistory = z.infer<typeof taskHistorySchema>
 export const assignTaskSchema = z.object({ driverId: z.uuid(), note: text(300).min(3, 'Write why.') })
 /** Our team confirms a handover that the apps could not. Both sides must have been asked. */
 export const supportHandoverSchema = z.object({ to: z.enum(['customer', 'rider', 'shop']), bagCodes: z.array(z.string()).min(1), note: text(500).min(10, 'Write who confirmed it and how.'), operation: z.uuid() })

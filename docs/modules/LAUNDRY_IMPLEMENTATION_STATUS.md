@@ -58,4 +58,3 @@ A to E of page 29 are tests in `backend/src/modules/laundry/tests/scenarios.ts`.
 - How long photos, measurements and addresses are kept.
 - What a customer gets when express is late.
 - Whether captains get the extra for a big order (Global > Captain Commission) for laundry too. Now they do not: an order has two journeys.
-- Whether pay and cash of laundry should be part of the captain's balance. Now they are not, as for Food and Grocery.

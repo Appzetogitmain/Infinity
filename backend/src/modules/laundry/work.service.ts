@@ -15,7 +15,7 @@ import { ApiError } from '@/utils/ApiError'
 import { isBusy, staffWho, type Access } from './access'
 import { openForShop } from './claims.open'
 import { worth } from './coupons.service'
-import { addBags, handOver, labels, openTask, wasDone } from './custody'
+import { bookJourney, addBags, handOver, labels, openTask, wasDone } from './custody'
 import { calls, closeTasksAndTell } from './dispatch.service'
 import { laundryFlow } from './laundry.flow'
 import { applyQuote, returnUnprocessed } from './orders.service'
@@ -187,7 +187,10 @@ export async function takeIn(access: Access, taskId: string, { bagCodes, note, o
     await handOver(tx, { orderId: id, taskId, from: 'rider', fromId: holderId, to: 'shop', toId: access.accountId, bagCodes: scanned, proof: 'scan', note, operation })
     // A bag that did not arrive stays with its last holder, and our team is told.
     if (missing.length) await tx.laundryBag.updateMany({ where: { orderId: id, code: { in: missing } }, data: { isMissing: true } })
-    else await tx.laundryTask.update({ where: { id: taskId }, data: { status: task.leg === 'pickup' ? 'done' : 'failed', doneAt: new Date() } })
+    else {
+      await tx.laundryTask.update({ where: { id: taskId }, data: { status: task.leg === 'pickup' ? 'done' : 'failed', doneAt: new Date() } })
+      await bookJourney(tx, taskId)
+    }
   }
   if (missing.length) {
     await db.$transaction(save)
@@ -347,6 +350,8 @@ export async function inspect(access: Access, id: string, input: CheckedInspect)
         coveredPaise: priced.coveredPaise, grams: Math.round(gramsOf(accepted.map(({ unit, quantity }) => ({ unit, quantity })))),
         commissionBps: mixedBps(accepted.map((one) => ({ paise: lineOf(one).linePaise || 1, bps: commissionOf(settings, one.service, offerOf(one.service)) }))),
       }
+      // `before` is what the customer said, so its price is that of the booking and not of an earlier weighing.
+      const firstLines = (row.quotes.at(-1)?.lines ?? []) as { itemId: string; beforePaise: number }[]
       const lines = []
       for (const one of found) {
         const { linePaise, covered } = lineOf(one)
@@ -357,7 +362,7 @@ export async function inspect(access: Access, id: string, input: CheckedInspect)
         }
         const item = one.item ? await tx.laundryItem.update({ where: { id: one.item.id }, data }) : await tx.laundryItem.create({ data: { ...data, orderId: id, declared: 0, dueAt } })
         if (one.grossGrams !== null) await tx.laundryWeighing.create({ data: { orderId: id, itemId: item.id, grossGrams: one.grossGrams, tareGrams: one.tareGrams, photo: one.photos[0] ?? '', byId: access.accountId } })
-        lines.push({ itemId: item.id, rateId: one.rateId, name: one.name, unit: one.unit, before: one.item?.declared ?? 0, quantity: one.quantity, beforePaise: one.item?.linePaise ?? 0, pricePaise: linePaise, isAccepted: one.isAccepted, note: one.refusal || one.condition })
+        lines.push({ itemId: item.id, rateId: one.rateId, name: one.name, unit: one.unit, before: one.item?.declared ?? 0, quantity: one.quantity, beforePaise: firstLines.find(({ itemId }) => itemId === item.id)?.beforePaise ?? one.item?.linePaise ?? 0, pricePaise: linePaise, isAccepted: one.isAccepted, note: one.refusal || one.condition })
       }
       if (now.subscriptionId) await tx.laundryPlanUse.updateMany({ where: { orderId: id, status: 'held' }, data: { grams: priced.usedGrams, pieces: priced.usedPieces } })
       if (use) await tx.laundryCouponUse.update({ where: { orderId: id }, data: { paise: bill.discountPaise } })

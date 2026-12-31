@@ -5,7 +5,7 @@ import { dashboardPeriods, type DashboardPeriod, type FoodDashboard } from '@sha
 import { card, control, plainButton, tones, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { cancelled, count, home, onTheWay, periodNames, useDashboard } from './dashboardData'
-import { monthName } from './OrderCharts'
+import { monthName } from '../../../admin/board/columns'
 import { rupees } from './parts'
 
 const PeriodSelect = ({

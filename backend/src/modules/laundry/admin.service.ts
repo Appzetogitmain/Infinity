@@ -1,76 +1,54 @@
-import type { AdminList, AdminOrder, AdminReview, AdminSubscription, AdminTask, FreeDriver, Range, Summary } from '@contracts/laundry/admin'
+import type { AdminList, AdminOrder, AdminReview, AdminSubscription, AdminTask, FreeDriver, TaskHistory } from '@contracts/laundry/admin'
+import type { z } from 'zod'
+import type { taskHistoryQuerySchema } from '@contracts/laundry/admin'
 import type { Address } from '@contracts/addresses'
-import { isOver, laundryStates, type LaundryState } from '@contracts/laundry/states'
+import type { LaundryState } from '@contracts/laundry/states'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
-import { addDays, dateOf, startOfDate } from '@/core/booking/hours'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { handOver, wasDone } from './custody'
+import { between, paymentOf } from './board'
+import { lateBefore, working } from './board.service'
+import { bookJourney, handOver, wasDone } from './custody'
 import { calls } from './dispatch.service'
-import { figuresOf, notSold } from './figures'
 import { laundryFlow } from './laundry.flow'
-import { settledOf, shopMoney } from './money.service'
-import { HOUR } from './rules'
+import { settledOf } from './money.service'
 import { dayText } from './shops.service'
-import { cardDto, dueOf, findOrder, lock, MODULE, orderDto, peopleOf, personOf, refuse, ridersOf, small, totalOf } from './store'
+import { cardDto, dueOf, findOrder, lock, MODULE, orderDto, peopleOf, personOf, refuse, ridersOf, small } from './store'
 import { askCaptains, closeCaptains, FRESH_LOCATION, tellCustomer, tellShop } from './tell'
 
 /** What our team sees and does. Everything that changes something is in the audit log. */
 
-const open = laundryStates.filter((state) => !isOver(state))
-const working = open.filter((state) => state !== 'delivered')
-const lateBefore = () => new Date(Date.now() - 2 * HOUR)
-
-export async function summary({ from, to, city }: Range): Promise<Summary> {
-  const span = { gte: new Date(startOfDate(from)), lt: new Date(startOfDate(addDays(to, 1))) }
-  const shop: Prisma.LaundryShopWhereInput = city ? { city: { equals: city, mode: 'insensitive' } } : {}
-  const today = startOfDate(dateOf(Date.now()))
-  const count = (where: Prisma.LaundryOrderWhereInput) => db.laundryOrder.count({ where: { shop, ...where } })
-  const at = (...status: LaundryState[]) => count({ order: { status: { in: status } } })
-  const [shops, waitingShops, waitingServices, ordersToday, pickups, processing, ready, out, late, awaiting, subscribers, openClaims, withoutRider, rewashes, cancelled, rows, money] = await Promise.all([
-    db.laundryShop.count({ where: { ...shop, isActive: true } }), db.laundryShop.count({ where: { ...shop, approvalStatus: 'pending' } }), db.laundryShop.count({ where: { ...shop, approvalStatus: 'approved', services: { some: { isOn: true, approvalStatus: 'pending' } } } }),
-    count({ createdAt: { gte: new Date(today) } }), at('accepted', 'collected'), at('processing', 'quality_check'), at('ready', 'return_requested'), at('out_for_delivery', 'returning'), count({ order: { status: { in: working } }, dueAt: { lt: lateBefore() } }),
-    at('awaiting_approval'), db.laundrySubscription.count({ where: { shop, order: { status: 'active' } } }), db.laundryClaim.count({ where: { status: { in: ['open', 'checking'] }, order: { shop } } }),
-    db.laundryTask.count({ where: { by: 'infinity', status: 'open', windowAt: { lt: new Date() }, order: { shop } } }), count({ rewashOfId: { not: null }, createdAt: span }), count({ createdAt: span, order: { status: { in: ['cancelled', 'declined', 'expired', 'returned'] } } }),
-    db.laundryOrder.findMany({
-      where: { shop, createdAt: span, order: { status: { notIn: [...notSold] } } }, take: 20_000,
-      include: { shop: { select: { id: true, name: true } }, items: { select: { service: true, linePaise: true, unit: true, accepted: true, declared: true } }, couponUse: { select: { isOurs: true } }, tasks: { where: { status: 'done' }, select: { payPaise: true } } },
-    }),
-    shopMoney(),
-  ])
-  const figures = figuresOf(rows)
-  const byShop = new Map<string, Summary['topShops'][number]>()
-  for (const row of rows) {
-    const one = byShop.get(row.shopId) ?? { ...row.shop, orders: 0, grossPaise: 0, late: 0 }
-    byShop.set(row.shopId, { ...one, orders: one.orders + 1, grossPaise: one.grossPaise + totalOf(row), late: one.late + (row.dueAt > row.firstDueAt ? 1 : 0) })
-  }
-  return {
-    shops, waitingShops, waitingServices, ordersToday, pickups, processing, ready, out, late, awaiting, subscribers, openClaims, withoutRider, grams: figures.grams, grossPaise: figures.grossPaise,
-    platformPaise: rows.reduce((sum, row) => sum + settledOf(row).platformPaise, 0), duePaise: money.reduce((sum, { duePaise }) => sum + Math.max(0, duePaise), 0),
-    averagePaise: figures.averagePaise, rewashes, cancelled, days: figures.days, services: figures.services, topShops: [...byShop.values()].sort((a, b) => b.grossPaise - a.grossPaise).slice(0, 20),
-  }
-}
-
-const PAGE = 50
 const groups: Record<AdminList['group'], Prisma.LaundryOrderWhereInput> = {
-  all: {}, open: { order: { status: { in: open } } }, awaiting: { order: { status: 'awaiting_approval' } }, late: { order: { status: { in: working } } }, visits: { kind: 'visit' }, counter: { origin: 'counter' }, done: { order: { status: 'completed' } },
+  all: {}, new: { order: { status: 'pending' } }, coming: { order: { status: { in: ['accepted', 'arrived', 'collected'] } } }, working: { order: { status: { in: ['received', 'confirmed', 'processing', 'quality_check'] } } },
+  open: { order: { status: { in: working } } }, awaiting: { order: { status: 'awaiting_approval' } }, late: { order: { status: { in: working } } }, visits: { kind: 'visit' }, counter: { origin: 'counter' }, done: { order: { status: { in: ['delivered', 'completed'] } } },
   cancelled: { order: { status: { in: ['cancelled', 'declined', 'expired', 'returned'] } } },
 }
-export async function orders({ group, search, shopId, page }: AdminList) {
+export async function orders({ group, search, shopId, page, limit, status, payBy, from, to, minPaise, maxPaise }: AdminList) {
   const word = search.trim()
   const found = word ? await db.account.findMany({ where: { role: 'customer', OR: [{ phone: { contains: word } }, { name: { contains: word, mode: 'insensitive' } }] }, select: { id: true }, take: 500 }) : []
   const where: Prisma.LaundryOrderWhereInput = {
     AND: [
-      groups[group], group === 'late' ? { dueAt: { lt: lateBefore() } } : {}, shopId ? { shopId } : {},
+      groups[group], group === 'late' ? { dueAt: { lt: lateBefore() } } : {}, shopId ? { shopId } : {}, status ? { order: { status } } : {}, payBy ? { payBy } : {}, { createdAt: between({ from, to }) },
+      minPaise !== undefined || maxPaise !== undefined ? { order: { totalPaise: { gte: minPaise, lte: maxPaise } } } : {},
       word ? { OR: [{ number: { contains: word.toUpperCase() } }, { guestPhone: { contains: word } }, { shop: { name: { contains: word, mode: 'insensitive' } } }, { order: { customerId: { in: found.map(({ id }) => id) } } }] } : {},
     ],
   }
-  const [total, rows] = await Promise.all([db.laundryOrder.count({ where }), db.laundryOrder.findMany({ where, include: small, orderBy: group === 'late' ? { dueAt: 'asc' } : { createdAt: 'desc' }, skip: (page - 1) * PAGE, take: PAGE })])
-  const people = await peopleOf(rows.map(({ order }) => order.customerId))
-  return { total, rows: rows.map((row) => ({ ...cardDto(row), customer: personOf(row, people) })) }
+  const [total, rows] = await Promise.all([
+    db.laundryOrder.count({ where }),
+    db.laundryOrder.findMany({ where, include: { ...small, tasks: { orderBy: { createdAt: 'asc' } } }, orderBy: group === 'late' ? { dueAt: 'asc' } : { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+  ])
+  const newest = rows.map(({ tasks }) => tasks.findLast(({ driverId, staffId }) => driverId ?? staffId))
+  const [people, riderOf] = await Promise.all([peopleOf(rows.map(({ order }) => order.customerId)), ridersOf(newest.flatMap((task) => task ?? []))])
+  return {
+    total,
+    rows: rows.map((row, i) => {
+      const rider = newest[i] && riderOf(newest[i])
+      return { ...cardDto(row), customer: personOf(row, people), payBy: row.payBy as 'cash', payment: paymentOf(row), rider: rider ? { name: rider.name, phone: rider.phone } : null }
+    }),
+  }
 }
 
 export async function order(staffId: string, id: string): Promise<AdminOrder> {
@@ -90,14 +68,28 @@ export async function order(staffId: string, id: string): Promise<AdminOrder> {
 /* ---------- Journeys ---------- */
 
 const taskParts = { order: { include: { shop: true, order: { select: { status: true } } } } } as const satisfies Prisma.LaundryTaskInclude
-export async function tasks(): Promise<AdminTask[]> {
-  const rows = await db.laundryTask.findMany({ where: { status: { in: ['open', 'assigned', 'arrived', 'carrying'] } }, include: taskParts, orderBy: { windowAt: 'asc' }, take: 500 })
+async function taskDtos(rows: Prisma.LaundryTaskGetPayload<{ include: typeof taskParts }>[]): Promise<AdminTask[]> {
   const riderOf = await ridersOf(rows)
   return rows.map((task) => ({
     id: task.id, leg: task.leg as 'pickup', attempt: task.attempt, by: task.by as 'own', status: task.status as 'open', windowAt: task.windowAt.toISOString(), bagCodes: task.bagCodes, failReason: task.failReason, rider: riderOf(task),
-    doneAt: null, orderId: task.orderId, number: task.order.number, shopName: task.order.shop.name, city: task.order.shop.city, isUnprocessed: ['return_requested', 'returning'].includes(task.order.order.status),
-    cashPaise: task.leg === 'return' && task.order.payBy === 'cash' ? dueOf(task.order) : 0, payPaise: task.payPaise,
+    doneAt: task.doneAt?.toISOString() ?? null, orderId: task.orderId, number: task.order.number, shopName: task.order.shop.name, city: task.order.shop.city, isUnprocessed: ['return_requested', 'returning'].includes(task.order.order.status),
+    cashPaise: task.status === 'done' ? task.cashPaise : task.leg === 'return' && task.order.payBy === 'cash' ? dueOf(task.order) : 0, payPaise: task.payPaise,
   }))
+}
+
+/** Those that run now. */
+export const tasks = async () => taskDtos(await db.laundryTask.findMany({ where: { status: { in: ['open', 'assigned', 'arrived', 'carrying'] } }, include: taskParts, orderBy: { windowAt: 'asc' }, take: 500 }))
+
+/** The journeys that captains ended, the newest first. Those of a shop's own people are not theirs. */
+export async function taskHistory({ search, from, to, page, limit }: z.infer<typeof taskHistoryQuerySchema>): Promise<TaskHistory> {
+  const word = search.trim()
+  const found = word ? await db.account.findMany({ where: { role: 'driver', OR: [{ phone: { contains: word } }, { name: { contains: word, mode: 'insensitive' } }] }, select: { id: true }, take: 500 }) : []
+  const where: Prisma.LaundryTaskWhereInput = {
+    driverId: { not: null }, status: { in: ['done', 'failed'] }, doneAt: between({ from, to }),
+    ...(word ? { OR: [{ driverId: { in: found.map(({ id }) => id) } }, { order: { number: { contains: word.toUpperCase() } } }, { order: { shop: { name: { contains: word, mode: 'insensitive' } } } }] } : {}),
+  }
+  const [total, rows] = await Promise.all([db.laundryTask.count({ where }), db.laundryTask.findMany({ where, include: taskParts, orderBy: { doneAt: 'desc' }, skip: (page - 1) * limit, take: limit })])
+  return { total, rows: await taskDtos(rows) }
 }
 
 export async function freeDrivers(taskId: string): Promise<FreeDriver[]> {
@@ -160,7 +152,10 @@ export async function supportHandover(staffId: string, id: string, input: { to: 
   const save = async (tx: Prisma.TransactionClient) => {
     await lock(tx, id)
     await handOver(tx, { orderId: id, taskId: task?.id ?? null, from, to: input.to, toId: input.to === 'rider' ? (task?.driverId ?? task?.staffId ?? null) : null, bagCodes: input.bagCodes, proof: 'support', note: input.note, operation: input.operation })
-    if (isAll && task && input.to !== 'rider') await tx.laundryTask.update({ where: { id: task.id }, data: { status: task.leg === 'pickup' ? (input.to === 'shop' ? 'done' : 'failed') : input.to === 'customer' ? 'done' : 'failed', doneAt: new Date() } })
+    if (isAll && task && input.to !== 'rider') {
+      await tx.laundryTask.update({ where: { id: task.id }, data: { status: task.leg === 'pickup' ? (input.to === 'shop' ? 'done' : 'failed') : input.to === 'customer' ? 'done' : 'failed', doneAt: new Date() } })
+      await bookJourney(tx, task.id)
+    }
   }
   if (next) await changeOrderStatus({ module: MODULE, flow: laundryFlow, id, to: next, actorId: staffId, reason: `Confirmed by support: ${input.note}`, alsoSave: save })
   else await db.$transaction(save)

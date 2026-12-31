@@ -5,9 +5,11 @@ import { z } from 'zod'
 import * as c from '@contracts/laundry'
 import type { OrderDto } from '@contracts/laundry'
 import * as a from '@contracts/laundry/admin'
+import * as b from '@contracts/laundry/board'
 import { laundryTaskSchema } from '@contracts/laundry/driver'
 import * as p from '@contracts/laundry/partner'
 import type { PartnerOrder } from '@contracts/laundry/partner'
+import { defaultDocumentLists, rulesFor } from '@contracts/partners'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { hashToken, newToken } from '@/core/auth/tokens'
@@ -168,6 +170,8 @@ describe('A: two riders', () => {
     // The same scan sent again after a lost answer changes nothing.
     await takeIn(task.id, ['B01', 'B02'], operation).expect(200)
     expect(await db.laundryHandover.count({ where: { orderId: booked.id } })).toBe(2)
+    // The pay is in the wallet that the captain has for every job, once.
+    expect(await balanceOf(rider.id)).toBe(2500)
 
     await inspect(booked.id, (item) => (item.unit === 'kg' ? { grossGrams: 6650, tareGrams: 250, pieces: 14, tag: '' } : { condition: 'One loose button' }))
     let now = await mine(customer, booked.id)
@@ -190,7 +194,10 @@ describe('A: two riders', () => {
     expect(back.id).not.toBe(task.id)
     expect(second.id).not.toBe(rider.id)
     if (task.code !== back.code) await done(task.code).expect(422) // the pickup code is never valid for a return
-    await done(back.code).expect(200)
+    const handedOver = randomUUID()
+    await done(back.code, handedOver).expect(200)
+    await done(back.code, handedOver).expect(200)
+    expect(await balanceOf(second.id)).toBe(2500) // paid in the app, so no cash is taken off
     now = await mine(customer, booked.id)
     expect(now.status).toBe('delivered')
     expect(now.bagList.filter(({ kind }) => kind === 'out').every(({ holder }) => holder === 'customer')).toBe(true)
@@ -219,6 +226,8 @@ describe('B: reject and return', () => {
     await inspect(id, () => ({ quantity: 6000, tag: '' }))
     await answer(customer, id, 1, { answer: 'correct', note: 'Please weigh it again' }).expect(200)
     await inspect(id, () => ({ quantity: 5000, tag: '' }))
+    // The price beside "You said 3 kg" is that of 3 kg, not that of the first weighing.
+    expect((await mine(customer, id)).quotes[0]!.lines[0]).toMatchObject({ before: 3000, beforePaise: 3 * 7900, quantity: 5000, pricePaise: 5 * 7900 })
     await answer(customer, id, 1, { answer: 'approve' }).expect(409) // an old version
     await answer(customer, id, 2, { answer: 'reject' }).expect(200)
     expect(await balanceOf(customer.id)).toBe(total)
@@ -497,6 +506,12 @@ describe('journeys that do not work out', () => {
     expect(await mine(customer, id)).toMatchObject({ status: 'delivered', duePaise: 0, paidPaise: totalPaise })
     const money = (await call('get', `/admin/captains?from=${dateOf(Date.now())}&to=${dateOf(Date.now())}`, admin).expect(200)).body.data
     expect(money.find((one: { id: string }) => one.id === second.rider.id)).toMatchObject({ cashPaise: totalPaise, journeys: 1 })
+    // Below zero is cash that the captain holds for us. The journey that was not finished is not paid.
+    expect(await balanceOf(second.rider.id)).toBe(2500 - totalPaise)
+    expect(await balanceOf(first.rider.id)).toBe(0)
+    const history = (await call('get', `/admin/tasks/history?search=${second.rider.phone}`, admin).expect(200)).body.data
+    expect(history).toMatchObject({ total: 1, rows: [{ leg: 'return', attempt: 2, status: 'done', cashPaise: totalPaise, payPaise: 2500 }] })
+    expect((await call('get', `/admin/tasks/history?search=${first.rider.phone}`, admin).expect(200)).body.data.rows).toMatchObject([{ status: 'failed' }])
     expect(money.find((one: { id: string }) => one.id === first.rider.id)).toBeUndefined() // nothing for a journey that failed
   })
   it('plans a new pickup, lets a rider give one back, and stops after five wrong codes', async () => {
@@ -609,6 +624,35 @@ describe('the shop and its people', () => {
 })
 
 describe('our team', () => {
+  it('approves no shop whose papers were sent back or not sent', async () => {
+    const who = await person('partner')
+    const id = await makeShop(who)
+    await call('put', `/partner/shops/${id}/services`, who.auth, { services: [{ service: 'wash_fold', places: ['shop'], hours: 24 }] }).expect(200)
+    await call('post', `/partner/shops/${id}/rates`, who.auth, { service: 'wash_fold', name: 'Wash and fold', unit: 'kg', pricePaise: 7900 }).expect(201)
+    await call('post', `/partner/shops/${id}/submit`, who.auth).expect(200)
+    await db.partnerProfile.create({ data: { accountId: who.id, ownerName: 'Test Owner', addressLine: '1 Test Road', city: 'Indore', state: 'Madhya Pradesh', pincode: '452001' } })
+    const { id: signupId } = await db.partnerApplication.create({ data: { accountId: who.id, service: 'laundry', businessName: 'Papers Test', status: 'rejected' } })
+    const approve = () => call('post', `/admin/shops/${id}/answer`, admin, { answer: 'approve' })
+    for (const status of ['rejected', 'draft']) {
+      await db.partnerApplication.update({ where: { id: signupId }, data: { status } })
+      expect((await approve().expect(409)).body.code).toBe('PAPERS_SENT_BACK')
+      expect(await db.laundryService.count({ where: { shopId: id, approvalStatus: 'approved' } })).toBe(0)
+    }
+    // One approval, but only after someone has answered each paper that is asked for.
+    await db.partnerApplication.update({ where: { id: signupId }, data: { status: 'pending' } })
+    const keys = rulesFor(defaultDocumentLists, 'laundry').map(({ key }) => key)
+    for (const key of keys) await db.partnerDocument.create({ data: { accountId: who.id, key, filePath: `partners/${who.id}/${key}.png`, fileName: `${key}.png` } })
+    expect((await approve().expect(409)).body.code).toBe('DOCUMENTS_NOT_CHECKED')
+    await db.partnerDocument.updateMany({ where: { accountId: who.id, key: { not: keys[0]! } }, data: { status: 'approved' } })
+    expect((await approve().expect(409)).body.message).toContain('PAN card')
+    expect((await db.laundryShop.findUniqueOrThrow({ where: { id } })).approvalStatus).toBe('pending')
+    await db.partnerDocument.updateMany({ where: { accountId: who.id }, data: { status: 'approved' } })
+    expect((await approve().expect(200)).body.data).toMatchObject({ approvalStatus: 'approved', signup: { status: 'approved' } })
+  })
+  it('says what is missing when a shop has no location', () => {
+    const { error } = p.saveShopSchema.safeParse({})
+    expect(error!.issues.find(({ path }) => path[0] === 'location')!.message).toMatch(/location of the shop/)
+  })
   it('pays complaints once and shops never more than is due', async () => {
     const customer = await person('customer')
     const { id } = await order(customer, [{ rateId: blazer, quantity: 1000 }])
@@ -626,8 +670,12 @@ describe('our team', () => {
     await shop(`/claims/${claim.id}/answer`, { answer: 'It was whole when we packed it' }).expect(200)
     await call('post', `/admin/claims/${claim.id}/take`, admin).expect(200)
     await call('post', `/admin/claims/${claim.id}/decide`, admin, { decision: 'refund', note: 'We give it back', refundPaise: 32_001 }).expect(422)
+    const later = async () => (await call('get', at('/earnings'), owner.auth).expect(200)).body.data.laterPaise as number
+    const laterBefore = await later()
     const answers = await Promise.all([1, 2].map(() => call('post', `/admin/claims/${claim.id}/decide`, admin, { decision: 'refund', note: 'We give half back', refundPaise: 10_000, paidBy: 'shop' })))
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    // The shop sees at once that the refund is taken from the money that waits.
+    expect(await later()).toBe(laterBefore - 10_000)
     expect(await balanceOf(customer.id)).toBe(10_000)
     await sweepLaundry()
     const { duePaise } = (await call('get', `/admin/money/${shopId}`, admin).expect(200)).body.data
@@ -654,6 +702,45 @@ describe('our team', () => {
     await call('get', at(`/orders/${id}`), owner.auth).expect(200) // it still finishes what it has
     await call('post', `/admin/shops/${shopId}/answer`, admin, { answer: 'restore' }).expect(200)
     await call('get', `/shops/${shopId}`, customer.auth).expect(200)
+  })
+})
+
+describe('the numbers of our team', () => {
+  const get = async (path: string) => (await call('get', `/admin${path}`, admin).expect(200)).body.data
+  it('adds the same orders up to the same money on every page', async () => {
+    const today = dateOf(Date.now())
+    const board = (await get('/board')) as b.AdminBoard
+    const { money } = board
+    expect(money.orders).toBeGreaterThan(3)
+    expect(money.shopPaise + money.ridersPaise + money.platformPaise).toBe(money.revenuePaise)
+    expect(money.servicePaise - money.discountPaise + money.journeysPaise + money.platformFeePaise).toBe(money.revenuePaise)
+    // The list of payments, the shops, the days and the profit say the same.
+    const { totals, total } = (await get('/payments?only=delivered&limit=1')) as b.Payments
+    expect(total).toBe(money.orders)
+    expect(totals).toMatchObject({ totalPaise: money.revenuePaise, commissionPaise: money.commissionPaise, shopPaise: money.shopPaise, ridersPaise: money.ridersPaise, platformPaise: money.platformPaise })
+    expect(board.shops.reduce((sum, one) => sum + one.revenuePaise, 0)).toBe(money.revenuePaise)
+    const trends = (await get('/board/trends')) as b.BoardTrends
+    expect(trends.days.at(-1)).toMatchObject({ day: today, orders: money.orders, salesPaise: money.revenuePaise })
+    expect(trends.months.at(-1)!.newCustomers + trends.months.at(-1)!.repeatCustomers).toBeGreaterThan(0)
+    for (const range of [`month=${today.slice(0, 7)}`, `year=${today.slice(0, 4)}`]) {
+      const { rows } = (await get(`/board/profit?${range}`)) as b.BoardProfit
+      expect(rows.reduce((sum, one) => sum + one.profitPaise, 0)).toBe(money.profitPaise)
+    }
+    // Every order has one state, and days without orders have no money.
+    const counted = Object.values(board.byStatus).reduce((sum, one) => sum + (one ?? 0), 0)
+    expect((await get('/orders?group=all')).total).toBe(counted)
+    expect((await get('/board?from=2020-01-01&to=2020-01-31')).money).toMatchObject({ orders: 0, revenuePaise: 0, profitPaise: 0 })
+    expect((await get('/board?city=nowhere')).shops).toEqual([])
+  })
+  it('finds orders by the filters of the list', async () => {
+    const customer = await person('customer', 'Filter Test')
+    const { id, totalPaise } = await order(customer, [{ rateId: blazer, quantity: 1000 }], { payBy: 'cash' })
+    const today = dateOf(Date.now())
+    const found = async (query: string) => ((await get(`/orders?group=all&search=Filter Test&${query}`)).rows as { id: string }[]).map((one) => one.id)
+    expect(await found(`payBy=cash&status=pending&from=${today}&to=${today}&minPaise=${totalPaise}&maxPaise=${totalPaise}`)).toEqual([id])
+    for (const query of ['payBy=online', 'status=delivered', `to=${addDays(today, -1)}`, `minPaise=${totalPaise + 1}`]) expect(await found(query)).toEqual([])
+    expect((await get('/orders?group=new&search=Filter Test')).rows[0]).toMatchObject({ payment: 'due', payBy: 'cash', rider: null })
+    await call('get', '/admin/board', customer.auth).expect(401)
   })
 })
 
@@ -688,9 +775,10 @@ describe('every page', () => {
     await fine(owner.auth, '/partner/shops', list(p.ownShopSchema))
     await fine(owner.auth, '/partner/invites', list(p.inviteSchema))
     const ours = [
-      [`/summary?from=${addDays(today, -5)}&to=${today}`, a.summarySchema], [`/summary?from=${today}&to=${today}&city=indore`, a.summarySchema], ['/shops', list(a.adminShopSchema)], ['/tasks', list(a.adminTaskSchema)], ['/claims?group=open', list(a.adminClaimSchema)], ['/claims?group=closed', list(a.adminClaimSchema)],
+      ['/board', b.adminBoardSchema], [`/board?from=${today}&to=${today}&city=indore`, b.adminBoardSchema], ['/board/trends', b.boardTrendsSchema], [`/board/profit?month=${today.slice(0, 7)}`, b.boardProfitSchema], [`/board/profit?year=${today.slice(0, 4)}`, b.boardProfitSchema],
+      ['/payments', b.paymentsSchema], ['/payments?payment=given_back&payBy=online&only=delivered', b.paymentsSchema], ['/shops', list(a.adminShopSchema)], ['/tasks/history', a.taskHistorySchema], ['/tasks', list(a.adminTaskSchema)], ['/claims?group=open', list(a.adminClaimSchema)], ['/claims?group=closed', list(a.adminClaimSchema)],
       ['/money', list(a.shopMoneySchema)], [`/money/${shopId}`, p.earningsSchema], ['/subscriptions', list(a.adminSubscriptionSchema)], ['/coupons', list(p.couponSchema)], ['/reviews', list(a.adminReviewSchema)], ['/settings', a.settingsSchema], [`/orders/${id}`, a.adminOrderSchema],
-      ...(['all', 'open', 'awaiting', 'late', 'visits', 'counter', 'done', 'cancelled'].map((group) => [`/orders?group=${group}&search=&page=1`, a.adminOrdersSchema] as const)), [`/orders?group=all&search=Contract&page=1`, a.adminOrdersSchema],
+      ...(['all', 'new', 'coming', 'open', 'awaiting', 'working', 'late', 'visits', 'counter', 'done', 'cancelled'].map((group) => [`/orders?group=${group}&search=&page=1`, a.adminOrdersSchema] as const)), [`/orders?group=all&search=Contract&page=1`, a.adminOrdersSchema],
     ] as const
     for (const [path, schema] of ours) await fine(admin, `/admin${path}`, schema)
     const driver = await captain()

@@ -48,16 +48,17 @@ async function sumsOf(shopIds: string[], client: Tx = db) {
   for (const row of orders) {
     const sum = sums.get(row.shopId)!
     const one = settledOf(row)
+    const refunds = row.claims.reduce((total, { refundPaise }) => total + refundPaise, 0)
     // Until the time for complaints is over, the money waits.
     if (row.order.status !== 'completed') {
-      sum.laterPaise += one.shopPaise - row.offlinePaise
+      sum.laterPaise += one.shopPaise - refunds - row.offlinePaise
       continue
     }
     const journeys = ownJourneys(row)
     sum.journeysPaise += journeys
     sum.servicePaise += one.shopPaise + one.commissionPaise - journeys
     sum.commissionPaise += one.commissionPaise
-    sum.refundsPaise += row.claims.reduce((total, { refundPaise }) => total + refundPaise, 0)
+    sum.refundsPaise += refunds
     sum.offlinePaise += row.offlinePaise
   }
   for (const row of plans) {
@@ -86,9 +87,9 @@ export async function earnings(shopId: string): Promise<Earnings> {
   }
 }
 
-export async function shopMoney(): Promise<ShopMoney[]> {
+export async function shopMoney(city = ''): Promise<ShopMoney[]> {
   // Also a shop that was stopped: it can still be owed money.
-  const shops = await db.laundryShop.findMany({ where: { approvalStatus: { notIn: ['draft', 'pending'] } }, select: { id: true, name: true, ownerName: true, phone: true, city: true }, orderBy: { name: 'asc' }, take: 2000 })
+  const shops = await db.laundryShop.findMany({ where: { approvalStatus: { notIn: ['draft', 'pending'] }, ...(city ? { city: { equals: city, mode: 'insensitive' } } : {}) }, select: { id: true, name: true, ownerName: true, phone: true, city: true }, orderBy: { name: 'asc' }, take: 2000 })
   const sums = await sumsOf(shops.map(({ id }) => id))
   return shops.map((shop) => {
     const { earnedPaise, commissionPaise, paidPaise, duePaise, laterPaise } = sums.get(shop.id)!
@@ -111,7 +112,7 @@ export async function recordPayout(shopId: string, staffId: string, input: Recor
   return earnings(shopId)
 }
 
-/** What captains earned with laundry, and the cash they still have to hand in. */
+/** What captains did for laundry in these days. What they are owed or hold is in their one wallet of the core. */
 export async function captainMoney(from: string, to: string) {
   const rows = await db.laundryTask.groupBy({
     by: ['driverId'], where: { driverId: { not: null }, status: 'done', doneAt: { gte: new Date(`${from}T00:00:00+05:30`), lt: new Date(new Date(`${to}T00:00:00+05:30`).getTime() + 86_400_000) } }, _sum: { payPaise: true, cashPaise: true }, _count: true,

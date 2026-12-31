@@ -9,7 +9,7 @@ import { readyDriver } from '@/core/partners-kyc/drivers'
 import { getCaptainPay } from '@/core/settings/captain-pay'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { addBags, handOver, openTask, wasDone } from './custody'
+import { addBags, bookJourney, handOver, openTask, wasDone } from './custody'
 import { laundryFlow } from './laundry.flow'
 import { firstWindow, HOUR, windowStart } from './rules'
 import { getSettings } from './settings.service'
@@ -168,6 +168,7 @@ export async function moveTask(rider: Rider, id: string, input: MoveTask) {
   const finish = async (tx: Tx) => {
     const cashPaise = isUnprocessed ? 0 : await takeCash(tx, task, input.cashPaise, input.operation)
     await change(tx, ['carrying'], { status: 'done', doneAt: new Date(), cashPaise, proof: input.photo })
+    await bookJourney(tx, id)
     await handOver(tx, { orderId, taskId: id, from: 'rider', fromId: holderId, to: 'customer', bagCodes: task.bagCodes, proof: 'code', photo: input.photo, operation: input.operation })
   }
   if (isUnprocessed) {

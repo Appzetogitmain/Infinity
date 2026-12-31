@@ -32,6 +32,38 @@ const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('e
 const isOver = (date: string) => new Date(`${date}T23:59:59`) < new Date()
 
 type Line = AdminApplicationDto['documents'][number]
+type AnswerPaper = (documentId: string, uploadedAt: string, answer: Decision) => void
+
+/** Sends the answer on one paper. `run` keeps two answers from being sent at once. */
+const paperAnswer = (run: ReturnType<typeof useSingleAction>['run'], reload: () => Promise<void>, onChanged: () => unknown): AnswerPaper => (documentId, uploadedAt, answer) =>
+  void run(async () => {
+    try {
+      await api(`/documents/${documentId}/decision`, partnerDocumentSchema, { method: 'POST', body: { ...answer, uploadedAt } })
+    } finally {
+      // Also after a refusal: the partner may have sent the paper again, and the new one must be on the page.
+      await reload()
+      void onChanged()
+    }
+  })
+
+const PaperLines = ({ documents, busy, onAnswer }: { documents: Line[]; busy: boolean; onAnswer: AnswerPaper }) => (
+  <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+    {documents.map((line) => (
+      <Paper key={`${line.rule.key}-${line.document?.uploadedAt ?? ''}`} line={line} busy={busy} onAnswer={onAnswer} />
+    ))}
+  </ul>
+)
+
+/** The papers with an answer for each, for a module that shows them in its own window. */
+export function PaperList({ documents, reload, onChanged }: { documents: Line[]; reload: () => Promise<void>; onChanged: () => unknown }) {
+  const { run, busy, error } = useSingleAction()
+  return (
+    <div className="space-y-3">
+      <PaperLines documents={documents} busy={busy} onAnswer={paperAnswer(run, reload, onChanged)} />
+      <ActionError error={error} />
+    </div>
+  )
+}
 
 /** One application: who sent it, every paper asked for, and the answer. */
 export function ReviewWindow({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => unknown }) {
@@ -62,16 +94,7 @@ function Review({
   const { run, busy, error } = useSingleAction()
   const { id, status, profile, offers, about, documents } = application
 
-  const answerPaper = (documentId: string, uploadedAt: string, answer: Decision) =>
-    void run(async () => {
-      try {
-        await api(`/documents/${documentId}/decision`, partnerDocumentSchema, { method: 'POST', body: { ...answer, uploadedAt } })
-      } finally {
-        // Also after a refusal: the partner may have sent the paper again, and the new one must be on the page.
-        await reload()
-        void onChanged()
-      }
-    })
+  const answerPaper = paperAnswer(run, reload, onChanged)
 
   const answer = (decision: Decision) =>
     void run(async () => {
@@ -122,11 +145,7 @@ function Review({
 
       <div>
         <h3 className="mb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">Documents</h3>
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-          {documents.map((line) => (
-            <Paper key={`${line.rule.key}-${line.document?.uploadedAt ?? ''}`} line={line} busy={busy} onAnswer={answerPaper} />
-          ))}
-        </ul>
+        <PaperLines documents={documents} busy={busy} onAnswer={answerPaper} />
       </div>
 
       <ActionError error={error} />

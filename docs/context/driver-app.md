@@ -47,6 +47,7 @@ These parts use the backend and work in the browser preview. On an Android phone
 
 ## Log
 
+- 2026-12-31, ratneshranve: Laundry pay and cash are in the captain's wallet now. Only the sentence on the Earnings page changed; it needs a backend with this change.
 - 2026-12-29, shubhamjamliya: Earnings shows one wallet for all jobs (red: cash held, green: earnings), the cash limit and the smallest withdrawal. The separate delivery cash card is gone. Type check, lint and tests pass; not tried on a phone.
 - 2026-12-29, ratneshranve: captains can take Laundry (`/laundry/driver`), off until they switch it on. One order has two journeys, a pickup and a return, with bag labels; the shop confirms its side, so the page goes on by itself. `src/delivery` knows it as one more kind of order, and the icons of the delivery page are in `src/delivery/icons.ts`. Earnings call food, grocery, beauty and laundry together "Shop orders". Seen in the browser preview only.
 - 2026-12-29, shubhamjamliya: the login screen shows the **Captain logo** from Business Setup, or the Infinity sign (`src/images/infinity.png`). Needs the server deployed and a new build.

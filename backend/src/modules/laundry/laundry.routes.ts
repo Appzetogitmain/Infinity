@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import * as c from '@contracts/laundry'
 import * as a from '@contracts/laundry/admin'
+import * as b from '@contracts/laundry/board'
 import * as d from '@contracts/laundry/driver'
 import { saveCouponSchema } from '@contracts/laundry/partner'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
@@ -9,6 +10,7 @@ import { requireStaff, staffOf } from '@/core/auth/auth.routes'
 import { uploadSingle } from '@/middleware/upload'
 import { parse } from '@/utils/parse'
 import * as admin from './admin.service'
+import * as board from './board.service'
 import { match, preview } from './cart.service'
 import * as claims from './claims.service'
 import * as coupons from './coupons.service'
@@ -90,7 +92,10 @@ const driverRoutes = Router()
 
 const adminRoutes = Router()
   .use(requireStaff('admin'))
-  .get('/summary', send((req) => admin.summary(parse(a.rangeSchema, req.query))))
+  .get('/board', send((req) => board.board(parse(b.boardQuerySchema, req.query))))
+  .get('/board/trends', send((req) => board.trends(parse(b.trendsQuerySchema, req.query).city)))
+  .get('/board/profit', send((req) => board.profit(parse(b.profitQuerySchema, req.query))))
+  .get('/payments', send((req) => board.payments(parse(b.paymentsQuerySchema, req.query))))
   .get('/shops', send(() => shops.adminList()))
   .post('/shops/:id/answer', send((req, res) => shops.answer(idOf(req), staff(res), parse(a.answerShopSchema, req.body))))
   .post('/shops/:id/services/:service', send((req, res) => {
@@ -101,6 +106,7 @@ const adminRoutes = Router()
   .get('/orders/:id', send((req, res) => admin.order(staff(res), idOf(req))))
   .post('/orders/:id/handover', send((req, res) => admin.supportHandover(staff(res), idOf(req), parse(a.supportHandoverSchema, req.body))))
   .get('/tasks', send(() => admin.tasks()))
+  .get('/tasks/history', send((req) => admin.taskHistory(parse(a.taskHistoryQuerySchema, req.query))))
   .get('/tasks/:id/drivers', send((req) => admin.freeDrivers(idOf(req))))
   .post('/tasks/:id/assign', send((req, res) => {
     const { driverId, note } = parse(a.assignTaskSchema, req.body)

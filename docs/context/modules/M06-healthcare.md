@@ -42,6 +42,7 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Log
 
+- 2026-12-31, for shubhamjamliya: the blue card "Book appointment" is gone from the first page of the Customer app. Customers book from the search box, the Doctors tab, a service or a doctor. The search bar is above the top banner now and stays at the top while the page scrolls. The location is at the left, and a new icon beside the bell opens a Profile page of Healthcare (`Profile.tsx`, like Beauty): appointments, addresses, ambulances, and records when the server offers them. Not seen on a phone.
 - 2026-12-31, for shubhamjamliya: on the page Banners an admin can put a banner at the top of the first page too ("Put at the top", it saves `banner` of the home settings). The top banner has the shape of its picture and opens the doctors. Pictures uploaded on a PC are not on the live server, so a phone with the live app does not show them.
 - 2026-12-31, for shubhamjamliya: more about the patient at the booking, a code for the arrival, the no-shows of a customer, and, switched off with the medical records, what the patient tells the doctor and prescriptions. Migration `20270115090000_healthcare_patient_prescription`, applied to `infinity_dev`. Run `npx prisma generate`. Not seen on a phone, and the new integration tests have not run yet.
 - 2026-12-31, for shubhamjamliya: the home page of a clinic in the Vendor app lists all its bookings (the latest 200): today, earlier and not finished, upcoming and past (`groupBookings`). Before, only what was left of today. No migration. Not seen on a phone.
@@ -61,5 +62,3 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 - 2026-12-30, rituRajsinghchouhan: chat consultation (switched off with the medical records) and ambulances. New migration `20270111090000_healthcare_chat_ambulances`, not applied to any database. Run `npx prisma generate`.
 - 2026-12-29, rituRajsinghchouhan: online consultation (Agora), care at home, check-up packages and medical records (switched off). New migration `20270110090000_healthcare_online_home_checkup_records`, not applied to any database. Run `npm install` in `backend` and both apps, `npx prisma generate`, and build the apps again.
 - 2026-12-29, rituRajsinghchouhan: wrote the first release: API, Customer app, Vendor app and admin pages. New migration `20270109090000_healthcare`, not applied to any database. Run `npx prisma generate` after pulling.
-- 2026-12-29, rituRajsinghchouhan: scope of the first release agreed and the open questions updated. Work is on `feature/M06-healthcare`.
-- 2026-12-23, Ankit: created this file from the state of the code.

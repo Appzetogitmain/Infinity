@@ -23,6 +23,7 @@ import { Home } from './Home'
 import { IntakePage, PrescriptionPage } from './Medical'
 import { listsOf, tabLists } from './model'
 import { Loading, TabBar, box, icons, specialtyIcons, useSmall } from './parts'
+import { ProfilePage } from './Profile'
 import { RecordsPage } from './Records'
 import { HealthcareContext, useHealthcare } from './store'
 import type { Route } from './store'
@@ -141,6 +142,8 @@ function showPage(page: Route, isInFront: boolean) {
       return <PrescriptionPage appointment={page.appointment} />
     case 'appointment':
       return <AppointmentPage id={page.id} isInFront={isInFront} problem={page.problem} />
+    case 'profile':
+      return <ProfilePage />
     case 'appointments':
       return <AppointmentsPage isInFront={isInFront} />
   }

@@ -21,6 +21,7 @@ export type Route =
   /** `problem`: why the payment right after booking did not work. */
   | { name: 'appointment'; id: string; problem?: string | undefined }
   | { name: 'appointments' }
+  | { name: 'profile' }
   | { name: 'call'; appointment: AppointmentDto }
   | { name: 'chat'; appointment: AppointmentDto }
   | { name: 'ambulances' }

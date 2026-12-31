@@ -42,7 +42,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   }, [query])
   const { data, error, reload } = useLoad(load, 0, `healthcare-first${query}`)
 
-  // Asked again when the customer comes back, for example from booking. Without an answer the card offers to book.
+  // Asked again when the customer comes back, for example from booking.
   const { data: booked, reload: reloadNext } = useLoad(fetchNext, isInFront ? 60_000 : 0)
   const [greeting] = useState(() => greetingOf(new Date().getHours()))
   /** A banner that does not load: the page shows the headline with the round picture. */
@@ -156,56 +156,61 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   return (
     <>
       {isInFront && <StatusBar barStyle="dark-content" />}
-      <ScrollView
-        contentContainerStyle={[styles.page, { paddingTop: top + 20 }]}
-        refreshControl={<RefreshControl onRefresh={() => void Promise.all([reload(), reloadHome(), reloadNext()])} progressViewOffset={top} refreshing={false} />}
-        showsVerticalScrollIndicator={false}
-        style={styles.sky}
-      >
-        <View style={box.between}>
-          <Press accessibilityLabel="Back" hitSlop={6} onPress={onClose} style={styles.plain}><Icon size={24} source={icons.arrow} tint={color.text} /></Press>
-          <Press accessibilityLabel="Change the location" onPress={onLocation} style={styles.where}>
-            <Icon size={15} source={icons.pin} tint={color.brand} />
-            <Label adjustsFontSizeToFit={false} style={styles.whereText}>{user.place ? titleOf(user.place) : (user.city ?? 'Choose your location')}</Label>
-            <Icon size={13} source={icons.chevron} tint={color.sub} />
-          </Press>
-          <Press accessibilityLabel="Notifications" hitSlop={6} onPress={onNotifications} style={[styles.plain, styles.right]}><Icon size={24} source={icons.bell} tint={color.text} /></Press>
-        </View>
-        {home.banner && failedBanner !== home.banner ? (
-          <TopBanner image={home.banner} label={`${hello} ${headline}`} onFail={() => setFailedBanner(home.banner)} onPress={lists.some((id) => id === 'doctors') ? () => go('doctors') : undefined}>
-            {home.bannerHasWords && (
-              <View style={styles.bannerWords}>
-                <Words style={styles.bannerGreeting}>{hello}</Words>
-                <Text maxFontSizeMultiplier={1.2} style={styles.bannerHeadline}>{headline}</Text>
-              </View>
-            )}
-          </TopBanner>
-        ) : (
-          <View style={styles.hero}>
-            <View style={styles.heroWords}>
-              <Words style={styles.greeting}>{hello}</Words>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={styles.headline}>{headline.slice(0, lastWord)}<Text style={styles.blueWord}>{headline.slice(lastWord)}</Text></Text>
-            </View>
-            <HeroPicture uri={home.picture} />
+      <View style={[styles.sky, { paddingTop: top }]}>
+        <ScrollView
+          contentContainerStyle={styles.page}
+          refreshControl={<RefreshControl onRefresh={() => void Promise.all([reload(), reloadHome(), reloadNext()])} refreshing={false} />}
+          showsVerticalScrollIndicator={false}
+          stickyHeaderIndices={[1]}
+        >
+          <View style={[box.between, styles.head]}>
+            <Press accessibilityLabel="Back" hitSlop={6} onPress={onClose} style={styles.plain}><Icon size={24} source={icons.arrow} tint={color.text} /></Press>
+            <Press accessibilityLabel="Change the location" onPress={onLocation} style={styles.where}>
+              <Icon size={15} source={icons.pin} tint={color.brand} />
+              <Label adjustsFontSizeToFit={false} style={styles.whereText}>{user.place ? titleOf(user.place) : (user.city ?? 'Choose your location')}</Label>
+              <Icon size={13} source={icons.chevron} tint={color.sub} />
+            </Press>
+            <Press accessibilityLabel="Profile" onPress={() => open({ name: 'profile' })} style={[styles.plain, styles.right, styles.person]}><Icon size={24} source={icons.person} tint={color.text} /></Press>
+            <Press accessibilityLabel="Notifications" hitSlop={6} onPress={onNotifications} style={[styles.plain, styles.right]}><Icon size={24} source={icons.bell} tint={color.text} /></Press>
           </View>
-        )}
-        <View style={box.row}>
-          <Press accessibilityLabel={home.searchHint} onPress={() => go('doctors')} style={styles.search}>
-            <Icon size={21} source={icons.search} tint={color.text} />
-            <Label style={styles.searchText}>{home.searchHint}</Label>
-          </Press>
-          <Press accessibilityLabel="Filter by specialty" onPress={() => go('doctors')} style={styles.filter}>
-            {[styles.knobRight, styles.knobLeft].map((knob, i) => <View key={i} style={styles.slider}><View style={[styles.knob, knob]} /></View>)}
-          </Press>
-        </View>
-        {lists.some((id) => id === 'doctors') && <BookCard onPress={() => go('doctors')} />}
-        {parts.slice(0, 1)}
-        {booked?.next && <Next one={booked.next} onPress={(id) => open({ id, name: 'appointment' })} today={booked.today} />}
-        <Emergency onAmbulances={() => open({ name: 'ambulances' })} />
-        {parts.slice(1)}
-        {isListed && !data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <View accessibilityLabel="Loading" accessible style={styles.list}><Bone height={130} radius={22} /><Bone height={130} radius={22} /></View>)}
-        {isListed && data && data.doctors.length + data.offers.length + data.places.length === 0 && <Notice action={{ label: 'Change location', onPress: onLocation }} body="Doctors and clinics near your location show here." title="No doctors listed nearby yet" />}
-      </ScrollView>
+          {/* The second child: it stays at the top while the page scrolls. The row is inside, because React Native replaces the style of this child. */}
+          <View style={styles.stuck}>
+            <View style={box.row}>
+              <Press accessibilityLabel={home.searchHint} onPress={() => go('doctors')} style={styles.search}>
+                <Icon size={21} source={icons.search} tint={color.text} />
+                <Label style={styles.searchText}>{home.searchHint}</Label>
+              </Press>
+              <Press accessibilityLabel="Filter by specialty" onPress={() => go('doctors')} style={styles.filter}>
+                {[styles.knobRight, styles.knobLeft].map((knob, i) => <View key={i} style={styles.slider}><View style={[styles.knob, knob]} /></View>)}
+              </Press>
+            </View>
+          </View>
+          {home.banner && failedBanner !== home.banner ? (
+            <TopBanner image={home.banner} label={`${hello} ${headline}`} onFail={() => setFailedBanner(home.banner)} onPress={lists.some((id) => id === 'doctors') ? () => go('doctors') : undefined}>
+              {home.bannerHasWords && (
+                <View style={styles.bannerWords}>
+                  <Words style={styles.bannerGreeting}>{hello}</Words>
+                  <Text maxFontSizeMultiplier={1.2} style={styles.bannerHeadline}>{headline}</Text>
+                </View>
+              )}
+            </TopBanner>
+          ) : (
+            <View style={styles.hero}>
+              <View style={styles.heroWords}>
+                <Words style={styles.greeting}>{hello}</Words>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={styles.headline}>{headline.slice(0, lastWord)}<Text style={styles.blueWord}>{headline.slice(lastWord)}</Text></Text>
+              </View>
+              <HeroPicture uri={home.picture} />
+            </View>
+          )}
+          {parts.slice(0, 1)}
+          {booked?.next && <Next one={booked.next} onPress={(id) => open({ id, name: 'appointment' })} today={booked.today} />}
+          <Emergency onAmbulances={() => open({ name: 'ambulances' })} />
+          {parts.slice(1)}
+          {isListed && !data && (error ? <Failed error={error} onRetry={() => void reload()} /> : <View accessibilityLabel="Loading" accessible style={styles.list}><Bone height={130} radius={22} /><Bone height={130} radius={22} /></View>)}
+          {isListed && data && data.doctors.length + data.offers.length + data.places.length === 0 && <Notice action={{ label: 'Change location', onPress: onLocation }} body="Doctors and clinics near your location show here." title="No doctors listed nearby yet" />}
+        </ScrollView>
+      </View>
     </>
   )
 }
@@ -231,29 +236,6 @@ function HeroPicture({ uri }: { uri: string }) {
   const isSmall = useSmall()
   return <Image accessible={false} onError={() => setFailed(uri)} resizeMode="cover" source={uri && failed !== uri ? { uri: photoUrl(uri) } : ownPicture} style={[styles.picture, isSmall && styles.pictureSmall]} />
 }
-
-/** A calendar with a tick, drawn from plain shapes. */
-const Calendar = () => (
-  <View aria-hidden style={styles.calendar}>
-    <View style={styles.calendarTop} />
-    <View style={[styles.ring, styles.ringLeft]} />
-    <View style={[styles.ring, styles.ringRight]} />
-    <View style={styles.days}>{[0, 1, 2, 3, 4, 5].map((day) => <View key={day} style={styles.day} />)}</View>
-    <View style={styles.tick}><Icon size={16} source={icons.check} tint={color.white} /></View>
-  </View>
-)
-
-const BookCard = ({ onPress }: { onPress: () => void }) => (
-  <Press accessibilityLabel="Book an appointment" onPress={onPress} style={styles.blue}>
-    <View style={styles.blueCircle} />
-    <View style={styles.blueWords}>
-      <Words style={styles.blueTitle}>Book appointment</Words>
-      <Words style={styles.blueText}>Choose a doctor and a time that suits you.</Words>
-      <View style={styles.blueButton}><Label style={styles.blueButtonText}>Book now</Label><View style={styles.turned}><Icon size={17} source={icons.arrow} tint={color.brand} /></View></View>
-    </View>
-    <Calendar />
-  </Press>
-)
 
 function Next({ one, today, onPress }: { one: AppointmentDto; today: string; onPress: (id: string) => void }) {
   const { nameOf } = useHealthcare()
@@ -283,15 +265,20 @@ const withPress = (onPress: (() => void) | undefined) => (onPress ? { onPress } 
 
 const soft = '0px 6px 18px #0B47B814'
 const styles = StyleSheet.create({
-  sky: { ...shade('linear-gradient(180deg, #E3EEFF 0%, #F5F8FE 420px)'), backgroundColor: '#F5F8FE' },
-  page: { gap: 18, paddingBottom: 28, paddingHorizontal: 16 },
+  // One colour behind the search bar, so that its own background does not show before it sticks.
+  sky: { ...shade('linear-gradient(180deg, #E3EEFF 0px, #E3EEFF 220px, #F5F8FE 480px)'), backgroundColor: '#F5F8FE', flex: 1 },
+  page: { gap: 18, paddingBottom: 28, paddingHorizontal: 16, paddingTop: 20 },
+  // Its padding is the space around it while it sticks. The parts above and below give that height back with their margins: a margin of its own would push it out of the top in a browser.
+  head: { marginBottom: -18 },
+  stuck: { backgroundColor: '#E3EEFF', marginHorizontal: -16, paddingBottom: 10, paddingHorizontal: 16, paddingTop: 18 },
   plain: { height: 44, justifyContent: 'center', width: 44 },
   right: { alignItems: 'flex-end' },
-  where: { alignItems: 'center', flexDirection: 'row', flexShrink: 1, gap: 6, height: 44, paddingHorizontal: 8 },
+  person: { marginRight: -10 },
+  where: { alignItems: 'center', flexDirection: 'row', flexShrink: 1, gap: 6, height: 44, marginLeft: -10, marginRight: 'auto', paddingHorizontal: 4 },
   whereText: { color: color.text, flexShrink: 1, fontSize: 13.5, fontWeight: '600' },
-  hero: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  hero: { alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: -10 },
   heroWords: { flex: 1, gap: 4 },
-  banner: { backgroundColor: '#CFE2FF', borderRadius: 24, justifyContent: 'flex-end', overflow: 'hidden', width: '100%' },
+  banner: { backgroundColor: '#CFE2FF', borderRadius: 24, justifyContent: 'flex-end', marginTop: -10, overflow: 'hidden', width: '100%' },
   bannerWords: { ...shade('linear-gradient(180deg, #0B1F4400 0%, #0B1F44D9 70%)'), gap: 2, padding: 16, paddingTop: 44 },
   bannerGreeting: { color: '#E6EFFF', fontSize: 14, lineHeight: 19 },
   bannerHeadline: { color: color.white, fontSize: 22, fontWeight: '700', lineHeight: 28 },
@@ -308,14 +295,6 @@ const styles = StyleSheet.create({
   knobRight: { right: 4 },
   searchText: { color: color.sub, flex: 1, fontSize: 14.5, fontWeight: '500' },
 
-  blue: { ...shade('linear-gradient(115deg, #2F86F2 0%, #1660E8 60%, #0F4FCB 100%)'), alignItems: 'center', backgroundColor: color.brand, borderRadius: 24, flexDirection: 'row', gap: 12, overflow: 'hidden', padding: 20 },
-  blueCircle: { backgroundColor: '#FFFFFF1F', borderRadius: 100, bottom: -60, height: 200, position: 'absolute', right: -20, width: 200 },
-  blueWords: { flex: 1, gap: 5 },
-  blueTitle: { color: color.white, fontSize: 18, fontWeight: '700', lineHeight: 23 },
-  blueText: { color: '#E6EFFF', fontSize: 13.5, lineHeight: 19 },
-  blueButton: { alignItems: 'center', alignSelf: 'flex-start', backgroundColor: color.white, borderRadius: 14, flexDirection: 'row', gap: 10, marginTop: 8, paddingHorizontal: 18, paddingVertical: 11 },
-  turned: { transform: [{ rotate: '180deg' }] },
-  blueButtonText: { color: color.brand, fontSize: 14, fontWeight: '700' },
   next: { alignItems: 'center', backgroundColor: color.white, borderRadius: 22, boxShadow: soft, flexDirection: 'row', gap: 14, padding: 14 },
   nextWords: { flex: 1, gap: 4 },
   nextName: { color: color.text, flex: 1, fontSize: 16, fontWeight: '700' },
@@ -323,14 +302,6 @@ const styles = StyleSheet.create({
   whenText: { color: color.sub, fontSize: 13, fontWeight: '500', marginRight: 8 },
   state: { backgroundColor: color.brand, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
   stateText: { color: color.white, fontSize: 12, fontWeight: '600' },
-  calendar: { backgroundColor: '#F2F7FF', borderRadius: 18, height: 96, marginRight: 8, marginTop: 6, width: 104 },
-  calendarTop: { backgroundColor: '#C9DEFF', borderTopLeftRadius: 18, borderTopRightRadius: 18, height: 26 },
-  ring: { backgroundColor: color.white, borderRadius: 5, height: 20, position: 'absolute', top: -8, width: 10 },
-  ringLeft: { left: 24 },
-  ringRight: { right: 24 },
-  days: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingTop: 11 },
-  day: { backgroundColor: '#B4D0FB', borderRadius: 5, height: 18, width: 20 },
-  tick: { alignItems: 'center', backgroundColor: '#2F86F2', borderColor: '#F2F7FF', borderRadius: 18, borderWidth: 3, bottom: -10, height: 36, justifyContent: 'center', position: 'absolute', right: -10, width: 36 },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
   service: { padding: 5, width: '25%' },

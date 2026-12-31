@@ -1,4 +1,4 @@
-// Renders the pictures of the B2B categories in headless Chrome. See README.md.
+// Renders the pictures of the B2B categories and sample products in headless Chrome. See README.md.
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const [three, out, only = ''] = process.argv.slice(2)
+const [three, out, only = '', list = 'scenes'] = process.argv.slice(2)
 if (!three || !out || !existsSync(join(three, 'build/three.module.js'))) {
-  console.error('Use: node design/b2b/art.mjs <folder of three> <folder for the pictures> [start of a name]')
+  console.error('Use: node design/b2b/art.mjs <folder of three> <folder for the pictures> [start of a name] [scenes or products]')
   process.exit(1)
 }
 const here = dirname(fileURLToPath(import.meta.url))
@@ -18,7 +18,7 @@ mkdirSync(out, { recursive: true })
 
 const page = `<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <script>const say = (m) => fetch('/fail', { method: 'POST', body: String(m) }); onerror = (m, f, l) => say(m + ' ' + f + ':' + l); onunhandledrejection = (e) => say(e.reason?.stack ?? e.reason)</script>
-<script type="module" src="/scenes.js"></script>`
+<script type="module" src="/${list === 'products' ? 'products' : 'scenes'}.js"></script>`
 
 let browser
 const finish = (code) => {
@@ -42,7 +42,7 @@ const server = createServer(async (request, response) => {
     return
   }
   if (path === '/') { response.setHeader('Content-Type', 'text/html'); response.end(page); return }
-  const file = path === '/scenes.js' ? join(here, 'scenes.js') : resolve(three, '.' + path.replace('/three', ''))
+  const file = /^\/(scenes|products|kit)\.js$/.test(path) ? join(here, path.slice(1)) : resolve(three, '.' + path.replace('/three', ''))
   if (!existsSync(file)) { response.statusCode = 404; response.end(); return }
   response.setHeader('Content-Type', 'text/javascript')
   createReadStream(file).pipe(response)

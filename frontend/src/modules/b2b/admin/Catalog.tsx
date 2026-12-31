@@ -36,7 +36,7 @@ function Categories({ categories, reload }: { categories: B2bCategory[]; reload:
     })
   return (
     <div className="space-y-6">
-      <Toolbar note="The categories buyers see in the app and suppliers choose for their products.">
+      <Toolbar note="The categories of your products. Buyers and suppliers see them in the apps.">
         <button type="button" disabled={busy} onClick={() => void addStart()} className={plainButton}>
           <ListPlus className="size-4" /> Add the 12 standard categories
         </button>

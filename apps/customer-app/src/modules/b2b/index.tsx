@@ -1,7 +1,8 @@
 import { View } from 'react-native'
 import type { User } from '../../auth'
+import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack } from '../../kit/pages'
-import { AccountPage, BusinessPage } from './Business'
+import { BusinessPage, ProfilePage } from './Business'
 import { CartPage, CheckoutPage } from './Cart'
 import { CategoriesPage, Home } from './Home'
 import { InvoicePage, OrderPage, OrdersPage } from './Orders'
@@ -28,21 +29,23 @@ const tabs = [
   { icon: icons.grid, key: 'categories', label: 'Categories' },
   { icon: icons.document, key: 'rfqs', label: 'Quotes' },
   { icon: icons.receipt, key: 'orders', label: 'Orders' },
-  { icon: icons.person, key: 'account', label: 'Business' },
+  { icon: icons.person, key: 'account', label: 'Profile' },
 ]
 
 function Pages() {
-  const { pages, back, onClose, home, reset } = useB2b()
+  const state = useB2b()
+  const { pages, back, onClose, home, reset } = state
   const top = pages.at(-1)?.name ?? 'home'
   const isTab = top === 'home' || (pages.length === 1 && (tabRoutes as readonly string[]).includes(top))
   return (
     <View style={box.page}>
       <View style={box.fill}>
-        <Stack back={back} first={(isInFront) => <Home isInFront={isInFront} />} isStill onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{show(page, isInFront)}</View>} />
+        <Stack back={back} first={(isInFront) => <Home isInFront={isInFront} />} isStill onClose={onClose} pages={pages} show={(page, isInFront) => <View style={box.page}>{show(page, isInFront, state)}</View>} />
       </View>
       {isTab && (
         <TabBar
           active={top}
+          isFull
           onPress={(key) => {
             const name = tabRoutes.find((one) => one === key)
             if (name) reset({ name })
@@ -55,7 +58,7 @@ function Pages() {
   )
 }
 
-function show(page: Route, isInFront: boolean) {
+function show(page: Route, isInFront: boolean, { back, book, open }: ReturnType<typeof useB2b>) {
   switch (page.name) {
     case 'categories':
       return <CategoriesPage />
@@ -84,7 +87,11 @@ function show(page: Route, isInFront: boolean) {
     case 'new-rfq':
       return <NewRfqPage product={page.product} supplierId={page.supplierId} />
     case 'account':
-      return <AccountPage />
+      return <ProfilePage />
+    case 'addresses':
+      return book && <Addresses back={back} book={book} onNew={() => open({ name: 'new-address' })} />
+    case 'new-address':
+      return book && <NewAddress back={back} book={book} />
     case 'business':
       return <BusinessPage />
   }

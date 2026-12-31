@@ -96,9 +96,19 @@ const priced = async <T extends z.ZodType>(path: string, schema: T): Promise<z.i
   const url = zone ? `${path}${path.includes('?') ? '&' : '?'}zone=${zone}` : path
   return keep(url, () => api(url, schema))
 }
-const getHome = () => priced(`${at}/home`, hsHomeSchema)
-const getConfig = () => keep('config', () => api(`${at}/config`, hsSettingsSchema))
-const getContent = (key: HsContentKey): Promise<Obj> => keep(`content:${key}`, () => api(`${at}/content/${key}`, hsContentSchema))
+/** Asks up to twice more when the server itself failed, so the first page does not stay empty for one bad moment. */
+async function again<T>(ask: () => Promise<T>, left = 2): Promise<T> {
+  try {
+    return await ask()
+  } catch (error) {
+    if (left === 0 || !(error instanceof ApiRequestError) || error.status < 500) throw error
+    await new Promise<void>((done) => { setTimeout(() => done(), 1200) })
+    return again(ask, left - 1)
+  }
+}
+const getHome = () => again(() => priced(`${at}/home`, hsHomeSchema))
+const getConfig = () => keep('config', () => again(() => api(`${at}/config`, hsSettingsSchema)))
+const getContent = (key: HsContentKey): Promise<Obj> => keep(`content:${key}`, () => again(() => api(`${at}/content/${key}`, hsContentSchema)))
 const getCategory = (id: string) => priced(`${at}/categories/${id}`, hsCategoryPageSchema)
 const getService = (id: string) => priced(`${at}/services/${id}`, hsServiceSchema)
 

@@ -1,8 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { gstStates, stateName, unitPriceOf } from '@shared/contracts/b2b'
-import type { B2bBill, B2bOrderState, B2bProduct, B2bSupplierCard } from '@shared/contracts/b2b'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { discountOf, gstStates, stateName, unitPriceOf } from '@shared/contracts/b2b'
+import type { B2bBill, B2bDeal, B2bOrderState, B2bProduct, B2bSupplierCard } from '@shared/contracts/b2b'
 import { ApiRequestError } from '@shared/contracts/http'
 import { rupees } from '../../kit/format'
 import { makeLook } from '../../kit/look'
@@ -59,7 +61,24 @@ export const look = makeLook({
   tint: color.tint,
   white: color.white,
 })
-export const { Arrow, Banners, Btn, CancelSheet, Chip, Failed, Field, Footer, Header, IconButton, Loading, Notice, Option, Photo, SearchBox, SectionHead, Sheet, StatusPill, TabBar, TextLink, Tile, Timeline, Words, box, text } = look
+export const { Arrow, Banners, Btn, CancelSheet, Chip, Failed, Field, Footer, IconButton, Loading, Notice, Option, Photo, SearchBox, SectionHead, Sheet, StatusPill, TabBar, TextLink, Tile, Timeline, Words, box, text } = look
+
+/** The back of every page in B2B. */
+export const BackButton = ({ label = 'Back', onPress }: { label?: string; onPress: () => void }) => (
+  <Press accessibilityLabel={label} hitSlop={6} onPress={onPress} style={styles.back}><Arrow size={18} tint={color.text} to="left" /></Press>
+)
+
+/** The top of a page that is not the first one: back, a title and something at the end. */
+export function Header({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {
+  const { top } = useSafeAreaInsets()
+  return (
+    <View style={[styles.header, { paddingTop: top + 4 }]}>
+      <BackButton onPress={onBack} />
+      <Label accessibilityRole="header" style={styles.headerTitle}>{title}</Label>
+      {right}
+    </View>
+  )
+}
 
 /** The reason of a wrong field says more than "correct the fields". */
 export const reasonOf = (error: unknown) =>
@@ -103,7 +122,7 @@ export function ProductCard({ product, onPress, isRow = false }: { product: B2bP
     <Press accessibilityLabel={`${product.name}, ${rupees(product.pricePaise)} per ${product.unit}`} onPress={onPress} style={[styles.product, isRow && styles.productRow]}>
       <View>
         <Photo style={styles.photo} uri={product.images[0] ?? ''} />
-        {lowest !== undefined && !isOut && <Label style={styles.badge}>Bulk price</Label>}
+        {!isOut && (product.supplier.deal ? <Label style={[styles.badge, styles.deal]}>{`${product.supplier.deal.percent}% off`}</Label> : lowest !== undefined && <Label style={styles.badge}>Bulk price</Label>)}
         {isOut && <Label style={[styles.badge, styles.out]}>Out of stock</Label>}
       </View>
       <View style={styles.productBody}>
@@ -123,13 +142,22 @@ export function ProductCard({ product, onPress, isRow = false }: { product: B2bP
   )
 }
 
-export const ProductGrid = ({ products, onOpen }: { products: B2bProduct[]; onOpen: (id: string) => void }) => (
-  <View style={styles.grid}>
-    {products.map((product) => (
-      <ProductCard key={product.id} onPress={() => onOpen(product.id)} product={product} />
-    ))}
-  </View>
-)
+/** What fits on the screen. The others follow a moment later, so the page itself opens without waiting for them. */
+const FIRST = 6
+export function ProductGrid({ products, onOpen }: { products: B2bProduct[]; onOpen: (id: string) => void }) {
+  const [isAll, setAll] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setAll(true), 60)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <View style={styles.grid}>
+      {(isAll ? products : products.slice(0, FIRST)).map((product) => (
+        <ProductCard key={product.id} onPress={() => onOpen(product.id)} product={product} />
+      ))}
+    </View>
+  )
+}
 
 export function SupplierRow({ supplier, onPress, isOn }: { supplier: B2bSupplierCard; onPress: () => void; isOn?: boolean }) {
   return (
@@ -176,6 +204,7 @@ export function Bill({ bill, tax }: { bill: Omit<B2bBill, 'lines'>; tax?: 'halve
   return (
     <>
       <Line label="Goods" value={rupees(bill.goodsPaise)} />
+      {bill.discountPaise > 0 && <Line label="Offer" value={`− ${rupees(bill.discountPaise)}`} />}
       <Line label="Freight" value={bill.freightPaise ? rupees(bill.freightPaise) : 'Included'} />
       {tax === 'halves' ? (
         <>
@@ -190,7 +219,21 @@ export function Bill({ bill, tax }: { bill: Omit<B2bBill, 'lines'>; tax?: 'halve
   )
 }
 
-export const toneOf = (status: B2bOrderState) => (status === 'delivered' ? 'done' : status === 'cancelled' || status === 'rejected' ? 'off' : 'live')
+/** The offer of a supplier. With the value of the goods it says what the buyer saves, or what is missing for it. */
+export function DealNote({ deal, goodsPaise }: { deal: B2bDeal; goodsPaise?: number }) {
+  const from = deal.minOrderPaise ? ` on orders from ${rupees(deal.minOrderPaise)}` : ''
+  const most = deal.maxDiscountPaise === null ? '' : `, up to ${rupees(deal.maxDiscountPaise)}`
+  const saved = goodsPaise === undefined ? 0 : discountOf(deal, goodsPaise)
+  const words = saved ? `You save ${rupees(saved)}` : goodsPaise !== undefined ? `Add goods for ${rupees(deal.minOrderPaise - goodsPaise)} to get ${deal.percent}% off` : `${deal.percent}% off${from}${most}`
+  return (
+    <View style={styles.offer}>
+      <Icon size={18} source={icons.coupon} tint={color.amber} />
+      <View style={box.fill}><Words style={styles.offerText}>{deal.title}</Words><Words style={text.small}>{words}</Words></View>
+    </View>
+  )
+}
+
+export const toneOf = (status: B2bOrderState) => (status === 'delivered' ? 'done' : status === 'cancelled' || status === 'rejected' || status === 'problem' ? 'off' : 'live')
 
 /** A field that opens a list, for choices that are too many for chips. */
 export function Pick({ label, value, options, onPick, error }: { label: string; value: string; options: readonly (readonly [string, string])[]; onPick: (key: string) => void; error?: string }) {
@@ -236,11 +279,14 @@ export function problemsOf(issues: readonly { path: PropertyKey[]; message: stri
   return problems
 }
 
-export const Rail = ({ children }: { children: React.ReactNode }) => (
+export const Rail = ({ children }: { children: ReactNode }) => (
   <ScrollView contentContainerStyle={box.rail} horizontal showsHorizontalScrollIndicator={false} style={box.bleed}>{children}</ScrollView>
 )
 
 const styles = StyleSheet.create({
+  back: { alignItems: 'center', backgroundColor: color.white, borderColor: color.line, borderRadius: 12, borderWidth: 1, height: 36, justifyContent: 'center', width: 36 },
+  header: { alignItems: 'center', backgroundColor: color.page, flexDirection: 'row', gap: 10, minHeight: 44, paddingBottom: 10, paddingHorizontal: 16 },
+  headerTitle: { color: color.text, flex: 1, fontSize: 20, fontWeight: '700' },
   stars: { alignItems: 'center', flexDirection: 'row', gap: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   product: { backgroundColor: color.white, borderColor: color.line, borderRadius: 16, borderWidth: 1, flexBasis: '46%', flexGrow: 1, maxWidth: '49%', overflow: 'hidden' },
@@ -248,21 +294,24 @@ const styles = StyleSheet.create({
   photo: { backgroundColor: color.field, height: 140, width: '100%' },
   badge: { backgroundColor: color.brand, borderRadius: 6, color: color.white, fontSize: 10, fontWeight: '700', left: 8, overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 3, position: 'absolute', top: 8 },
   out: { backgroundColor: color.sub },
+  deal: { backgroundColor: color.error },
+  offer: { alignItems: 'center', backgroundColor: color.amberTint, borderRadius: 12, flexDirection: 'row', gap: 10, padding: 10 },
+  offerText: { color: color.amber, fontSize: 13, fontWeight: '700' },
   productBody: { gap: 3, padding: 10 },
-  name: { color: color.text, fontSize: 13.5, fontWeight: '600', lineHeight: 18, minHeight: 36 },
+  name: { color: color.text, fontSize: 14, fontWeight: '600', lineHeight: 18, minHeight: 36 },
   price: { color: color.text, fontSize: 16, fontWeight: '800' },
   low: { color: color.success, fontSize: 12, fontWeight: '700' },
-  moq: { color: color.amber, fontSize: 11.5, fontWeight: '600' },
+  moq: { color: color.amber, fontSize: 12, fontWeight: '600' },
   seller: { alignItems: 'center', flexDirection: 'row', gap: 4, marginTop: 3 },
   chosen: { borderColor: color.brand, borderWidth: 1.5 },
   logo: { borderRadius: 14, height: 54, width: 54 },
   slabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slab: { backgroundColor: color.field, borderColor: color.field, borderRadius: 12, borderWidth: 1.5, gap: 2, minWidth: 92, padding: 10 },
   slabOn: { backgroundColor: color.tint, borderColor: color.brand },
-  amount: { color: color.text, fontSize: 13.5, fontWeight: '600' },
-  pickLabel: { color: color.sub, fontSize: 12.5, fontWeight: '600', marginBottom: 5 },
+  amount: { color: color.text, fontSize: 14, fontWeight: '600' },
+  pickLabel: { color: color.sub, fontSize: 13, fontWeight: '600', marginBottom: 5 },
   pick: { alignItems: 'center', backgroundColor: color.white, borderColor: color.line, borderRadius: 14, borderWidth: 1, flexDirection: 'row', gap: 8, minHeight: 48, paddingHorizontal: 14 },
-  pickText: { color: color.text, flex: 1, fontSize: 15 },
+  pickText: { color: color.text, flex: 1, fontSize: 14 },
   pickEmpty: { color: color.muted },
   wrong: { borderColor: color.error },
 })

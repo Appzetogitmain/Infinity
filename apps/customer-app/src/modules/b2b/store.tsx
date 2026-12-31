@@ -4,6 +4,7 @@ import { b2bConfigSchema, b2bMyBuyerSchema } from '@shared/contracts/b2b'
 import type { B2bProduct } from '@shared/contracts/b2b'
 import { api } from '../../api'
 import type { User } from '../../auth'
+import { useAddressBook } from '../../kit/addressBook'
 import { usePages } from '../../kit/pages'
 import { useLoad } from '../../kit/useLoad'
 import { readSaved, storage } from '../../storage'
@@ -11,8 +12,8 @@ import { withLine } from './model'
 import type { CartLine } from './model'
 
 export type Route =
-  | { name: 'categories' | 'rfqs' | 'orders' | 'account' | 'cart' | 'business' }
-  | { name: 'products'; title: string; category?: string; q?: string; sort?: 'newest' }
+  | { name: 'categories' | 'rfqs' | 'orders' | 'account' | 'cart' | 'business' | 'addresses' | 'new-address' }
+  | { name: 'products'; title: string; category?: string; q?: string; sort?: 'newest'; deals?: true }
   | { name: 'product' | 'supplier' | 'order' | 'invoice' | 'rfq'; id: string }
   | { name: 'suppliers' }
   | { name: 'checkout'; id: string }
@@ -26,6 +27,7 @@ const fetchConfig = () => api('/b2b/config', b2bConfigSchema)
 
 function useB2bState(user: User, onClose: () => void) {
   const pages = usePages<Route>()
+  const book = useAddressBook(user.place)
   const { data: buyer, error: buyerError, reload: reloadBuyer } = useLoad(fetchBuyer)
   const { data: config } = useLoad(fetchConfig)
   const [cart, setCart] = useState<CartLine[]>()
@@ -43,8 +45,8 @@ function useB2bState(user: User, onClose: () => void) {
   const clearSupplier = useCallback((id: string) => setCart((now) => now?.filter(({ product }) => product.supplier.id !== id)), [])
 
   return useMemo(
-    () => ({ ...pages, buyer, buyerError, cart: cart ?? [], clearSupplier, config, onClose, reloadBuyer, setLine, user }),
-    [pages, buyer, buyerError, cart, clearSupplier, config, onClose, reloadBuyer, setLine, user]
+    () => ({ ...pages, book, buyer, buyerError, cart: cart ?? [], clearSupplier, config, onClose, reloadBuyer, setLine, user }),
+    [pages, book, buyer, buyerError, cart, clearSupplier, config, onClose, reloadBuyer, setLine, user]
   )
 }
 

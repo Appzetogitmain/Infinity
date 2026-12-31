@@ -44,9 +44,10 @@ export function OrdersPage({ isInFront }: { isInFront: boolean }) {
   )
 }
 
-const steps = ['placed', 'accepted', 'paid', 'dispatched', 'delivered'] as const
-const stepNames = ['Order sent', 'Accepted by supplier', 'Paid', 'Dispatched', 'Received']
+const steps = ['placed', 'accepted', 'paid', 'packed', 'dispatched', 'arrived', 'delivered'] as const
+const stepNames = ['Order sent', 'Accepted by supplier', 'Paid', 'Packed', 'Shipped', 'Delivered', 'You confirmed']
 const reasons = ['Ordered by mistake', 'Found a better price', 'Need another quantity', 'Not needed any more']
+const complaints = ['Nothing arrived', 'Goods are missing', 'Wrong goods', 'Goods are damaged']
 
 export function OrderPage({ id, isInFront }: { id: string; isInFront: boolean }) {
   const { back, open } = useB2b()
@@ -54,6 +55,7 @@ export function OrderPage({ id, isInFront }: { id: string; isInFront: boolean })
   const load = useCallback(() => api(`/b2b/orders/${id}`, b2bOrderSchema), [id])
   const { data: order, error, reload } = useLoad(load, isInFront ? 30_000 : 0)
   const [isCancelling, setCancelling] = useState(false)
+  const [isComplaining, setComplaining] = useState(false)
   const { busy, error: problem, run } = useAction()
   if (!order) return <><Header onBack={back} title="Purchase order" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
 
@@ -78,7 +80,17 @@ export function OrderPage({ id, isInFront }: { id: string; isInFront: boolean })
             {order.isPaid && <Words>{`${rupees(order.bill.totalPaise)} is back in your Infinity balance.`}</Words>}
           </View>
         ) : (
-          <View style={box.card}><Timeline names={stepNames} step={steps.findIndex((step) => step === order.status)} /></View>
+          <View style={box.card}><Timeline names={stepNames} step={order.status === 'problem' ? steps.indexOf('arrived') : steps.findIndex((step) => step === order.status)} /></View>
+        )}
+        {(order.status === 'arrived' || order.status === 'problem') && (
+          <View style={[box.card, styles.pay]}>
+            <Label style={text.strong}>{order.status === 'arrived' ? 'Did you receive the goods?' : 'You told us that the goods did not arrive'}</Label>
+            {order.status === 'arrived'
+              ? <Words>{`The supplier says that they are delivered.${order.confirmBy ? ` Please answer before ${showDate(order.confirmBy)}. After that the order is complete.` : ''}`}</Words>
+              : <Words>{`${order.problem}. We look at it, and the supplier does not get the money until then.`}</Words>}
+            <Btn busy={busy} label="Yes, I received them" onPress={received} />
+            {order.status === 'arrived' && <Btn label="No, not received" onPress={() => setComplaining(true)} tone="danger" />}
+          </View>
         )}
         {order.status === 'accepted' && <PayCard order={order} onChanged={reload} />}
         {order.dispatchedAt && !isEnded && (
@@ -86,7 +98,7 @@ export function OrderPage({ id, isInFront }: { id: string; isInFront: boolean })
             <Label style={text.strong}>Transport</Label>
             <Line label="Sent with" value={order.transport} />
             {order.trackingNumber !== '' && <Line label="Tracking number" value={order.trackingNumber} />}
-            <Line label="Dispatched" value={showDate(order.dispatchedAt)} />
+            <Line label="Shipped" value={showDate(order.dispatchedAt)} />
             {order.status === 'dispatched' && <Btn busy={busy} label="I received the goods" onPress={received} />}
           </View>
         )}
@@ -112,9 +124,10 @@ export function OrderPage({ id, isInFront }: { id: string; isInFront: boolean })
           {order.note !== '' && <Words>{order.note}</Words>}
         </View>
         {(order.status === 'placed' || order.status === 'accepted') && order.transferStatus !== 'submitted' && <Btn label="Cancel order" onPress={() => setCancelling(true)} tone="danger" />}
-        {(order.status === 'paid' || order.status === 'dispatched') && <Words style={text.small}>To cancel a paid order, please write to support from your profile.</Words>}
+        {(order.status === 'paid' || order.status === 'packed' || order.status === 'dispatched') && <Words style={text.small}>To cancel a paid order, please write to support from your profile.</Words>}
       </ScrollView>
       {isCancelling && <CancelSheet label="Cancel order" onCancel={(reason) => post('cancel', { reason })} onClose={() => setCancelling(false)} reasons={reasons} />}
+      {isComplaining && <CancelSheet label="Not received" onCancel={(reason) => post('problem', { reason })} onClose={() => setComplaining(false)} reasons={complaints} title="What is wrong?" />}
     </>
   )
 }
@@ -131,7 +144,7 @@ function PayCard({ order, onChanged }: { order: B2bOrder; onChanged: () => Promi
     return (
       <View style={box.card}>
         <Label style={text.strong}>We are checking your bank transfer</Label>
-        <Words>{`Reference ${order.transferReference}. The supplier dispatches as soon as the money has arrived.`}</Words>
+        <Words>{`Reference ${order.transferReference}. The supplier packs it as soon as the money has arrived.`}</Words>
       </View>
     )
   }

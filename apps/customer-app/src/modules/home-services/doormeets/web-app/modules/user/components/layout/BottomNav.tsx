@@ -2,21 +2,15 @@
 import { useEffect, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
-import { makeLook } from '../../../../../../../../kit/look'
 import type { Tab } from '../../../../../../../../kit/look'
 import { icons } from '../../../../../../../../kit/parts'
+import { TabBar } from '../../../../../../look'
 import { Overlay } from '../../../../../web/host'
 import { HOME } from '../../../../../web/navigate'
 import { useLocation, useNavigate } from '../../../../../web/router'
 import { useCart } from '../../../../context/CartContext'
 
 const calendar = require('../../../../../../images/calendar.png') as number
-
-/** The same bar as in the other modules, in the teal of this one. */
-const { TabBar } = makeLook({
-  accent: '#0F766E', chip: '#F3F4F6', danger: '#EF4444', dangerTint: '#FEF2F2', dark: '#0F766E', done: ['#047857', '#ECFDF5'], emptyIcon: icons.house, line: '#E5E7EB', lineLight: '#F3F4F6',
-  muted: '#9CA3AF', page: '#FFFFFF', ring: '#BFE3D8', sub: '#4B5563', success: '#059669', text: '#111827', tint: '#E6F4EF', white: '#FFFFFF',
-})
 
 const BOOKINGS = '/user/my-bookings'
 const CART = '/user/cart'
@@ -42,7 +36,7 @@ export default function BottomNav() {
     { icon: icons.house, key: HOME, label: 'Home' },
     { icon: calendar, key: BOOKINGS, label: 'Bookings' },
     { icon: icons.bag, key: CART, label: cartCount > 0 ? `Cart (${cartCount > 9 ? '9+' : cartCount})` : 'Cart' },
-    { icon: icons.person, key: ACCOUNT, label: 'Account' },
+    { icon: icons.person, key: ACCOUNT, label: 'Profile' },
   ]
   // One tab takes the place of another, so Back always leads to the first page.
   const open = (path: string) => {

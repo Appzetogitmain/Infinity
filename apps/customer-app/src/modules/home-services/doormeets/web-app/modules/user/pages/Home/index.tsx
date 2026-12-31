@@ -1237,7 +1237,7 @@ const Home = () => {
           />
         </motion.div>
 
-        <W.main className="pt-[66px] md:pt-[80px] space-y-4 md:space-y-10 max-w-[1600px] mx-auto w-full px-0 md:px-12">
+        <W.main className="pt-[66px] md:pt-[80px] space-y-4 md:space-y-10 max-w-[1600px] mx-auto w-full px-0 md:px-12" style={{ paddingBottom: 96 }}>
           <PullToRefresh onRefresh={handleRefresh} disabled={!isLocationSupported}>
             {!isLocationSupported ? (
               <W.div className="flex flex-col items-center justify-center pt-20 pb-10 px-6 text-center min-h-[60vh]">
@@ -1344,16 +1344,12 @@ const Home = () => {
                     'noteworthy',
                     'booked',
                     'ctaBanner',
-                    'categorySections',
-                    'bottomSection'
+                    'categorySections'
                   ];
                   if (!order.includes('howItWorks')) {
                     const idx = order.indexOf('categorySections');
                     if (idx !== -1) order.splice(idx, 0, 'howItWorks');
                     else order.push('howItWorks');
-                  }
-                  if (!order.includes('bottomSection')) {
-                    order.push('bottomSection');
                   }
                   return order;
                 })().map((sectionKey) => {
@@ -1811,30 +1807,6 @@ const Home = () => {
                             </Suspense>
                           </motion.div>
                         ))
-                      );
-                    case 'bottomSection':
-                      return (
-                        homeContent?.bottomSection && homeContent.bottomSection.isVisible !== false && (homeContent.bottomSection.title || homeContent.bottomSection.subtitle || homeContent.bottomSection.description) && (
-                          <motion.section key="bottomSection" variants={itemVariants} className="px-3 md:px-5 w-full pt-2 pb-4 mt-2">
-                            <W.div className="max-w-4xl text-left space-y-1.5">
-                              {homeContent.bottomSection.title && (
-                                <W.h2 className="text-[15.5px] md:text-[22px] font-medium md:font-extrabold tracking-tight leading-[1.2]" style={{ color: 'var(--text-primary)' }}>
-                                  {homeContent.bottomSection.title}
-                                </W.h2>
-                              )}
-                              {homeContent.bottomSection.subtitle && (
-                                <W.p className="text-xs md:text-sm font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
-                                  {homeContent.bottomSection.subtitle}
-                                </W.p>
-                              )}
-                              {homeContent.bottomSection.description && (
-                                <W.p className="text-xs md:text-sm font-normal leading-relaxed whitespace-pre-line mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                                  {homeContent.bottomSection.description}
-                                </W.p>
-                              )}
-                            </W.div>
-                          </motion.section>
-                        )
                       );
                     default:
                       return null;

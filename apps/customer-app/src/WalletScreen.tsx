@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
 import { useState } from 'react'
-import { Animated, Image, Pressable, View } from 'react-native'
+import type { ReactNode } from 'react'
+import { Animated, Image, Pressable, ScrollView, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { spacing } from '@shared/tokens'
 import { AddMoney } from './AddMoney'
 import { rupees } from './kit/format'
@@ -20,7 +22,7 @@ const kinds: Record<string, string> = {
 /** What an entry was for. Modules have kinds of their own, such as "ride.online". */
 const titleOf = (kind: string, amountPaise: number) => {
   if (kind === 'adjustment' && amountPaise < 0) return 'Taken by Infinity'
-  const words = kind.replace(/[._]/g, ' ')
+  const words = kind.replace(/[._-]/g, ' ')
   return kinds[kind] ?? words.charAt(0).toUpperCase() + words.slice(1)
 }
 const dayOf = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
@@ -28,18 +30,27 @@ const dayOf = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle
 /** The one wallet, which pays in every module. */
 export function WalletScreen({
   from,
+  extra,
   onClose,
 }: {
   from: { x: number; y: number }
+  /** What a module adds under the balance. `reload` reads the wallet again. */
+  extra?: (reload: () => unknown) => ReactNode
   onClose: () => void
 }) {
+  const insets = useSafeAreaInsets()
   const [adding, setAdding] = useState(false)
   const { data: wallet, error, reload } = useLoad(fetchWallet)
 
   return (
     <RevealScreen from={from} onClose={onClose} title="My Wallet">
       {(during) => (
-        <View style={styles.content}>
+        <>
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           <Animated.View style={rise(during, 0.45)}>
             <View style={styles.card}>
               <Image source={art.login} style={styles.cover} />
@@ -62,6 +73,7 @@ export function WalletScreen({
           </Animated.View>
 
           <Animated.View style={rise(during, 0.58)}>
+            {extra?.(reload)}
             <Label accessibilityRole="header" style={styles.title}>
               Transactions
             </Label>
@@ -92,8 +104,9 @@ export function WalletScreen({
               </View>
             )}
           </Animated.View>
-          {adding && <AddMoney onAdded={reload} onClose={() => setAdding(false)} />}
-        </View>
+        </ScrollView>
+        {adding && <AddMoney onAdded={reload} onClose={() => setAdding(false)} />}
+        </>
       )}
     </RevealScreen>
   )

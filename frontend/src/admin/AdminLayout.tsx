@@ -47,7 +47,8 @@ export function AdminLayout({ user, modules, role }: Props) {
       />
       <div className={`flex min-h-0 min-w-0 flex-1 flex-col transition-[margin] duration-300 ${collapsed ? 'lg:ml-20' : 'lg:ml-80'} ${isThemed && isDark ? 'night' : ''}`}>
         <AdminNavbar user={user} role={role} modules={modules} onMenuClick={() => setOpen(!open)} look={isThemed ? { isDark, onToggle: toggleLook } : undefined} />
-        <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-neutral-100 text-neutral-900">
+        {/* relative: hidden inputs inside a long page would otherwise make the whole window scroll too */}
+        <main className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-neutral-100 text-neutral-900">
           <ThemedPage.Provider value={{ isDark, setThemed }}>
             <Outlet />
           </ThemedPage.Provider>

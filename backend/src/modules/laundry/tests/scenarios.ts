@@ -219,6 +219,8 @@ describe('B: reject and return', () => {
     await inspect(id, () => ({ quantity: 6000, tag: '' }))
     await answer(customer, id, 1, { answer: 'correct', note: 'Please weigh it again' }).expect(200)
     await inspect(id, () => ({ quantity: 5000, tag: '' }))
+    // The price beside "You said 3 kg" is that of 3 kg, not that of the first weighing.
+    expect((await mine(customer, id)).quotes[0]!.lines[0]).toMatchObject({ before: 3000, beforePaise: 3 * 7900, quantity: 5000, pricePaise: 5 * 7900 })
     await answer(customer, id, 1, { answer: 'approve' }).expect(409) // an old version
     await answer(customer, id, 2, { answer: 'reject' }).expect(200)
     expect(await balanceOf(customer.id)).toBe(total)
@@ -609,6 +611,27 @@ describe('the shop and its people', () => {
 })
 
 describe('our team', () => {
+  it('approves no shop whose papers were sent back or not sent', async () => {
+    const who = await person('partner')
+    const id = await makeShop(who)
+    await call('put', `/partner/shops/${id}/services`, who.auth, { services: [{ service: 'wash_fold', places: ['shop'], hours: 24 }] }).expect(200)
+    await call('post', `/partner/shops/${id}/rates`, who.auth, { service: 'wash_fold', name: 'Wash and fold', unit: 'kg', pricePaise: 7900 }).expect(201)
+    await call('post', `/partner/shops/${id}/submit`, who.auth).expect(200)
+    await db.partnerProfile.create({ data: { accountId: who.id, ownerName: 'Test Owner', addressLine: '1 Test Road', city: 'Indore', state: 'Madhya Pradesh', pincode: '452001' } })
+    const { id: signupId } = await db.partnerApplication.create({ data: { accountId: who.id, service: 'laundry', businessName: 'Papers Test', status: 'rejected' } })
+    const approve = () => call('post', `/admin/shops/${id}/answer`, admin, { answer: 'approve' })
+    for (const status of ['rejected', 'draft']) {
+      await db.partnerApplication.update({ where: { id: signupId }, data: { status } })
+      expect((await approve().expect(409)).body.code).toBe('PAPERS_SENT_BACK')
+      expect(await db.laundryService.count({ where: { shopId: id, approvalStatus: 'approved' } })).toBe(0)
+    }
+    await db.partnerApplication.update({ where: { id: signupId }, data: { status: 'approved' } })
+    await approve().expect(200)
+  })
+  it('says what is missing when a shop has no location', () => {
+    const { error } = p.saveShopSchema.safeParse({})
+    expect(error!.issues.find(({ path }) => path[0] === 'location')!.message).toMatch(/location of the shop/)
+  })
   it('pays complaints once and shops never more than is due', async () => {
     const customer = await person('customer')
     const { id } = await order(customer, [{ rateId: blazer, quantity: 1000 }])
@@ -626,8 +649,12 @@ describe('our team', () => {
     await shop(`/claims/${claim.id}/answer`, { answer: 'It was whole when we packed it' }).expect(200)
     await call('post', `/admin/claims/${claim.id}/take`, admin).expect(200)
     await call('post', `/admin/claims/${claim.id}/decide`, admin, { decision: 'refund', note: 'We give it back', refundPaise: 32_001 }).expect(422)
+    const later = async () => (await call('get', at('/earnings'), owner.auth).expect(200)).body.data.laterPaise as number
+    const laterBefore = await later()
     const answers = await Promise.all([1, 2].map(() => call('post', `/admin/claims/${claim.id}/decide`, admin, { decision: 'refund', note: 'We give half back', refundPaise: 10_000, paidBy: 'shop' })))
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    // The shop sees at once that the refund is taken from the money that waits.
+    expect(await later()).toBe(laterBefore - 10_000)
     expect(await balanceOf(customer.id)).toBe(10_000)
     await sweepLaundry()
     const { duePaise } = (await call('get', `/admin/money/${shopId}`, admin).expect(200)).body.data

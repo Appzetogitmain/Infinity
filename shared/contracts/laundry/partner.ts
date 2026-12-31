@@ -51,7 +51,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time such as
 const shopFields = z.object({
   name: text(80).min(2, 'Enter the name of the shop.'), about: text(1000).default(''), ownerName: text(80).min(2, 'Enter the name of the owner.'), phone: z.string().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'),
   addressLine: text(200).min(3, 'Enter the address.'), area: text(80).default(''), city: text(80).min(2, 'Enter the city.'), state: text(80).min(2, 'Enter the state.'),
-  pincode: z.string().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.'), location: locationSchema, photos: photosSchema.default([]), openTime: time, closeTime: time,
+  pincode: z.string().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode.'), location: z.object(locationSchema.shape, 'Add the location of the shop: tap "Use my current location".'), photos: photosSchema.default([]), openTime: time, closeTime: time,
   daysOff: z.array(z.number().int().min(0).max(6)).max(6, 'Open on at least one day.').default([]), radiusKm: z.number().int().min(1).max(50), pickupBy: z.enum(drivers), returnBy: z.enum(drivers),
   takesSelfDrop: z.boolean(), takesCash: z.boolean(), isEco: z.boolean().default(false), pickupPaise: paise, returnPaise: paise, freeFromPaise: paise.default(0), minimumPaise: paise.default(0),
   ordersPerWindow: z.number().int().min(0).max(500), gramsPerDay: z.number().int().min(0).max(10_000_000).default(0), guessGrams: z.number().int().min(500).max(50_000).default(5000),

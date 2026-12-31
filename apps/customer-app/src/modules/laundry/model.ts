@@ -41,7 +41,7 @@ const visitStep: Partial<Record<LaundryState, number>> = { accepted: 0, arrived:
 export const stepNow = ({ kind, status }: Pick<OrderCard, 'kind' | 'status'>) => (kind === 'visit' ? visitStep : collectStep)[status] ?? -1
 
 /** What the customer reads first, and what happens next. */
-export function describe(order: Pick<OrderDto, 'status' | 'kind' | 'duePaise' | 'payBy' | 'pickupBy' | 'returnBy'>): { title: string; body: string } {
+export function describe(order: Pick<OrderDto, 'status' | 'kind' | 'duePaise' | 'payBy' | 'pickupBy' | 'refundPaise' | 'returnBy'>): { title: string; body: string } {
   const isUnpaid = order.duePaise > 0 && order.payBy === 'online'
   switch (order.status) {
     case 'pending':
@@ -82,7 +82,7 @@ export function describe(order: Pick<OrderDto, 'status' | 'kind' | 'duePaise' | 
     case 'expired':
       return { title: 'The shop did not answer', body: 'Nothing was charged. Try another shop.' }
     case 'cancelled':
-      return { title: 'Cancelled', body: 'What you paid is in your wallet.' }
+      return { title: 'Cancelled', body: order.refundPaise ? 'What you paid is in your wallet.' : 'You paid nothing.' }
   }
 }
 

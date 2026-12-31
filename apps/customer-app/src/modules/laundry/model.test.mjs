@@ -40,6 +40,8 @@ test('says what comes next', () => {
   assert.equal(m.describe(order({ duePaise: 100, status: 'confirmed' })).title, 'Pay to start')
   assert.equal(m.describe(order({ duePaise: 100, payBy: 'cash', status: 'confirmed' })).title, 'Confirmed')
   assert.equal(m.describe(order({ pickupBy: 'counter' })).title, 'Bring it to the shop')
+  assert.equal(m.describe(order({ refundPaise: 0, status: 'cancelled' })).body, 'You paid nothing.')
+  assert.equal(m.describe(order({ refundPaise: 100, status: 'cancelled' })).body, 'What you paid is in your wallet.')
   assert.equal(m.stepNow({ kind: 'collect', status: 'cancelled' }), -1)
   assert.equal(m.stepNow({ kind: 'collect', status: 'completed' }), m.stepNames('collect').length - 1)
   assert.equal(m.stepNow({ kind: 'visit', status: 'completed' }), m.stepNames('visit').length - 1)

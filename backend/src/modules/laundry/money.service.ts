@@ -48,16 +48,17 @@ async function sumsOf(shopIds: string[], client: Tx = db) {
   for (const row of orders) {
     const sum = sums.get(row.shopId)!
     const one = settledOf(row)
+    const refunds = row.claims.reduce((total, { refundPaise }) => total + refundPaise, 0)
     // Until the time for complaints is over, the money waits.
     if (row.order.status !== 'completed') {
-      sum.laterPaise += one.shopPaise - row.offlinePaise
+      sum.laterPaise += one.shopPaise - refunds - row.offlinePaise
       continue
     }
     const journeys = ownJourneys(row)
     sum.journeysPaise += journeys
     sum.servicePaise += one.shopPaise + one.commissionPaise - journeys
     sum.commissionPaise += one.commissionPaise
-    sum.refundsPaise += row.claims.reduce((total, { refundPaise }) => total + refundPaise, 0)
+    sum.refundsPaise += refunds
     sum.offlinePaise += row.offlinePaise
   }
   for (const row of plans) {

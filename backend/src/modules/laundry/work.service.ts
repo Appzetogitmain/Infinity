@@ -347,6 +347,8 @@ export async function inspect(access: Access, id: string, input: CheckedInspect)
         coveredPaise: priced.coveredPaise, grams: Math.round(gramsOf(accepted.map(({ unit, quantity }) => ({ unit, quantity })))),
         commissionBps: mixedBps(accepted.map((one) => ({ paise: lineOf(one).linePaise || 1, bps: commissionOf(settings, one.service, offerOf(one.service)) }))),
       }
+      // `before` is what the customer said, so its price is that of the booking and not of an earlier weighing.
+      const firstLines = (row.quotes.at(-1)?.lines ?? []) as { itemId: string; beforePaise: number }[]
       const lines = []
       for (const one of found) {
         const { linePaise, covered } = lineOf(one)
@@ -357,7 +359,7 @@ export async function inspect(access: Access, id: string, input: CheckedInspect)
         }
         const item = one.item ? await tx.laundryItem.update({ where: { id: one.item.id }, data }) : await tx.laundryItem.create({ data: { ...data, orderId: id, declared: 0, dueAt } })
         if (one.grossGrams !== null) await tx.laundryWeighing.create({ data: { orderId: id, itemId: item.id, grossGrams: one.grossGrams, tareGrams: one.tareGrams, photo: one.photos[0] ?? '', byId: access.accountId } })
-        lines.push({ itemId: item.id, rateId: one.rateId, name: one.name, unit: one.unit, before: one.item?.declared ?? 0, quantity: one.quantity, beforePaise: one.item?.linePaise ?? 0, pricePaise: linePaise, isAccepted: one.isAccepted, note: one.refusal || one.condition })
+        lines.push({ itemId: item.id, rateId: one.rateId, name: one.name, unit: one.unit, before: one.item?.declared ?? 0, quantity: one.quantity, beforePaise: firstLines.find(({ itemId }) => itemId === item.id)?.beforePaise ?? one.item?.linePaise ?? 0, pricePaise: linePaise, isAccepted: one.isAccepted, note: one.refusal || one.condition })
       }
       if (now.subscriptionId) await tx.laundryPlanUse.updateMany({ where: { orderId: id, status: 'held' }, data: { grams: priced.usedGrams, pieces: priced.usedPieces } })
       if (use) await tx.laundryCouponUse.update({ where: { orderId: id }, data: { paise: bill.discountPaise } })

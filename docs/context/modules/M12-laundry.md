@@ -27,6 +27,8 @@ Owner: Dev 2 · Folder: `laundry` · [Spec](../../modules/M12-laundry.md) · [St
 
 ## Log
 
+- 2026-12-31, ratneshranve: fixed what the browser test found. A shop is no longer approved while its sign-up papers were sent back or not sent, as in Fitness. A refund that the shop pays is taken from its waiting money at once. The price beside "You said 5 kg" is that of the booking. Clearer texts for a shop without a location, a cancelled order that was not paid, and errors in the admin pages. Not deployed yet.
+- 2026-12-31, ratneshranve: clicked the whole flow through in a browser on `infinity_dev`: sign-up, papers, approval, captain, pickup, new price, work, return, cash, complaint and refund, and also cancel, decline and refuse. The money was right to the paisa, except the pending money of a shop, fixed below. Left behind: one stopped shop "TEST Laundry UI (Sample)", one captain and four orders. Not tried: online payment, camera, GPS, notifications, plans, counter sales, home visits.
 - 2026-12-29, ratneshranve: every service has a photo-like picture in one style, and the pickup banner always shows the whole basket. Where each picture comes from is in `images/LICENSE.md` of the module.
 - 2026-12-29, ratneshranve: new look for the Customer app: blue, with pictures for all 16 services, a pickup banner that fits every width, running orders, price tabs and an Account page. New price unit `bag`. FreshWash (Sample) has such a price, so an app from before this change cannot open that shop's page.
 - 2026-12-29, Ankit: merged into `main`. The counter sale test failed on GitHub only because the clock of Prisma was 6 ms ahead of the sweep; the tests wait 0.1 second before each sweep now. The payout code did not change.

@@ -1,9 +1,15 @@
 import type { z } from 'zod'
+import { ApiRequestError } from '@shared/contracts/http'
 import type { LaundryState, OrderCard } from '@shared/contracts/laundry'
 import type { Tone } from '../../../admin/look'
 import { adminSession } from '../../../shell/session'
 
-export const api = <T extends z.ZodType>(path: string, schema: T, options?: Parameters<typeof adminSession.moduleRequest>[3]) => adminSession.moduleRequest('laundry', path, schema, options)
+/** The pages show one line for an error, so the messages of the fields become that line, without the names the server gives them. */
+export const api = <T extends z.ZodType>(path: string, schema: T, options?: Parameters<typeof adminSession.moduleRequest>[3]) =>
+  adminSession.moduleRequest('laundry', path, schema, options).catch((error: unknown) => {
+    const fields = error instanceof ApiRequestError ? Object.values(error.fieldErrors ?? {}) : []
+    throw fields.length ? new ApiRequestError((error as ApiRequestError).status, fields.join(' '), (error as ApiRequestError).code) : error
+  })
 
 /** Times are Indian, wherever the admin is. */
 const timeZone = 'Asia/Kolkata'

@@ -21,7 +21,7 @@ import {
   type HsZone,
 } from '@shared/contracts/home-services'
 import {
-  ActionError, AddButton, box, button, Cell, Field, IconButton, ImageField, Panel, Pill, Switch, TableCard, Toolbar, useAction, usePager, Window,
+  ActionError, AddButton, box, button, Cell, Field, IconButton, ImageField, Panel, Pill, smallButton, Switch, TableCard, Toolbar, useAction, usePager, Window,
 } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { photoUrl } from '../../../shell/session'
@@ -143,20 +143,26 @@ function SecondBanner({ first, categories }: { first: Second; categories: HsCate
     setSaved(false)
     setForm((now) => ({ ...now, ...patch }))
   }
-  const store = () =>
+  const store = (form: Second) =>
     run(async () => {
       // Read again, so nothing that was saved meanwhile under Home Page is lost.
       const home = await api('/content/home', hsContentSchema)
       const old = z.record(z.string(), z.unknown()).catch({}).parse(home.ctaBanner)
       await api('/content/home', hsContentSchema, { method: 'PUT', body: { ...home, ctaBanner: { ...old, ...form, slug: '', targetServiceId: null } } })
     }).then(setSaved)
+  const remove = () => {
+    if (!window.confirm('Remove this banner from the first page? This cannot be undone.')) return
+    const none: Second = { title: '', buttonText: '', imageUrl: '', targetCategoryId: null }
+    setForm(none)
+    void store(none)
+  }
   return (
     <Panel title="Banner further down the first page" note="The app writes the title and the button over the left side of the picture, so use a picture without words. Without a title it is not shown.">
       <form
         className="grid max-w-2xl gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          void store()
+          void store(form)
         }}
       >
         <ImageField label="Picture" folder="home-services/banners" value={form.imageUrl} onChange={(imageUrl) => change({ imageUrl })} wide />
@@ -177,6 +183,9 @@ function SecondBanner({ first, categories }: { first: Second; categories: HsCate
         <ActionError error={error} />
         <div className="flex items-center gap-4">
           <button type="submit" disabled={busy} className={button}>Save banner</button>
+          {(form.title || form.imageUrl) && (
+            <button type="button" disabled={busy} className={smallButton} onClick={remove}><Trash2 className="inline size-3.5" /> Remove banner</button>
+          )}
           {saved && <p role="status" className="text-sm text-emerald-700">Saved. Customers see it within a minute.</p>}
         </div>
       </form>

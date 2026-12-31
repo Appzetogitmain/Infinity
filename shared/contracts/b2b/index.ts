@@ -4,7 +4,10 @@ import { imageSchema } from '../files'
 /**
  * Contracts of B2B Procurement (M10). Money is whole paise. A price is for one unit, before GST and before freight.
  *
- * Buying at the listed price: order placed → supplier accepts → buyer pays → dispatched → received.
+ * Infinity sells to suppliers (a purchase). What arrives becomes the stock a supplier sells on to buyers (an order).
+ *
+ * A purchase: placed → accepted → advance paid → packed → shipped → arrived → rest paid → received: the stock is added.
+ * Buying at the listed price: placed → supplier accepts → buyer pays → packed → shipped → arrived → buyer confirms.
  * Buying with a quotation: request (RFQ) → quotations → negotiation → the buyer accepts one → an accepted order.
  */
 
@@ -81,38 +84,87 @@ export type B2bTier = z.infer<typeof b2bTierSchema>
 
 const specSchema = z.object({ label: words(60).min(1, 'Enter a name.'), value: words(200).min(1, 'Enter a value.') })
 
-export const b2bProductInputSchema = z
+type Priced = { moq: number; pricePaise: number; tiers: B2bTier[] }
+/** Each price slab has to be cheaper than the one before. */
+const checkTiers = ({ moq, pricePaise, tiers }: Priced, context: z.RefinementCtx) => {
+  let before = { minQuantity: moq, pricePaise }
+  tiers.forEach((tier) => {
+    const isWrong = tier.minQuantity <= before.minQuantity || tier.pricePaise >= before.pricePaise
+    if (isWrong) context.addIssue({ code: 'custom', message: 'Each price slab needs a higher quantity and a lower price than the one before.', path: ['tiers'] })
+    before = tier
+  })
+}
+const priced = {
+  moq: quantity,
+  /** The price at the minimum quantity. */
+  pricePaise: price,
+  tiers: z.array(b2bTierSchema).max(6, 'At most 6 price slabs.').default([]),
+  leadDays: z.number().int().min(0).max(365).default(3),
+  isActive: z.boolean().default(true),
+}
+
+/** What the admin sells to suppliers. */
+export const b2bStockItemInputSchema = z
   .object({
+    ...priced,
     categoryId: id,
     name,
     brand: words(80).default(''),
     description: words(3000).default(''),
     images: z.array(imageSchema).max(8).default([]),
     unit: z.enum(b2bUnits),
-    moq: quantity,
-    /** The price at the minimum quantity. */
-    pricePaise: price,
-    tiers: z.array(b2bTierSchema).max(6, 'At most 6 price slabs.').default([]),
     gstPercent,
     hsn: z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})$/, 'The HSN code has 4, 6 or 8 digits.'),
     stock: z.number().int().min(0).max(100_000_000),
-    leadDays: z.number().int().min(0).max(365).default(3),
+    /** The stock the admin saw while editing, so what was sold meanwhile is not put back. */
+    stockBefore: z.number().int().optional(),
     specs: z.array(specSchema).max(20).default([]),
-    isActive: z.boolean().default(true),
   })
-  .superRefine(({ moq, pricePaise, tiers }, context) => {
-    let before = { minQuantity: moq, pricePaise }
-    tiers.forEach((tier) => {
-      const isWrong = tier.minQuantity <= before.minQuantity || tier.pricePaise >= before.pricePaise
-      if (isWrong) context.addIssue({ code: 'custom', message: 'Each price slab needs a higher quantity and a lower price than the one before.', path: ['tiers'] })
-      before = tier
-    })
-  })
-export type B2bProductInput = z.infer<typeof b2bProductInputSchema>
+  .superRefine(checkTiers)
+export type B2bStockItemInput = z.infer<typeof b2bStockItemInputSchema>
+
+/** What a supplier decides about goods bought from Infinity. The goods themselves are described by the admin. */
+export const b2bListingInputSchema = z.object(priced).superRefine(checkTiers)
+export type B2bListingInput = z.infer<typeof b2bListingInputSchema>
 
 /** What one unit costs at this quantity. */
 export const unitPriceOf = (product: { pricePaise: number; tiers: readonly B2bTier[] }, count: number) =>
   product.tiers.reduce((now, tier) => (count >= tier.minQuantity ? tier.pricePaise : now), product.pricePaise)
+
+/* ---------- Offers: a discount that counts by itself ---------- */
+
+export const b2bPromotionInputSchema = z
+  .object({
+    title: words(60).min(2, 'Enter a title.'),
+    percent: z.number().int().min(1, 'Enter a percentage.').max(90, 'At most 90%.'),
+    /** Of the goods, before GST. */
+    minOrderPaise: paise.max(B2B_MAX_ORDER_PAISE).default(0),
+    maxDiscountPaise: price.nullable().default(null),
+    /** Days in India, both included. */
+    startsOn: z.iso.date('Choose the first day.'),
+    endsOn: z.iso.date('Choose the last day.'),
+    isActive: z.boolean().default(true),
+  })
+  .refine(({ startsOn, endsOn }) => endsOn >= startsOn, { message: 'The last day is before the first one.', path: ['endsOn'] })
+export type B2bPromotionInput = z.infer<typeof b2bPromotionInputSchema>
+export const b2bPromotionSchema = z.object({
+  id,
+  title: z.string(),
+  percent: z.number().int(),
+  minOrderPaise: paise,
+  maxDiscountPaise: paise.nullable(),
+  startsOn: z.iso.date(),
+  endsOn: z.iso.date(),
+  isActive: z.boolean(),
+})
+export type B2bPromotion = z.infer<typeof b2bPromotionSchema>
+const dealSchema = b2bPromotionSchema.pick({ title: true, percent: true, minOrderPaise: true, maxDiscountPaise: true })
+/** What is shown of an offer that runs now. */
+export type B2bDeal = z.infer<typeof dealSchema>
+
+/** What an offer takes off goods of this value. */
+export const discountOf = ({ percent, minOrderPaise, maxDiscountPaise }: Omit<B2bDeal, 'title'>, goodsPaise: number) =>
+  goodsPaise < minOrderPaise ? 0 : Math.min(Math.floor((goodsPaise * percent) / 100), maxDiscountPaise ?? Infinity)
 
 export const b2bReviewStates = ['pending', 'approved', 'rejected'] as const
 export type B2bReviewState = (typeof b2bReviewStates)[number]
@@ -128,14 +180,14 @@ export const b2bSupplierCardSchema = z.object({
   rating: z.number(),
   ratingCount: z.number().int(),
   productCount: z.number().int(),
+  deal: dealSchema.nullable().default(null),
 })
 export type B2bSupplierCard = z.infer<typeof b2bSupplierCardSchema>
 
-export const b2bProductSchema = z.object({
+const goodsFields = {
   id,
   categoryId: id,
   categoryName: z.string(),
-  supplier: b2bSupplierCardSchema.pick({ id: true, name: true, city: true, rating: true, ratingCount: true }),
   name: z.string(),
   brand: z.string(),
   description: z.string(),
@@ -149,12 +201,29 @@ export const b2bProductSchema = z.object({
   stock: z.number().int(),
   leadDays: z.number().int(),
   specs: z.array(z.object({ label: z.string(), value: z.string() })),
+}
+export const b2bProductSchema = z.object({
+  ...goodsFields,
+  supplier: b2bSupplierCardSchema.pick({ id: true, name: true, city: true, rating: true, ratingCount: true, deal: true }),
   isFeatured: z.boolean(),
 })
 export type B2bProduct = z.infer<typeof b2bProductSchema>
 /** The same with what only its supplier and the admin may know. */
-export const b2bOwnProductSchema = b2bProductSchema.extend({ isActive: z.boolean(), status: reviewState, rejectionReason: z.string() })
+export const b2bOwnProductSchema = b2bProductSchema.extend({
+  /** What it is among Infinity's own products. */
+  stockItemId: id.nullable(),
+  isActive: z.boolean(),
+  boughtCount: z.number().int(),
+  soldCount: z.number().int(),
+  buyPricePaise: paise,
+})
 export type B2bOwnProduct = z.infer<typeof b2bOwnProductSchema>
+
+export const b2bStockItemSchema = z.object({ ...goodsFields, isActive: z.boolean(), soldCount: z.number().int() })
+export type B2bStockItem = z.infer<typeof b2bStockItemSchema>
+/** The catalogue of Infinity, for suppliers. */
+export const b2bSupplyShopSchema = z.object({ items: z.array(b2bStockItemSchema), deals: z.array(dealSchema) })
+export type B2bSupplyShop = z.infer<typeof b2bSupplyShopSchema>
 
 export const b2bSorts = ['popular', 'price_low', 'price_high', 'newest'] as const
 export type B2bSort = (typeof b2bSorts)[number]
@@ -164,6 +233,8 @@ export const b2bProductQuerySchema = z.object({
   category: id.optional(),
   supplier: id.optional(),
   sort: z.enum(b2bSorts).default('popular'),
+  /** Only of suppliers with an offer now. */
+  deals: z.enum(['1']).optional(),
   /** Only what can be ordered with this quantity or less. */
   maxMoq: z.coerce.number().int().min(1).optional(),
   page: z.coerce.number().int().min(0).max(500).default(0),
@@ -182,13 +253,15 @@ export const b2bSupplierQuerySchema = z.object({ q: words(60).default(''), categ
 
 /* ---------- Settings ---------- */
 
-export const b2bHomeSections = ['banners', 'categories', 'rfq', 'featured', 'suppliers', 'newest'] as const
+export const b2bHomeSections = ['banners', 'categories', 'offers', 'rfq', 'featured', 'suppliers', 'newest'] as const
 export type B2bHomeSection = (typeof b2bHomeSections)[number]
 const sectionSchema = z.object({ key: z.enum(b2bHomeSections), title: words(60), isShown: z.boolean() })
 const startSections: z.infer<typeof sectionSchema>[] = [
   { key: 'banners', title: 'Banners', isShown: true },
   { key: 'categories', title: 'Shop by Category', isShown: true },
-  { key: 'rfq', title: 'Need a better price?', isShown: true },
+  { key: 'offers', title: 'Offers for You', isShown: true },
+  // Quotations have a tab of their own, so the card is only shown when the admin wants it.
+  { key: 'rfq', title: 'Need a better price?', isShown: false },
   { key: 'featured', title: 'Featured Products', isShown: true },
   { key: 'suppliers', title: 'Verified Suppliers', isShown: true },
   { key: 'newest', title: 'New Arrivals', isShown: true },
@@ -196,11 +269,7 @@ const startSections: z.infer<typeof sectionSchema>[] = [
 
 /** The words of the app's first page that are not the title of a section. An empty one is not shown. */
 export const b2bHomeTextsSchema = z.object({
-  title: words(40).min(1, 'Enter a title for the B2B page.').default('B2B Procurement'),
-  subtitle: words(80).default('Buy in bulk from verified suppliers'),
   searchHint: words(60).default('Search products, brands and suppliers'),
-  /** Under the search: a shield, a receipt and a coupon. */
-  trust: z.tuple([words(24), words(24), words(24)]).default(['Verified suppliers', 'GST invoice', 'Bulk prices']),
   bannerButton: words(20).default('Shop now'),
   rfqText: words(200).default('Tell us what you need. Suppliers send their price, and you compare and negotiate.'),
   rfqButton: words(30).min(1, 'Enter the name of the quotation button.').default('Request quotations'),
@@ -209,14 +278,16 @@ export type B2bHomeTexts = z.infer<typeof b2bHomeTextsSchema>
 export const b2bStartTexts = b2bHomeTextsSchema.parse({})
 
 export const b2bSettingsSchema = z.object({
-  /** Infinity's share of the goods, without GST and freight. */
-  commissionPercent: z.number().min(0).max(50).default(5),
+  /** Whether suppliers pay a part before Infinity packs their purchase. The rest is due when it arrives. */
+  advanceEnabled: z.boolean().default(true),
+  advancePercent: z.number().int().min(1, 'The advance is 1 to 100%.').max(100, 'The advance is 1 to 100%.').default(30),
+  /** So long a buyer can say that goods did not arrive. After that the order is complete. */
+  confirmDays: z.number().int().min(1).max(30).default(3),
   onlineEnabled: z.boolean().default(true),
   bankTransferEnabled: z.boolean().default(false),
   /** The account buyers send a bank transfer to. */
   bankDetails: words(500).default(''),
   buyersNeedApproval: z.boolean().default(true),
-  productsNeedApproval: z.boolean().default(true),
   /** A supplier who does not answer an order in this time loses it. */
   answerHours: z.number().int().min(1).max(720).default(48),
   /** An accepted order that is not paid in this time is cancelled. */
@@ -225,14 +296,18 @@ export const b2bSettingsSchema = z.object({
   minWithdrawalPaise: paise.default(10_000),
   sections: z
     .array(sectionSchema)
-    .refine((list) => new Set(list.map(({ key }) => key)).size === b2bHomeSections.length, 'Every section must be in the list once.')
+    .refine((list) => new Set(list.map(({ key }) => key)).size === list.length, 'Every section must be in the list once.')
+    // Settings saved before a section existed get it at the end.
+    .transform((list) => [...list, ...startSections.filter(({ key }) => !list.some((one) => one.key === key))])
     .default(startSections),
+  /** Infinity's own products that the admin puts on the first page, in this order. */
+  homeItemIds: z.array(id).max(30, 'At most 30 products on the home page.').default([]),
   texts: b2bHomeTextsSchema.default(b2bStartTexts),
 })
 export type B2bSettings = z.infer<typeof b2bSettingsSchema>
 
 /** What the apps may know of the settings. The bank account is shown only on an order that waits for payment. */
-export const b2bConfigSchema = b2bSettingsSchema.pick({ onlineEnabled: true, bankTransferEnabled: true, buyersNeedApproval: true, answerHours: true, payDays: true, maxSuppliersPerRfq: true })
+export const b2bConfigSchema = b2bSettingsSchema.pick({ onlineEnabled: true, bankTransferEnabled: true, buyersNeedApproval: true, answerHours: true, payDays: true, confirmDays: true, maxSuppliersPerRfq: true })
 export type B2bConfig = z.infer<typeof b2bConfigSchema>
 
 export const b2bHomeSchema = z.object({
@@ -240,6 +315,7 @@ export const b2bHomeSchema = z.object({
   sections: z.array(sectionSchema),
   banners: z.array(b2bBannerSchema),
   categories: z.array(b2bCategorySchema),
+  offers: z.array(b2bProductSchema).default([]),
   featured: z.array(b2bProductSchema),
   newest: z.array(b2bProductSchema),
   suppliers: z.array(b2bSupplierCardSchema),
@@ -284,14 +360,17 @@ export const b2bMyBuyerSchema = b2bBuyerSchema.nullable()
 
 /* ---------- Orders ---------- */
 
-export const b2bOrderStates = ['placed', 'accepted', 'paid', 'dispatched', 'delivered', 'rejected', 'cancelled'] as const
+export const b2bOrderStates = ['placed', 'accepted', 'paid', 'packed', 'dispatched', 'arrived', 'problem', 'delivered', 'rejected', 'cancelled'] as const
 export type B2bOrderState = (typeof b2bOrderStates)[number]
 export const b2bOrderStateNames: Record<B2bOrderState, string> = {
   placed: 'Waiting for supplier',
   accepted: 'Waiting for payment',
   paid: 'Paid',
-  dispatched: 'Dispatched',
-  delivered: 'Delivered',
+  packed: 'Packed',
+  dispatched: 'Shipped',
+  arrived: 'Delivered',
+  problem: 'Not received',
+  delivered: 'Completed',
   rejected: 'Refused by supplier',
   cancelled: 'Cancelled',
 }
@@ -309,22 +388,25 @@ export const b2bLineSchema = z.object({
   pricePaise: paise,
   gstPercent: z.number(),
   amountPaise: paise,
+  /** Its part of the offer. GST is on the rest. */
+  discountPaise: paise.default(0),
   gstPaise: paise,
 })
 export type B2bLine = z.infer<typeof b2bLineSchema>
 
-export const b2bBillSchema = z.object({ lines: z.array(b2bLineSchema), goodsPaise: paise, gstPaise: paise, freightPaise: paise, totalPaise: paise })
+export const b2bBillSchema = z.object({ lines: z.array(b2bLineSchema), goodsPaise: paise, discountPaise: paise.default(0), gstPaise: paise, freightPaise: paise, totalPaise: paise })
 export type B2bBill = z.infer<typeof b2bBillSchema>
 
+/** What GST is counted on. */
+export const taxableOf = (bill: Pick<B2bBill, 'goodsPaise' | 'discountPaise' | 'freightPaise'>) => bill.goodsPaise - bill.discountPaise + bill.freightPaise
+
+const cartItems = z
+  .array(z.object({ productId: id, quantity }))
+  .min(1, 'Your cart is empty.')
+  .max(50)
+  .refine((items) => new Set(items.map(({ productId }) => productId)).size === items.length, 'A product is in the cart twice.')
 /** A cart is always for one supplier: each supplier gets their own purchase order. */
-export const b2bCartSchema = z.object({
-  supplierId: id,
-  items: z
-    .array(z.object({ productId: id, quantity }))
-    .min(1, 'Your cart is empty.')
-    .max(50)
-    .refine((items) => new Set(items.map(({ productId }) => productId)).size === items.length, 'A product is in the cart twice.'),
-})
+export const b2bCartSchema = z.object({ supplierId: id, items: cartItems })
 export type B2bCart = z.infer<typeof b2bCartSchema>
 
 const forOrder = {
@@ -365,6 +447,10 @@ export const b2bOrderSchema = z.object({
   transport: z.string(),
   trackingNumber: z.string(),
   dispatchedAt: time.nullable(),
+  arrivedAt: time.nullable(),
+  /** The order is completed then if the buyer says nothing. */
+  confirmBy: time.nullable(),
+  problem: z.string(),
   deliveredAt: time.nullable(),
   invoiceNumber: z.string(),
   invoiceDate: time.nullable(),
@@ -404,9 +490,9 @@ export type B2bRfqInput = z.infer<typeof b2bRfqInputSchema>
 
 export const b2bQuoteStates = ['sent', 'accepted', 'rejected'] as const
 export const b2bQuoteInputSchema = z.object({
+  /** Which of the supplier's goods. GST and HSN come from it. */
+  productId: id,
   pricePaise: price,
-  gstPercent,
-  hsn: z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})$/, 'The HSN code has 4, 6 or 8 digits.'),
   freightPaise: paise.max(100_000_000).default(0),
   leadDays: z.number().int().min(0).max(365),
   validUntil: z.iso.date('Choose until when the price is valid.'),
@@ -426,6 +512,8 @@ export const b2bQuoteSchema = z.object({
   id,
   supplier: b2bSupplierCardSchema.pick({ id: true, name: true, city: true, rating: true, ratingCount: true }),
   status: z.enum(b2bQuoteStates),
+  productId: id.nullable(),
+  productName: z.string(),
   pricePaise: paise,
   gstPercent: z.number(),
   hsn: z.string(),
@@ -492,18 +580,73 @@ export const b2bSupplierMeSchema = z.object({
   /** Null until the supplier has completed their profile. Nothing can be sold before. */
   address: b2bAddressSchema.nullable(),
   isActive: z.boolean(),
-  commissionPercent: z.number(),
   rating: z.number(),
   ratingCount: z.number().int(),
   balancePaise: z.number().int(),
-  counts: z.object({ products: z.number().int(), newOrders: z.number().int(), toDispatch: z.number().int(), rfqs: z.number().int(), lowStock: z.number().int() }),
+  counts: z.object({ products: z.number().int(), newOrders: z.number().int(), toDispatch: z.number().int(), rfqs: z.number().int(), lowStock: z.number().int(), toPrice: z.number().int(), purchases: z.number().int() }),
   monthSalesPaise: paise,
 })
 export type B2bSupplierMe = z.infer<typeof b2bSupplierMeSchema>
-export const b2bStockSchema = z.object({ stock: z.number().int().min(0).max(100_000_000), isActive: z.boolean() })
 
-export const b2bSupplierOrderSchema = b2bOrderSchema.extend({ commissionPaise: paise, earnPaise: paise })
-export type B2bSupplierOrder = z.infer<typeof b2bSupplierOrderSchema>
+/** Infinity takes no commission: the supplier gets the whole total. */
+export const b2bSupplierOrderSchema = b2bOrderSchema
+export type B2bSupplierOrder = B2bOrder
+
+/* ---------- A supplier buys from Infinity ---------- */
+
+export const b2bSupplyCartSchema = z.object({ items: cartItems })
+export const b2bSupplyBillSchema = b2bBillSchema.extend({ advancePaise: paise })
+export type B2bSupplyBill = z.infer<typeof b2bSupplyBillSchema>
+export const b2bPlacePurchaseSchema = b2bSupplyCartSchema.extend({ deliverTo: b2bAddressSchema, note: words(500).default(''), expectedTotalPaise: paise })
+export type B2bPlacePurchase = z.infer<typeof b2bPlacePurchaseSchema>
+
+export const b2bPurchaseStates = ['placed', 'accepted', 'packed', 'dispatched', 'arrived', 'problem', 'delivered', 'rejected', 'cancelled'] as const
+export type B2bPurchaseState = (typeof b2bPurchaseStates)[number]
+export const b2bPurchaseStateNames: Record<B2bPurchaseState, string> = {
+  placed: 'Waiting for Infinity',
+  accepted: 'Accepted',
+  packed: 'Packed',
+  dispatched: 'Shipped',
+  arrived: 'Delivered',
+  problem: 'Not received',
+  delivered: 'Received, in stock',
+  rejected: 'Refused by Infinity',
+  cancelled: 'Cancelled',
+}
+export const b2bPurchaseSchema = z.object({
+  id,
+  number: z.string(),
+  status: z.enum(b2bPurchaseStates),
+  createdAt: time,
+  deliverTo: b2bAddressSchema,
+  note: z.string(),
+  bill: b2bBillSchema,
+  advancePaise: paise,
+  paidPaise: paise,
+  /** What has to be paid now, before it goes on. */
+  duePaise: paise,
+  /** Only while something is due. */
+  bankDetails: z.string(),
+  transferStatus: z.enum(['none', 'submitted', 'rejected']),
+  transferReference: z.string(),
+  transport: z.string(),
+  trackingNumber: z.string(),
+  problem: z.string(),
+  cancelReason: z.string(),
+  history: z.array(z.object({ status: z.string(), at: time })),
+})
+export type B2bPurchase = z.infer<typeof b2bPurchaseSchema>
+export const b2bAdminPurchaseSchema = b2bPurchaseSchema.extend({
+  supplier: z.object({ id, name: z.string(), gstin: z.string(), phone: z.string() }),
+  next: z.array(z.enum(b2bPurchaseStates)),
+})
+export type B2bAdminPurchase = z.infer<typeof b2bAdminPurchaseSchema>
+/** Shipping needs the transport, a refusal or cancellation the reason. */
+export const b2bPurchaseStatusSchema = z
+  .object({ to: z.enum(b2bPurchaseStates), reason: words(200).default(''), transport: words(80).default(''), trackingNumber: words(60).default('') })
+  .refine(({ to, reason }) => (to !== 'rejected' && to !== 'cancelled') || reason.length >= 3, { message: 'Enter the reason.', path: ['reason'] })
+  .refine(({ to, transport }) => to !== 'dispatched' || transport.length >= 2, { message: 'Enter who transports it.', path: ['transport'] })
+export type B2bPurchaseStatus = z.infer<typeof b2bPurchaseStatusSchema>
 
 export const b2bWithdrawalStates = ['asked', 'paid', 'refused'] as const
 export const b2bWithdrawSchema = z.object({ amountPaise: price, payTo: words(300).min(5, 'Enter a UPI id or bank details.') })
@@ -525,7 +668,7 @@ export type B2bDecision = z.infer<typeof b2bDecisionSchema>
 export const b2bAdminBuyerSchema = b2bBuyerSchema.extend({ accountId: id, phone: z.string(), createdAt: time, orders: z.number().int() })
 export type B2bAdminBuyer = z.infer<typeof b2bAdminBuyerSchema>
 
-export const b2bSupplierRulesSchema = z.object({ isActive: z.boolean(), isFeatured: z.boolean(), commissionPercent: z.number().min(0).max(50).nullable() })
+export const b2bSupplierRulesSchema = z.object({ isActive: z.boolean(), isFeatured: z.boolean() })
 export type B2bSupplierRules = z.infer<typeof b2bSupplierRulesSchema>
 export const b2bAdminSupplierSchema = b2bSupplierCardSchema.extend({
   ...b2bSupplierRulesSchema.shape,
@@ -533,17 +676,20 @@ export const b2bAdminSupplierSchema = b2bSupplierCardSchema.extend({
   gstin: z.string(),
   isComplete: z.boolean(),
   orders: z.number().int(),
+  /** Goods bought from Infinity, and paid orders of buyers, both with GST. */
+  boughtPaise: paise,
+  soldPaise: paise,
   createdAt: time,
 })
 export type B2bAdminSupplier = z.infer<typeof b2bAdminSupplierSchema>
 
 export const b2bAdminProductSchema = b2bOwnProductSchema.extend({ createdAt: time })
 export type B2bAdminProduct = z.infer<typeof b2bAdminProductSchema>
-export const b2bProductRulesSchema = z.object({ isFeatured: z.boolean(), categoryId: id })
+export const b2bProductRulesSchema = z.object({ isFeatured: z.boolean() })
 
 export const b2bAdminOrderSchema = b2bSupplierOrderSchema.extend({ next: z.array(z.enum(b2bOrderStates)) })
 export type B2bAdminOrder = z.infer<typeof b2bAdminOrderSchema>
-export const b2bAdminStatusSchema = z.object({ to: z.enum(['delivered', 'cancelled']), reason: words(200).min(3, 'Enter the reason.') })
+export const b2bAdminStatusSchema = z.object({ to: z.enum(['arrived', 'delivered', 'cancelled']), reason: words(200).min(3, 'Enter the reason.') })
 export const b2bTransferAnswerSchema = z.object({ received: z.boolean() })
 
 export const b2bAdminRfqSchema = b2bRfqSchema.extend({ buyerName: z.string(), buyerPhone: z.string() })
@@ -566,9 +712,11 @@ export const b2bDashboardSchema = z.object({
   days: z.number().int(),
   orders: z.number().int(),
   salesPaise: paise,
-  commissionPaise: paise,
+  /** Purchases of suppliers that Infinity accepted, and what is still to be paid for them. */
+  suppliedPaise: paise,
+  supplierDuePaise: paise,
   openRfqs: z.number().int(),
-  waiting: z.object({ buyers: z.number().int(), products: z.number().int(), transfers: z.number().int(), withdrawals: z.number().int() }),
+  waiting: z.object({ purchases: z.number().int(), problems: z.number().int(), buyers: z.number().int(), transfers: z.number().int(), withdrawals: z.number().int() }),
   byStatus: z.array(z.object({ status: z.enum(b2bOrderStates), count: z.number().int() })),
   byDay: z.array(z.object({ day: z.iso.date(), orders: z.number().int(), salesPaise: paise })),
   topSuppliers: z.array(z.object({ id, name: z.string(), orders: z.number().int(), salesPaise: paise })),

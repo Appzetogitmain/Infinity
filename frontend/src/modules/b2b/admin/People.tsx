@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Pencil } from 'lucide-react'
+import { Boxes, IndianRupee, ShoppingCart } from 'lucide-react'
 import { z } from 'zod'
-import { b2bAdminBuyerSchema, b2bAdminSupplierSchema, stateName, type B2bAdminBuyer, type B2bAdminSupplier, type B2bSupplierRules } from '@shared/contracts/b2b'
-import { ActionError, box, Cell, Field, IconButton, Pill, PillTabs, rowButton, SearchBox, smallButton, Switch, TableCard, Thumb, Toolbar, useAction, usePager, Window } from '../../../admin/look'
+import { b2bAdminBuyerSchema, b2bAdminSupplierSchema, stateName, type B2bAdminBuyer, type B2bAdminProduct, type B2bAdminSupplier, type B2bSupplierRules } from '@shared/contracts/b2b'
+import { ActionError, Cell, Pill, PillTabs, rowButton, SearchBox, smallButton, StatCards, Switch, TableCard, Thumb, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { api, has, tell, when } from './api'
+import { api, has, rupees, tell, when } from './api'
 import { Fact, ReasonWindow, ReviewPill, reviewTabs } from './parts'
+import { fetchProducts } from './Products'
 
 const fetchBuyers = () => api('/buyers', z.array(b2bAdminBuyerSchema))
 export function BuyersPage() {
@@ -77,31 +78,34 @@ function Buyers({ buyers, reload }: { buyers: B2bAdminBuyer[]; reload: () => Pro
 
 /* ---------- Suppliers ---------- */
 
-const fetchSuppliers = () => api('/suppliers', z.array(b2bAdminSupplierSchema))
+const fetchSuppliers = async () => {
+  const [suppliers, products] = await Promise.all([api('/suppliers', z.array(b2bAdminSupplierSchema)), fetchProducts()])
+  return { suppliers, products }
+}
 export function SuppliersPage() {
   const state = useLoad(fetchSuppliers)
-  return <LoadState {...state}>{(suppliers) => <Suppliers suppliers={suppliers} reload={state.reload} />}</LoadState>
+  return <LoadState {...state}>{(data) => <Suppliers {...data} reload={state.reload} />}</LoadState>
 }
 
-function Suppliers({ suppliers, reload }: { suppliers: B2bAdminSupplier[]; reload: () => Promise<unknown> }) {
+function Suppliers({ suppliers, products, reload }: { suppliers: B2bAdminSupplier[]; products: B2bAdminProduct[]; reload: () => Promise<unknown> }) {
   const { run, busy, error } = useAction()
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<{ supplier: B2bAdminSupplier; percent: string }>()
+  const [open, setOpen] = useState<B2bAdminSupplier>()
+  const goods = products.filter((p) => p.supplier.id === open?.id)
   const rows = suppliers.filter((s) => has(query, s.name, s.city, s.phone, s.gstin))
   const { shown, pager } = usePager(rows)
   const store = (s: B2bAdminSupplier, patch: Partial<B2bSupplierRules>) =>
     run(async () => {
-      await tell(`/suppliers/${s.id}`, { isActive: s.isActive, isFeatured: s.isFeatured, commissionPercent: s.commissionPercent, ...patch }, 'PUT')
+      await tell(`/suppliers/${s.id}`, { isActive: s.isActive, isFeatured: s.isFeatured, ...patch }, 'PUT')
       await reload()
-      setOpen(undefined)
     })
   return (
     <div className="space-y-6">
       <Toolbar note="Suppliers whose papers were approved under Verification. One shows here after they first open B2B in the Vendor app.">
         <SearchBox label="Name, city, GST or phone" value={query} onChange={setQuery} />
       </Toolbar>
-      {!open && <ActionError error={error} />}
-      <TableCard columns={['Supplier', 'GST number', 'Phone', 'Products', 'Orders', 'Rating', 'Commission', 'Featured', 'Active', { label: 'Actions', className: 'text-right' }]} isEmpty={!rows.length} empty="No suppliers yet" footer={pager}>
+      <ActionError error={error} />
+      <TableCard columns={['Supplier', 'GST number', 'Phone', 'Bought from us', 'Sold to buyers', 'Orders', 'Rating', 'Featured', 'Active', { label: 'Actions', className: 'text-right' }]} isEmpty={!rows.length} empty="No suppliers yet" footer={pager}>
         {shown.map((s) => (
           <tr key={s.id} className="hover:bg-slate-50/80">
             <Cell>
@@ -112,22 +116,38 @@ function Suppliers({ suppliers, reload }: { suppliers: B2bAdminSupplier[]; reloa
             </Cell>
             <Cell>{s.gstin || '—'}</Cell>
             <Cell>{s.phone}</Cell>
-            <Cell>{s.productCount}</Cell>
+            <Cell>{rupees(s.boughtPaise)}</Cell>
+            <Cell className="font-medium">{rupees(s.soldPaise)}</Cell>
             <Cell>{s.orders}</Cell>
             <Cell>{s.ratingCount ? `${s.rating} (${s.ratingCount})` : '—'}</Cell>
-            <Cell>{s.commissionPercent === null ? 'Standard' : `${s.commissionPercent}%`}</Cell>
             <Cell><Switch on={s.isFeatured} label={`${s.name} is featured`} disabled={busy} onChange={(isFeatured) => void store(s, { isFeatured })} /></Cell>
             <Cell><Switch on={s.isActive} label={`${s.name} is active`} disabled={busy} onChange={(isActive) => void store(s, { isActive })} /></Cell>
-            <Cell><div className="flex justify-end"><IconButton icon={Pencil} label={`Commission of ${s.name}`} onClick={() => setOpen({ supplier: s, percent: s.commissionPercent?.toString() ?? '' })} /></div></Cell>
+            <Cell><div className="flex justify-end"><button type="button" className={smallButton} onClick={() => setOpen(s)}>Sales</button></div></Cell>
           </tr>
         ))}
       </TableCard>
       {open && (
-        <Window title={`Commission of ${open.supplier.name}`} onClose={() => setOpen(undefined)} onSubmit={() => void store(open.supplier, { commissionPercent: open.percent === '' ? null : Number(open.percent) })} isBlocked={busy}>
-          <Field label="Commission in percent" note="Leave it empty for the standard one in Settings. It counts for new orders.">
-            <input className={box} type="number" min={0} max={50} step="0.1" value={open.percent} onChange={(e) => setOpen({ ...open, percent: e.target.value })} />
-          </Field>
-          <ActionError error={error} />
+        <Window wide title={open.name} note="What this supplier bought from Infinity, sold and still has." onClose={() => setOpen(undefined)}>
+          <StatCards
+            stats={[
+              { label: 'Bought from us', value: rupees(open.boughtPaise), note: 'With GST', icon: Boxes },
+              { label: 'Sold to buyers', value: rupees(open.soldPaise), note: 'Paid orders, with GST', icon: IndianRupee, tone: 'green' },
+              { label: 'Orders of buyers', value: open.orders, icon: ShoppingCart, tone: 'violet' },
+            ]}
+          />
+          <TableCard columns={['Product', 'Bought', 'Sold', 'Left', 'Sells at', 'Minimum']} isEmpty={!goods.length} empty="No goods yet">
+            {goods.map((p) => (
+              <tr key={p.id}>
+                <Cell className="font-medium text-slate-900">{p.name}</Cell>
+                <Cell>{p.boughtCount.toLocaleString('en-IN')} {p.unit}</Cell>
+                <Cell>{p.soldCount.toLocaleString('en-IN')}</Cell>
+                <Cell>{p.stock.toLocaleString('en-IN')}</Cell>
+                <Cell>{rupees(p.pricePaise)}</Cell>
+                <Cell>{p.moq.toLocaleString('en-IN')}</Cell>
+              </tr>
+            ))}
+          </TableCard>
+          <p className="text-xs text-slate-500">Sold counts completed orders. Goods in running orders have left the stock already.</p>
         </Window>
       )}
     </div>

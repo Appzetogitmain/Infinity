@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { b2bBusinessTypes, b2bBuyerInputSchema, b2bBuyerSchema } from '@shared/contracts/b2b'
-import type { B2bBuyer } from '@shared/contracts/b2b'
 import { api } from '../../api'
 import { UNDER_BAR } from './Home'
-import { AddressFields, Btn, Failed, Field, Footer, Header, Label, Line, Loading, Notice, Pick, StatusPill, Words, box, emptyAddress, icons, problemsOf, showAddress, text, useAction } from './parts'
+import { AddressFields, Btn, Failed, Field, Footer, Header, Icon, Label, Loading, Notice, Pick, Press, StatusPill, Words, box, color, emptyAddress, icons, problemsOf, text, useAction } from './parts'
 import { useB2b } from './store'
 
 const states = { approved: ['Approved', 'done'], pending: ['Being checked', 'live'], rejected: ['Not approved', 'off'] } as const
@@ -15,40 +14,48 @@ export function BuyerGate() {
   const { buyer, buyerError, open, reloadBuyer } = useB2b()
   if (buyer?.status === 'approved') return null
   if (buyer === undefined) return buyerError ? <Failed error={buyerError} onRetry={() => void reloadBuyer()} /> : <Loading />
-  const register = { label: buyer ? 'Correct it' : 'Register my business', onPress: () => open({ name: 'business' }) }
-  if (buyer === null) return <Notice action={register} body="B2B is for businesses. We need your company name and GST number once." icon={icons.work} title="Register your business" />
-  if (buyer.status === 'rejected') return <Notice action={register} body={buyer.rejectionReason} icon={icons.work} title="Your business was not approved" />
-  return <Notice action={{ label: 'Check again', onPress: () => void reloadBuyer() }} body="We are checking your GST number. You can order as soon as it is approved." icon={icons.clock} title="Your business is being checked" />
+  const register = { label: buyer ? 'Correct it' : 'Add company details', onPress: () => open({ name: 'business' }) }
+  if (buyer === null) return <Notice action={register} body="The supplier prints your company name and GST number on the invoice. You add them once." icon={icons.work} title="Add your company details" />
+  if (buyer.status === 'rejected') return <Notice action={register} body={buyer.rejectionReason} icon={icons.work} title="Your company was not approved" />
+  return <Notice action={{ label: 'Check again', onPress: () => void reloadBuyer() }} body="We are checking your GST number. You can order as soon as it is approved." icon={icons.clock} title="Your company is being checked" />
 }
 
-export function AccountPage() {
-  const { back, buyer, open } = useB2b()
+/** What belongs to this buyer in B2B. The name and phone are changed in the profile of the app. */
+export function ProfilePage() {
+  const { back, buyer, open, reset, user } = useB2b()
   const { bottom } = useSafeAreaInsets()
+  const company = buyer ? `${buyer.companyName} · ${states[buyer.status][0]}` : 'For your GST invoice. Needed before the first order.'
+  const rows = [
+    [icons.receipt, 'My orders', 'Running and finished', () => reset({ name: 'orders' })],
+    [icons.document, 'My quotations', 'Prices you asked suppliers for', () => reset({ name: 'rfqs' })],
+    [icons.work, 'Company details', company, () => open({ name: 'business' })],
+    [icons.store, 'Verified suppliers', 'Who sells here', () => open({ name: 'suppliers' })],
+  ] as const
   return (
     <>
-      <Header onBack={back} title="My business" />
+      <Header onBack={back} title="Profile" />
       <ScrollView contentContainerStyle={[box.content, { paddingBottom: bottom + UNDER_BAR }]}>
-        <BuyerGate />
-        {buyer && <Details buyer={buyer} />}
-        <Btn icon={icons.store} label="Verified suppliers" onPress={() => open({ name: 'suppliers' })} tone="plain" />
+        <View style={[box.card, box.row]}>
+          <View style={styles.face}><Icon size={24} source={icons.person} tint={color.white} /></View>
+          <View style={box.fill}>
+            <Words style={styles.name}>{user.name}</Words>
+            <Words>+91 {user.phone}</Words>
+          </View>
+        </View>
+        <View style={[box.card, styles.list]}>
+          {rows.map(([icon, title, note, onPress]) => (
+            <Press key={title} onPress={onPress} style={styles.row}>
+              <View style={styles.icon}><Icon size={18} source={icon} tint={color.brand} /></View>
+              <View style={box.fill}>
+                <Words style={text.strong}>{title}</Words>
+                <Words style={text.small}>{note}</Words>
+              </View>
+              <View style={styles.forward}><Icon size={16} source={icons.chevron} tint={color.sub} /></View>
+            </Press>
+          ))}
+        </View>
       </ScrollView>
     </>
-  )
-}
-
-function Details({ buyer }: { buyer: B2bBuyer }) {
-  const { open } = useB2b()
-  const [label, tone] = states[buyer.status]
-  return (
-    <View style={box.card}>
-      <View style={box.between}><Label style={[text.strong, box.fill]}>{buyer.companyName}</Label><StatusPill label={label} tone={tone} /></View>
-      <Line label="GST number" value={buyer.gstin} />
-      <Line label="Kind of business" value={buyer.businessType} />
-      <Line label="Contact" value={buyer.contactName} />
-      {buyer.email !== '' && <Line label="Email" value={buyer.email} />}
-      <Words>{showAddress(buyer.address)}</Words>
-      <Btn label="Edit" onPress={() => open({ name: 'business' })} tone="plain" />
-    </View>
   )
 }
 
@@ -77,9 +84,15 @@ export function BusinessPage() {
   }
   return (
     <>
-      <Header onBack={back} title="Business registration" />
+      <Header onBack={back} title="Company details" />
       <ScrollView contentContainerStyle={box.content} keyboardShouldPersistTaps="handled">
-        <Words>These details are printed on your purchase orders and GST invoices. A new company name or GST number is checked again.</Words>
+        {buyer && (
+          <View style={box.card}>
+            <View style={box.between}><Label style={[text.strong, box.fill]}>{buyer.companyName}</Label><StatusPill label={states[buyer.status][0]} tone={states[buyer.status][1]} /></View>
+            {buyer.rejectionReason !== '' && <Words style={text.error}>{buyer.rejectionReason}</Words>}
+          </View>
+        )}
+        <Words>We print these details on your purchase orders and GST invoices, so you can claim the GST back. You fill them in once. A new company name or GST number is checked again.</Words>
         <Field error={problems.companyName} label="Company name, as on the GST certificate" maxLength={120} onChangeText={(companyName) => change({ companyName })} value={form.companyName} />
         <Field autoCapitalize="characters" autoCorrect={false} error={problems.gstin} label="GST number (GSTIN)" maxLength={15} onChangeText={(gstin) => change({ gstin: gstin.toUpperCase() })} value={form.gstin} />
         <Pick error={problems.businessType ? 'Choose the kind of business.' : ''} label="Kind of business" onPick={(businessType) => change({ businessType })} options={b2bBusinessTypes.map((type) => [type, type] as const)} value={form.businessType} />
@@ -93,3 +106,12 @@ export function BusinessPage() {
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  name: { color: color.text, fontSize: 18, fontWeight: '800' },
+  face: { alignItems: 'center', backgroundColor: color.brand, borderRadius: 26, height: 52, justifyContent: 'center', width: 52 },
+  list: { gap: 0, paddingVertical: 4 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 60, paddingVertical: 8 },
+  icon: { alignItems: 'center', backgroundColor: color.tint, borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
+  forward: { transform: [{ rotate: '-90deg' }] },
+})

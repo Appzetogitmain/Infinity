@@ -47,7 +47,7 @@ export function Earnings({ tabs }: { tabs: ReactNode }) {
         </Card>
       )}
       {data.entries.length ? (
-        <Card title="Orders and payments">
+        <Card title="Orders and purchases">
           {data.entries.map((entry) => (
             <Row key={entry.id}>
               <Fill><Text>{entry.title}</Text><Text tone="muted">{showDay(entry.createdAt)}</Text></Fill>

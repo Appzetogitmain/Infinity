@@ -164,7 +164,7 @@ export function RfqPage({ id, isInFront }: { id: string; isInFront: boolean }) {
             <Stars rating={quote.supplier.rating} ratingCount={quote.supplier.ratingCount} />
             <Label style={styles.price}>{`${rupees(quote.pricePaise)} / ${rfq.unit}`}</Label>
             <Line label="Freight" value={quote.freightPaise ? rupees(quote.freightPaise) : 'Included'} />
-            <Line label="Dispatched in" value={`${quote.leadDays} days`} />
+            <Line label="Shipped in" value={`${quote.leadDays} days`} />
             <Line label="Price valid until" value={showDay(quote.validUntil)} />
             <Line isTotal label={`Total with ${quote.gstPercent}% GST`} value={rupees(quote.totalPaise)} />
             {quote.counterPaise !== null && quote.status === 'sent' && <Words style={styles.asked}>{`You asked for ${rupees(quote.counterPaise)}. Waiting for the supplier.`}</Words>}
@@ -287,13 +287,13 @@ function AcceptSheet({ rfq, quote, onClose, onChanged }: { rfq: B2bRfq; quote: B
 }
 
 const styles = StyleSheet.create({
-  answers: { color: color.brand, fontSize: 12.5, fontWeight: '700' },
+  answers: { color: color.brand, fontSize: 13, fontWeight: '700' },
   best: { borderColor: color.brand, borderWidth: 1.5 },
   bestText: { color: color.success, fontSize: 12, fontWeight: '800' },
   price: { color: color.text, fontSize: 20, fontWeight: '800' },
   asked: { color: color.amber, fontWeight: '600' },
   tableRow: { borderTopColor: color.line, borderTopWidth: 1, flexDirection: 'row' },
-  cellHead: { color: color.sub, fontSize: 12.5, paddingVertical: 9, width: 86 },
+  cellHead: { color: color.sub, fontSize: 13, paddingVertical: 9, width: 86 },
   cell: { color: color.text, fontSize: 13, paddingHorizontal: 6, paddingVertical: 9, width: 112 },
   cellBest: { color: color.success, fontWeight: '800' },
   offer: { alignSelf: 'flex-start', backgroundColor: color.field, borderRadius: 14, gap: 3, maxWidth: '86%', padding: 11 },

@@ -1,7 +1,7 @@
 import {
   b2bAddressSchema,
   type B2bEarnings,
-  type B2bProductInput,
+  type B2bListingInput,
   type B2bSupplierInput,
   type B2bSupplierMe,
 } from '@contracts/b2b'
@@ -13,8 +13,8 @@ import { balanceOf, lockWallet, postEntry } from '@/core/payments/wallet'
 import { open, seal } from '@/core/settings/secret-box'
 import type { B2bSupplier } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { DAY_MS, needsReview } from './b2b.rules'
-import { getSettings, productInclude, ratingOf, toOwnProduct, unique } from './catalog.service'
+import { DAY_MS } from './b2b.rules'
+import { getSettings, productInclude, ratingOf, toOwnProduct } from './catalog.service'
 
 type Account = { id: string; phone: string }
 
@@ -47,12 +47,12 @@ export async function activeSupplier(account: Account) {
 export async function me(account: Account): Promise<B2bSupplierMe> {
   const row = await supplierOf(account)
   const supplierId = row.id
-  const [settings, balancePaise, stocks, newOrders, toDispatch, rfqs, sales] = await Promise.all([
-    getSettings(),
+  const [balancePaise, stocks, purchases, newOrders, toDispatch, rfqs, sales] = await Promise.all([
     balanceOf(account.id),
     db.b2bProduct.findMany({ where: { supplierId }, select: { stock: true, moq: true, isActive: true } }),
+    db.b2bPurchase.findMany({ where: { supplierId, order: { status: { in: ['accepted', 'arrived'] } } }, select: { advancePaise: true, paidPaise: true, order: { select: { status: true } } } }),
     db.b2bOrder.count({ where: { supplierId, order: { status: 'placed' } } }),
-    db.b2bOrder.count({ where: { supplierId, paidAt: { not: null }, order: { status: 'accepted' } } }),
+    db.b2bOrder.count({ where: { supplierId, paidAt: { not: null }, order: { status: { in: ['accepted', 'packed'] } } } }),
     db.b2bRfqSupplier.count({ where: { supplierId, isDeclined: false, rfq: { status: 'open', closesAt: { gt: new Date() }, quotes: { none: { supplierId } } } } }),
     db.b2bOrder.findMany({ where: { supplierId, paidAt: { gte: new Date(Date.now() - 30 * DAY_MS) }, order: { status: { not: 'cancelled' } } }, select: { order: { select: { totalPaise: true } } } }),
   ])
@@ -64,11 +64,19 @@ export async function me(account: Account): Promise<B2bSupplierMe> {
     gstin: row.gstin,
     address: row.address === null ? null : b2bAddressSchema.parse(row.address),
     isActive: row.isActive,
-    commissionPercent: row.commissionPercent ?? settings.commissionPercent,
     rating: ratingOf(row),
     ratingCount: row.ratingCount,
     balancePaise,
-    counts: { products: stocks.length, newOrders, toDispatch, rfqs, lowStock: stocks.filter(({ isActive, stock, moq }) => isActive && stock < moq).length },
+    counts: {
+      products: stocks.length,
+      newOrders,
+      toDispatch,
+      rfqs,
+      lowStock: stocks.filter(({ isActive, stock, moq }) => isActive && stock < moq).length,
+      toPrice: stocks.filter(({ isActive, stock }) => !isActive && stock > 0).length,
+      // Goods to confirm, or an advance to pay.
+      purchases: purchases.filter(({ order, advancePaise, paidPaise }) => order.status === 'arrived' || paidPaise < advancePaise).length,
+    },
     monthSalesPaise: sales.reduce((sum, { order }) => sum + Number(order.totalPaise), 0),
   }
 }
@@ -97,28 +105,19 @@ export async function savePhoto(bytes: Buffer) {
 /* ---------- Products ---------- */
 
 export const products = async (supplierId: string) =>
-  (await db.b2bProduct.findMany({ where: { supplierId }, include: productInclude, orderBy: { createdAt: 'desc' }, take: 500 })).map(toOwnProduct)
+  (await db.b2bProduct.findMany({ where: { supplierId }, include: productInclude(), orderBy: { createdAt: 'desc' }, take: 500 })).map(toOwnProduct)
 
 async function own(supplierId: string, id: string) {
-  const row = await db.b2bProduct.findFirst({ where: { id, supplierId }, include: productInclude })
+  const row = await db.b2bProduct.findFirst({ where: { id, supplierId }, include: productInclude() })
   if (!row) throw ApiError.notFound('Product')
   return toOwnProduct(row)
 }
 
-export async function saveProduct(supplier: B2bSupplier, input: B2bProductInput, id?: string) {
-  if (!supplier.city || !supplier.gstin) throw ApiError.conflict('Complete your company profile first.', 'PROFILE_MISSING')
-  const [before, { productsNeedApproval }] = await Promise.all([id ? own(supplier.id, id) : undefined, getSettings()])
-  const keeps = before?.status === 'approved' && !needsReview(before, input)
-  const data = { ...input, status: keeps || !productsNeedApproval ? 'approved' : 'pending', rejectionReason: '' }
-  const row = await unique(() =>
-    id ? db.b2bProduct.update({ where: { id, supplierId: supplier.id }, data }) : db.b2bProduct.create({ data: { ...data, supplierId: supplier.id } })
-  )
-  return own(supplier.id, row.id)
-}
-
-export async function saveStock(supplier: B2bSupplier, id: string, data: { stock: number; isActive: boolean }) {
-  await own(supplier.id, id)
-  await db.b2bProduct.update({ where: { id, supplierId: supplier.id }, data })
+/** The supplier sets the price, the minimum order and whether buyers see it. The goods stay as Infinity describes them. */
+export async function saveListing(supplier: B2bSupplier, id: string, input: B2bListingInput) {
+  const { stock, unit } = await own(supplier.id, id)
+  if (input.isActive && input.moq > stock) throw ApiError.validation({ moq: `You have ${stock} ${unit}. The minimum order cannot be higher.` })
+  await db.b2bProduct.update({ where: { id, supplierId: supplier.id }, data: input })
   return own(supplier.id, id)
 }
 
@@ -130,20 +129,26 @@ function encryptionKey() {
 }
 export const readPayTo = (sealed: string) => open(sealed, encryptionKey())
 
+function titleOf(kind: string, note: string, amountPaise: number) {
+  if (kind === 'b2b.order') return `Order ${note}`
+  const what = kind === 'b2b.purchase' ? `Purchase ${note}` : 'Withdrawal'
+  return amountPaise < 0 ? what : `${what} returned`
+}
+
 /** One balance for all services of a partner. Only what B2B booked is listed here. */
 export async function earnings(account: Account): Promise<B2bEarnings> {
   const { id: supplierId } = await supplierOf(account)
   const [{ minWithdrawalPaise }, balancePaise, entries, withdrawals] = await Promise.all([
     getSettings(),
     balanceOf(account.id),
-    db.walletEntry.findMany({ where: { accountId: account.id, kind: { in: ['b2b.order', 'b2b.withdrawal'] } }, orderBy: { createdAt: 'desc' }, take: 200 }),
+    db.walletEntry.findMany({ where: { accountId: account.id, kind: { in: ['b2b.order', 'b2b.purchase', 'b2b.withdrawal'] } }, orderBy: { createdAt: 'desc' }, take: 200 }),
     db.b2bWithdrawal.findMany({ where: { supplierId }, orderBy: { createdAt: 'desc' }, take: 50 }),
   ])
   return {
     balancePaise,
     minWithdrawalPaise,
     entries: entries.map(({ id, amountPaise, kind, note, createdAt }) => ({
-      id, amountPaise, title: kind === 'b2b.order' ? `Order ${note}` : amountPaise < 0 ? 'Withdrawal' : 'Withdrawal returned', createdAt: createdAt.toISOString(),
+      id, amountPaise, title: titleOf(kind, note, amountPaise), createdAt: createdAt.toISOString(),
     })),
     withdrawals: withdrawals.map(({ id, amountPaise, status, note, createdAt }) => ({
       id, amountPaise, status: status as B2bEarnings['withdrawals'][number]['status'], note, createdAt: createdAt.toISOString(),

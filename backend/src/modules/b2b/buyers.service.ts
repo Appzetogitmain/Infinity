@@ -39,7 +39,7 @@ export async function saveBuyer({ id: accountId, phone }: { id: string; phone: s
 /** Only a business an admin has checked can order or ask for quotations. */
 export async function approvedBuyer(accountId: string) {
   const row = await db.b2bBuyer.findUnique({ where: { accountId } })
-  if (!row) throw ApiError.conflict('Register your business first.', 'BUYER_MISSING')
+  if (!row) throw ApiError.conflict('Add your company details first.', 'BUYER_MISSING')
   if (row.status !== 'approved') throw ApiError.conflict('Your business is not approved yet.', 'BUYER_NOT_APPROVED')
   return row
 }

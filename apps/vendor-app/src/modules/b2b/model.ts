@@ -1,4 +1,4 @@
-import type { B2bOwnProduct, B2bOrderState } from '@shared/contracts/b2b'
+import type { B2bOwnProduct, B2bOrderState, B2bPurchase, B2bPurchaseState, B2bStockItem } from '@shared/contracts/b2b'
 
 /** What the screens of B2B work out themselves. Nothing here draws or asks the server, so it can be tested alone. */
 
@@ -17,59 +17,37 @@ export const toRupees = (paise: number) => String(paise / 100)
 /** A whole number as it is typed. An empty field is no number. */
 export const toCount = (typed: string) => (/^\d+$/.test(typed.trim()) ? Number(typed) : NaN)
 
+/** Names one purchase, so sending it twice buys once. */
+export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+
 /** "2027-01-31" in India, this many days from now. */
 export const dayAfter = (days: number, now = Date.now()) => new Date(now + days * 86_400_000 + 330 * 60_000).toISOString().slice(0, 10)
 
-export type ProductForm = {
-  categoryId: string
-  name: string
-  brand: string
-  description: string
-  unit: string
-  moq: string
-  price: string
-  tiers: { minQuantity: string; price: string }[]
-  gst: string
-  hsn: string
-  stock: string
-  leadDays: string
-  specs: { label: string; value: string }[]
-  isActive: boolean
-}
-export const formOf = (product?: B2bOwnProduct): ProductForm => ({
-  brand: product?.brand ?? '',
-  categoryId: product?.categoryId ?? '',
-  description: product?.description ?? '',
-  gst: String(product?.gstPercent ?? 18),
-  hsn: product?.hsn ?? '',
-  isActive: product?.isActive ?? true,
-  leadDays: String(product?.leadDays ?? 3),
-  moq: product ? String(product.moq) : '',
-  name: product?.name ?? '',
-  price: product ? toRupees(product.pricePaise) : '',
-  specs: product?.specs ?? [],
-  stock: product ? String(product.stock) : '',
-  tiers: (product?.tiers ?? []).map((tier) => ({ minQuantity: String(tier.minQuantity), price: toRupees(tier.pricePaise) })),
-  unit: product?.unit ?? 'kg',
+export type ListingForm = { moq: string; price: string; tiers: { minQuantity: string; price: string }[]; leadDays: string; isActive: boolean }
+/** Goods that just arrived have no price of the supplier yet: the fields start empty, and saving puts them on sale. */
+export const isNew = ({ isActive, moq, tiers, soldCount }: Pick<B2bOwnProduct, 'isActive' | 'moq' | 'tiers' | 'soldCount'>) => !isActive && moq === 1 && !tiers.length && !soldCount
+export const formOf = (product: B2bOwnProduct): ListingForm => ({
+  isActive: product.isActive || isNew(product),
+  leadDays: String(product.leadDays),
+  moq: isNew(product) ? '' : String(product.moq),
+  price: isNew(product) ? '' : toRupees(product.pricePaise),
+  tiers: product.tiers.map((tier) => ({ minQuantity: String(tier.minQuantity), price: toRupees(tier.pricePaise) })),
 })
 /** The form as the contract wants it. Rows that were left empty are dropped. */
-export const inputOf = (form: ProductForm, images: string[]) => ({
-  brand: form.brand,
-  categoryId: form.categoryId,
-  description: form.description,
-  gstPercent: Number(form.gst),
-  hsn: form.hsn,
-  images,
+export const inputOf = (form: ListingForm) => ({
   isActive: form.isActive,
   leadDays: toCount(form.leadDays),
   moq: toCount(form.moq),
-  name: form.name,
   pricePaise: toPaise(form.price),
-  specs: form.specs.filter(({ label, value }) => label.trim() !== '' || value.trim() !== ''),
-  stock: toCount(form.stock),
   tiers: form.tiers.filter(({ minQuantity, price }) => minQuantity !== '' || price !== '').map((tier) => ({ minQuantity: toCount(tier.minQuantity), pricePaise: toPaise(tier.price) })),
-  unit: form.unit,
 })
+
+/** Why this quantity cannot be bought from Infinity, or ''. */
+export function quantityProblem({ moq, stock, unit }: Pick<B2bStockItem, 'moq' | 'stock' | 'unit'>, quantity: number) {
+  if (stock < moq) return 'Out of stock.'
+  if (!Number.isInteger(quantity) || quantity < moq) return `The minimum order is ${count(moq)} ${unit}.`
+  return quantity > stock ? `Only ${count(stock)} ${unit} are in stock.` : ''
+}
 
 /** The first problem of each field. A problem in a list counts for the whole list. */
 export function problemsOf(issues: readonly { path: readonly PropertyKey[]; message: string }[]) {
@@ -82,5 +60,11 @@ export function problemsOf(issues: readonly { path: readonly PropertyKey[]; mess
 }
 
 /** Orders where the supplier has to do something, then those that run, then the finished ones. */
-export const groupOf = (status: B2bOrderState) => (status === 'placed' || status === 'paid' ? 'todo' : status === 'accepted' || status === 'dispatched' ? 'running' : 'past')
-export const toneOf = (status: B2bOrderState) => (status === 'delivered' ? 'success' : status === 'rejected' || status === 'cancelled' ? 'danger' : status === 'placed' || status === 'paid' ? 'warning' : 'info')
+const todo: readonly string[] = ['placed', 'paid', 'packed', 'dispatched']
+const past: readonly string[] = ['delivered', 'rejected', 'cancelled']
+export const groupOf = (status: B2bOrderState) => (todo.includes(status) ? 'todo' : past.includes(status) ? 'past' : 'running')
+export const toneOf = (status: B2bOrderState) => (status === 'delivered' ? 'success' : status === 'rejected' || status === 'cancelled' || status === 'problem' ? 'danger' : todo.includes(status) ? 'warning' : 'info')
+
+export const isPurchaseOver = (status: B2bPurchaseState) => past.includes(status)
+/** Something to pay, or goods to confirm. */
+export const needsMe = ({ status, duePaise, transferStatus }: Pick<B2bPurchase, 'status' | 'duePaise' | 'transferStatus'>) => transferStatus !== 'submitted' && (duePaise > 0 || status === 'arrived')

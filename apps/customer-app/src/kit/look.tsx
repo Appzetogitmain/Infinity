@@ -187,6 +187,8 @@ export function makeLook(p: Palette) {
       paddingHorizontal: 14,
     },
     searchInput: { color: p.text, flex: 1, fontSize: 14, fontWeight: '500', height: 50, padding: 0 },
+    searchSmall: { borderRadius: 12, gap: 8, height: 38, paddingHorizontal: 11 },
+    searchInputSmall: { height: 36 },
     hint: { bottom: 0, justifyContent: 'center', left: 44, overflow: 'hidden', position: 'absolute', right: 44, top: 0 },
 
     notice: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 32 },
@@ -339,7 +341,8 @@ export function makeLook(p: Palette) {
     banners: { marginBottom: 8, marginTop: 4 },
     banner: { backgroundColor: p.lineLight, overflow: 'hidden' },
     bannerNext: { marginLeft: BANNER_GAP },
-    bannerShade: { backgroundColor: '#0000006B', inset: 0, position: 'absolute' },
+    /** Dark only behind the words, so the picture on the right keeps its colours. */
+    bannerShade: { [Platform.OS === 'web' ? 'backgroundImage' : 'experimental_backgroundImage']: 'linear-gradient(90deg, #00000080 0%, #00000059 45%, #00000000 75%)', inset: 0, position: 'absolute' },
     bannerWords: { inset: 0, padding: 14, position: 'absolute' },
     bannerBlock: { gap: 5 },
     bannerBadge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
@@ -512,6 +515,7 @@ export function makeLook(p: Palette) {
     onChange,
     editable,
     hint,
+    isSmall = false,
     onVoice,
   }: {
     label: string
@@ -520,11 +524,13 @@ export function makeLook(p: Palette) {
     editable: boolean
     /** Shown over the empty box in place of the label, such as words that change. */
     hint?: ReactNode
+    /** As low as the search on the first page of B2B. */
+    isSmall?: boolean
     onVoice?: () => void
   }) {
     return (
-      <View style={styles.search}>
-        <Icon size={20} source={icons.search} tint={p.dark} />
+      <View style={[styles.search, isSmall && styles.searchSmall]}>
+        <Icon size={isSmall ? 17 : 20} source={icons.search} tint={p.dark} />
         <TextInput
           accessibilityLabel={label}
           autoCorrect={false}
@@ -536,7 +542,7 @@ export function makeLook(p: Palette) {
           placeholder={hint ? undefined : label}
           placeholderTextColor={p.muted}
           returnKeyType="search"
-          style={[useContext(Letters), styles.searchInput]}
+          style={[useContext(Letters), styles.searchInput, isSmall && styles.searchInputSmall]}
           value={value}
         />
         {value === '' && hint ? (
@@ -830,10 +836,12 @@ export function makeLook(p: Palette) {
   function CancelSheet({
     reasons,
     label,
+    title = 'Why are you cancelling?',
     onClose,
     onCancel,
   }: {
     reasons: readonly string[]
+    title?: string
     /** "Cancel order" */
     label: string
     onClose: () => void
@@ -853,7 +861,7 @@ export function makeLook(p: Palette) {
       }
     }
     return (
-      <Sheet footer={<Btn busy={busy} disabled={!reason} label={label} onPress={() => void cancel()} />} onClose={onClose} title="Why are you cancelling?">
+      <Sheet footer={<Btn busy={busy} disabled={!reason} label={label} onPress={() => void cancel()} />} onClose={onClose} title={title}>
         <View accessibilityRole="radiogroup">
           {reasons.map((name) => (
             <Option key={name} label={name} on={name === reason} onPress={() => setReason(name)} role="radio" />

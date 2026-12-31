@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { FileText, IndianRupee, Percent, ShoppingCart } from 'lucide-react'
+import { FileText, IndianRupee, ShoppingCart, Truck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { b2bDashboardSchema, b2bOrderStateNames, type B2bDashboard } from '@shared/contracts/b2b'
 import { downloadCsv } from '../../../admin/exports'
@@ -26,8 +26,8 @@ function Numbers({ note, children }: { note: string; children: (data: B2bDashboa
 const Totals = ({ data }: { data: B2bDashboard }) => (
   <StatCards
     stats={[
-      { label: 'Sales', value: rupees(data.salesPaise), note: 'Paid orders, with GST', icon: IndianRupee, tone: 'green' },
-      { label: 'Our commission', value: rupees(data.commissionPaise), icon: Percent, tone: 'violet' },
+      { label: 'We sold to suppliers', value: rupees(data.suppliedPaise), note: data.supplierDuePaise ? `${rupees(data.supplierDuePaise)} due now` : 'Nothing due', icon: Truck, tone: 'violet' },
+      { label: 'Suppliers sold to buyers', value: rupees(data.salesPaise), note: 'Paid orders, with GST', icon: IndianRupee, tone: 'green' },
       { label: 'Purchase orders', value: data.orders, icon: ShoppingCart },
       { label: 'Open requests (RFQ)', value: data.openRfqs, note: 'Now', icon: FileText, tone: 'amber' },
     ]}
@@ -38,7 +38,7 @@ export const DashboardPage = () => (
   <Numbers note="B2B Procurement at a glance.">
     {(data) => {
       const most = Math.max(1, ...data.byDay.map((d) => d.salesPaise))
-      const waiting = [['Buyers to approve', data.waiting.buyers, 'buyers'], ['Products to approve', data.waiting.products, 'products'], ['Bank transfers to check', data.waiting.transfers, 'transfers'], ['Withdrawals to pay', data.waiting.withdrawals, 'withdrawals']] as const
+      const waiting = [['Supplier purchases to accept', data.waiting.purchases, 'purchases'], ['Goods not received', data.waiting.problems, 'orders'], ['Buyers to approve', data.waiting.buyers, 'buyers'], ['Bank transfers to check', data.waiting.transfers, 'transfers'], ['Withdrawals to pay', data.waiting.withdrawals, 'withdrawals']] as const
       return (
         <>
           <Totals data={data} />
@@ -50,7 +50,7 @@ export const DashboardPage = () => (
               </Link>
             ))}
           </div>
-          <Panel title="Sales by day">
+          <Panel title="Sales of suppliers by day">
             <div className="flex h-44 items-end gap-px" role="img" aria-label={`Sales by day, ${rupees(data.salesPaise)} in total`}>
               {data.byDay.map((d) => (
                 <div key={d.day} title={`${d.day}: ${rupees(d.salesPaise)}, ${d.orders} orders`} className="flex h-full min-w-0 flex-1 items-end hover:bg-slate-100">
@@ -60,7 +60,7 @@ export const DashboardPage = () => (
             </div>
             <div className="mt-2 flex justify-between text-xs text-slate-500"><span>{data.byDay[0]?.day}</span><span>{data.byDay.at(-1)?.day}</span></div>
           </Panel>
-          <Panel title="Orders by status">
+          <Panel title="Orders of buyers by status">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {data.byStatus.map((s) => <div key={s.status}><p className="text-xs text-slate-500">{b2bOrderStateNames[s.status]}</p><p className="text-xl font-bold text-slate-900">{s.count}</p></div>)}
             </div>

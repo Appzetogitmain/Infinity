@@ -11,6 +11,7 @@ import { priceCart } from '../quote.service'
 
 vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeRestaurant: vi.fn(), tellRestaurant: vi.fn() }))
 vi.mock('@/config/logger', () => ({ logger: { error: vi.fn(), info: vi.fn() } }))
+vi.mock('@/core/dispatch/busy', () => ({ claimDriver: async () => true, isBusy: async () => false }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
   readyDriver: async () => ({ vehicleType: 'scooter', latitude: 22.72, longitude: 75.86, locatedAt: new Date() }),

@@ -7,14 +7,15 @@ import { StreetMap } from '../../StreetMap'
 import type { Marker } from '../../StreetMap'
 import { drawnVehicle, modeOfService } from '../../mode'
 import { api } from '../../api'
-import { distance, rupees, showDate } from '../../format'
+import { distance, placeParts, rupees, showDate } from '../../format'
+import { Act, CodeBoxes, JobSheet, Line, Money, Person, QuietAct, RoundAct, RouteLine } from '../../jobParts'
 import { locate } from '../../location'
 import { decodePolyline } from '../../map'
-import { Chip, Chips, Page, Problem, Progress, Sheet, SmallButton, State, Stop, Words, styles as shared } from '../../parts'
+import { Chip, Chips, Page, Problem, Sheet, SmallButton, State, Stop, Words, styles as shared } from '../../parts'
 import { Button, Card, Field, Label, color } from '../../ui'
 import { useAction, useLoad } from '../../useLoad'
 import { icons } from './icons'
-import { describe, isLater, isOver, isUnpaid, nextStep, partsDone, serviceNames, targetOf, tripParts, wayTo } from './model'
+import { describe, isLater, isUnpaid, nextStep, partsDone, serviceNames, targetOf, tripParts, wayTo } from './model'
 import { useTaxi } from './store'
 import { doStep, giveBack, loadTrip, takeCash } from './useRides'
 
@@ -35,20 +36,153 @@ export function CurrentTrip({
   onRide: (ride: RideDto | null) => void
   onRefresh: () => Promise<unknown>
 }) {
+  const { open } = useTaxi()
   const { title, body } = describe(ride)
+  const { busy, error, run, code, setCode, step, go } = useStep(ride, onRide)
+  const [isLeaving, setIsLeaving] = useState(false)
   // The next part of the trip opens the panel again, as there is something new to do.
   const part = `${ride.id} ${ride.status}`
   const [smallFor, setSmallFor] = useState('')
-  const isSmall = smallFor === part
-  const fold = nextStep(ride) ? { brief: <ShowTheWay ride={ride} />, isSmall, onPress: () => setSmallFor(isSmall ? '' : part), what: 'the trip' } : undefined
-  return (
-    <Page fold={fold} map={<TripMap isWide={isSmall} ride={ride} />} onRefresh={onRefresh} part={part} subtitle={body} title={title}>
-      <Problem text={problem} />
-      {nextStep(ride) && <Progress done={partsDone(ride)} parts={tripParts} />}
-      <Trip onRide={onRide} ride={ride} />
-      {isOver(ride) && <Button label="Done" onPress={() => onRide(null)} />}
-    </Page>
+  const isSmall = step !== null && smallFor === part
+  const { customer, parcel } = ride
+  const canLeave = ride.status === 'accepted' || ride.status === 'arriving'
+  const isCash = ride.paymentMethod === 'cash'
+  const isToPickup = step !== null && canLeave
+  const target = targetOf(ride)
+  const { name: place, rest } = placeParts(target.address)
+  // Who is at the next place: for a parcel the sender, then the receiver.
+  const who = parcel
+    ? { name: isToPickup ? parcel.senderName : parcel.receiverName, phone: isToPickup ? parcel.senderPhone : parcel.receiverPhone, what: isToPickup ? 'Sender' : 'Receiver' }
+    : { name: customer.name || 'Customer', phone: customer.phone, what: `${serviceNames[ride.service]}, ${distance(ride.distanceMeters)}` }
+  const hasWay = ride.status === 'accepted' || ride.status === 'started'
+
+  const main = step ? (
+    <Act busy={busy} kind="main" label={step.label} onPress={go} />
+  ) : isUnpaid(ride) ? (
+    <Act busy={busy} label={`I got ${rupees(ride.totalPaise)} in cash`} onPress={() => askCash(ride, () => void run(async () => onRide(await takeCash(ride.id))))} />
+  ) : (
+    <Act kind="main" label="Done" onPress={() => onRide(null)} />
   )
+
+  return (
+    <>
+      <JobSheet
+        details={
+          step && (
+            <>
+              <Line />
+              <RouteLine
+                stops={[
+                  { address: ride.pickup.address },
+                  ...ride.stops.map((stop) => ({
+                    address: stop.address,
+                    side: <RoundAct icon={icons.navigate} label="Way to this stop" onPress={() => openLink(wayTo(ride.vehicleKind, stop))} />,
+                  })),
+                  { address: ride.drop.address, far: distance(ride.distanceMeters) },
+                ]}
+              />
+              <TripFacts ride={ride} />
+              {canLeave && <Act label="Give this trip back" onPress={() => setIsLeaving(true)} />}
+            </>
+          )
+        }
+        isSmall={isSmall}
+        main={main}
+        map={<TripMap isWide={isSmall} ride={ride} />}
+        onRefresh={onRefresh}
+        onSmall={(next) => setSmallFor(next ? part : '')}
+        {...(hasWay ? { onWay: () => openLink(wayTo(ride.vehicleKind, target, ride.status === 'started' ? ride.stops : [])) } : {})}
+        part={part}
+        quiet={
+          <>
+            {step && <SosButton isQuiet rideId={ride.id} />}
+            <QuietAct icon={icons.headset} label="Help" onPress={() => open({ name: 'help', rideId: ride.id })} />
+          </>
+        }
+        {...(step ? { steps: { done: partsDone(ride), of: tripParts } } : {})}
+        subtitle={step ? [place, rest].filter(Boolean).join(', ') : body}
+        title={title}
+      >
+        <Problem text={problem} />
+        {step?.needsCode && <CodeBoxes label={step.to === 'started' ? 'Start code' : 'Delivery code'} onChange={setCode} onDone={go} value={code} />}
+        {step && (
+          <Person name={who.name} what={who.what}>
+            <RoundAct count={ride.unread} icon={icons.chat} label="Message" onPress={() => open({ id: ride.id, name: 'chat' })} />
+            {who.phone !== null && <RoundAct icon={icons.phone} label={`Call ${who.name}`} onPress={() => call(who.phone!)} />}
+          </Person>
+        )}
+        {isLater(ride) && canLeave && <Words style={shared.strong}>Pickup {showDate(ride.scheduledFor)}</Words>}
+        {ride.status !== 'cancelled' && (
+          <Money
+            left={{ label: isCash ? (step ? 'Collect in cash' : 'Cash collected') : ride.paymentStatus === 'paid' ? 'Paid online' : 'Pays online', value: rupees(ride.totalPaise) }}
+            right={{ label: step ? 'You earn' : 'You earned', value: rupees(ride.driverPaise ?? 0) }}
+          />
+        )}
+        {!step && ride.tipPaise > 0 && <Words>With a tip of {rupees(ride.tipPaise)} for you</Words>}
+        <Problem text={error} />
+      </JobSheet>
+      {isLeaving && canLeave && <GiveBack id={ride.id} onClose={() => setIsLeaving(false)} onLeft={() => onRide(null)} />}
+    </>
+  )
+}
+
+/** What a driver may want to look up during a trip. */
+function TripFacts({ ride }: { ride: RideDto }) {
+  const { outstation, parcel, tipPaise } = ride
+  const people = outstation && `${outstation.passengers} ${outstation.passengers === 1 ? 'person' : 'people'}`
+  const facts = [
+    [serviceNames[ride.service], ride.vehicle].join(', '),
+    parcel && [parcel.goods, parcel.weight].filter(Boolean).join(', '),
+    parcel?.note,
+    parcel?.payer === 'receiver' && 'The receiver pays',
+    outstation && !outstation.returnAt && `One way with ${people}. You come back alone`,
+    outstation?.returnAt && `Round trip of ${outstation.days} ${outstation.days === 1 ? 'day' : 'days'} with ${people}. Back on ${showDate(outstation.returnAt)}`,
+    tipPaise > 0 && `With a tip of ${rupees(tipPaise)} for you`,
+  ].filter(Boolean)
+  return (
+    <>
+      <Words>{facts.join('\n')}</Words>
+      {parcel && (
+        <View style={styles.buttons}>
+          <SmallButton icon={icons.phone} label={`Sender ${parcel.senderName}`} onPress={() => call(parcel.senderPhone)} />
+          <SmallButton icon={icons.phone} label={`Receiver ${parcel.receiverName}`} onPress={() => call(parcel.receiverPhone)} />
+        </View>
+      )}
+    </>
+  )
+}
+
+const askCash = (ride: RideDto, onYes: () => void) =>
+  Alert.alert('Did you get the cash?', `Only confirm when you have ${rupees(ride.totalPaise)}.`, [
+    { style: 'cancel', text: 'Not yet' },
+    { onPress: onYes, text: 'Yes, I have it' },
+  ])
+
+/** The next step of a trip, with its code and the question about cash. */
+function useStep(ride: RideDto, onRide: (ride: RideDto | null) => void) {
+  const { duty } = useTaxi()
+  const { busy, error, run } = useAction()
+  const [code, setCode] = useState('')
+  const step = nextStep(ride)
+
+  const finish = () =>
+    void run(async () => {
+      if (!step) return
+      if (step.needsCode && code.length < 4) throw new Error('Enter the 4-digit code.')
+      if (step.to === 'arriving') await duty.share() // the server checks that the driver is at the pickup
+      onRide(await doStep(ride.id, (step.needsCode ? { code, to: step.to } : { to: step.to }) as DriverStep))
+      setCode('')
+    })
+  /** Cash is easy to forget once the trip is closed. */
+  const go = () => {
+    if (step?.to !== 'completed' || ride.paymentMethod !== 'cash') return finish()
+    if (step.needsCode && code.length < 4) return finish() // shows that the code is missing
+    Alert.alert(`Did you get ${rupees(ride.totalPaise)} in cash?`, `${ride.parcel?.payer === 'receiver' ? 'The receiver' : 'The customer'} pays you now. This closes the trip.`, [
+      { style: 'cancel', text: 'Not yet' },
+      { onPress: finish, text: 'Yes, I have it' },
+    ])
+  }
+  return { busy, code, error, go, run, setCode, step }
 }
 
 /** An earlier trip. */
@@ -105,31 +239,11 @@ function TripMap({ ride, isWide = false }: { ride: RideDto; isWide?: boolean }) 
 }
 
 function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) => void }) {
-  const { open, duty } = useTaxi()
-  const { busy, error, run } = useAction()
-  const [code, setCode] = useState('')
+  const { open } = useTaxi()
+  const { busy, error, run, code, setCode, step, go } = useStep(ride, onRide)
   const [isLeaving, setIsLeaving] = useState(false)
-  const step = nextStep(ride)
   const { parcel, outstation, customer } = ride
   const canLeave = ride.status === 'accepted' || ride.status === 'arriving'
-
-  const finish = () =>
-    void run(async () => {
-      if (!step) return
-      if (step.needsCode && code.length < 4) throw new Error('Enter the 4-digit code.')
-      if (step.to === 'arriving') await duty.share() // the server checks that the driver is at the pickup
-      onRide(await doStep(ride.id, (step.needsCode ? { code, to: step.to } : { to: step.to }) as DriverStep))
-      setCode('')
-    })
-  /** Cash is easy to forget once the trip is closed. */
-  const go = () => {
-    if (step?.to !== 'completed' || ride.paymentMethod !== 'cash') return finish()
-    if (step.needsCode && code.length < 4) return finish() // shows that the code is missing
-    Alert.alert(`Did you get ${rupees(ride.totalPaise)} in cash?`, `${parcel?.payer === 'receiver' ? 'The receiver' : 'The customer'} pays you now. This closes the trip.`, [
-      { style: 'cancel', text: 'Not yet' },
-      { onPress: finish, text: 'Yes, I have it' },
-    ])
-  }
 
   return (
     <>
@@ -159,12 +273,7 @@ function Trip({ ride, onRide }: { ride: RideDto; onRide: (ride: RideDto | null) 
               disabled={busy}
               icon={icons.money}
               label={`I got ${rupees(ride.totalPaise)} in cash`}
-              onPress={() =>
-                Alert.alert('Did you get the cash?', `Only confirm when you have ${rupees(ride.totalPaise)}.`, [
-                  { style: 'cancel', text: 'Not yet' },
-                  { onPress: () => void run(async () => onRide(await takeCash(ride.id))), text: 'Yes, I have it' },
-                ])
-              }
+              onPress={() => askCash(ride, () => void run(async () => onRide(await takeCash(ride.id))))}
             />
           )}
         </Card>
@@ -280,7 +389,7 @@ function GiveBack({ id, onClose, onLeft }: { id: string; onClose: () => void; on
 }
 
 /** Tells our team at once, then offers to call the emergency number. */
-export function SosButton({ rideId }: { rideId: string | null }) {
+export function SosButton({ rideId, isQuiet = false }: { rideId: string | null; isQuiet?: boolean }) {
   const { config } = useTaxi()
   const { busy, run } = useAction()
   const number = config?.emergencyNumber ?? '112'
@@ -298,20 +407,13 @@ export function SosButton({ rideId }: { rideId: string | null }) {
       ]
     )
   }
-  return (
-    <SmallButton
-      disabled={busy}
-      icon={icons.siren}
-      label="Emergency"
-      onPress={() =>
-        Alert.alert('Send an emergency alert?', 'Our team sees where you are and calls you.', [
-          { style: 'cancel', text: 'Cancel' },
-          { onPress: () => void raise(), style: 'destructive', text: 'Send alert' },
-        ])
-      }
-      tone="danger"
-    />
-  )
+  const ask = () =>
+    Alert.alert('Send an emergency alert?', 'Our team sees where you are and calls you.', [
+      { style: 'cancel', text: 'Cancel' },
+      { onPress: () => void raise(), style: 'destructive', text: 'Send alert' },
+    ])
+  if (isQuiet) return <QuietAct disabled={busy} icon={icons.siren} label="Emergency" onPress={ask} tint={color.error} />
+  return <SmallButton disabled={busy} icon={icons.siren} label="Emergency" onPress={ask} tone="danger" />
 }
 
 const styles = StyleSheet.create({

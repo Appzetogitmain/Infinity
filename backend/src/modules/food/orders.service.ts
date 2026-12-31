@@ -14,6 +14,7 @@ import {
 } from '@contracts/food'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
+import { claimDriver, isBusy } from '@/core/dispatch/busy'
 import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { postDelivery } from '@/core/payments/captain-wallet'
@@ -432,12 +433,6 @@ export async function changeStatus(scope: Scope, id: string, { to, reason, otp }
 
 /* ---------- Drivers ---------- */
 
-/** What this driver holds and has not finished. One at a time. */
-const unfinished = (accountId: string): Prisma.FoodOrderWhereInput => ({
-  driverId: accountId,
-  order: { status: { notIn: finalStates } },
-})
-
 /** Someone who does not hold the order does not need the customer's number, and can change nothing. */
 const notHeld = (order: FoodOrderDto): FoodOrderDto => ({
   ...order,
@@ -451,7 +446,7 @@ export async function offers(accountId: string) {
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
-  if (await db.foodOrder.count({ where: unfinished(accountId) })) return []
+  if (await isBusy(accountId)) return []
   const rows = await db.foodOrder.findMany({
     where: { driverId: null, isTakeaway: false, order: { status: { in: waitingForDriver } } },
     include: parts,
@@ -476,9 +471,7 @@ export async function accept(accountId: string, id: string) {
     throw ApiError.conflict('This bulk order needs a different vehicle.', 'VEHICLE_NOT_ALLOWED')
   }
   await db.$transaction(async (tx) => {
-    // Two accepts by one driver wait for each other, so they cannot end up holding two orders.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`food_driver|${accountId}`}))`
-    if (await tx.foodOrder.count({ where: { ...unfinished(accountId), orderId: { not: id } } })) {
+    if (!(await claimDriver(tx, accountId, id))) {
       throw ApiError.conflict('Finish the order you have before you take another.', 'HAS_ORDER')
     }
     const { count } = await tx.foodOrder.updateMany({

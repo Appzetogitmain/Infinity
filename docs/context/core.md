@@ -42,6 +42,7 @@
 
 ## Log
 
+- 2026-12-31, aman kuril: **a captain has one job at a time over all modules** (`core/dispatch/busy.ts`). `claimDriver` is called in the transaction that gives a job, `isBusy` before offers, and `onlineDriversNear` and `nearbyDrivers` leave out captains with a job. Rides, Food, Grocery, Beauty and Laundry use it. A new kind of job for captains must be added to the query there. No migration. The head has to review it.
 - 2026-12-30, shubhamjamliya: module admins are enforced on the server (`core/staff/staff.gate.ts`, `staff.reach.ts`); `requireModuleAccess` is gone, and `PUT /admin/partners/document-lists` lets a module admin change only their own list. Not deployed.
 - 2026-12-30, shubhamjamliya: `shared/contracts/food/order-desk.ts` has `foodTopsSchema`, `profitQuerySchema`, `foodProfitSchema`, `trendsQuerySchema` and `foodTrendsSchema`, for the Food dashboard. Nothing else in `shared` and nothing in the database changed.
 - 2026-12-30, for shubhamjamliya: Beauty: two new tables and some columns in its own tables (`20270113090000_beauty_admin_money`), and the new contracts `admin.ts` and `coupons.ts`. The migration only adds. Nothing in `src/core` changed. **Needs the head's review.**

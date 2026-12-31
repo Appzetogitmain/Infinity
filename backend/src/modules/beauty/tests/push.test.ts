@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/config/database'
+import { beautyLiveStates } from '@/core/dispatch/busy'
 import { pushRequest } from '@/core/notifications/push'
+import { deliveryStates } from '../sale.flow'
 import { tellSalon, tellSalonOfOrder } from '../push'
 
 vi.mock('@/config/database', () => ({ db: { beautyAppointment: { findUniqueOrThrow: vi.fn() }, beautySale: { findUniqueOrThrow: vi.fn() } } }))
@@ -51,4 +53,8 @@ describe('the card for a product order', () => {
   it.each([['product', 'awaiting_payment'], ['product', 'cancelled'], ['plan', 'active']])('stays quiet for a %s that is %s', async (kind, status) => {
     expect(await orderCard(kind, status)).toBeNull()
   })
+})
+
+it('knows in core the same statuses of a running delivery as here', () => {
+  expect([...beautyLiveStates].sort()).toEqual(['ready', ...deliveryStates].sort())
 })

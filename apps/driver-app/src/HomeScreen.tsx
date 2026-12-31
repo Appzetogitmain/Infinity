@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Image, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native'
+import { Animated, Easing, Image, StyleSheet, View, useAnimatedValue } from 'react-native'
 import { DutyProblem, OnlineTime } from './DutySwitch'
 import { StreetMap } from './StreetMap'
 import type { Marker } from './StreetMap'
-import { RequestBar } from './RequestBar'
 import { DrivingVehicle, Road, vehiclePhoto } from './Vehicles'
 import type { Driver } from './auth'
-import { DeliveryOffers } from './delivery/Offers'
 import type { Deliveries } from './delivery/useDelivery'
 import { rupees } from './format'
 import { drawnVehicle, takesPassengers } from './mode'
 import type { Mode } from './mode'
-import { Offers } from './modules/mobility/Offers'
 import type { Rides } from './modules/mobility/useRides'
 import { vehicleOf } from './modules/mobility/vehicles'
-import { Grip, Problem, Words, usePull } from './parts'
+import { Problem, Words } from './parts'
 import { Label, color } from './ui'
 import type { Duty } from './useDuty'
 import type { Earnings } from './useEarnings'
@@ -32,7 +29,7 @@ const mirrored = (point: { latitude: number; longitude: number }, about: { latit
   longitude: 2 * about.longitude - point.longitude,
 })
 
-/** The map with the driver on it. The numbers of today lie over it, until a request comes up from below. */
+/** The map with the driver on it. The numbers of today lie over it. Requests have their own page. */
 export function HomeScreen({
   driver,
   duty,
@@ -41,13 +38,8 @@ export function HomeScreen({
   deliveries,
   earnings,
   mode,
-  isSmall,
-  onSmall,
 }: {
   mode: Mode
-  /** The driver made the requests small, to see the map. */
-  isSmall: boolean
-  onSmall: (isSmall: boolean) => void
   driver: Driver
   duty: Duty
   onDuty: (online: boolean) => void
@@ -56,7 +48,6 @@ export function HomeScreen({
   earnings: Earnings | undefined
 }) {
   const { services } = driver
-  const pull = usePull(() => Promise.all([rides.refresh(), deliveries.refresh()]))
   const { isOnline: online, place } = duty
   const vehicle = drawnVehicle(mode, vehicleOf(driver.vehicleType).id)
   const { today = none, week = none } = earnings ?? {}
@@ -90,41 +81,39 @@ export function HomeScreen({
           style={styles.fill}
         />
         <View onLayout={(e) => setCovered(e.nativeEvent.layout.height + 8)} pointerEvents="box-none" style={styles.top}>
-          {!hasOffers && (
-            <View style={[styles.card, styles.info]}>
-              {online && <Searching />}
-              <View style={styles.fill}>
-                <View style={styles.row}>
-                  <View style={[styles.dot, online && styles.dotOn]} />
-                  <Label accessibilityLiveRegion="polite" style={styles.state}>
-                    {state}
-                  </Label>
-                  {online && <OnlineTime since={duty.since} />}
-                  <Label accessibilityLabel={`Vehicle number ${driver.vehicleNumber}`} style={styles.number}>
-                    {driver.vehicleNumber}
-                  </Label>
-                </View>
-                <View style={[styles.row, styles.sums]}>
-                  <Sum label="Today" value={rupees(today.paise)} />
-                  <View style={styles.divider} />
-                  <Sum label={isRides ? 'Trips' : 'Deliveries'} value={String(today.count)} />
-                  <View style={styles.divider} />
-                  <Sum label="7 days" value={rupees(week.paise)} />
-                </View>
+          <View style={[styles.card, styles.info]}>
+            {online && <Searching />}
+            <View style={styles.fill}>
+              <View style={styles.row}>
+                <View style={[styles.dot, online && styles.dotOn]} />
+                <Label accessibilityLiveRegion="polite" style={styles.state}>
+                  {state}
+                </Label>
+                {online && <OnlineTime since={duty.since} />}
+                <Label accessibilityLabel={`Vehicle number ${driver.vehicleNumber}`} style={styles.number}>
+                  {driver.vehicleNumber}
+                </Label>
               </View>
-              {/* It drives while online and waits while offline. */}
-              <View aria-hidden style={styles.vehicle}>
-                {online ? (
-                  <>
-                    <DrivingVehicle type={vehicle} width={vehicle === 'cab' ? 92 : 80} />
-                    <Road tint="#BDB7A6" />
-                  </>
-                ) : (
-                  <Image resizeMode="contain" source={vehiclePhoto[vehicle]} style={styles.photo} />
-                )}
+              <View style={[styles.row, styles.sums]}>
+                <Sum label="Today" value={rupees(today.paise)} />
+                <View style={styles.divider} />
+                <Sum label={isRides ? 'Trips' : 'Deliveries'} value={String(today.count)} />
+                <View style={styles.divider} />
+                <Sum label="7 days" value={rupees(week.paise)} />
               </View>
             </View>
-          )}
+            {/* It drives while online and waits while offline. */}
+            <View aria-hidden style={styles.vehicle}>
+              {online ? (
+                <>
+                  <DrivingVehicle type={vehicle} width={vehicle === 'cab' ? 92 : 80} />
+                  <Road tint="#BDB7A6" />
+                </>
+              ) : (
+                <Image resizeMode="contain" source={vehiclePhoto[vehicle]} style={styles.photo} />
+              )}
+            </View>
+          </View>
           {(duty.error !== '' || problem !== '' || noRides || noDeliveries) && (
             <View style={[styles.card, styles.banner]}>
               <DutyProblem duty={duty} onChange={onDuty} />
@@ -135,22 +124,6 @@ export function HomeScreen({
           )}
         </View>
       </View>
-
-      {hasOffers && (
-        <View style={styles.requests}>
-          {!isSmall && <Grip isSmall={false} onPress={() => onSmall(true)} what="the request" />}
-          {isSmall ? (
-            <View style={[styles.content, styles.folded]}>
-              <RequestBar deliveries={deliveries.offers} offers={hasRides ? rides.offers : []} onOpen={() => onSmall(false)} />
-            </View>
-          ) : (
-            <ScrollView contentContainerStyle={styles.content} refreshControl={pull} showsVerticalScrollIndicator={false}>
-              {hasRides && <Offers offers={rides.offers} onAccepted={rides.show} onChanged={rides.refresh} />}
-              <DeliveryOffers deliveries={deliveries} from={place} />
-            </ScrollView>
-          )}
-        </View>
-      )}
     </View>
   )
 }
@@ -206,17 +179,4 @@ const styles = StyleSheet.create({
   divider: { backgroundColor: color.line, height: 24, width: 1 },
   track: { backgroundColor: '#FFF0C4', height: 3, left: 0, overflow: 'hidden', position: 'absolute', right: 0, top: 0, zIndex: 1 },
   light: { backgroundColor: color.yellow, borderRadius: 2, height: 3, width: 140 },
-
-  requests: {
-    backgroundColor: color.white,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    boxShadow: '0px -4px 18px #14130F29',
-    marginTop: -22,
-    maxHeight: '76%',
-    overflow: 'hidden',
-  },
-  // The tab bar lies over the last 22 points.
-  content: { gap: 12, paddingBottom: 34, paddingHorizontal: 16, paddingTop: 4 },
-  folded: { paddingTop: 14 },
 })

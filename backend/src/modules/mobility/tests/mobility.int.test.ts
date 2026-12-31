@@ -7,6 +7,7 @@ import {
 import { walletSchema } from '@contracts/payments'
 import { app } from '@/app'
 import { db } from '@/config/database'
+import { claimDriver, isBusy } from '@/core/dispatch/busy'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
 import { balanceOf, postEntry } from '@/core/payments/wallet'
@@ -185,6 +186,44 @@ describe('mobility', () => {
     const rides = [await book(await signIn('customer')), await book(await signIn('customer'))]
     const answers = await Promise.all(rides.map((ride) => accept(driver, ride.id)))
     expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+  })
+
+  it('asks the next driver at once when a driver takes another ride', async () => {
+    const busy = await signIn('driver')
+    const first = await book(await signIn('customer'))
+    const second = await book(await signIn('customer'))
+    const next = await signIn('driver') // was not there when both rides were offered
+    const offered = async (who: Person) =>
+      rideOfferSchema.array().parse((await call('get', '/driver/offers', who).expect(200)).body.data).map((offer) => offer.rideId)
+    expect((await offered(busy)).sort()).toEqual([first.id, second.id].sort())
+    expect(await offered(next)).toEqual([])
+
+    await accept(busy, first.id).expect(200)
+    expect(await offered(next)).toEqual([second.id])
+    await accept(next, second.id).expect(200)
+  })
+
+  it('gives no ride to a driver with a job of another module, and the other way round', async () => {
+    const driver = await signIn('driver')
+    const ride = await book(await signIn('customer'))
+    const task = randomUUID()
+    expect(await db.$transaction((tx) => claimDriver(tx, driver.id, task))).toBe(true)
+    await accept(driver, ride.id).expect(200)
+    // What Food, Grocery, Beauty and Laundry ask before they give a job.
+    expect(await isBusy(driver.id)).toBe(true)
+    expect(await db.$transaction((tx) => claimDriver(tx, driver.id, task))).toBe(false)
+    expect(await db.$transaction((tx) => claimDriver(tx, driver.id, ride.id))).toBe(true)
+    await step(driver, ride.id, { to: 'arriving' }).expect(200)
+    await step(driver, ride.id, { to: 'started', code: ride.startOtp }).expect(200)
+    await step(driver, ride.id, { to: 'completed' }).expect(200)
+    expect(await isBusy(driver.id)).toBe(false)
+  })
+
+  it('lets two drivers take two rides at the same moment', async () => {
+    const drivers = [await signIn('driver'), await signIn('driver')]
+    const rides = [await book(await signIn('customer')), await book(await signIn('customer'))]
+    const answers = await Promise.all(rides.map((ride, i) => accept(drivers[i]!, ride.id)))
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200])
   })
 
   it('books once for a repeated request and refuses a second live ride', async () => {

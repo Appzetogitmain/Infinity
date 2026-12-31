@@ -35,9 +35,7 @@ async function captainsFor(taskId: string) {
   const { offerKm } = await getSettings()
   const address = task.order.pickupAddress as { location: { latitude: number; longitude: number }; city: string } | null
   // A captain starts where the bags are: at the customer for a collection, at the shop for a return.
-  const near = await onlineDriversNear(task.leg === 'pickup' && address ? address.location : task.order.shop, offerKm, 'laundry', FRESH_LOCATION)
-  const busy = await db.laundryTask.findMany({ where: { driverId: { in: near }, status: { in: ['assigned', 'arrived', 'carrying'] } }, select: { driverId: true } })
-  return { task, to: near.filter((id) => !busy.some(({ driverId }) => driverId === id)) }
+  return { task, to: await onlineDriversNear(task.leg === 'pickup' && address ? address.location : task.order.shop, offerKm, 'laundry', FRESH_LOCATION) }
 }
 
 export const askCaptains = (taskId: string) =>

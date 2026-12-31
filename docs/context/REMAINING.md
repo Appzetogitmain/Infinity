@@ -99,6 +99,11 @@ Not built:
 - [ ] Run the migration `20270107090000_captain_wallet` with the next deploy, by the server team
 - [ ] Try the Earnings screen of the Captain app on a real phone
 
+## Captain app requests
+
+- [ ] The head reviews the shared check that a captain has one job at a time (`backend/src/core/dispatch/busy.ts`)
+- [ ] Try the Requests tab on a real phone, with several requests at once and with the card over other apps in Rides and in Delivery
+
 ## Grocery (M03)
 
 - [ ] Sellers cannot ask for their money until an admin adds a method on Withdrawal Methods. An admin can record a payout on Seller Settlements meanwhile

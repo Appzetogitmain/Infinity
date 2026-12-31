@@ -26,7 +26,6 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 - Push: the Firebase account of the server works, and pushes from real bookings reach a driver's phone ([driver app](../driver-app.md)). Customers get no push at all (driver accepted, arrived); that needs a change in `core`.
 - Before a cancellation fee is switched on: an old fee is added to the next bill only when that ride ends, after the driver was asked to confirm a lower amount of cash.
 - Decide whether the commission is also taken on tax and platform fee. Now the driver gets 85% of the whole bill, so also of the tax.
-- Keep a driver who is on a food delivery out of the ride search
 - Run `npm run translate` in `apps/customer-app`. The taxi screens follow the theme and are ready for the languages, but their texts are not translated yet.
 - Not copied from the existing product, because they need new database columns, private file storage or native push: driver photo, vehicle colour and direction on the map, licence and Aadhaar photos for a rental (the store checks the originals), a ring while the app is closed, location of a rented vehicle while its page is closed
 
@@ -40,6 +39,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
+- 2026-12-31, aman kuril: when a driver takes a ride, the other rides offered to them go to the next driver at once, instead of after the 30 seconds run out (`freeOtherOffers`). A driver with a job of Food, Grocery, Beauty or Laundry gets no rides, and the other way round ([core](../core.md)). The new integration tests have not run yet. Needs a deploy.
 - 2026-12-30, shubhamjamliya: the admin maps load Google through `shell/googleMaps.ts`, shared with Food. Nothing else changed.
 - 2026-12-29, shubhamjamliya: the Taxi admin menu has one heading **Finance & Settlements** (User Side Ride, Parcel and Outstation Fares, Admin Earnings) as buttons, and **Ride Commission** moved into it from Global > Captain Commission. "Rider Fee Management", "Finance & Payments" and "Reports & Analytics" (its one page was Admin Earnings again) are gone. Same addresses.
 - 2026-12-29, shubhamjamliya: The passengers page is gone from the admin (All Customers and Customer Wallets cover it). The `/passengers` route is still there.

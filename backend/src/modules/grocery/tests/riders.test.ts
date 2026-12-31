@@ -2,14 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { deliveryLimitsSchema } from '@contracts/grocery/delivery'
 import { db } from '@/config/database'
 import { assertTransition } from '@/core/orders/order-flow'
+import { claimDriver, isBusy, overStates } from '@/core/dispatch/busy'
 import { changeOrderStatus } from '@/core/orders/orders.service'
-import { groceryFlow, nextStates, releaseFlow, waitingForDriver } from '../grocery.flow'
+import { finalStates, groceryFlow, nextStates, releaseFlow, waitingForDriver } from '../grocery.flow'
 import { accept, changeStatus, driverScope, offers, resend } from '../orders.service'
 import { insightsOf, storeScope } from '../partner.service'
 import { askPartners, closePartners } from '../push'
 
 vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeStore: vi.fn(), tellStore: vi.fn() }))
 vi.mock('@/config/logger', () => ({ logger: { info: vi.fn() } }))
+vi.mock('@/core/dispatch/busy', async (original) => ({ ...(await original<object>()), claimDriver: vi.fn(), isBusy: vi.fn() }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
   readyDriver: async () => ({ latitude: 22.72, longitude: 75.86, locatedAt: new Date() }),
@@ -58,7 +60,8 @@ const inMove = (status: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(db.groceryOrder.count).mockResolvedValue(0)
+  vi.mocked(isBusy).mockResolvedValue(false)
+  vi.mocked(claimDriver).mockResolvedValue(true)
   vi.mocked(db.order.count).mockResolvedValue(1)
 })
 
@@ -93,8 +96,13 @@ describe('grocery delivery partners in the order flow', () => {
 })
 
 describe('taking a grocery order', () => {
+  it('is over for core in the same statuses as here', () => {
+    expect([...overStates].sort()).toEqual([...finalStates].sort())
+  })
+
   it('is one at a time', async () => {
-    vi.mocked(db.groceryOrder.count).mockResolvedValue(1)
+    vi.mocked(isBusy).mockResolvedValue(true)
+    vi.mocked(claimDriver).mockResolvedValue(false)
     await expect(offers('busy')).resolves.toEqual([])
     await expect(accept('busy', 'o1')).rejects.toMatchObject({ code: 'HAS_ORDER' })
     expect(db.groceryOrder.update).not.toHaveBeenCalled()

@@ -215,13 +215,13 @@ export function describeLaundry(task: Pick<LaundryTaskDto, 'leg' | 'status' | 'f
         : { body: task.rack ? `The bags are on rack ${task.rack}.` : 'Collect the packed bags.', title: 'Go to the shop' }
     case 'arrived':
       return isPickup
-        ? { body: 'Then ask for the pickup code.', title: 'Count the bags together' }
+        ? { body: 'Then enter the pickup code.', title: 'Count the bags together' }
         : { body: 'The shop scans each bag out to you.', title: 'Take the bags' }
     case 'carrying':
-      if (isPickup) return { body: 'The shop scans each bag. Then you are done.', title: 'Bring the bags to the shop' }
+      if (isPickup) return { body: 'The shop scans each bag. Then you are done.', title: 'Go to the shop' }
       return task.failReason
-        ? { body: 'They are with you until the shop has scanned them.', title: 'Bring the bags back to the shop' }
-        : { body: task.isUnprocessed ? 'They go back without cleaning.' : 'Count them together, then ask for the delivery code.', title: 'Bring the bags to the customer' }
+        ? { body: 'They are with you until the shop has scanned them.', title: 'Go back to the shop' }
+        : { body: task.isUnprocessed ? 'They go back without cleaning.' : 'Count them together, then ask for the delivery code.', title: 'Deliver the bags' }
     case 'done':
       return { body: 'Well done.', title: isPickup ? 'The shop has the bags' : 'Delivered' }
     default:

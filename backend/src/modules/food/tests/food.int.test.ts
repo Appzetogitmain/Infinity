@@ -6,6 +6,7 @@ import { foodCustomerSchema, foodOrderSchema, foodReportSchema, foodSettingsSche
 import { adminDiningSchema, diningPlaceSchema, tableBookingSchema, tableTimeSchema } from '@contracts/food/dining'
 import { app } from '@/app'
 import { db } from '@/config/database'
+import { isBusy } from '@/core/dispatch/busy'
 import { redis } from '@/config/redis'
 import { hashToken, newToken } from '@/core/auth/tokens'
 import { markPaid } from '@/core/payments/payments'
@@ -222,6 +223,8 @@ describe('food', () => {
     expect(taken.map((r) => r.status).sort()).toEqual([200, 409])
     await db.foodOrder.update({ where: { orderId: order.id }, data: { driverId: driver.id } })
     await call('get', `/driver/orders/${order.id}`, other).expect(404)
+    // Taxi and the other deliveries ask this before they give a job.
+    expect(await isBusy(driver.id)).toBe(true)
 
     await kitchen(order.id, 'ready_for_pickup').expect(200)
     await ride(order.id, { to: 'picked_up' }).expect(200)
@@ -232,6 +235,7 @@ describe('food', () => {
     await ride(order.id, { to: 'delivered' }).expect(422)
     await ride(order.id, { to: 'delivered', otp: wrong }).expect(400)
     await ride(order.id, { to: 'delivered', otp: order.deliveryOtp }).expect(200)
+    expect(await isBusy(driver.id)).toBe(false)
 
     const row = await db.foodOrder.findUniqueOrThrow({ where: { orderId: order.id } })
     // Restaurant 300 + 15 GST - 30 commission. Driver 30 + 10 tip. The platform keeps the rest.

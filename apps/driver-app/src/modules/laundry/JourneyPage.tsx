@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Linking, StyleSheet, View } from 'react-native'
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { failReasons } from '@shared/contracts/laundry/driver'
 import type { LaundryTaskDto } from '@shared/contracts/laundry/driver'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,8 +10,9 @@ import { failLaundry, moveLaundry } from '../../delivery/api'
 import { icons } from '../../delivery/icons'
 import { bagLabels, canRelease, describeLaundry, directions, goesToCustomer, isCancelled, isOver, laundryDone, laundryParts, laundryStep, phoneLink } from '../../delivery/model'
 import { rupees } from '../../format'
-import { Chip, Chips, Page, Problem, Progress, Sheet, SmallButton, Stop, TextBox, Words, styles as shared } from '../../parts'
-import { Button, Card, Field, Label, color } from '../../ui'
+import { Act, CodeBoxes, JobSheet, Line, Money, Person, QuietAct, RoundAct, RouteLine } from '../../jobParts'
+import { Chip, Chips, Problem, Sheet, TextBox, Words, styles as shared } from '../../parts'
+import { Button, Field, Icon, Label, color } from '../../ui'
 import { useAction } from '../../useLoad'
 
 const reasonNames: Record<(typeof failReasons)[number], string> = {
@@ -20,7 +21,6 @@ const reasonNames: Record<(typeof failReasons)[number], string> = {
 const openLink = (url: string) => void Linking.openURL(url).catch(() => Alert.alert('Could not open this', 'Please try again.'))
 /** An id for one handover. Sent again after a lost answer, it is saved once. */
 const newId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (letter) => (letter === 'x' ? Math.floor(Math.random() * 16) : 8 + Math.floor(Math.random() * 4)).toString(16))
-const digits = (text: string) => text.replace(/\D/g, '')
 
 /** One journey with laundry bags. The customer confirms with a code, and the shop scans every bag: nobody signs for the other side. */
 export function JourneyPage({ delivery, deliveries, place, onOpen, onSafety, task }: DeliveryPageProps & { task: LaundryTaskDto }) {
@@ -32,6 +32,7 @@ export function JourneyPage({ delivery, deliveries, place, onOpen, onSafety, tas
   const [code, setCode] = useState('')
   const [isFailing, setFailing] = useState(false)
   const [isLeaving, setLeaving] = useState(false)
+  const [smallFor, setSmallFor] = useState('')
   const { title, body } = describeLaundry(task)
   const step = laundryStep(task)
   const isPickup = task.leg === 'pickup'
@@ -61,80 +62,98 @@ export function JourneyPage({ delivery, deliveries, place, onOpen, onSafety, tas
       ? Alert.alert(`Did you get ${rupees(task.cashPaise)} in cash?`, 'The customer pays you now. This closes the delivery.', [{ style: 'cancel', text: 'Not yet' }, { onPress: handOver, text: 'Yes, I have it' }])
       : handOver()
 
+  const isDone = isOver(delivery)
+  const part = `${delivery.key} ${task.status} ${task.failReason}`
+  const isSmall = step !== null && smallFor === part
+  const address = toCustomer ? isPickup ? delivery.store.address : delivery.dropAddress : task.shop.address
+  const who = toCustomer
+    ? { call: 'Call the customer', name: task.customer.name || 'Customer', phone: task.customer.phone }
+    : { call: 'Call the shop', name: task.shop.name, phone: task.shop.phone }
+  const isOnWay = step === 'arrive' || task.status === 'carrying'
+  const count = step === 'collect' ? labels.length : task.bags
+  const countText = `${count} ${count === 1 ? 'bag' : 'bags'}`
+  const kind = isPickup ? 'Pickup' : task.isUnprocessed ? 'Return without cleaning' : 'Return'
+  const codes = task.bagCodes.join(', ')
+
+  const main = () => {
+    if (step === 'arrive')
+      return <Act busy={busy} kind="main" label={isPickup ? 'I have reached the customer' : 'I have reached the shop'} onPress={() => change(() => moveLaundry(task, { to: 'arrived' }))} />
+    if (step === 'collect') return <Act busy={busy} disabled={code.length !== 4} kind="main" label={`I have ${countText}`} onPress={collect} />
+    if (step === 'hand-over') return <Act busy={busy} disabled={code.length !== 4} kind="main" label="The customer has the bags" onPress={askCash} />
+    if (step === 'wait') return <ShopScans isIn={isPickup || task.failReason !== ''} />
+    return <Act kind="main" label="Done" onPress={deliveries.done} />
+  }
+
   return (
-    <Page map={<StreetMap covered={insets.top} fit={fit} isFixed markers={markers} style={styles.map} />} onRefresh={deliveries.refresh} part={task.status} subtitle={body} title={title}>
-      <Label style={styles.kind}>{`Laundry ${isPickup ? 'pickup' : task.isUnprocessed ? 'return without cleaning' : 'return'} ${task.number}`}</Label>
-      <Problem text={deliveries.error} />
-      {step && <Progress done={laundryDone(task)} parts={laundryParts[task.leg]} />}
-      {task.failReason !== '' && !isCancelled(delivery) && <Card title="It could not be delivered"><Words>{task.failReason}</Words><Words>Bring the bags to the shop. You have them until each one is scanned there.</Words></Card>}
-
-      {!isCancelled(delivery) && (
-        <Card>
-          <View style={shared.line}>
-            <View style={shared.fill}><Label style={shared.muted}>{task.status === 'done' ? 'You earned' : 'You earn'}</Label><Label style={shared.big}>{rupees(task.payPaise)}</Label></View>
-            <View style={styles.pay}><Label style={shared.muted}>{task.cashPaise ? (task.status === 'done' ? 'Cash collected' : 'Cash to collect') : 'Bags'}</Label><Label style={shared.strong}>{task.cashPaise ? rupees(task.cashPaise) : String(task.bags)}</Label></View>
-          </View>
-          {!task.cashPaise && !isOver(delivery) && <Words>Do not take money from the customer, and do not name a price.</Words>}
-        </Card>
-      )}
-
-      {step && (
-        <Card>
-          <SmallButton icon={icons.navigate} label="Show the way" onPress={() => openLink(directions(target, toCustomer ? task.address.line : task.shop.address))} />
-          {step === 'arrive' && <Button busy={busy} label={isPickup ? 'I have reached the customer' : 'I have reached the shop'} onPress={() => change(() => moveLaundry(task, { to: 'arrived' }))} />}
-          {step === 'collect' && (
+    <>
+      <JobSheet
+        details={
+          step && (
             <>
-              <Words>Put a label on each bag. Do not open closed bags: the shop counts and weighs what is inside.</Words>
-              <View style={shared.line}>
-                <SmallButton label="−" onPress={() => setBags((now) => Math.max(1, now - 1))} />
-                <Label accessibilityLiveRegion="polite" style={shared.strong}>{`${labels.length} ${labels.length === 1 ? 'bag' : 'bags'}: ${labels.join(', ')}`}</Label>
-                <SmallButton label="+" onPress={() => setBags((now) => Math.min(30, now + 1))} />
-              </View>
-              <Field autoCapitalize="characters" autoCorrect={false} label="Numbers on your bags, if they have some" maxLength={200} onChangeText={setTyped} placeholder="BAG17, BAG18" valid={false} value={typed} />
-              <Field keyboardType="number-pad" label="Pickup code" maxLength={4} onChangeText={(text) => setCode(digits(text))} placeholder="4 digits from the customer" valid={code.length === 4} value={code} />
-              <Button busy={busy} disabled={code.length !== 4} label={`I have ${labels.length} ${labels.length === 1 ? 'bag' : 'bags'}`} onPress={collect} />
+              <Line />
+              <RouteLine
+                stops={[
+                  { address: delivery.store.address, name: delivery.store.name, ...callTo(isPickup ? 'the customer' : 'the shop', isPickup !== toCustomer ? delivery.store.phone : null) },
+                  { address: delivery.dropAddress, name: delivery.customer.name, ...callTo(isPickup ? 'the shop' : 'the customer', isPickup === toCustomer ? delivery.customer.phone : null) },
+                ]}
+              />
+              {task.failReason === '' && <Act label="Report a problem" onPress={() => setFailing(true)} />}
+              {canRelease(delivery) && <Act label="Can't take this order" onPress={() => setLeaving(true)} />}
             </>
-          )}
-          {step === 'wait' && <Words style={shared.strong}>{`Show the shop these bags: ${task.bagCodes.join(', ')}. ${isPickup || task.failReason ? 'It scans each one in.' : 'It scans each one out to you.'} This page goes on by itself.`}</Words>}
-          {step === 'hand-over' && (
-            <>
-              <Words>{`${task.bagCodes.length} ${task.bagCodes.length === 1 ? 'bag' : 'bags'}: ${task.bagCodes.join(', ')}. Never leave them with a neighbour.`}</Words>
-              {task.cashPaise > 0 && <Words style={shared.strong}>{`Collect ${rupees(task.cashPaise)} in cash before you hand over.`}</Words>}
-              <Field keyboardType="number-pad" label="Delivery code" maxLength={4} onChangeText={(text) => setCode(digits(text))} placeholder="4 digits from the customer" valid={code.length === 4} value={code} />
-              <Button busy={busy} disabled={code.length !== 4} label="The customer has the bags" onPress={askCash} />
-            </>
-          )}
-          <Problem text={error} />
-        </Card>
-      )}
-      {isOver(delivery) && (
-        <>
-          {isCancelled(delivery) && task.bagCodes.length > 0 && <Card title="Do you still have bags?"><Words>Do not leave them anywhere. Ask our team where they go.</Words></Card>}
-          <Button label="Done" onPress={deliveries.done} />
-        </>
-      )}
-
-      <Card>
-        <Stop hasNext label={delivery.store.name} place={delivery.store.address} />
-        <Stop isDrop label={delivery.customer.name} place={delivery.dropAddress} />
-        {task.rack !== '' && <Words>{`Rack ${task.rack}`}</Words>}
-        {task.note !== '' && <Words>{`Note of the customer: ${task.note}`}</Words>}
-        {!isOver(delivery) && (
-          <View style={styles.buttons}>
-            {task.shop.phone !== '' && <SmallButton icon={icons.phone} label="Call the shop" onPress={() => openLink(phoneLink(task.shop.phone))} />}
-            {task.customer.phone !== null && <SmallButton icon={icons.phone} label="Call the customer" onPress={() => openLink(phoneLink(task.customer.phone!))} />}
-          </View>
+          )
+        }
+        isSmall={isSmall}
+        main={main()}
+        map={<StreetMap covered={insets.top} fit={fit} isFixed={!isSmall} markers={markers} style={styles.map} />}
+        onRefresh={deliveries.refresh}
+        onSmall={(next) => setSmallFor(next ? part : '')}
+        {...(step && isOnWay ? { onWay: () => openLink(directions(target, address)) } : {})}
+        part={part}
+        quiet={
+          <>
+            {step && <QuietAct icon={icons.shield} label="Safety" onPress={onSafety} />}
+            <QuietAct icon={icons.headset} label="Help" onPress={() => onOpen({ about: { business: 'laundry', id: task.orderId, number: task.number }, name: 'deliveryHelp' })} />
+          </>
+        }
+        {...(step ? { steps: { done: laundryDone(task), of: laundryParts[task.leg] } } : {})}
+        subtitle={step && isOnWay ? address : body}
+        title={title}
+      >
+        <Problem text={deliveries.error} />
+        {task.failReason !== '' && !isDone && <Words>Not delivered: {task.failReason}. You have the bags until the shop has scanned each one.</Words>}
+        {(step === 'collect' || step === 'hand-over') && (
+          <CodeBoxes label={step === 'collect' ? 'Pickup code' : 'Delivery code'} onChange={setCode} onDone={() => undefined} value={code} />
         )}
-      </Card>
-
-      <View style={styles.buttons}>
-        <SmallButton icon={icons.headset} label="Get help" onPress={() => onOpen({ about: { business: 'laundry', id: task.orderId, number: task.number }, name: 'deliveryHelp' })} />
-        {!isOver(delivery) && <SmallButton icon={icons.shield} label="Safety" onPress={onSafety} />}
-        {step && task.failReason === '' && <SmallButton icon={icons.x} label="It does not work out" onPress={() => setFailing(true)} tone="danger" />}
-        {canRelease(delivery) && <SmallButton icon={icons.x} label="Can't take this order" onPress={() => setLeaving(true)} tone="danger" />}
-      </View>
+        {step === 'collect' && <BagCount bags={bags} labels={labels} onBags={setBags} onTyped={setTyped} typed={typed} />}
+        <Problem text={error} />
+        {step && (
+          <Person name={who.name} what={`${kind} ${task.number}, ${countText}`}>
+            {!!who.phone && <RoundAct icon={icons.phone} label={who.call} onPress={() => openLink(phoneLink(who.phone!))} />}
+          </Person>
+        )}
+        {step && !isPickup && !toCustomer && task.failReason === '' && task.rack !== '' && <Words>The bags are on rack {task.rack}</Words>}
+        {step && task.status !== 'assigned' && codes !== '' && <Words>Bags: {codes}</Words>}
+        {step && toCustomer && task.note !== '' && <Words>Note: {task.note}</Words>}
+        {step === 'collect' && <Words>{task.cashPaise ? 'Do not open closed bags' : 'Do not open closed bags, take money or name a price'}</Words>}
+        {step === 'hand-over' && !task.cashPaise && <Words>Do not take money or name a price</Words>}
+        {step === 'hand-over' && <Words>Never leave the bags with a neighbour</Words>}
+        {isCancelled(delivery) ? (
+          task.bagCodes.length > 0 && <Words>Do you still have bags? Do not leave them anywhere. Ask our team where they go.</Words>
+        ) : step === 'collect' && !task.cashPaise ? null : (
+          <Money
+            left={
+              task.cashPaise
+                ? { label: isDone ? 'Cash collected' : 'Collect in cash', value: rupees(task.cashPaise) }
+                : isDone
+                  ? { label: 'Bags', value: String(task.bags) }
+                  : { label: 'Cash to collect', value: 'None' }
+            }
+            right={{ label: isDone ? 'You earned' : 'You earn', value: rupees(task.payPaise) }}
+          />
+        )}
+      </JobSheet>
       {isLeaving && canRelease(delivery) && <Leave onClose={() => setLeaving(false)} onLeave={(reason) => deliveries.release(reason)} />}
-      {isFailing && (
+      {isFailing && step && (
         <Fail
           isCarrying={task.status === 'carrying'}
           onClose={() => setFailing(false)}
@@ -147,7 +166,62 @@ export function JourneyPage({ delivery, deliveries, place, onOpen, onSafety, tas
           }}
         />
       )}
-    </Page>
+    </>
+  )
+}
+
+/** A call button at the end of a place, when there is a number to add. */
+const callTo = (who: string, phone: string | null) =>
+  phone ? { side: <RoundAct icon={icons.phone} label={`Call ${who}`} onPress={() => openLink(phoneLink(phone))} /> } : {}
+
+/** Stands where the button is while the shop has to act: the captain cannot confirm for it. */
+function ShopScans({ isIn }: { isIn: boolean }) {
+  return (
+    <View accessible style={styles.wait}>
+      <Icon size={20} source={icons.clock} tint={color.textMuted} />
+      <View style={shared.fill}>
+        <Label style={styles.strong}>{isIn ? 'The shop scans each bag in' : 'The shop scans each bag out to you'}</Label>
+        <Label style={shared.muted}>This page goes on by itself</Label>
+      </View>
+    </View>
+  )
+}
+
+/** How many bags the captain takes, and the label of each. Reusable bags have numbers of their own. */
+function BagCount({ bags, labels, typed, onBags, onTyped }: { bags: number; labels: string[]; typed: string; onBags: (bags: number) => void; onTyped: (typed: string) => void }) {
+  const [hasNumbers, setHasNumbers] = useState(typed !== '')
+  const names = labels.length > 2 ? `${labels[0]} to ${labels.at(-1)}` : labels.join(' and ')
+  return (
+    <View style={styles.bags}>
+      <View style={styles.bagRow}>
+        <View style={shared.fill}>
+          <Label accessibilityLiveRegion="polite" style={styles.strong}>
+            {labels.length} {labels.length === 1 ? 'bag' : 'bags'}
+          </Label>
+          <Label style={shared.muted}>{hasNumbers && typed.trim() ? labels.join(', ') : `Label ${labels.length === 1 ? 'it' : 'them'} ${names}`}</Label>
+        </View>
+        {!hasNumbers && (
+          <>
+            <RoundAct icon={icons.minus} label="One bag less" onPress={() => onBags(Math.max(1, bags - 1))} />
+            <RoundAct icon={icons.plus} label="One bag more" onPress={() => onBags(Math.min(30, bags + 1))} />
+          </>
+        )}
+      </View>
+      {hasNumbers && (
+        <Field autoCapitalize="characters" autoCorrect={false} label="Numbers on the bags" maxLength={200} onChangeText={onTyped} placeholder="BAG17, BAG18" valid={false} value={typed} />
+      )}
+      <Pressable
+        accessibilityRole="button"
+        hitSlop={8}
+        onPress={() => {
+          setHasNumbers(!hasNumbers)
+          onTyped('')
+        }}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <Label style={styles.link}>{hasNumbers ? 'Use new labels' : 'The bags have their own numbers'}</Label>
+      </Pressable>
+    </View>
   )
 }
 
@@ -181,7 +255,10 @@ function Leave({ onLeave, onClose }: { onLeave: (reason: string) => Promise<void
 
 const styles = StyleSheet.create({
   map: { flex: 1 },
-  kind: { color: color.amber, fontSize: 14, fontWeight: '600' },
-  pay: { alignItems: 'flex-end', backgroundColor: color.tint, borderRadius: 14, flexShrink: 1, padding: 11 },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  pressed: { opacity: 0.6 },
+  strong: { color: color.text, fontSize: 15, fontWeight: '600', lineHeight: 22 },
+  wait: { alignItems: 'center', backgroundColor: color.page, borderRadius: 12, flexDirection: 'row', gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 8 },
+  bags: { gap: 8 },
+  bagRow: { alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 44 },
+  link: { color: color.amber, fontSize: 14, fontWeight: '500' },
 })

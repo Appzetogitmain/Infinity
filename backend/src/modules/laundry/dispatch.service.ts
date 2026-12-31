@@ -2,6 +2,7 @@ import type { Address } from '@contracts/addresses'
 import type { FailTask, LaundryTaskDto, ListTasks, MoveTask } from '@contracts/laundry/driver'
 import type { LaundryState } from '@contracts/laundry/states'
 import { db } from '@/config/database'
+import { claimDriver, isBusy } from '@/core/dispatch/busy'
 import { riderCalls } from '@/core/dispatch/calls'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus } from '@/core/orders/orders.service'
@@ -68,7 +69,7 @@ export async function listTasks(rider: Rider, { group, status, limit }: ListTask
 export async function offers(driverId: string) {
   const { latitude, longitude, locatedAt } = await readyDriver(driverId, 'laundry')
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) throw refuse('Turn on location to see orders near you.', 'LOCATION_NEEDED')
-  if (await db.laundryTask.count({ where: { driverId, status: { in: live } } })) return []
+  if (await isBusy(driverId)) return []
   const { offerKm } = await getSettings()
   const rows = await db.laundryTask.findMany({ where: { by: 'infinity', status: 'open', windowAt: { lte: new Date(Date.now() + ASK_BEFORE) } }, include: parts, orderBy: { windowAt: 'asc' }, take: 500 })
   const near = rows
@@ -82,9 +83,7 @@ export async function offers(driverId: string) {
 export async function accept(driverId: string, id: string) {
   await readyDriver(driverId, 'laundry')
   await db.$transaction(async (tx) => {
-    // Two accepts by one captain wait for each other, so they cannot end up with two journeys.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`laundry_driver|${driverId}`}))`
-    if (await tx.laundryTask.count({ where: { driverId, status: { in: live }, id: { not: id } } })) throw refuse('Finish the order you have before you take another.', 'HAS_ORDER')
+    if (!(await claimDriver(tx, driverId, id))) throw refuse('Finish the order you have before you take another.', 'HAS_ORDER')
     const { count } = await tx.laundryTask.updateMany({ where: { id, by: 'infinity', status: 'open' }, data: { driverId, status: 'assigned', assignedAt: new Date() } })
     // The same tap sent twice finds that it is theirs already.
     if (!count && !(await tx.laundryTask.count({ where: { id, driverId, status: { in: live } } }))) throw refuse('This order is no longer available.', 'ORDER_TAKEN')

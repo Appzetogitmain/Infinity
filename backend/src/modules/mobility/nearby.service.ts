@@ -33,11 +33,7 @@ export const nearOf = (vehicle: TaxiVehicleType, description: string, etaMinutes
 async function freeDrivers(service: string, vehicleTypes: string[], around: Point) {
   const { maxRadiusKm } = await getSettings()
   const near = await nearbyDrivers({ service, vehicleTypes, around, radiusKm: maxRadiusKm })
-  const busy = await db.taxiRide.findMany({
-    where: { liveDriverId: { in: near.map((driver) => driver.accountId) } }, select: { liveDriverId: true },
-  })
-  const isBusy = new Set(busy.map((ride) => ride.liveDriverId))
-  return near.filter((driver) => !isBusy.has(driver.accountId))
+  return near
 }
 
 /** Gives, for each vehicle type, the minutes its nearest free driver needs. */

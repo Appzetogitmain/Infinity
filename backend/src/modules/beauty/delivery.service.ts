@@ -4,6 +4,7 @@ import { db } from '@/config/database'
 import { logger } from '@/config/logger'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus } from '@/core/orders/orders.service'
+import { claimDriver, isBusy } from '@/core/dispatch/busy'
 import { readyDriver } from '@/core/partners-kyc/drivers'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
@@ -61,7 +62,7 @@ export async function offers(driverId: string) {
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw refuse('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
-  if (await db.beautySale.count({ where: unfinished(driverId) })) return []
+  if (await isBusy(driverId)) return []
   const rows = await db.beautySale.findMany({
     where: { driverId: null, deliveryOtp: { not: '' }, order: { status: 'ready' } }, include: parts, orderBy: { createdAt: 'asc' }, take: 500,
   })
@@ -78,9 +79,7 @@ export async function offers(driverId: string) {
 export async function accept(driverId: string, orderId: string) {
   await readyDriver(driverId, 'beauty')
   await db.$transaction(async (tx) => {
-    // Two accepts by one partner wait for each other, so they cannot end up with two orders.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`beauty_driver|${driverId}`}))`
-    if (await tx.beautySale.count({ where: { ...unfinished(driverId), orderId: { not: orderId } } })) {
+    if (!(await claimDriver(tx, driverId, orderId))) {
       throw refuse('Finish the order you have before you take another.', 'HAS_ORDER')
     }
     await tx.$queryRaw`SELECT order_id FROM beauty_sales WHERE order_id = ${orderId}::uuid FOR UPDATE`

@@ -2,6 +2,7 @@ import type { DeliveryService } from '@contracts/accounts'
 import { db } from '../../config/database'
 import { boxAround, metersBetween, type Point } from '../location/geo'
 import { overCashLimit } from '../payments/captain-wallet'
+import { busyDrivers } from './busy'
 
 /** An older position no longer says where a driver is. The Driver app sends one at least every 30 seconds. */
 export const FRESH_MS = 90_000
@@ -14,7 +15,7 @@ type Search = {
   radiusKm: number
 }
 
-/** The accounts of approved, online drivers near a place who take this job, whatever they drive. For delivery requests. */
+/** The accounts of approved, online drivers near a place who take this job and have no other, whatever they drive. For delivery requests. */
 export async function onlineDriversNear(around: Point, radiusKm: number, job: DeliveryService, maxAgeMs = FRESH_MS) {
   const rows = await db.driver.findMany({
     where: {
@@ -31,11 +32,11 @@ export async function onlineDriversNear(around: Point, radiusKm: number, job: De
   const ids = rows
     .filter(({ latitude, longitude }) => metersBetween(around, { latitude: latitude!, longitude: longitude! }) <= radiusKm * 1000)
     .map(({ accountId }) => accountId)
-  const over = new Set(await overCashLimit(ids))
-  return ids.filter((id) => !over.has(id))
+  const [over, busy] = await Promise.all([overCashLimit(ids), busyDrivers(ids)])
+  return ids.filter((id) => !over.includes(id) && !busy.has(id))
 }
 
-/** Approved drivers who are online near a place, nearest first. The module checks who is busy. */
+/** Approved drivers who are online near a place and have no job, nearest first. */
 export async function nearbyDrivers({ service, vehicleTypes, around, radiusKm }: Search) {
   const rows = await db.driver.findMany({
     where: {
@@ -50,9 +51,10 @@ export async function nearbyDrivers({ service, vehicleTypes, around, radiusKm }:
     select: { accountId: true, vehicleType: true, latitude: true, longitude: true },
     take: 500,
   })
-  const over = new Set(await overCashLimit(rows.map(({ accountId }) => accountId)))
+  const ids = rows.map(({ accountId }) => accountId)
+  const [over, busy] = await Promise.all([overCashLimit(ids), busyDrivers(ids)])
   return rows
-    .filter(({ accountId }) => !over.has(accountId))
+    .filter(({ accountId }) => !over.includes(accountId) && !busy.has(accountId))
     .map(({ accountId, vehicleType, latitude, longitude }) => {
       const place = { latitude: latitude!, longitude: longitude! }
       return { accountId, vehicleType, ...place, meters: Math.round(metersBetween(around, place)) }

@@ -1,7 +1,6 @@
 import { db } from '@/config/database'
 import { onlineDriversNear } from '@/core/dispatch/nearby'
 import { pushClosed, pushRequest } from '@/core/notifications/push'
-import { finalStates } from './food.flow'
 
 /** Pushes for Food orders: to the restaurant for a new one, to delivery partners once it is accepted. */
 
@@ -38,16 +37,9 @@ export const tellRestaurant = (orderId: string) =>
 /** The new order was answered or cancelled: it stops ringing on the restaurant's phones. */
 export const closeRestaurant = (orderId: string) => pushClosed(orderId, () => owner(orderId))
 
-/** Online delivery partners near the restaurant who have no Food order in hand. */
-async function partnersFor(row: Awaited<ReturnType<typeof load>>, radiusKm: number, maxAgeMs: number) {
-  const near = await onlineDriversNear(row.restaurant, radiusKm, 'food', maxAgeMs)
-  const busy = await db.foodOrder.findMany({
-    where: { driverId: { in: near }, order: { status: { notIn: finalStates } } },
-    select: { driverId: true },
-  })
-  const taken = new Set(busy.map(({ driverId }) => driverId))
-  return near.filter((id) => !taken.has(id))
-}
+/** Online delivery partners near the restaurant who have no job in hand. */
+const partnersFor = (row: Awaited<ReturnType<typeof load>>, radiusKm: number, maxAgeMs: number) =>
+  onlineDriversNear(row.restaurant, radiusKm, 'food', maxAgeMs)
 
 type Reach = { radiusKm: number; maxAgeMs: number; skip?: (accountId: string) => boolean }
 

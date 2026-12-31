@@ -52,6 +52,7 @@ Release 2, with type check, lint, unit tests and builds passing. The main screen
 
 ## Log
 
+- 2026-12-31, aman kuril: a captain with a job of any other module gets no request here and cannot accept one; core checks it ([core](../core.md)). No migration. Needs a deploy.
 - 2026-12-30, for shubhamjamliya: the money side of the admin panel: reports, payments and refunds, salon settlements, withdrawal requests, coupons, product deliveries and reviews. Withdraw page in the Vendor app and coupons in the Customer app. Migration `20270113090000_beauty_admin_money`, applied to `infinity_dev`. Run `npx prisma generate`.
 - 2026-12-30, for shubhamjamliya: more space over the header in the Customer and Vendor apps (`headerTop`).
 - 2026-12-29, shubhamjamliya: a product delivery now books the captain's pay and cash into the captain wallet.

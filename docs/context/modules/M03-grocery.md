@@ -35,6 +35,7 @@ Owner: Dev 3 · Folder: `grocery` · [Spec](../../modules/M03-grocery.md)
 
 ## Log
 
+- 2026-12-31, aman kuril: a captain with a job of any other module gets no request here and cannot accept one; core checks it ([core](../core.md)). No migration. Needs a deploy.
 - 2026-12-29, shubhamjamliya: the admin heading "Finance Management" is now **Finance & Settlements**; Expense Report is now in Reports & Analytics.
 - 2026-12-29, shubhamjamliya: The Grocery admin menu has the heading **Finance Management**: Seller Commissions, Platform Rates & Fees, User Side Delivery Fee, Seller Settlements (new), Withdrawal Requests and Withdrawal Methods. A payout recorded on Seller Settlements is a `grocery_withdrawals` row already paid, with the admin as `requestedBy` and `paidBy`; it is refused while the seller has a request open and can be taken back. New routes `/settlements` and `/seller-payments/:id/reverse`, contract in `shared/contracts/grocery/withdrawals.ts`, no database change.
 - 2026-12-29, shubhamjamliya: In the Grocery admin menu the order pages are behind one **Orders** button, like Food's. The other headings stay listed open.

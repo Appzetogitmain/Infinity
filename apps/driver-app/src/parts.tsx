@@ -125,8 +125,18 @@ export function useNow() {
   return now
 }
 
+/** False for a moment after `place` changes: a tap already on its way must not answer the card that moved under it. */
+export function useSettled(place: string) {
+  const [settled, setSettled] = useState<string>()
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(place), 700)
+    return () => clearTimeout(timer)
+  }, [place])
+  return settled === place
+}
+
 /** Makes room for the keyboard. Measured on the screen, as a page can stand below the top bar. */
-function KeyboardRoom({ children }: { children: ReactNode }) {
+export function KeyboardRoom({ children }: { children: ReactNode }) {
   const box = useRef<ComponentRef<typeof View>>(null)
   const [top, setTop] = useState(0)
   return (
@@ -261,20 +271,6 @@ export function Stop({ label, place, hasNext = false, isDrop = false }: { label:
   )
 }
 
-/** Which part of a trip or delivery runs now. */
-export function Progress({ parts, done }: { parts: string[]; done: number }) {
-  return (
-    <View accessibilityLabel={`Part ${done} of ${parts.length}: ${parts[done - 1]}`} accessible style={styles.progress}>
-      {parts.map((part, i) => (
-        <View key={part} style={styles.fill}>
-          <View style={[styles.part, i < done && styles.partDone]} />
-          <Label style={[styles.partText, i === done - 1 && styles.partNow]}>{part}</Label>
-        </View>
-      ))}
-    </View>
-  )
-}
-
 /** Room for a few sentences. */
 export function TextBox({ label, ...props }: Omit<TextInputProps, 'style' | 'multiline'> & { label: string }) {
   return (
@@ -292,18 +288,17 @@ export function TextBox({ label, ...props }: Omit<TextInputProps, 'style' | 'mul
   )
 }
 
-/** A question from the bottom of the screen. With `isFold`, closing only makes it small. */
-export function Sheet({ title, isFold = false, onClose, children }: { title: string; isFold?: boolean; onClose: () => void; children: ReactNode }) {
-  const close = isFold ? 'Make small' : 'Close'
+/** A question from the bottom of the screen. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets()
   return (
     <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent transparent visible>
-      <Pressable accessibilityLabel={close} accessibilityRole="button" onPress={onClose} style={styles.shade} />
+      <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={styles.shade} />
       <View style={[styles.sheet, { paddingBottom: bottom + 20 }]}>
         <View style={styles.sheetTop}>
           <Label accessibilityRole="header" style={styles.sheetTitle}>{title}</Label>
-          <Pressable accessibilityLabel={close} accessibilityRole="button" hitSlop={12} onPress={onClose}>
-            <Icon size={22} source={isFold ? icons.back : icons.x} tint={color.textMuted} />
+          <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={onClose}>
+            <Icon size={22} source={icons.x} tint={color.textMuted} />
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.sheetScroll}>
@@ -425,11 +420,6 @@ export const styles = StyleSheet.create({
   dropDot: { borderColor: color.error, borderRadius: 3 },
   join: { backgroundColor: color.line, flex: 1, marginTop: 4, width: 2 },
   apart: { paddingBottom: 14 },
-  progress: { flexDirection: 'row', gap: 7 },
-  part: { backgroundColor: color.line, borderRadius: 3, height: 6 },
-  partDone: { backgroundColor: color.yellow },
-  partText: { color: color.textMuted, fontSize: 12, marginTop: 6 },
-  partNow: { color: color.text, fontWeight: '600' },
 
   state: { gap: 14, paddingHorizontal: 24, paddingVertical: 44 },
   shade: { backgroundColor: '#14130F80', flex: 1 },

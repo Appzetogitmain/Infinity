@@ -7,6 +7,7 @@ import { Icon, Label, color } from './ui'
 
 const tabs = [
   { icon: require('./images/home-fill.png') as number, id: 'home', label: 'Feed' },
+  { icon: require('./modules/mobility/images/clock.png') as number, id: 'requests', label: 'Requests' },
   { icon: require('./images/car.png') as number, id: 'trips', label: 'Trips' },
   { icon: require('./images/chart.png') as number, id: 'earnings', label: 'Earning' },
   { icon: require('./images/person.png') as number, id: 'profile', label: 'Profile' },
@@ -16,13 +17,14 @@ export type Tab = (typeof tabs)[number]['id']
 /** In Delivery the second tab lists orders instead of trips. */
 const orders = { icon: require('./images/clipboard.png') as number, label: 'Orders' }
 
-export function TabBar({ tab, mode, onChange }: { tab: Tab; mode: Mode; onChange: (tab: Tab) => void }) {
+export function TabBar({ tab, mode, waiting, onChange }: { tab: Tab; mode: Mode; /** Requests to answer. */ waiting: number; onChange: (tab: Tab) => void }) {
   const { bottom } = useSafeAreaInsets()
   return (
     <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: bottom + 4 }]}>
       {tabs.map((item) => {
         const { icon, label } = item.id === 'trips' && mode === 'delivery' ? orders : item
-        return <Item active={item.id === tab} icon={icon} key={item.id} label={label} onPress={() => onChange(item.id)} />
+        const count = item.id === 'requests' ? waiting : 0
+        return <Item active={item.id === tab} count={count} icon={icon} key={item.id} label={label} onPress={() => onChange(item.id)} />
       })}
     </View>
   )
@@ -30,11 +32,14 @@ export function TabBar({ tab, mode, onChange }: { tab: Tab; mode: Mode; onChange
 
 function Item({
   active,
+  count,
   icon,
   label,
   onPress,
 }: {
   active: boolean
+  /** Shown in a badge when it is not 0. */
+  count: number
   icon: number
   label: string
   onPress: () => void
@@ -46,14 +51,21 @@ function Item({
   const tint = active ? color.amber : color.text
   return (
     <Pressable
-      accessibilityLabel={label}
+      accessibilityLabel={count ? `${label}, ${count} waiting` : label}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={styles.tab}
     >
       <Animated.View style={[styles.pill, { opacity: on, transform: [{ scaleX: on }] }]} />
-      <Icon size={25} source={icon} tint={tint} />
+      <View>
+        <Icon size={25} source={icon} tint={tint} />
+        {count > 0 && (
+          <View style={styles.badge}>
+            <Label style={styles.badgeText}>{count > 9 ? '9+' : count}</Label>
+          </View>
+        )}
+      </View>
       <Label style={[styles.label, { color: tint }, active && styles.labelActive]}>{label}</Label>
     </Pressable>
   )
@@ -74,6 +86,8 @@ const styles = StyleSheet.create({
   tab: { alignItems: 'center', flex: 1, gap: 3, justifyContent: 'center', minHeight: 56 },
   // Cream behind the whole chosen tab.
   pill: { backgroundColor: `${color.yellow}2E`, borderRadius: 18, bottom: 0, left: 6, position: 'absolute', right: 6, top: 0 },
+  badge: { alignItems: 'center', backgroundColor: color.error, borderRadius: 10, height: 20, justifyContent: 'center', minWidth: 20, paddingHorizontal: 5, position: 'absolute', right: -12, top: -6 },
+  badgeText: { color: color.white, fontSize: 12, fontWeight: '700' },
   label: { fontSize: 12, fontWeight: '500' },
   labelActive: { fontWeight: '700' },
 })

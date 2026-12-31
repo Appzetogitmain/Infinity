@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { EyeOff, IndianRupee, Pencil, Repeat, ShieldCheck, Star, XCircle } from 'lucide-react'
 import { z } from 'zod'
 import { couponSchema, saveCouponSchema, type CouponDto } from '@shared/contracts/laundry/partner'
 import { adminReviewSchema, adminSubscriptionSchema, type AdminSubscription } from '@shared/contracts/laundry/admin'
+import { ExportMenu } from '../../../admin/board/lists'
 import { inForm, rupees, toBps, toPaise, words } from '../../../admin/kit'
-import { ActionError, AddButton, box, Cell, Field, Pill, SearchBox, smallButton, Switch, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
+import { ActionError, AddButton, box, Cell, Field, IconButton, Pill, SearchBox, smallButton, StatCards, Switch, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { api, dayOf, showDay, when } from './api'
@@ -21,8 +23,8 @@ export function CouponsPage() {
       <Toolbar note="Infinity pays for these coupons, so shops earn the full price. Shops make their own in the Vendor app. The newest six are shown on the first page of Laundry."><AddButton label="Add a coupon" onClick={() => setEditing('new')} /></Toolbar>
       <LoadState {...state}>
         {(coupons) => (
-          <TableCard columns={['Code', 'Gives', 'From an order of', 'Days', 'Used', 'Status', 'Action']} isEmpty={!coupons.length} empty="No coupons yet">
-            {coupons.map((one) => <tr key={one.id}><Cell className="font-semibold text-slate-900">{one.code}</Cell><Cell>{one.percentBps ? `${inForm(one.percentBps)}%${one.amountPaise ? `, up to ${rupees(one.amountPaise)}` : ''}` : rupees(one.amountPaise)}</Cell><Cell>{one.minimumPaise ? rupees(one.minimumPaise) : 'Any'}</Cell><Cell>{showDay(one.fromDay)} to {showDay(one.toDay)}</Cell><Cell>{one.used} of {one.maxUses}</Cell><Cell><Pill tone={one.isActive && one.toDay >= today ? 'green' : 'grey'}>{!one.isActive ? 'Off' : one.toDay < today ? 'Over' : one.fromDay > today ? 'Later' : 'Runs'}</Pill></Cell><Cell><button type="button" className={smallButton} onClick={() => setEditing(one)}>Change</button></Cell></tr>)}
+          <TableCard columns={['SI', 'Code', 'Gives', 'From an order of', 'Days', 'Used', 'Status', 'Action']} isEmpty={!coupons.length} empty="No Data Found" emptyNote="No coupons yet">
+            {coupons.map((one, i) => <tr key={one.id} className="hover:bg-slate-50/80"><Cell>{i + 1}</Cell><Cell className="font-semibold text-slate-900">{one.code}</Cell><Cell>{one.percentBps ? `${inForm(one.percentBps)}%${one.amountPaise ? `, up to ${rupees(one.amountPaise)}` : ''}` : rupees(one.amountPaise)}</Cell><Cell>{one.minimumPaise ? rupees(one.minimumPaise) : 'Any'}</Cell><Cell>{showDay(one.fromDay)} to {showDay(one.toDay)}</Cell><Cell>{one.used} of {one.maxUses}</Cell><Cell><Pill tone={one.isActive && one.toDay >= today ? 'green' : 'grey'}>{!one.isActive ? 'Off' : one.toDay < today ? 'Over' : one.fromDay > today ? 'Later' : 'Runs'}</Pill></Cell><Cell><IconButton icon={Pencil} label={`Change ${one.code}`} onClick={() => setEditing(one)} /></Cell></tr>)}
           </TableCard>
         )}
       </LoadState>
@@ -63,14 +65,15 @@ export function SubscribersPage() {
   const [ending, setEnding] = useState<AdminSubscription>()
   const query = search.trim().toLowerCase()
   const rows = (state.data ?? []).filter((one) => `${one.customer.name} ${one.customer.phone} ${one.shopName} ${one.name}`.toLowerCase().includes(query))
-  const { shown, pager } = usePager(rows)
+  const { shown, start, pager } = usePager(rows)
   return (
     <div className="space-y-6">
-      <Toolbar note="Shops make their own plans in the Vendor app. Cancelling one gives back the share of the pickups that are left."><SearchBox label="Customer, shop or plan" value={search} onChange={setSearch} /></Toolbar>
+      <StatCards stats={[{ label: 'Plans sold', value: state.data?.length, icon: Repeat }, { label: 'Active', value: state.data?.filter(({ status }) => status === 'active').length, icon: ShieldCheck, tone: 'green' }, { label: 'Cancelled', value: state.data?.filter(({ status }) => status === 'cancelled').length, icon: XCircle, tone: 'red' }, { label: 'Price of all', value: state.data && rupees(state.data.reduce((sum, one) => sum + one.totalPaise, 0)), icon: IndianRupee, tone: 'violet' }]} />
+      <Toolbar note="Shops make their own plans in the Vendor app. Cancelling one gives back the share of the pickups that are left."><SearchBox label="Customer, shop or plan" value={search} onChange={setSearch} /><ExportMenu title="Laundry Subscribers" columns={['Customer', 'Phone', 'Shop', 'Plan', 'First day', 'Last day', 'Price', 'Status']} disabled={!rows.length} load={() => rows.map((one) => [one.customer.name, one.customer.phone, one.shopName, one.name, one.startDay, one.endDay, one.totalPaise / 100, words(one.status)])} /></Toolbar>
       <LoadState {...state}>
         {() => (
-          <TableCard columns={['Customer', 'Shop', 'Plan', 'Days', 'Price', 'Status', 'Action']} isEmpty={!rows.length} empty="No plans were bought yet" footer={pager}>
-            {shown.map((one) => <tr key={one.id}><Cell className="font-semibold text-slate-900">{one.customer.name}<br /><span className="text-xs font-normal text-slate-500">{one.customer.phone}</span></Cell><Cell>{one.shopName}</Cell><Cell>{one.name}</Cell><Cell>{showDay(one.startDay)} to {showDay(one.endDay)}</Cell><Cell>{rupees(one.totalPaise)}</Cell><Cell><Pill tone={one.status === 'active' ? 'green' : 'grey'}>{words(one.status)}</Pill></Cell><Cell>{one.status === 'active' && <button type="button" className={smallButton} onClick={() => setEnding(one)}>Cancel</button>}</Cell></tr>)}
+          <TableCard columns={['SI', 'Customer', 'Shop', 'Plan', 'Days', 'Price', 'Status', 'Action']} isEmpty={!rows.length} empty="No Data Found" emptyNote="No plans were bought yet" footer={pager}>
+            {shown.map((one, i) => <tr key={one.id} className="hover:bg-slate-50/80"><Cell>{start + i + 1}</Cell><Cell className="font-semibold text-slate-900">{one.customer.name}<br /><span className="text-xs font-normal text-slate-500">{one.customer.phone}</span></Cell><Cell>{one.shopName}</Cell><Cell>{one.name}</Cell><Cell>{showDay(one.startDay)} to {showDay(one.endDay)}</Cell><Cell>{rupees(one.totalPaise)}</Cell><Cell><Pill tone={one.status === 'active' ? 'green' : 'grey'}>{words(one.status)}</Pill></Cell><Cell>{one.status === 'active' && <button type="button" className={smallButton} onClick={() => setEnding(one)}>Cancel</button>}</Cell></tr>)}
           </TableCard>
         )}
       </LoadState>
@@ -99,16 +102,18 @@ export function ReviewsPage() {
   const { run, busy, error } = useAction()
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
+  const seen = (state.data ?? []).filter(({ isHidden }) => !isHidden)
   const rows = (state.data ?? []).filter((one) => `${one.shopName} ${one.name} ${one.text}`.toLowerCase().includes(query))
-  const { shown, pager } = usePager(rows)
+  const { shown, start, pager } = usePager(rows)
   return (
     <div className="space-y-6">
+      <StatCards stats={[{ label: 'Reviews', value: state.data?.length, icon: Star }, { label: 'Average', value: seen.length ? (seen.reduce((sum, one) => sum + one.stars, 0) / seen.length).toFixed(1) : 'None yet', note: 'Without hidden ones', icon: Star, tone: 'amber' }, { label: '1 or 2 stars', value: seen.filter(({ stars }) => stars < 3).length, icon: XCircle, tone: 'red' }, { label: 'Hidden', value: state.data && state.data.length - seen.length, icon: EyeOff, tone: 'grey' }]} />
       <Toolbar note="Hide only what is offensive or shows private details, never a bad opinion. A hidden review does not count in the stars."><SearchBox label="Shop, customer or words" value={search} onChange={setSearch} /></Toolbar>
       <ActionError error={error} />
       <LoadState {...state}>
         {() => (
-          <TableCard columns={['Shop', 'Customer', 'Stars', 'Review', 'Date', 'Shown']} isEmpty={!rows.length} empty="No reviews yet" footer={pager}>
-            {shown.map((one) => <tr key={one.id}><Cell className="font-semibold text-slate-900">{one.shopName}</Cell><Cell>{one.name}</Cell><Cell>{one.stars} of 5</Cell><Cell className="max-w-md">{one.text || '-'}{one.reply && <><br /><span className="text-xs text-slate-500">Shop: {one.reply}</span></>}</Cell><Cell className="whitespace-nowrap">{when(one.createdAt)}</Cell><Cell><Switch on={!one.isHidden} disabled={busy} label={`Show the review of ${one.name}`} onChange={(isShown) => void run(async () => state.setData(await api(`/reviews/${one.id}/hide`, reviewsSchema, { method: 'POST', body: { isHidden: !isShown } })))} /></Cell></tr>)}
+          <TableCard columns={['SI', 'Shop', 'Customer', 'Stars', 'Review', 'Date', 'Shown']} isEmpty={!rows.length} empty="No Data Found" emptyNote="No reviews yet" footer={pager}>
+            {shown.map((one, i) => <tr key={one.id} className="hover:bg-slate-50/80"><Cell>{start + i + 1}</Cell><Cell className="font-semibold text-slate-900">{one.shopName}</Cell><Cell>{one.name}</Cell><Cell className="whitespace-nowrap"><Star className="mr-1 inline size-4 fill-amber-400 text-amber-400" />{one.stars}</Cell><Cell className="max-w-md">{one.text || '-'}{one.reply && <><br /><span className="text-xs text-slate-500">Shop: {one.reply}</span></>}</Cell><Cell className="whitespace-nowrap">{when(one.createdAt)}</Cell><Cell><Switch on={!one.isHidden} disabled={busy} label={`Show the review of ${one.name}`} onChange={(isShown) => void run(async () => state.setData(await api(`/reviews/${one.id}/hide`, reviewsSchema, { method: 'POST', body: { isHidden: !isShown } })))} /></Cell></tr>)}
           </TableCard>
         )}
       </LoadState>

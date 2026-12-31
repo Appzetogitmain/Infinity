@@ -1,8 +1,11 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { ApiRequestError } from '@shared/contracts/http'
 import type { LaundryState, OrderCard } from '@shared/contracts/laundry'
+import { adminShopSchema } from '@shared/contracts/laundry/admin'
+import type { PaymentState } from '@shared/contracts/laundry/board'
 import type { Tone } from '../../../admin/look'
 import { adminSession } from '../../../shell/session'
+import { useLoad } from '../../../shell/useLoad'
 
 /** The pages show one line for an error, so the messages of the fields become that line, without the names the server gives them. */
 export const api = <T extends z.ZodType>(path: string, schema: T, options?: Parameters<typeof adminSession.moduleRequest>[3]) =>
@@ -28,3 +31,14 @@ export const toneOf = ({ status, isLate }: Pick<OrderCard, 'status' | 'isLate'>)
 export const addressText = (address: { line: string; landmark: string; city: string; pincode: string } | null) => (address ? [address.line, address.landmark, address.city, address.pincode].filter(Boolean).join(', ') : '')
 /** Every handover has one id, so sending it again after a lost answer saves it once. */
 export const newId = () => crypto.randomUUID()
+/** A page of the Laundry admin, such as "orders/all". */
+export const home = (page: string) => `/admin/modules/laundry/${page}`
+
+const shopsSchema = z.array(adminShopSchema)
+export const fetchShops = () => api('/shops', shopsSchema)
+/** The cities that have a shop. */
+export const useCities = () => [...new Set((useLoad(fetchShops).data ?? []).map((shop) => shop.city))].sort()
+
+export const paymentNames: Record<PaymentState, string> = { due: 'Pending', not_needed: 'Not needed', paid: 'Paid', refunded: 'Refunded' }
+export const paymentTones: Record<PaymentState, Tone> = { due: 'amber', not_needed: 'grey', paid: 'green', refunded: 'blue' }
+export const payNames = { cash: 'Cash', online: 'Online' } as const

@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
+import { Banknote, Bike, Clock, IndianRupee, Truck, Wallet } from 'lucide-react'
 import { z } from 'zod'
 import { shopMoneySchema, type ShopMoney } from '@shared/contracts/laundry/admin'
 import { earningsSchema } from '@shared/contracts/laundry/partner'
-import { downloadCsv } from '../../../admin/exports'
+import { ExportMenu } from '../../../admin/board/lists'
 import { inForm, rupees, toPaise } from '../../../admin/kit'
-import { ActionError, box, button, Cell, control, ExportButton, Field, SearchBox, smallButton, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
+import { ActionError, box, button, Cell, control, Field, SearchBox, smallButton, StatCards, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { api, dayOf, when } from './api'
@@ -21,19 +22,22 @@ export function PayoutsPage() {
 function List({ money, onChanged }: { money: ShopMoney[]; onChanged: () => Promise<void> }) {
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState<ShopMoney>()
+  const sum = (value: (row: ShopMoney) => number) => rupees(money.reduce((total, row) => total + value(row), 0))
   const query = search.trim().toLowerCase()
   const rows = money.filter(({ shop }) => `${shop.name} ${shop.ownerName} ${shop.phone} ${shop.city}`.toLowerCase().includes(query))
-  const { shown, pager } = usePager(rows)
+  const { shown, start, pager } = usePager(rows)
   return (
     <>
       <div className="space-y-6">
+        <StatCards stats={[{ label: 'Earned', value: sum((one) => one.earnedPaise), note: 'After commission', icon: IndianRupee, tone: 'green' }, { label: 'Paid', value: sum((one) => one.paidPaise), icon: Banknote }, { label: 'Due now', value: sum((one) => Math.max(0, one.duePaise)), icon: Wallet, tone: 'amber' }, { label: 'Later', value: sum((one) => one.laterPaise), note: 'The time for complaints still runs', icon: Clock, tone: 'violet' }]} />
         <Toolbar note="Due is after commission, without what the shop took itself. Money of a delivery waits until the time for complaints is over. Below zero, the shop owes Infinity.">
           <SearchBox label="Shop, owner, phone or city" value={search} onChange={setSearch} />
-          <ExportButton disabled={!rows.length} onClick={() => downloadCsv('laundry-payouts', ['Shop', 'Owner', 'Phone', 'City', 'Earned', 'Commission', 'Paid', 'Due', 'Later'], rows.map((row) => [row.shop.name, row.shop.ownerName, row.shop.phone, row.shop.city, ...[row.earnedPaise, row.commissionPaise, row.paidPaise, row.duePaise, row.laterPaise].map((paise) => paise / 100)]))} />
+          <ExportMenu title="Shop Settlements" columns={['Shop', 'Owner', 'Phone', 'City', 'Earned', 'Commission', 'Paid', 'Due', 'Later']} disabled={!rows.length} load={() => rows.map((row) => [row.shop.name, row.shop.ownerName, row.shop.phone, row.shop.city, ...[row.earnedPaise, row.commissionPaise, row.paidPaise, row.duePaise, row.laterPaise].map((paise) => paise / 100)])} />
         </Toolbar>
-        <TableCard columns={['Shop', 'Owner', 'Earned', 'Commission', 'Paid', 'Due now', 'Later', 'Action']} isEmpty={!rows.length} empty="No shops yet" footer={pager}>
-          {shown.map((row) => (
-            <tr key={row.shop.id}>
+        <TableCard columns={['SI', 'Shop', 'Owner', 'Earned', 'Commission', 'Paid', 'Due now', 'Later', 'Action']} isEmpty={!rows.length} empty="No Data Found" emptyNote="No shops here" footer={pager}>
+          {shown.map((row, i) => (
+            <tr key={row.shop.id} className="hover:bg-slate-50/80">
+              <Cell>{start + i + 1}</Cell>
               <Cell className="font-semibold text-slate-900">{row.shop.name}<br /><span className="text-xs font-normal text-slate-500">{row.shop.city}</span></Cell><Cell>{row.shop.ownerName}<br /><span className="text-xs text-slate-500">{row.shop.phone}</span></Cell>
               <Cell>{rupees(row.earnedPaise)}</Cell><Cell>{rupees(row.commissionPaise)}</Cell><Cell>{rupees(row.paidPaise)}</Cell><Cell className={`font-semibold ${row.duePaise < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{rupees(row.duePaise)}</Cell><Cell>{rupees(row.laterPaise)}</Cell>
               <Cell><button type="button" className={smallButton} onClick={() => setOpen(row)}>{row.duePaise > 0 ? 'Pay' : 'View'}</button></Cell>
@@ -88,7 +92,7 @@ function PayWindow({ money, onClose, onChanged }: { money: ShopMoney; onClose: (
 
 const captainSchema = z.object({ cashPaise: z.number(), id: z.string(), journeys: z.number(), name: z.string(), payPaise: z.number(), phone: z.string() })
 const DAY = 86_400_000
-/** What captains earned with laundry, and the cash that they still have to hand in for it. */
+/** What each captain did for laundry. The money itself is in Global > Captain Wallet, with that of every other job. */
 export function CaptainsPage() {
   const [now] = useState(() => Date.now())
   const [from, setFrom] = useState(dayOf(now - 6 * DAY))
@@ -97,16 +101,20 @@ export function CaptainsPage() {
   const state = useLoad(useCallback(() => api(path, z.array(captainSchema)), [path]))
   return (
     <div className="space-y-6">
-      <Toolbar note="Finished journeys of these days. A captain keeps the pay out of the cash and hands in the rest. Laundry is not part of the balance on the captain pages.">
+      <Toolbar note="Finished laundry journeys of these days. Pay and cash are in the wallet of the captain: see Captain Wallet > All Wallets.">
         <input type="date" aria-label="First day" max={to} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={control} /><input type="date" aria-label="Last day" min={from} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className={control} />
-        {state.data && <ExportButton disabled={!state.data.length} onClick={() => downloadCsv(`laundry-captains-${from}-${to}`, ['Captain', 'Phone', 'Journeys', 'Pay', 'Cash taken', 'To hand in'], state.data!.map((one) => [one.name, one.phone, one.journeys, one.payPaise / 100, one.cashPaise / 100, (one.cashPaise - one.payPaise) / 100]))} />}
+        {state.data && <ExportMenu title="Laundry Captains" columns={['Captain', 'Phone', 'Journeys', 'Pay', 'Cash taken']} disabled={!state.data.length} load={() => state.data!.map((one) => [one.name, one.phone, one.journeys, one.payPaise / 100, one.cashPaise / 100])} />}
       </Toolbar>
       <LoadState {...state}>
-        {(captains) => (
-          <TableCard columns={['Captain', 'Journeys', 'Pay', 'Cash taken', 'Result']} isEmpty={!captains.length} empty="No journeys in these days">
-            {captains.map((one) => <tr key={one.id}><Cell className="font-semibold text-slate-900">{one.name}<br /><span className="text-xs font-normal text-slate-500">{one.phone}</span></Cell><Cell>{one.journeys}</Cell><Cell>{rupees(one.payPaise)}</Cell><Cell>{rupees(one.cashPaise)}</Cell><Cell className="font-semibold">{one.cashPaise > one.payPaise ? `Hands in ${rupees(one.cashPaise - one.payPaise)}` : `Gets ${rupees(one.payPaise - one.cashPaise)}`}</Cell></tr>)}
+        {(captains) => {
+          const sum = (key: 'journeys' | 'payPaise' | 'cashPaise') => captains.reduce((total, one) => total + one[key], 0)
+          return <div className="space-y-6">
+          <StatCards stats={[{ label: 'Captains', value: captains.length, icon: Bike }, { label: 'Journeys', value: sum('journeys'), icon: Truck, tone: 'violet' }, { label: 'Pay', value: rupees(sum('payPaise')), icon: Wallet, tone: 'green' }, { label: 'Cash taken', value: rupees(sum('cashPaise')), icon: Banknote, tone: 'amber' }]} />
+          <TableCard columns={['SI', 'Captain', 'Journeys', 'Pay', 'Cash taken']} isEmpty={!captains.length} empty="No Data Found" emptyNote="No journeys in these days">
+            {captains.map((one, i) => <tr key={one.id} className="hover:bg-slate-50/80"><Cell>{i + 1}</Cell><Cell className="font-semibold text-slate-900">{one.name}<br /><span className="text-xs font-normal text-slate-500">{one.phone}</span></Cell><Cell>{one.journeys}</Cell><Cell>{rupees(one.payPaise)}</Cell><Cell>{rupees(one.cashPaise)}</Cell></tr>)}
           </TableCard>
-        )}
+          </div>
+        }}
       </LoadState>
     </div>
   )

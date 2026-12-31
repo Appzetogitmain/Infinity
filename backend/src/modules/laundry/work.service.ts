@@ -15,7 +15,7 @@ import { ApiError } from '@/utils/ApiError'
 import { isBusy, staffWho, type Access } from './access'
 import { openForShop } from './claims.open'
 import { worth } from './coupons.service'
-import { addBags, handOver, labels, openTask, wasDone } from './custody'
+import { bookJourney, addBags, handOver, labels, openTask, wasDone } from './custody'
 import { calls, closeTasksAndTell } from './dispatch.service'
 import { laundryFlow } from './laundry.flow'
 import { applyQuote, returnUnprocessed } from './orders.service'
@@ -187,7 +187,10 @@ export async function takeIn(access: Access, taskId: string, { bagCodes, note, o
     await handOver(tx, { orderId: id, taskId, from: 'rider', fromId: holderId, to: 'shop', toId: access.accountId, bagCodes: scanned, proof: 'scan', note, operation })
     // A bag that did not arrive stays with its last holder, and our team is told.
     if (missing.length) await tx.laundryBag.updateMany({ where: { orderId: id, code: { in: missing } }, data: { isMissing: true } })
-    else await tx.laundryTask.update({ where: { id: taskId }, data: { status: task.leg === 'pickup' ? 'done' : 'failed', doneAt: new Date() } })
+    else {
+      await tx.laundryTask.update({ where: { id: taskId }, data: { status: task.leg === 'pickup' ? 'done' : 'failed', doneAt: new Date() } })
+      await bookJourney(tx, taskId)
+    }
   }
   if (missing.length) {
     await db.$transaction(save)

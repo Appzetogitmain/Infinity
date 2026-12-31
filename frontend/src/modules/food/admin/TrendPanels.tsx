@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react'
 import { foodTrendsSchema, type DashboardPeriod, type FoodTops, type FoodTrends } from '@shared/contracts/food/order-desk'
 import { useLoad } from '../../../shell/useLoad'
-import { Donut, ink, SmoothArea } from './boardCharts'
-import { PillSelect, Tile } from './boardParts'
+import { Donut, ink, SmoothArea } from '../../../admin/board/charts'
+import { PillSelect, Tile } from '../../../admin/board/tiles'
 import { dayName, shortRupees, total } from './boardPanels'
 import { periodNames } from './dashboardData'
-import { BarList, Nothing } from './dashboardParts'
-import { ColumnChart, monthName } from './OrderCharts'
+import { BarList, Nothing } from '../../../admin/board/bars'
+import { ColumnChart, monthName } from '../../../admin/board/columns'
 import { api, rupees } from './parts'
 
 /** How things move over time, and how the restaurants answer. */

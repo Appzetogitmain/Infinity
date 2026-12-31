@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-/* The charts of the Food dashboard, drawn by hand: no chart package is installed. */
+/* Column charts for every module, drawn by hand: no chart package is installed. */
 
 const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const monthName = (month: number) => names[month - 1] ?? ''

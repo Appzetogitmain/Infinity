@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ArrowRight, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-/** The boxes of the dark dashboard. */
+/** The boxes of a dashboard with a white and a dark look. Every module may use them. */
 
 export function Tile({ title, note, action, className = '', children }: {
   title: string

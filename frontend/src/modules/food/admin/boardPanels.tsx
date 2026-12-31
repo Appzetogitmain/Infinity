@@ -6,23 +6,19 @@ import { orderDeskSchema, type DashboardPeriod, type FoodDashboard, type FoodTop
 import { Thumb, tones, type Tone } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
-import { Donut, ink, TrackBars } from './boardCharts'
-import { Mini, More, pill, PillSelect, Tile } from './boardParts'
+import { Donut, ink, TrackBars } from '../../../admin/board/charts'
+import { Mini, More, pill, PillSelect, Tile } from '../../../admin/board/tiles'
 import { cancelled, count, daysOf, home, inKitchen, onTheWay, periodNames, soFar } from './dashboardData'
-import { BarList, Nothing } from './dashboardParts'
-import { monthName } from './OrderCharts'
+import { BarList, Nothing } from '../../../admin/board/bars'
+import { monthName } from '../../../admin/board/columns'
 import { api, dateTime, rupees, words } from './parts'
 import { withQuery } from './reportParts'
+import { dayName, shortRupees, total } from '../../../admin/board/words'
 
 /** What stands on the first two rows of the dashboard, and the best of it. */
 
 const whole = (value: number) => value.toLocaleString('en-IN')
-const short = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
-export const shortRupees = (paise: number) => short.format(paise / 100)
-export const total = <T,>(list: T[], value: (one: T) => number) => list.reduce((sum, one) => sum + value(one), 0)
-
-/** "2026-12-24" → "24 Dec" */
-export const dayName = (day: string) => `${Number(day.slice(8))} ${monthName(Number(day.slice(5, 7)))}`
+export { dayName, shortRupees, total }
 const weekday = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short' })
 
 /* ---------- Sales ---------- */

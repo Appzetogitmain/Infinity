@@ -21,12 +21,17 @@ const isMoney = (name: Name) => amounts.some(([one]) => one === name) || ['renew
 const priced: ServiceId[] = [...bookableIds, 'subscription']
 
 const fetchSettings = () => api('/settings', settingsSchema)
-export function SettingsPage() {
+type Part = 'fees' | 'rules' | 'banners'
+function SettingsPage({ part }: { part: Part }) {
   const state = useLoad(fetchSettings)
-  return <LoadState {...state}>{(settings) => <Form settings={settings} onSaved={state.setData} />}</LoadState>
+  return <LoadState {...state}>{(settings) => <Form part={part} settings={settings} onSaved={state.setData} />}</LoadState>
 }
+export const FeeSettingsPage = () => <SettingsPage part="fees" />
+export const OrderRulesPage = () => <SettingsPage part="rules" />
+export const BannersPage = () => <SettingsPage part="banners" />
 
-function Form({ settings, onSaved }: { settings: Settings; onSaved: (settings: Settings) => void }) {
+/** Each page shows one part, and saves the others as they are. */
+function Form({ part, settings, onSaved }: { part: Part; settings: Settings; onSaved: (settings: Settings) => void }) {
   const { banners: first, commission: rates, ...rest } = settings
   const [values, setValues] = useState<Record<Name, string>>(() => Object.fromEntries(Object.entries(rest).map(([name, value]) => [name, isMoney(name as Name) ? inForm(value) : String(value)])) as Record<Name, string>)
   const [commission, setCommission] = useState<Record<string, string>>(() => Object.fromEntries(priced.map((id) => [id, inForm(rates[id] ?? sampleCommission[id])])))
@@ -47,16 +52,16 @@ function Form({ settings, onSaved }: { settings: Settings; onSaved: (settings: S
   const setBanner = (at: number, change: Partial<Settings['banners'][number]>) => { setBanners(banners.map((one, i) => (i === at ? { ...one, ...change } : one))); touch() }
   return (
     <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Until you save this page, the sample fees and commissions of the operating guide are used. Check them before real customers order. A change counts for new orders only.</p>
-      <Panel title="Fees" note="What the captain gets for each journey is set in Global > Captain Commission > Delivery Commission. A pickup and a return are two journeys."><div className="grid gap-5 md:grid-cols-2">{amounts.map(field)}</div></Panel>
-      <Panel title="Commission (%)" note="Of the price of the service, without the fees. One shop can have another rate, on the page of the shop. Nothing is taken from counter sales.">
+      {part !== 'banners' && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Until you save this page, the sample fees and commissions of the operating guide are used. Check them before real customers order. A change counts for new orders only.</p>}
+      {part === 'fees' && <Panel title="Fees" note="What the captain gets for each journey is set in Global > Captain Commission > Delivery Commission. A pickup and a return are two journeys."><div className="grid gap-5 md:grid-cols-2">{amounts.map(field)}</div></Panel>}
+      {part === 'fees' && <Panel title="Commission (%)" note="Of the price of the service, without the fees. One shop can have another rate, on the page of the shop. Nothing is taken from counter sales.">
         <div className="grid gap-5 md:grid-cols-3">
           {priced.map((id) => <Field key={id} label={services[id].name}><input type="number" required min={0} max={100} step={0.01} value={commission[id]} onChange={(e) => { setCommission({ ...commission, [id]: e.target.value }); touch() }} className={box} /></Field>)}
           {field(['renewalBps', 'Next plan of the same customer', 'Instead of the rate of Subscription Laundry.'])}
         </div>
-      </Panel>
-      <Panel title="Times and distances"><div className="grid gap-5 md:grid-cols-2">{times.map(field)}</div></Panel>
-      <Panel title="Banners" note="On the first page of Laundry in the Customer app, at most 8." action={banners.length < 8 && <button type="button" className={plainButton} onClick={() => { setBanners([...banners, { image: '', text: '', title: '' }]); touch() }}>Add a banner</button>}>
+      </Panel>}
+      {part === 'rules' && <Panel title="Times and distances"><div className="grid gap-5 md:grid-cols-2">{times.map(field)}</div></Panel>}
+      {part === 'banners' && <Panel title="Banners" note="On the first page of Laundry in the Customer app, at most 8." action={banners.length < 8 && <button type="button" className={plainButton} onClick={() => { setBanners([...banners, { image: '', text: '', title: '' }]); touch() }}>Add a banner</button>}>
         <div className="grid gap-6 md:grid-cols-2">
           {banners.map((banner, at) => (
             <div key={at} className="space-y-3 rounded-xl border border-slate-200 p-4">
@@ -67,7 +72,7 @@ function Form({ settings, onSaved }: { settings: Settings; onSaved: (settings: S
           ))}
           {!banners.length && <p className="text-sm text-slate-500">No banner yet.</p>}
         </div>
-      </Panel>
+      </Panel>}
       <ActionError error={error} />
       <div className="flex items-center gap-3"><button type="submit" disabled={busy} className={button}>Save</button>{isSaved && <span role="status" className="text-sm text-emerald-700">Saved</span>}</div>
     </form>

@@ -39,6 +39,7 @@ What is left, with who can do it, is in [Remaining things](../REMAINING.md).
 
 ## Log
 
+- 2026-12-31, for shubhamjamliya: an admin can put a wide banner at the top of the first page (App Home Page: `banner`, `bannerHasWords`, `greeting` in the home settings). Without one, or when it does not load, the page shows the headline with the round picture as before. The seven demo doctors in `infinity_dev` now consult by video and audio, for the same fee as at the clinic (`seed-healthcare.ts`). Customers still see no online consultation until the Agora keys are saved. No migration. Not seen in a browser or on a phone.
 - 2026-12-30, for shubhamjamliya: the money side of the admin panel: reports, payments and refunds, clinic settlements, withdrawal requests, coupons and reviews. Withdraw page in the Vendor app and coupons in the Customer app. Migration `20270114090000_healthcare_admin_money`, applied to `infinity_dev`. Run `npx prisma generate`.
 - 2026-12-30, for shubhamjamliya: the demo doctors in `infinity_dev` have banners too (`seed-healthcare.ts`, Unsplash links that fit the specialty). It fills only empty ones.
 - 2026-12-30, for shubhamjamliya: a doctor has a `banner`, a wide photo that the clinic uploads in the Vendor app beside the profile photo. The page of the doctor shows it at the top, or the photo of the clinic without one, with the profile photo at the right. Migration `20270112090000_healthcare_doctor_banner`: one new column with a default.

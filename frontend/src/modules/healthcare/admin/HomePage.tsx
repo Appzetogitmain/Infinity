@@ -45,6 +45,16 @@ function Form({ saved, onSaved }: { saved: HealthcareHome; onSaved: (home: Healt
           <Field label="Title"><input required minLength={2} maxLength={30} value={home.title} onChange={(e) => set({ title: e.target.value })} className={box} /></Field>
           <Field label="Words in the search box"><input required minLength={2} maxLength={50} value={home.searchHint} onChange={(e) => set({ searchHint: e.target.value })} className={box} /></Field>
           <Field label="Headline (its last word is blue)"><input maxLength={80} value={home.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className={box} /></Field>
+          <Field label="Line over the headline"><input maxLength={30} placeholder="Good morning, by the time of the day" value={home.greeting} onChange={(e) => set({ greeting: e.target.value })} className={box} /></Field>
+          <div className="space-y-4">
+            <ImageField label="Wide banner" wide folder="healthcare/home" value={home.banner} onChange={(banner) => set({ banner })} note="Twice as wide as high, such as 1200 × 600. It takes the place of the round picture. Without one the page shows the headline with the round picture." />
+            {home.banner !== '' && (
+              <div className="flex items-center gap-3 text-sm">
+                <Switch on={home.bannerHasWords} label="Show the greeting and the headline on the banner" onChange={(bannerHasWords) => set({ bannerHasWords })} />
+                <span aria-hidden>Show the greeting and the headline on the banner. Switch it off when the picture has its own words.</span>
+              </div>
+            )}
+          </div>
           <ImageField label="Picture next to the headline" folder="healthcare/home" value={home.picture} onChange={(picture) => set({ picture })} note="Square, such as 600 × 600. It is cut into a circle by itself. A PNG or WebP without a background gets a pale blue one. Only a photo you may use, without a watermark. Without one the app shows its own." />
         </div>
       </Panel>

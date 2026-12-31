@@ -198,6 +198,13 @@ describe('the first page of the app', () => {
     expect(home.specialties.map(({ id }) => id)).toEqual([...specialties])
   })
 
+  it('has no wide banner until an admin uploads one, also for a page that was saved before', () => {
+    expect(healthcareHomeSchema.parse({ title: 'Healthcare', picture: '' })).toMatchObject({ banner: '', bannerHasWords: true, greeting: '' })
+    const saved = { banner: '/files/public/healthcare/home/a.jpg', bannerHasWords: false, greeting: 'Namaste' }
+    expect(healthcareHomeSchema.parse(saved)).toMatchObject(saved)
+    expect(healthcareHomeSchema.safeParse({ banner: 'http://example.com/a.jpg' }).success).toBe(false)
+  })
+
   it('keeps the order of the admin and adds what the list does not name', () => {
     const { services: list } = healthcareHomeSchema.parse({ services: [{ id: 'checkup', name: 'Tests', isShown: false }] })
     expect(list[0]).toEqual({ id: 'checkup', name: 'Tests', note: '', image: '', isShown: false })

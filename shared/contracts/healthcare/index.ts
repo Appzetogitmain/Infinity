@@ -113,6 +113,12 @@ export const healthcareHomeSchema = z.object({
   subtitle: text(80).default('Take care of your health.'),
   /** Next to the headline. Without one the app shows its own. */
   picture: imageSchema.default(''),
+  /** Over the headline. Empty: the app greets by the time of the day. */
+  greeting: text(30).default(''),
+  /** A wide picture at the top of the page, in place of the round one. */
+  banner: imageSchema.default(''),
+  /** Off for a banner that has its own words in the picture. */
+  bannerHasWords: z.boolean().default(true),
   searchHint: text(50).min(2, 'Enter the words in the search box.').default('Search doctors, clinics or services'),
   sections: complete(sectionItem, () => homeSections.map((id) => ({ id, title: firstSections[id], isShown: !firstOff.includes(id) }))),
   services: complete(serviceItem, () => services.map((id) => ({ id, name: firstServices[id][0], note: firstServices[id][1], image: '', isShown: true }))),

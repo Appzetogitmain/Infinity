@@ -44,6 +44,8 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   // Asked again when the customer comes back, for example from booking. Without an answer the card offers to book.
   const { data: booked, reload: reloadNext } = useLoad(fetchNext, isInFront ? 60_000 : 0)
   const [greeting] = useState(() => greetingOf(new Date().getHours()))
+  /** A banner that does not load: the page shows the headline with the round picture. */
+  const [failedBanner, setFailedBanner] = useState('')
 
   const go = (id: ServiceId) => open(id === 'ambulances' || id === 'records' ? { name: id } : { list: id, name: 'browse' })
   const opens = ({ linkType, linkValue }: HealthcareBanner) => {
@@ -142,6 +144,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
   /** The parts that wait for the lists of doctors, check-ups and clinics. */
   const isListed = home.sections.some(({ id, isShown }) => isShown && (id === 'doctors' || id === 'checkups' || id === 'places'))
 
+  const hello = home.greeting || `${greeting},`
   const headline = home.subtitle || home.title
   const lastWord = headline.trimEnd().lastIndexOf(' ') + 1
   const parts = home.sections.flatMap(({ id, isShown, title }) => {
@@ -167,13 +170,25 @@ export function Home({ isInFront }: { isInFront: boolean }) {
           </Press>
           <Press accessibilityLabel="Notifications" hitSlop={6} onPress={onNotifications} style={[styles.plain, styles.right]}><Icon size={24} source={icons.bell} tint={color.text} /></Press>
         </View>
-        <View style={styles.hero}>
-          <View style={styles.heroWords}>
-            <Words style={styles.greeting}>{greeting},</Words>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={styles.headline}>{headline.slice(0, lastWord)}<Text style={styles.blueWord}>{headline.slice(lastWord)}</Text></Text>
+        {home.banner && failedBanner !== home.banner ? (
+          <View accessibilityLabel={`${hello} ${headline}`} accessibilityRole="header" accessible style={styles.banner}>
+            <Image accessible={false} onError={() => setFailedBanner(home.banner)} resizeMode="cover" source={{ uri: photoUrl(home.banner) }} style={StyleSheet.absoluteFill} />
+            {home.bannerHasWords && (
+              <View style={styles.bannerWords}>
+                <Words style={styles.bannerGreeting}>{hello}</Words>
+                <Text maxFontSizeMultiplier={1.2} style={styles.bannerHeadline}>{headline}</Text>
+              </View>
+            )}
           </View>
-          <HeroPicture uri={home.picture} />
-        </View>
+        ) : (
+          <View style={styles.hero}>
+            <View style={styles.heroWords}>
+              <Words style={styles.greeting}>{hello}</Words>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={styles.headline}>{headline.slice(0, lastWord)}<Text style={styles.blueWord}>{headline.slice(lastWord)}</Text></Text>
+            </View>
+            <HeroPicture uri={home.picture} />
+          </View>
+        )}
         <View style={box.row}>
           <Press accessibilityLabel={home.searchHint} onPress={() => go('doctors')} style={styles.search}>
             <Icon size={21} source={icons.search} tint={color.text} />
@@ -261,6 +276,10 @@ const styles = StyleSheet.create({
   whereText: { color: color.text, flexShrink: 1, fontSize: 13.5, fontWeight: '600' },
   hero: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   heroWords: { flex: 1, gap: 4 },
+  banner: { aspectRatio: 2, backgroundColor: '#CFE2FF', borderRadius: 24, justifyContent: 'flex-end', overflow: 'hidden', width: '100%' },
+  bannerWords: { ...shade('linear-gradient(180deg, #0B1F4400 0%, #0B1F44D9 70%)'), gap: 2, padding: 16, paddingTop: 44 },
+  bannerGreeting: { color: '#E6EFFF', fontSize: 14, lineHeight: 19 },
+  bannerHeadline: { color: color.white, fontSize: 22, fontWeight: '700', lineHeight: 28 },
   greeting: { color: color.sub, fontSize: 17, lineHeight: 23 },
   headline: { color: color.text, fontSize: 30, fontWeight: '700', letterSpacing: -0.5, lineHeight: 37 },
   blueWord: { color: color.brand },

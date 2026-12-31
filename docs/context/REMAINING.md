@@ -68,6 +68,7 @@ Before it goes live:
 
 Not tested:
 
+- [ ] The wide banner on the first page: upload one in the admin panel, with and without words, and look at a small phone
 - [ ] Everything on phones: booking, a video and an audio call, a chat, an ambulance call, a visit at home, a check-up, records
 - [ ] Whether the screen stays on during a call
 - [ ] Taking a photo in the profile, Laundry, Pet Care and the Vendor sign-up, because the camera now asks for permission

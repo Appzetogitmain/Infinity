@@ -94,7 +94,7 @@ for (const { place, doctors, offers } of demos) {
   }
   // Checked first, so a mistake in the list leaves no half clinic.
   const input = placeInputSchema.parse({ ...place, about: note, phone: OWNER_PHONE, city: 'Indore', state: 'Madhya Pradesh', registrationNumber: 'DEMO-0000', hours })
-  const doctorInputs = doctors.map(({ rupees, ...doctor }, i) => doctorInputSchema.parse({ ...doctor, ...papers('D', i + 1), about: 'Demo doctor for testing.', languages: ['Hindi', 'English'], feePaise: rupees * 100, minutes: 20 }))
+  const doctorInputs = doctors.map(({ rupees, ...doctor }, i) => doctorInputSchema.parse({ ...doctor, ...papers('D', i + 1), about: 'Demo doctor for testing.', languages: ['Hindi', 'English'], feePaise: rupees * 100, minutes: 20, onlineModes: ['video', 'audio'], onlineFeePaise: rupees * 100 }))
   const offerInputs = offers.map(({ rupees, ...offer }, i) => offerInputSchema.parse({ ...offer, ...papers('S', i + 1), pricePaise: rupees * 100 }))
   const { id } = await registerPlace(owner.id, input)
   for (const doctor of doctorInputs) await saveDoctor(id, doctor)
@@ -106,6 +106,13 @@ for (const { place, doctors, offers } of demos) {
     db.healthPlace.update({ where: { id }, data: { status: 'approved' } }),
   ])
   console.log(`Added ${place.name}`)
+}
+// The demo doctors that were added before they consulted online. What the vendor chose stays.
+for (const { name, rupees } of demos.flatMap(({ doctors }) => doctors)) {
+  const { count } = await db.healthDoctor.updateMany({
+    where: { name, onlineModes: { isEmpty: true }, place: { ownerId: owner.id } }, data: { onlineModes: ['video', 'audio'], onlineFeePaise: rupees * 100 },
+  })
+  console.log(count ? `${name} consults by video and audio` : `${name} consults online already`)
 }
 // Only where there is none: a photo that somebody uploaded stays.
 for (const [name, photo] of Object.entries(portraits)) {

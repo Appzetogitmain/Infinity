@@ -1,5 +1,5 @@
-/// Healthcare & Medical (M06). Money is whole paise. No symptoms are kept. Medical records are encrypted, and are used
-/// only while HEALTHCARE_RECORDS_ENABLED is on in the developer panel.
+/// Healthcare & Medical (M06). Money is whole paise. Medical records, what a patient tells the doctor and prescriptions
+/// are encrypted, and are used only while HEALTHCARE_RECORDS_ENABLED is on in the developer panel.
 
 model HealthPlace {
   id                 String              @id @default(uuid(7)) @db.Uuid
@@ -137,6 +137,14 @@ model HealthAppointment {
   patientName      String              @map("patient_name")
   patientAge       Int                 @map("patient_age")
   patientPhone     String              @map("patient_phone")
+  /// "female", "male" or "other". Empty: not asked.
+  patientGender    String              @default("") @map("patient_gender")
+  /// "self", "child", "parent", "spouse" or "other". Empty: not asked.
+  bookedFor        String              @default("") @map("booked_for")
+  isFollowUp       Boolean             @default(false) @map("is_follow_up")
+  /// Four digits that the patient says at the desk. Empty for online consultations and older ones.
+  arrivalCode      String              @default("") @map("arrival_code")
+  isArrivalChecked Boolean             @default(false) @map("is_arrival_checked")
   startAt          DateTime            @map("start_at") @db.Timestamptz(3)
   endAt            DateTime            @map("end_at") @db.Timestamptz(3)
   /// "online" or "clinic".
@@ -165,6 +173,8 @@ model HealthAppointment {
   review           HealthReview?
   shares           HealthRecordShare[]
   messages         HealthMessage[]
+  intake           HealthIntake?
+  prescription     HealthPrescription?
 
   @@index([placeId, startAt])
   @@index([doctorId, startAt])
@@ -250,6 +260,43 @@ model HealthMessage {
 
   @@index([appointmentId, createdAt])
   @@map("health_messages")
+}
+
+/// What the customer told the doctor about one appointment. The details are encrypted.
+model HealthIntake {
+  appointmentId String            @id @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  details       String
+  /// When the customer agreed that we keep it and show it to the clinic.
+  consentAt     DateTime          @map("consent_at") @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("health_intakes")
+}
+
+/// The prescription of one appointment, with the doctor and clinic as they were. The details are encrypted.
+model HealthPrescription {
+  appointmentId String            @id @map("appointment_id") @db.Uuid
+  appointment   HealthAppointment @relation(fields: [appointmentId], references: [orderId], onDelete: Restrict)
+  details       String
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("health_prescriptions")
+}
+
+/// Who wrote, read or deleted what of the two above. It never says what was in it.
+model HealthMedicalLog {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  appointmentId String   @map("appointment_id") @db.Uuid
+  /// "intake.save", "intake.delete", "prescription.save", "prescription.open" or "file.read".
+  action        String
+  actorId       String   @map("actor_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([appointmentId, createdAt])
+  @@map("health_medical_logs")
 }
 
 /// An ambulance of a clinic or hospital. Customers only see its phone number: nothing is booked in the app.

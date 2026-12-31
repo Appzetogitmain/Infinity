@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { ambulanceKindNames, appointmentSchema, balanceSchema, featuresSchema, offerKindNames, ownedAmbulanceSchema, ownedDoctorSchema, ownedOfferSchema, ownedPlaceSchema, specialtyNames } from '@shared/contracts/healthcare'
@@ -7,7 +7,7 @@ import { Ambulance, CalendarDays, HeartPulse, House, Menu, Stethoscope } from 'l
 import { z } from 'zod'
 import { api, photoUrl } from '../../api'
 import type { PartnerModuleProps } from '../../partners'
-import { Box, Button, Card, Choices, Empty, Failed, Fill, Loading, Page, Row, SkinProvider, Strong, Tabs, Tag, Text, Thumb, Toasts, useNow } from '../../ui'
+import { Box, Button, Card, Choices, Empty, Failed, Fill, Heading, Loading, Page, Row, SkinProvider, Strong, Tabs, Tag, Text, Thumb, Toasts, useNow } from '../../ui'
 import { useLoad } from '../../useLoad'
 import { useRing } from '../../useRing'
 import { AmbulanceForm } from './AmbulanceForm'
@@ -16,11 +16,13 @@ import { BookingPopup } from './BookingPopup'
 import { CallPage } from './Call'
 import { ChatPage } from './Chat'
 import { DoctorForm } from './DoctorForm'
+import { fetchHistory, HistoryPage } from './History'
 import { HomeBackdrop, HomeHeader, HomeHero, QuickActions } from './Home'
 import { useIncoming } from './incoming'
-import { addDays, dateOf, refusal, rupees, showDay } from './model'
+import { addDays, dateOf, groupBookings, refusal, rupees, showDay } from './model'
 import { skin, ToggleRow, useAct, useBack } from './parts'
 import { OfferForm } from './OfferForm'
+import { PatientPage } from './Patient'
 import { PlaceForm } from './PlaceForm'
 import { WithdrawPage } from './Withdraw'
 
@@ -30,6 +32,8 @@ const fetchBalance = () => api('/healthcare/partner/balance', balanceSchema)
 const fetchFeatures = () => api('/healthcare/features', featuresSchema)
 const tabs = [['home', 'Home', House], ['calendar', 'Calendar', CalendarDays], ['doctors', 'Doctors', Stethoscope], ['services', 'Services', HeartPulse], ['more', 'More', Menu]] as const
 type Tab = (typeof tabs)[number][0]
+/** Past bookings on the first page before "Show more". */
+const PAST = 10
 /** Long, short, long, and again. */
 const RING = [0, 800, 500, 800, 500]
 const approvalWords = { approved: ['Checked', 'success'], pending: ['Being checked', 'warning'], rejected: ['Rejected', 'danger'] } as const
@@ -145,6 +149,10 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
   const closeOffer = useCallback(() => setOfferForm(undefined), [])
   const [ambulanceForm, setAmbulanceForm] = useState<{ ambulance?: OwnedAmbulanceDto }>()
   const closeAmbulance = useCallback(() => setAmbulanceForm(undefined), [])
+  const [patient, setPatient] = useState<AppointmentDto>()
+  const closePatient = useCallback(() => setPatient(undefined), [])
+  const [isInHistory, setInHistory] = useState(false)
+  const closeHistory = useCallback(() => setInHistory(false), [])
   const [isWithdrawing, setWithdrawing] = useState(false)
   const closeWithdraw = useCallback(() => setWithdrawing(false), [])
   const leaveCall = useCallback(() => onCalling(undefined), [onCalling])
@@ -159,19 +167,29 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
   const offers = useLoad(useCallback(() => api(`${base}/offers`, z.array(ownedOfferSchema)), [base]), 60_000)
   const ambulances = useLoad(useCallback(() => api(`${base}/ambulances`, z.array(ownedAmbulanceSchema)), [base]), 60_000)
   const day = useLoad(useCallback(() => api(`${base}/appointments?date=${date}&limit=200`, appointmentList), [base, date]), 20_000)
+  /** The latest of all days, for the first page. */
+  const bookings = useLoad(useCallback(() => api(`${base}/appointments?limit=200`, appointmentList), [base]), 30_000)
+  const [past, setPast] = useState(PAST)
   const balance = useLoad(fetchBalance, 60_000)
+  const earned = useLoad(useCallback(() => fetchHistory(place.id, { from: today, to: today }), [place.id, today]), 60_000)
   const readDay = day.reload
+  const readBookings = bookings.reload
   useEffect(() => {
-    if (answers) void readDay()
-  }, [answers, readDay])
+    if (!answers) return
+    void readDay()
+    void readBookings()
+  }, [answers, readBookings, readDay])
   const { asked } = incoming
-  const refresh = () => Promise.all([reload(), doctors.reload(), offers.reload(), ambulances.reload(), day.reload(), incoming.reload(), balance.reload()])
+  const refresh = () => Promise.all([reload(), doctors.reload(), offers.reload(), ambulances.reload(), day.reload(), bookings.reload(), incoming.reload(), balance.reload(), earned.reload()])
   const steps = useSteps(refresh)
   if (calling) {
     const Room = calling.mode === 'chat' ? ChatPage : CallPage
     return <Room one={calling} onLeave={() => { leaveCall(); void refresh() }} />
   }
+  if (patient) return <PatientPage onBack={() => { closePatient(); void refresh() }} one={patient} />
   if (isWithdrawing) return <WithdrawPage onBack={() => { closeWithdraw(); void balance.reload() }} />
+  // Under the payout page, which goes back to it.
+  if (isInHistory) return <HistoryPage onBack={closeHistory} onWithdraw={() => setWithdrawing(true)} placeId={place.id} placeName={place.name} />
   if (ambulanceForm) {
     return <AmbulanceForm ambulance={ambulanceForm.ambulance} onBack={closeAmbulance} onDone={async () => { await ambulances.reload(); closeAmbulance() }} phone={place.phone} placeId={place.id} />
   }
@@ -183,9 +201,9 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
   }
 
   const update = (body: object) => void act(async () => { await api(base, ownedPlaceSchema, { body, method: 'PATCH' }); await reload() }, 'Saved.')
-  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasChat={features?.chat ?? false} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={onCalling} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
-  const live = ['confirmed', 'arrived']
-  const shown = day.isLoading ? undefined : day.data?.filter(({ status }) => tab === 'calendar' || live.includes(status))
+  const card = (one: AppointmentDto) => <AppointmentCard busy={steps.busy} hasChat={features?.chat ?? false} hasRecords={features?.records ?? false} key={one.id} now={now} onCall={onCalling} onPatient={setPatient} onAsk={steps.onAsk} onStep={steps.onStep} one={one} />
+  const shown = day.isLoading ? undefined : day.data
+  const groups = bookings.data && groupBookings(bookings.data, shown ?? [], now)
   return (
     <Page
       backdrop={tab === 'home' ? <HomeBackdrop /> : undefined}
@@ -198,7 +216,7 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
     >
       {tab === 'home' && (
         <>
-          <HomeHero list={day.isLoading ? undefined : day.data} place={place} />
+          <HomeHero earnedPaise={earned.isLoading ? undefined : earned.data?.totals.earnedPaise} list={day.isLoading ? undefined : day.data} onHistory={() => setInHistory(true)} place={place} />
           <QuickActions onOpen={(page) => (page === 'addDoctor' ? setDoctorForm({}) : page === 'addService' ? setOfferForm({}) : page === 'doctors' ? setTab('doctors') : onForm('edit'))} />
         </>
       )}
@@ -219,8 +237,21 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
       {tab === 'calendar' && (
         <Choices inBar label="Day" onPress={setPicked} options={Array.from({ length: 31 }, (_, i) => addDays(today, i - 1)).map((one) => [one, showDay(one, today)] as const)} value={picked} />
       )}
-      {(tab === 'home' || tab === 'calendar') && (
-        shown ? shown.length ? shown.map(card) : <Empty icon={CalendarDays}>{tab === 'home' ? 'No confirmed appointments for the rest of today.' : 'No appointments on this day.'}</Empty>
+      {tab === 'home' && (
+        !groups ? bookings.error ? <Failed error={bookings.error} onRetry={() => void bookings.reload()} /> : <Loading />
+        : groups.every(([, list]) => !list.length) ? asked.length > 0 ? null : <Empty icon={CalendarDays}>No bookings yet. They show here as soon as a patient books.</Empty>
+        : groups.map(([name, list]) => list.length > 0 && (
+          <Fragment key={name}>
+            <Heading>{`${name} (${list.length})`}</Heading>
+            {(name === 'Past' ? list.slice(0, past) : list).map(card)}
+            {name === 'Past' && (list.length > past
+              ? <Button label="Show more" onPress={() => setPast(past + PAST)} tone="soft" />
+              : <Button label="History & Earnings" onPress={() => setInHistory(true)} tone="soft" />)}
+          </Fragment>
+        ))
+      )}
+      {tab === 'calendar' && (
+        shown ? shown.length ? shown.map(card) : <Empty icon={CalendarDays}>No appointments on this day.</Empty>
         : day.error ? <Failed error={day.error} onRetry={() => void day.reload()} /> : <Loading />
       )}
 
@@ -287,6 +318,11 @@ function Clinic({ place, places, incoming, answers, calling, startDate, reload, 
           <Box>
             <ToggleRow disabled={saving} note="Off: patients see the clinic but cannot book." onChange={(isTakingBookings) => update({ isTakingBookings })} title="Takes bookings" value={place.isTakingBookings} />
             <ToggleRow disabled={saving} note="Off: you accept or reject each request." onChange={(autoConfirm) => update({ autoConfirm })} title="Confirm bookings by itself" value={place.autoConfirm} />
+          </Box>
+          <Box>
+            <Strong>History & Earnings</Strong>
+            <Text tone="muted">Past appointments with the fee, our commission and what you earned.</Text>
+            <Button label="Open history" onPress={() => setInHistory(true)} tone="soft" />
           </Box>
           {balance.data && (
             <Box>

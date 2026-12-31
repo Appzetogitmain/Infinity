@@ -12,7 +12,7 @@ import { postEntry } from '@/core/payments/wallet'
 import { assertPaymentChoice } from '@/core/settings/payment-modes'
 import type { HealthPlace, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
-import { anyAppointment, find, get, ofCustomer, ofPlace, parts, type AppointmentRow } from './appointments.view'
+import { anyAppointment, find, get, getForPlace, getOwn, ofCustomer, ofPlace, parts, type AppointmentRow } from './appointments.view'
 import { couponFor, holdCoupon } from './coupons.service'
 import { onlineModesNow } from './features'
 import { flowFrom, healthcareFlow as flow } from './healthcare.flow'
@@ -130,7 +130,7 @@ async function whatIsBooked(input: Book) {
 export async function book(customerId: string, input: Book, idempotencyKey: string): Promise<AppointmentDto> {
   // A repeated request gets the appointment it made the first time, also when that has changed since.
   const earlier = await db.order.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } })
-  if (earlier) return get(ofCustomer(customerId), earlier.id)
+  if (earlier) return getOwn(customerId, earlier.id)
 
   const [{ place, pricePaise, ids, times }, settings] = await Promise.all([whatIsBooked(input), getSettings()])
   const isCare = input.mode === 'home' || input.mode === 'checkup'
@@ -162,6 +162,9 @@ export async function book(customerId: string, input: Book, idempotencyKey: stri
           ...(input.mode === 'home' ? { address: input.address } : {}),
           ...(input.mode === 'chat' ? { chatConsentAt: new Date() } : {}),
           patientName: input.patient.name, patientAge: input.patient.age, patientPhone: input.patient.phone,
+          patientGender: input.patient.gender ?? '', bookedFor: input.patient.bookedFor ?? '', isFollowUp: input.isFollowUp,
+          // An online consultation starts when both sides have joined.
+          arrivalCode: isOnline(input.mode) ? '' : String(randomInt(10_000)).padStart(4, '0'),
           commissionBps: settings.commissionBps, freeCancelHours: settings.freeCancelHours, lateFeeBps: settings.lateFeeBps,
         },
       })
@@ -169,7 +172,7 @@ export async function book(customerId: string, input: Book, idempotencyKey: stri
     },
   })
   if (initial !== 'awaiting_payment') void tellClinic(order.id)
-  return get(ofCustomer(customerId), order.id)
+  return getOwn(customerId, order.id)
 }
 
 /* ---------- Ending early ---------- */
@@ -209,7 +212,7 @@ export async function cancelAsCustomer(customerId: string, orderId: string, reas
   const { order } = await find(ofCustomer(customerId), orderId)
   if (order.status === 'arrived') throw refuse('This appointment has already started. Please talk to the clinic.')
   await end(orderId, { to: 'cancelled', actorId: customerId, reason, byCustomer: true })
-  return get(ofCustomer(customerId), orderId)
+  return getOwn(customerId, orderId)
 }
 export async function cancelAsAdmin(staffId: string, orderId: string, reason: string) {
   await find(anyAppointment, orderId)
@@ -263,7 +266,7 @@ export async function settlePaid(orderId: string) {
 export async function customerAppointment(customerId: string, orderId: string) {
   const row = await find(ofCustomer(customerId), orderId)
   if (row.order.status === 'awaiting_payment' && row.paidPaise > 0) await settlePaid(orderId)
-  return get(ofCustomer(customerId), orderId)
+  return getOwn(customerId, orderId)
 }
 
 /* ---------- The clinic ---------- */
@@ -302,7 +305,11 @@ export async function partnerStep(ownerId: string, placeId: string, orderId: str
   } else if (step.to === 'arrived') {
     if (online) throw refuse('An online consultation starts when both sides have joined.')
     if (dateOf(row.startAt) !== dateOf(new Date())) throw refuse('A patient can arrive on the day of the appointment.')
-    await changeOrderStatus({ module, flow, id: orderId, to: 'arrived', actorId: ownerId })
+    if (step.code !== undefined && step.code !== row.arrivalCode) throw ApiError.validation({ code: 'This code is not right. Ask the patient to open the appointment in the app.' })
+    await changeOrderStatus({
+      module, flow, id: orderId, to: 'arrived', actorId: ownerId,
+      alsoSave: async (tx) => void (await tx.healthAppointment.update({ where: { orderId }, data: { isArrivalChecked: step.code !== undefined } })),
+    })
   } else if (step.to === 'completed') {
     await complete(ownerId, orderId, step.paidBy)
   } else if (step.to === 'no_show') {
@@ -314,7 +321,7 @@ export async function partnerStep(ownerId: string, placeId: string, orderId: str
   } else {
     await end(orderId, { to: step.to, actorId: ownerId, reason: step.reason })
   }
-  return get(scope, orderId)
+  return getForPlace(placeId, orderId)
 }
 
 /* ---------- Feedback ---------- */

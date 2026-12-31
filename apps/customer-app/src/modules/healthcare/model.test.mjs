@@ -44,11 +44,9 @@ test('names a started visit by its kind, and shows how long one takes', () => {
   assert.deepEqual([45, 60, 90].map(m.showMinutes), ['45 min', '1 h', '1 h 30 min'])
 })
 
-test('opens only the lists that the admin shows and the server offers', () => {
+test('opens the lists that the admin shows, online too before calls work', () => {
   const home = { services: [{ id: 'checkup', isShown: true }, { id: 'online', isShown: true }, { id: 'clinic', isShown: false }, { id: 'records', isShown: true }] }
-  const off = { chat: false, onlineConsultation: false, records: true }
-  assert.deepEqual(m.listsOf(home, off), ['checkup'])
-  assert.deepEqual(m.listsOf(home, { ...off, chat: true }), ['checkup', 'online'])
+  assert.deepEqual(m.listsOf(home), ['checkup', 'online'])
 })
 
 test('has every list in one tab', () => {
@@ -65,4 +63,12 @@ test('finds the next appointment', () => {
 
 test('greets by the time of the day', () => {
   assert.deepEqual([4, 5, 11, 12, 16, 17].map(m.greetingOf), ['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening'])
+})
+
+test('gives the top banner the shape of its picture, within limits', () => {
+  assert.equal(m.bannerShape(1200, 600), 2)
+  assert.equal(m.bannerShape(1983, 793).toFixed(1), '2.5')
+  assert.equal(m.bannerShape(600, 900), 1.6)
+  assert.equal(m.bannerShape(4000, 400), 3.2)
+  assert.equal(m.bannerShape(0, 0), 2)
 })

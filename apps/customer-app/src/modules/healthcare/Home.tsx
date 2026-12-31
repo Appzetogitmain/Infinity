@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Image, RefreshControl, ScrollView, StatusBar, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appointmentSchema } from '@shared/contracts/healthcare'
@@ -11,7 +12,7 @@ import { titleOf } from '../../places'
 import { Icon, Label, Text } from '../../ui'
 import { doctorList, offerList, placeList } from './Browse'
 import { DoctorCard, OfferCard, PlaceCard } from './cards'
-import { dateOf, describe, greetingOf, nextOf, searchQuery, showDay, showTime } from './model'
+import { bannerShape, dateOf, describe, greetingOf, nextOf, searchQuery, showDay, showTime } from './model'
 import { Banners, Bone, Emergency, Face, Failed, Notice, Photo, Press, SectionHead, Words, box, color, icons, servicePictures, shade, specialtyIcons, text, useSmall } from './parts'
 import { useHealthcare } from './store'
 
@@ -53,7 +54,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
     if (linkType === 'service') {
       const id = linkValue as ServiceId
       // Nothing opens that this server does not offer.
-      if ((id === 'records' && !features.records) || (id === 'online' && !features.onlineConsultation && !features.chat)) return undefined
+      if (id === 'records' && !features.records) return undefined
       return () => go(id)
     }
     if (linkType === 'specialty') return () => open({ list: 'doctors', name: 'browse', specialty: linkValue as Specialty })
@@ -171,15 +172,14 @@ export function Home({ isInFront }: { isInFront: boolean }) {
           <Press accessibilityLabel="Notifications" hitSlop={6} onPress={onNotifications} style={[styles.plain, styles.right]}><Icon size={24} source={icons.bell} tint={color.text} /></Press>
         </View>
         {home.banner && failedBanner !== home.banner ? (
-          <View accessibilityLabel={`${hello} ${headline}`} accessibilityRole="header" accessible style={styles.banner}>
-            <Image accessible={false} onError={() => setFailedBanner(home.banner)} resizeMode="cover" source={{ uri: photoUrl(home.banner) }} style={StyleSheet.absoluteFill} />
+          <TopBanner image={home.banner} label={`${hello} ${headline}`} onFail={() => setFailedBanner(home.banner)} onPress={lists.some((id) => id === 'doctors') ? () => go('doctors') : undefined}>
             {home.bannerHasWords && (
               <View style={styles.bannerWords}>
                 <Words style={styles.bannerGreeting}>{hello}</Words>
                 <Text maxFontSizeMultiplier={1.2} style={styles.bannerHeadline}>{headline}</Text>
               </View>
             )}
-          </View>
+          </TopBanner>
         ) : (
           <View style={styles.hero}>
             <View style={styles.heroWords}>
@@ -208,6 +208,21 @@ export function Home({ isInFront }: { isInFront: boolean }) {
       </ScrollView>
     </>
   )
+}
+
+/** The wide picture of an admin in its own shape. A tap opens the doctors. */
+function TopBanner({ image, label, onFail, onPress, children }: { image: string; label: string; onFail: () => void; onPress: (() => void) | undefined; children: ReactNode }) {
+  const uri = photoUrl(image)
+  const [shape, setShape] = useState(2)
+  useEffect(() => {
+    let isOver = false
+    // Without an answer the picture keeps the usual shape.
+    Image.getSize(uri, (width, height) => { if (!isOver) setShape(bannerShape(width, height)) }, () => undefined)
+    return () => { isOver = true }
+  }, [uri])
+  const style = [styles.banner, { aspectRatio: shape }]
+  const inside = <><Image accessible={false} onError={onFail} resizeMode="cover" source={{ uri }} style={StyleSheet.absoluteFill} />{children}</>
+  return onPress ? <Press accessibilityLabel={`${label}. See the doctors`} onPress={onPress} style={style}>{inside}</Press> : <View accessibilityLabel={label} accessible style={style}>{inside}</View>
 }
 
 /** The picture of an admin fills the circle, whatever its shape. Ours shows when there is none, or when it does not load. */
@@ -276,7 +291,7 @@ const styles = StyleSheet.create({
   whereText: { color: color.text, flexShrink: 1, fontSize: 13.5, fontWeight: '600' },
   hero: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   heroWords: { flex: 1, gap: 4 },
-  banner: { aspectRatio: 2, backgroundColor: '#CFE2FF', borderRadius: 24, justifyContent: 'flex-end', overflow: 'hidden', width: '100%' },
+  banner: { backgroundColor: '#CFE2FF', borderRadius: 24, justifyContent: 'flex-end', overflow: 'hidden', width: '100%' },
   bannerWords: { ...shade('linear-gradient(180deg, #0B1F4400 0%, #0B1F44D9 70%)'), gap: 2, padding: 16, paddingTop: 44 },
   bannerGreeting: { color: '#E6EFFF', fontSize: 14, lineHeight: 19 },
   bannerHeadline: { color: color.white, fontSize: 22, fontWeight: '700', lineHeight: 28 },

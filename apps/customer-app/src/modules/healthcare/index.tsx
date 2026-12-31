@@ -20,6 +20,7 @@ import { CallPage } from './Call'
 import { ChatPage } from './Chat'
 import { DoctorPage, OfferPage, PlacePage } from './Details'
 import { Home } from './Home'
+import { IntakePage, PrescriptionPage } from './Medical'
 import { listsOf, tabLists } from './model'
 import { Loading, TabBar, box, icons, specialtyIcons, useSmall } from './parts'
 import { RecordsPage } from './Records'
@@ -44,7 +45,7 @@ export function HealthcareModule({ user, onClose, onLocation, onNotifications }:
   const features = useLoad(fetchFeatures, 0, 'healthcare-features').data ?? nothing
   const { data: { banners, home } = firstHome, reload: reloadHome } = useLoad(fetchHome, 0, 'healthcare-home')
   const nameOf = useCallback((specialty: Specialty) => home.specialties.find(({ id }) => id === specialty)?.name ?? specialtyNames[specialty], [home])
-  const lists = useMemo(() => listsOf(home, features), [features, home])
+  const lists = useMemo(() => listsOf(home), [home])
   const [tab, setTab] = useState<TabId>('home')
   /** The back button of the phone goes to the first tab before it closes Healthcare. */
   const goHome = useCallback(() => setTab('home'), [])
@@ -134,6 +135,10 @@ function showPage(page: Route, isInFront: boolean) {
       return <AmbulancesPage />
     case 'records':
       return <RecordsPage appointment={page.appointment} />
+    case 'intake':
+      return <IntakePage appointment={page.appointment} />
+    case 'prescription':
+      return <PrescriptionPage appointment={page.appointment} />
     case 'appointment':
       return <AppointmentPage id={page.id} isInFront={isInFront} problem={page.problem} />
     case 'appointments':

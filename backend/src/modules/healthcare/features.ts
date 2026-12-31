@@ -20,6 +20,9 @@ export async function onlineModesNow(): Promise<OnlineMode[]> {
   return [...(keys ? callModes : []), ...(chat ? (['chat'] as const) : [])]
 }
 
+/** The kinds that customers see. Calls show before the keys are saved too: the app then says that they start soon, and nobody can book one. */
+export const onlineModesShown = async (): Promise<OnlineMode[]> => [...callModes, ...((await chatIsOn()) ? (['chat'] as const) : [])]
+
 export async function getFeatures(): Promise<Features> {
   const [keys, records, chat] = await Promise.all([agoraKeys(), recordsAreOn(), chatIsOn()])
   return { onlineConsultation: keys !== undefined, records, chat }

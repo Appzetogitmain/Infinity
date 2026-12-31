@@ -8,8 +8,8 @@ import { couponCodeSchema } from './coupons'
 
 /**
  * Contracts for Healthcare & Medical (M06): find a doctor, clinic or hospital, and book an appointment, an online
- * consultation, care at home or a health check-up. No symptoms are asked. Medical records exist only while the server
- * has them switched on. Money is whole paise; percentages are bps: 1550 is 15.5%.
+ * consultation, care at home or a health check-up. Medical records, and what `medical.ts` holds, exist only while the
+ * server has them switched on. Money is whole paise; percentages are bps: 1550 is 15.5%.
  */
 const bps = z.number().int().min(0).max(10_000)
 const text = (max: number) => z.string().trim().max(max)
@@ -34,7 +34,7 @@ export const emergencyNumbers = [
   { number: '108', name: 'Ambulance' },
 ] as const
 
-/** What this server offers now. The apps hide the rest. */
+/** What this server offers now. The apps hide the rest, but show video and audio as coming soon. */
 export const featuresSchema = z.object({
   /** The keys of the calling service are saved. */
   onlineConsultation: z.boolean(),
@@ -398,12 +398,24 @@ export const slotListSchema = z.object({
 })
 export type SlotListDto = z.infer<typeof slotListSchema>
 
-/** Who comes. Only what the desk needs: never ask for symptoms here. */
+export const genders = ['female', 'male', 'other'] as const
+export type Gender = (typeof genders)[number]
+export const genderNames: Record<Gender, string> = { female: 'Female', male: 'Male', other: 'Other' }
+/** Who the patient is to the person who books. */
+export const bookedForKinds = ['self', 'child', 'parent', 'spouse', 'other'] as const
+export type BookedFor = (typeof bookedForKinds)[number]
+export const bookedForNames: Record<BookedFor, string> = { self: 'Myself', child: 'My child', parent: 'My parent', spouse: 'My husband or wife', other: 'Someone else' }
+
+/** Who comes. Only what the desk needs: never ask for symptoms here, they belong in `medical.ts`. */
 export const patientSchema = z.object({
   name: text(80).min(2, 'Enter the name of the patient.'),
   age: z.number().int().min(0).max(120, 'Enter a valid age.'),
   phone: phoneSchema,
+  /** Null from an app that does not ask yet. */
+  gender: z.enum(genders).nullable().default(null),
+  bookedFor: z.enum(bookedForKinds).nullable().default(null),
 })
+export type Patient = z.infer<typeof patientSchema>
 const bookFields = {
   startAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
@@ -411,6 +423,8 @@ const bookFields = {
   /** What the customer saw, after the coupon. A different fee now is refused. */
   expectedFeePaise: paiseSchema,
   patient: patientSchema,
+  /** The patient was with this doctor before. */
+  isFollowUp: z.boolean().default(false),
 }
 export const bookSchema = z.discriminatedUnion('mode', [
   z.object({ ...bookFields, mode: z.enum(['clinic', ...callModes]), doctorId: z.uuid() }),
@@ -444,7 +458,19 @@ export const appointmentSchema = z.object({
   /** When an online consultation, a call or a chat, can be joined. Null: there is none, or not now. */
   call: z.object({ from: z.iso.datetime(), until: z.iso.datetime(), isClinicIn: z.boolean() }).nullable(),
   place: z.object({ id: z.uuid(), name: z.string(), phone: z.string(), addressLine: z.string(), location: locationSchema }),
-  patient: z.object({ name: z.string(), age: z.number().int(), phone: z.string() }),
+  patient: z.object({
+    name: z.string(), age: z.number().int(), phone: z.string(), gender: z.enum(genders).nullable().default(null), bookedFor: z.enum(bookedForKinds).nullable().default(null),
+  }),
+  isFollowUp: z.boolean().default(false),
+  /** The patient says it at the desk. Only the customer gets it; empty for everybody else, and when there is none. */
+  arrivalCode: z.string().default(''),
+  hasArrivalCode: z.boolean().default(false),
+  /** The clinic entered the right code. */
+  isArrivalChecked: z.boolean().default(false),
+  hasIntake: z.boolean().default(false),
+  hasPrescription: z.boolean().default(false),
+  /** Only for the clinic: other visits of this customer here, and how often they did not come to any clinic in a year. */
+  customer: z.object({ visits: z.number().int(), missed: z.number().int() }).nullable().default(null),
   startAt: z.iso.datetime(),
   endAt: z.iso.datetime(),
   payBy: z.enum(['online', 'clinic']),
@@ -477,7 +503,8 @@ export type ListAppointments = z.infer<typeof listAppointmentsSchema>
 export const cancelSchema = z.object({ reason: text(300).default('') })
 export const partnerStepSchema = z.discriminatedUnion('to', [
   z.object({ to: z.literal('confirmed') }),
-  z.object({ to: z.literal('arrived') }),
+  /** `code`: what the patient said. Left out when they have none. */
+  z.object({ to: z.literal('arrived'), code: z.string().regex(/^\d{4}$/, 'Enter the 4 digits.').optional() }),
   /** `paidBy`: how the rest was paid at the clinic, when there is a rest. */
   z.object({ to: z.literal('completed'), paidBy: z.enum(['cash', 'upi', 'card']).nullable().default(null) }),
   z.object({ to: z.literal('no_show') }),

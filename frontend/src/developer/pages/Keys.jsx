@@ -204,7 +204,7 @@ const FIELDS = {
   OBD_ENABLED: { label: "Voice call alerts", type: "bool", hint: "Turn on to phone restaurants about unaccepted orders. Off: no calls are made." },
   AGORA_APP_ID: { label: "Agora App ID", hint: "Agora Console → Project management. Patients can consult online once both fields are filled in." },
   AGORA_APP_CERTIFICATE: { label: "Agora primary certificate", type: "secret", hint: "Stays on the server, which makes a short token for each call." },
-  HEALTHCARE_RECORDS_ENABLED: { label: "Medical records and chat", type: "bool", hint: "Keep this off until the compliance is signed off. On: customers can store medical records and consult by chat, encrypted. Off: nobody can add or open any of it." },
+  HEALTHCARE_RECORDS_ENABLED: { label: "Medical records, prescriptions and chat", type: "bool", hint: "Keep this off until the compliance is signed off. On: customers can store medical records, tell the doctor about their problem, get prescriptions and consult by chat, encrypted. Off: nobody can add or open any of it." },
   APNS_PRODUCTION: { label: "Production APNs", type: "bool", hint: "Off uses Apple's sandbox (development builds)." },
   APNS_VOIP_TOPIC: { label: "VoIP topic (default)", ph: "com.yourapp.voip" },
   APNS_VOIP_TOPIC_RESTAURANT: { label: "VoIP topic · Restaurant app", ph: "com.yourapp.restaurant.voip" },

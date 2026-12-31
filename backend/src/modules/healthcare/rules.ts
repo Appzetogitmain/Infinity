@@ -42,6 +42,14 @@ export function settle(feePaise: number, paidPaise: number, commissionBps: numbe
   }
 }
 
+type Moved = { paidPaise: number; collectedPaise: number; refundPaise: number; commissionPaise: number; couponPaise: number }
+/** What an ended appointment brought the clinic, or many of them together. One that was not held brings at most a late fee, and no coupon. */
+export function earningsOf({ paidPaise, collectedPaise, refundPaise, commissionPaise, couponPaise }: Moved, isCompleted: boolean) {
+  const feesPaise = paidPaise + collectedPaise - refundPaise + (isCompleted ? couponPaise : 0)
+  const earnedPaise = feesPaise - commissionPaise
+  return { feesPaise, commissionPaise, earnedPaise, collectedPaise, balancePaise: earnedPaise - collectedPaise }
+}
+
 /* ---------- Coupons ---------- */
 
 type Coupon = {
@@ -134,6 +142,19 @@ const CLINIC_READS_DAYS = 7
 /** The customer can always read their own chat. The clinic only as long as it may read shared records. */
 export const canReadChat = (side: 'customer' | 'clinic', status: string, endAt: Date, now = new Date()) =>
   side === 'customer' || (['confirmed', 'arrived', 'completed'].includes(status) && now.getTime() < endAt.getTime() + CLINIC_READS_DAYS * 24 * HOUR)
+
+/** What the patient wrote: while the clinic has the appointment, and as long after it as a chat. */
+export const clinicReadsIntake = (status: string, endAt: Date, now = new Date()) =>
+  ['requested', 'confirmed', 'arrived', 'completed'].includes(status) && now.getTime() < endAt.getTime() + CLINIC_READS_DAYS * 24 * HOUR
+
+const CHANGE_HOURS = 24
+/** Why a prescription cannot be written or changed now, or null. The patient acts on it, so it does not change later. */
+export function prescriptionBlocked({ status, hasDoctor, endAt, writtenAt }: { status: string; hasDoctor: boolean; endAt: Date; writtenAt: Date | undefined }, now = new Date()) {
+  if (!hasDoctor) return 'Only a doctor writes a prescription.'
+  if (status !== 'arrived' && status !== 'completed') return 'You can write it once the patient has arrived.'
+  if (writtenAt) return now.getTime() < writtenAt.getTime() + CHANGE_HOURS * HOUR ? null : `A prescription can be changed for ${CHANGE_HOURS} hours.`
+  return now.getTime() < endAt.getTime() + CLINIC_READS_DAYS * 24 * HOUR ? null : `A prescription can be written until ${CLINIC_READS_DAYS} days after the visit.`
+}
 
 export function canWriteChat(status: string, times: { startAt: Date; endAt: Date }, now = new Date()) {
   const { from, until } = callWindow(times)

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { ambulanceInputSchema, bookSchema, chatInputSchema, doctorInputSchema, healthcareBannersSchema, healthcareHomeSchema, healthcareSettingsSchema, homeSections, services, specialties, offerInputSchema, recordInputSchema } from '@contracts/healthcare'
+import { howToTake, intakeInputSchema, prescriptionInputSchema } from '@contracts/healthcare/medical'
 import { startOfDate } from '@/core/booking/hours'
 import { defineOrderFlow } from '@/core/orders/order-flow'
 import { healthcareFlow } from '../healthcare.flow'
 import { photoEnding } from '../photos'
 import { typeOfBytes } from '../records.service'
-import { callWindow, canReadChat, canWriteChat, doctorOpen, dueOf, freeStarts, freeUnitStarts, judgeCoupon, lateFee, needsNewCheck, settle, withdrawalBefore } from '../rules'
+import { escape, prescriptionPage } from '../prescription.page'
+import { callWindow, canReadChat, canWriteChat, clinicReadsIntake, doctorOpen, dueOf, earningsOf, freeStarts, freeUnitStarts, judgeCoupon, lateFee, needsNewCheck, prescriptionBlocked, settle, withdrawalBefore } from '../rules'
 
 const HOUR = 3_600_000
 /** A Monday. */
@@ -61,6 +63,19 @@ describe('money', () => {
     // A fee of 500, 100 off, 10% commission on the full fee. The clinic gets 450 in both cases.
     expect(settle(40_000, 40_000, 1_000, 10_000)).toEqual({ collectPaise: 0, refundPaise: 0, commissionPaise: 5_000, clinicPaise: 45_000 })
     expect(settle(40_000, 0, 1_000, 10_000)).toEqual({ collectPaise: 40_000, refundPaise: 0, commissionPaise: 5_000, clinicPaise: 5_000 })
+  })
+  it('tells the clinic what an appointment brought, the same as the settlement', () => {
+    for (const [fee, paid, coupon] of [[50_000, 50_000, 0], [50_000, 0, 0], [40_000, 40_000, 10_000], [40_000, 0, 10_000]] as const) {
+      const bill = settle(fee, paid, 1_000, coupon)
+      const row = { paidPaise: paid, collectedPaise: bill.collectPaise, refundPaise: bill.refundPaise, commissionPaise: bill.commissionPaise, couponPaise: coupon }
+      expect(earningsOf(row, true)).toEqual({
+        feesPaise: 50_000, commissionPaise: 5_000, earnedPaise: 45_000, collectedPaise: bill.collectPaise, balancePaise: bill.clinicPaise,
+      })
+    }
+    // Cancelled with everything back, and one that kept a late fee of 100 with 10% commission.
+    const ended = { paidPaise: 40_000, collectedPaise: 0, refundPaise: 40_000, commissionPaise: 0, couponPaise: 10_000 }
+    expect(earningsOf(ended, false)).toMatchObject({ feesPaise: 0, earnedPaise: 0, balancePaise: 0 })
+    expect(earningsOf({ ...ended, refundPaise: 30_000, commissionPaise: 1_000 }, false)).toMatchObject({ feesPaise: 10_000, earnedPaise: 9_000, balancePaise: 9_000 })
   })
   it('judges a coupon', () => {
     const coupon = {
@@ -155,6 +170,48 @@ describe('checks', () => {
     expect(() => defineOrderFlow(healthcareFlow)).not.toThrow()
     expect(photoEnding(Uint8Array.of(0xff, 0xd8, 0xff, 0))).toBe('.jpg')
     expect(photoEnding(Uint8Array.from([...'<svg>'].map((one) => one.charCodeAt(0))))).toBeUndefined()
+  })
+})
+
+describe('what the patient tells, and the prescription', () => {
+  const endAt = new Date(at(11))
+  const hoursAfter = (hours: number) => new Date(endAt.getTime() + hours * HOUR)
+  const medicine = { name: 'Paracetamol <b>', dose: '500 mg', times: ['night' as const, 'morning' as const], food: 'after' as const, days: 1, note: '' }
+
+  it('keeps nothing without consent, or without the approval of the doctor', () => {
+    expect(intakeInputSchema.safeParse({ problem: 'Fever' }).success).toBe(false)
+    expect(intakeInputSchema.safeParse({ problem: 'Fever', consent: 'yes' }).success).toBe(true)
+    expect(prescriptionInputSchema.safeParse({ diagnosis: 'Fever' }).success).toBe(false)
+    expect(prescriptionInputSchema.safeParse({ diagnosis: 'Fever', approved: 'yes', medicines: [medicine] }).success).toBe(true)
+  })
+  it('lets the clinic read it until 7 days after the visit', () => {
+    expect(clinicReadsIntake('requested', endAt, hoursAfter(-5))).toBe(true)
+    expect(clinicReadsIntake('completed', endAt, hoursAfter(167))).toBe(true)
+    expect(clinicReadsIntake('completed', endAt, hoursAfter(169))).toBe(false)
+    expect(clinicReadsIntake('cancelled', endAt, hoursAfter(-5))).toBe(false)
+    expect(clinicReadsIntake('awaiting_payment', endAt, hoursAfter(-5))).toBe(false)
+  })
+  it('lets a prescription be written after the arrival, and changed for a day', () => {
+    const visit = { status: 'arrived', hasDoctor: true, endAt, writtenAt: undefined }
+    expect(prescriptionBlocked(visit, hoursAfter(0))).toBeNull()
+    expect(prescriptionBlocked({ ...visit, status: 'confirmed' }, hoursAfter(0))).not.toBeNull()
+    expect(prescriptionBlocked({ ...visit, hasDoctor: false }, hoursAfter(0))).not.toBeNull()
+    expect(prescriptionBlocked(visit, hoursAfter(169))).not.toBeNull()
+    expect(prescriptionBlocked({ ...visit, writtenAt: hoursAfter(0) }, hoursAfter(23))).toBeNull()
+    expect(prescriptionBlocked({ ...visit, writtenAt: hoursAfter(0) }, hoursAfter(25))).not.toBeNull()
+  })
+  it('prints it without letting anybody put code on the page', () => {
+    expect(howToTake(medicine)).toBe('Morning, Night. After food. 1 day')
+    expect(howToTake({ ...medicine, times: [], food: 'any', days: 5 })).toBe('Only when needed. 5 days')
+    expect(escape(`<a href="x">'&`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;')
+    const page = prescriptionPage({
+      diagnosis: '<script>alert(1)</script>', medicines: [medicine], tests: ['Blood <i>'], advice: 'Rest\nWater', followUpDays: 7, followUpOn: '2027-01-04', number: 'H1',
+      visitAt: '2026-12-28T05:00:00.000Z', writtenAt: '2026-12-28T06:00:00.000Z', changedAt: '2026-12-28T06:00:00.000Z', patient: { name: 'Ravi', age: 30, gender: 'male' },
+      doctor: { name: 'Asha Rao', qualification: 'MBBS', council: 'MP', registrationNumber: 'MP-1' }, place: { name: 'Clinic', addressLine: '1 Road', phone: '9000000001' },
+    })
+    expect(page).not.toMatch(/<script|<i>|Paracetamol <b>/)
+    expect(page).toContain('Rest<br>Water')
+    expect(page).toContain('4 January 2027')
   })
 })
 

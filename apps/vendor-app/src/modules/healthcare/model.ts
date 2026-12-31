@@ -17,6 +17,22 @@ export function showDay(date: string, today: string) {
   const day = new Date(`${date}T00:00:00Z`)
   return `${weekdays[(day.getUTCDay() + 6) % 7]!.slice(0, 3)}, ${day.getUTCDate()} ${months[day.getUTCMonth()]}`
 }
+/** With the year, for the history. */
+export function showDate(date: string) {
+  const day = new Date(`${date}T00:00:00Z`)
+  return `${day.getUTCDate()} ${months[day.getUTCMonth()]} ${day.getUTCFullYear()}`
+}
+export type HistoryPeriod = 'today' | 'week' | 'month' | 'lastMonth' | 'all'
+/** The first and last day of a period, both included. */
+export function historyDays(period: HistoryPeriod, today: string): { from?: string; to?: string } {
+  const first = `${today.slice(0, 7)}-01`
+  if (period === 'today') return { from: today, to: today }
+  if (period === 'week') return { from: addDays(today, -6), to: today }
+  if (period === 'month') return { from: first, to: today }
+  if (period === 'all') return {}
+  const last = addDays(first, -1)
+  return { from: `${last.slice(0, 7)}-01`, to: last }
+}
 export function showTime(iso: string) {
   const at = new Date(new Date(iso).getTime() + IST)
   const hour = at.getUTCHours()
@@ -32,6 +48,26 @@ export const toneOf = (status: HealthcareState) =>
   : status === 'requested' || status === 'awaiting_payment' ? ('warning' as const)
   : status === 'arrived' ? ('info' as const) : ('danger' as const)
 
+type Planned = Pick<AppointmentDto, 'id' | 'status' | 'startAt'>
+/**
+ * Every booking for the first page, in the order the clinic needs them. New requests are left out: they stand above.
+ * Of two answers about the same booking, the one in `fresh` counts.
+ */
+export function groupBookings<T extends Planned>(list: readonly T[], fresh: readonly T[], now: number) {
+  const today = dateOf(now)
+  const all = [...new Map([...list, ...fresh].map((one) => [one.id, one])).values()]
+    .filter(({ status }) => status !== 'requested')
+    .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+  const isOpen = ({ status }: T) => status === 'awaiting_payment' || status === 'confirmed' || status === 'arrived'
+  const open = all.filter(isOpen)
+  return [
+    ['Today', open.filter(({ startAt }) => dateOf(startAt) === today)],
+    ['Earlier, not finished', open.filter(({ startAt }) => dateOf(startAt) < today)],
+    ['Upcoming', open.filter(({ startAt }) => dateOf(startAt) > today)],
+    ['Past', all.filter((one) => !isOpen(one)).reverse()],
+  ] as const
+}
+
 /** How long the clinic still has: "4:05" in the last hour, "2 h 10 min" before. Empty when the time is over. */
 export function timeLeft(until: string, now: number) {
   const seconds = Math.floor((Date.parse(until) - now) / 1000)
@@ -39,6 +75,10 @@ export function timeLeft(until: string, now: number) {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`
 }
+/** How well the clinic knows whoever booked, and whether they came before. */
+export const customerNote = ({ visits, missed }: NonNullable<AppointmentDto['customer']>) =>
+  [visits ? `${visits} earlier ${visits === 1 ? 'visit' : 'visits'} here` : 'New customer here', missed ? `did not come ${missed} ${missed === 1 ? 'time' : 'times'} in a year` : ''].filter(Boolean).join(', ')
+
 /** The step that says no: a request is declined, one that was confirmed is cancelled. */
 export const refusal = (status: HealthcareState) => (status === 'requested' ? ('declined' as const) : ('cancelled' as const))
 export function greeting(now: number) {

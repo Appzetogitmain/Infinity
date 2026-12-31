@@ -46,9 +46,10 @@ export function HomeHeader({ place, onChanged }: { place: OwnedPlaceDto; onChang
 }
 
 const dropped = ['cancelled', 'declined', 'expired', 'awaiting_payment', 'requested']
-/** Today in numbers. */
-export function HomeHero({ place, list }: { place: OwnedPlaceDto; list: AppointmentDto[] | undefined }) {
+/** Today in numbers. `earnedPaise` is after commission, for visits that are finished. A tap opens the history. */
+export function HomeHero({ place, list, earnedPaise, onHistory }: { place: OwnedPlaceDto; list: AppointmentDto[] | undefined; earnedPaise: number | undefined; onHistory: () => void }) {
   const planned = list?.filter(({ status }) => !dropped.includes(status))
+  const toCollect = planned?.reduce((sum, { duePaise }) => sum + duePaise, 0) ?? 0
   const state =
     place.status !== 'approved' ? 'Patients can book once an admin approves the clinic.'
     : !place.isTakingBookings ? 'You are offline. Patients cannot book you now.'
@@ -60,13 +61,14 @@ export function HomeHero({ place, list }: { place: OwnedPlaceDto; list: Appointm
         <NativeText style={styles.label}>Today</NativeText>
         <NativeText style={styles.state}>{state}</NativeText>
       </View>
-      <View style={styles.stats}>
+      <Pressable accessibilityHint="Opens history and earnings" accessibilityRole="button" onPress={onHistory} style={({ pressed }) => [styles.stats, pressed && styles.pressed]}>
         <Stat icon={CalendarCheck} label="Appointments" value={planned && String(planned.length)} />
         <View style={styles.rule} />
         <Stat icon={CircleCheck} label="Finished" value={planned && String(planned.filter(({ status }) => status === 'completed').length)} />
         <View style={styles.rule} />
-        <Stat icon={Wallet} label="To collect" value={planned && rupees(planned.filter(({ status }) => status !== 'no_show').reduce((sum, { duePaise }) => sum + duePaise, 0))} />
-      </View>
+        <Stat icon={Wallet} label="Earned" value={earnedPaise === undefined ? undefined : rupees(earnedPaise)} />
+      </Pressable>
+      {toCollect > 0 && <NativeText style={styles.state}>{rupees(toCollect)} still to collect from patients today</NativeText>}
     </View>
   )
 }

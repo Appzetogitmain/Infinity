@@ -56,6 +56,9 @@ Known problem:
 Before it goes live:
 
 - [ ] Read the new cases of `tests/healthcare.int.test.ts` on GitHub. The admin report was tried on `infinity_dev`
+- [ ] Try the booking form, the arrival code and a prescription with the test phones. The medical part needs `HEALTHCARE_RECORDS_ENABLED`, which also switches it on for the live site
+- [ ] Decide how long prescriptions are kept. Now nothing deletes them
+- [ ] Open History & Earnings in the Vendor app on a phone, also with a commission above 0
 - [ ] Try a coupon and a withdrawal with the test phones. The admin pages were only opened with stand-in answers
 - [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
 - [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
@@ -78,7 +81,8 @@ Not built:
 
 - [ ] A push for each new chat message. Now only the first message of the clinic sends one, and an open chat asks every 4 seconds
 - [ ] Deleting a chat. Compliance first decides how long the messages are kept
-- [ ] Prescriptions written by the doctor in the app
+- [ ] A signature of the doctor on a prescription. Now the clinic confirms that the doctor approved it. Ask the compliance if that is enough, and which medicines may not be prescribed online
+- [ ] Check the phone number of the patient with a code, and only online payment for customers who often do not come
 - [ ] PDF records from the phone: the server takes them, the Customer app can only send photos
 - [ ] Care for several days or weeks in one booking. Now each visit is booked by itself
 - [ ] Taking the samples of a check-up at home, and sending the result in the app

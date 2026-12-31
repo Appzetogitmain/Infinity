@@ -161,12 +161,13 @@ export async function sharedRecords(placeId: string, orderId: string): Promise<R
 /* ---------- Opening a file ---------- */
 
 const linkSchema = z.object({ record: z.uuid(), expires: z.number() })
+/** Part of an address that only we can make and that is soon over. */
+export const sealLink = (what: object) => Buffer.from(seal(JSON.stringify({ ...what, expires: Date.now() + LINK_LIFE }), secret())).toString('base64url')
 
 /** The viewer of a phone cannot sign in, so it gets a link that only we can make and that is soon over. */
 async function linkTo(recordId: string, actorId: string, placeName = '') {
   await log(db, recordId, 'open', actorId, placeName)
-  const token = seal(JSON.stringify({ record: recordId, expires: Date.now() + LINK_LIFE }), secret())
-  return { path: `/healthcare/records/file/${Buffer.from(token).toString('base64url')}` }
+  return { path: `/healthcare/records/file/${sealLink({ record: recordId })}` }
 }
 export const openAsCustomer = async (customerId: string, id: string) => linkTo((await own(customerId, id)).id, customerId)
 export async function openAsClinic(ownerId: string, placeId: string, orderId: string, id: string) {
@@ -175,20 +176,20 @@ export async function openAsClinic(ownerId: string, placeId: string, orderId: st
   return linkTo(id, ownerId, place.name)
 }
 
-function readLink(token: string) {
+export function openLink<T extends { expires: number }>(token: string, schema: z.ZodType<T>): T | undefined {
   try {
     const bytes = Buffer.from(token, 'base64url')
     // Reading base64 ignores letters that do not fit, so a changed link could still open.
     if (bytes.toString('base64url') !== token) return undefined
-    const link = linkSchema.parse(JSON.parse(open(bytes.toString(), secret())))
-    return link.expires > Date.now() ? link.record : undefined
+    const link = schema.parse(JSON.parse(open(bytes.toString(), secret())))
+    return link.expires > Date.now() ? link : undefined
   } catch {
     return undefined
   }
 }
 
 export async function sendRecord(res: Response, token: string) {
-  const id = readLink(token)
+  const id = openLink(token, linkSchema)?.record
   const row = id ? await db.healthRecord.findUnique({ where: { id } }) : null
   if (!row) throw ApiError.notFound('Record')
   const bytes = Buffer.from(open(await readFile(placeOf(row.id), 'utf8'), secret()), 'base64')

@@ -24,6 +24,8 @@ export type Route =
   | { name: 'call'; appointment: AppointmentDto }
   | { name: 'chat'; appointment: AppointmentDto }
   | { name: 'ambulances' }
+  | { name: 'intake'; appointment: AppointmentDto }
+  | { name: 'prescription'; appointment: AppointmentDto }
   /** With an appointment: to share records with its clinic. */
   | { name: 'records'; appointment?: AppointmentDto }
 

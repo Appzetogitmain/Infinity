@@ -31,8 +31,11 @@ export async function sendRecord(uri: string, input: RecordInput, { token }: Pic
   if (!z.object({ data: recordSchema }).safeParse(json).success) throw new Error('The record could not be saved. Please try again.')
 }
 
+/** Opens an address that the server just made, without the login. */
+export const openPath = (path: string) => Linking.openURL(apiBase() + path)
+
 /** Shows the file in the viewer of the phone. The link works for two minutes. */
 export async function openRecord(id: string) {
   const { path } = await api(`/healthcare/records/${id}/link`, recordLinkSchema, { method: 'POST' })
-  await Linking.openURL(apiBase() + path)
+  await openPath(path)
 }

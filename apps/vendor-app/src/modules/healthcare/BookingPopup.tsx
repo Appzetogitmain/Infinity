@@ -1,10 +1,10 @@
 import { Text as NativeText, View } from 'react-native'
-import { modeNames } from '@shared/contracts/healthcare'
+import { genderNames, modeNames } from '@shared/contracts/healthcare'
 import type { AppointmentDto } from '@shared/contracts/healthcare'
 import { House, Stethoscope, Video } from 'lucide-react-native'
 import { useNow } from '../../ui'
 import { AlertPopup, popup as styles } from './AlertPopup'
-import { dateOf, rupees, showDay, showTime, timeLeft } from './model'
+import { customerNote, dateOf, rupees, showDay, showTime, timeLeft } from './model'
 import { Avatar, colors } from './parts'
 
 const reasons = ['Fully booked at this time', 'Doctor not available', 'Clinic is closed then', 'Service not available'] as const
@@ -51,8 +51,9 @@ export function BookingPopup({ one, more, withPlace, startWithReason, busy, onAc
               <NativeText numberOfLines={1} style={styles.name}>{one.patient.name}</NativeText>
               <View style={styles.place}>
                 <Mode color={colors.primary} size={14} />
-                <NativeText numberOfLines={2} style={[styles.small, styles.grow]}>{modeNames[one.mode]}, {one.patient.age} years</NativeText>
+                <NativeText numberOfLines={2} style={[styles.small, styles.grow]}>{modeNames[one.mode]}, {one.patient.age} years{one.patient.gender ? `, ${genderNames[one.patient.gender]}` : ''}</NativeText>
               </View>
+              {one.customer ? <NativeText style={[styles.small, one.customer.missed > 0 && { color: '#C81E1E' }]}>{customerNote(one.customer)}</NativeText> : null}
             </View>
           </View>
           <View style={styles.when}>

@@ -5,7 +5,7 @@ import {
   healthcareBannerLinks, healthcareBannersSchema, healthcareHomeSchema, ownedDoctorSchema, ownedOfferSchema, ownedPlaceSchema,
   type HealthcareBanner, type HealthcareBannerLink,
 } from '@shared/contracts/healthcare'
-import { ActionError, box, button, Cell, Field, IconButton, ImageField, Panel, plainButton, Switch, TableCard, Thumb, useAction } from '../../../admin/look'
+import { ActionError, box, button, Cell, Field, IconButton, ImageField, Panel, plainButton, smallButton, Switch, TableCard, Thumb, useAction } from '../../../admin/look'
 import { LoadState } from '../../../shell/Page'
 import { useLoad } from '../../../shell/useLoad'
 import { api } from './api'
@@ -21,7 +21,7 @@ const fetchPage = async () => {
   ])
   const at = ({ id, name, placeName }: Named & { placeName: string }) => ({ id, name: `${name} (${placeName})` })
   const choices: Record<HealthcareBannerLink, Named[]> = { none: [], service: home.services, specialty: home.specialties, doctor: doctors.map(at), offer: offers.map(at), place: places }
-  return { banners, choices }
+  return { banners, choices, top: home.banner }
 }
 const links: Record<HealthcareBannerLink, string> = {
   none: 'Nothing (picture only)', service: 'A service', specialty: 'Doctors of a specialty', doctor: 'A doctor', offer: 'Home care or a check-up', place: 'A clinic or hospital',
@@ -36,7 +36,7 @@ const textFields = [
   ['buttonText', 'Button', 'Book now', 20],
 ] as const
 
-/** The sliding pictures on the first page of Healthcare in the Customer app. */
+/** The sliding pictures on the first page of Healthcare in the Customer app. One of them can also be the wide banner at the top. */
 export function BannersPage() {
   const state = useLoad(fetchPage)
   const { run, busy, error } = useAction()
@@ -55,9 +55,17 @@ export function BannersPage() {
       await state.reload()
     })
 
+  /** Read again first, so nothing that was changed under App Home Page is lost. The words of the page would cover those of the picture. */
+  const putOnTop = (banner: string) =>
+    run(async () => {
+      const home = await api('/home', healthcareHomeSchema)
+      await api('/home', healthcareHomeSchema, { method: 'PUT', body: { ...home, banner, bannerHasWords: false } })
+      await state.reload()
+    })
+
   return (
     <LoadState {...state}>
-      {({ banners, choices }) => {
+      {({ banners, choices, top }) => {
         const submit = async (event: FormEvent) => {
           event.preventDefault()
           const next = editing ? banners.map((one) => (one.id === editing ? { ...form, id: editing } : one)) : [...banners, { ...form, id: crypto.randomUUID() }]
@@ -72,7 +80,7 @@ export function BannersPage() {
         const opens = ({ linkType, linkValue }: HealthcareBanner) => (linkType === 'none' ? '—' : (choices[linkType].find(({ id }) => id === linkValue)?.name ?? 'No longer available'))
         return (
           <div className="space-y-6">
-            <Panel title={editing ? 'Edit Banner' : 'Add New Banner'} note="Shown on the first page of Healthcare in the customer app. Several banners slide.">
+            <Panel title={editing ? 'Edit Banner' : 'Add New Banner'} note="Shown on the first page of Healthcare in the customer app. Several banners slide, in the middle of the page. For the big one at the very top, press Put at the top in the list below.">
               <form onSubmit={(event) => void submit(event)} className="space-y-6">
                 <ImageField wide label="Banner Image *" folder="healthcare/banners" value={form.image} onChange={(image) => set({ image })} note="JPG, PNG or WebP, up to 5 MB. Best 1200 × 550, with the subject on the right." />
                 <p className="text-sm text-slate-500">If your picture already has words on it, leave these four empty. Write only what is true for every patient, and never promise a cure. A banner does not change any price.</p>
@@ -105,7 +113,7 @@ export function BannersPage() {
                 </div>
               </form>
             </Panel>
-            <TableCard columns={['Banner', 'Tap Opens', 'Shown', 'Order', 'Action']} isEmpty={!banners.length} empty="No banners yet" emptyNote="Until one is added, the app shows no banner.">
+            <TableCard columns={['Banner', 'Tap Opens', 'In the slider', 'Top of the page', 'Order', 'Action']} isEmpty={!banners.length} empty="No banners yet" emptyNote="Until one is added, the app shows no banner.">
               {banners.map((banner, i) => {
                 const name = banner.title || `Banner ${i + 1}`
                 return (
@@ -118,6 +126,11 @@ export function BannersPage() {
                     </Cell>
                     <Cell>{opens(banner)}</Cell>
                     <Cell><Switch on={banner.isActive} label={`${name} is shown`} disabled={busy} onChange={(isActive) => void save(banners.map((one) => (one.id === banner.id ? { ...one, isActive } : one)))} /></Cell>
+                    <Cell>
+                      <button type="button" disabled={busy} className={smallButton} onClick={() => void putOnTop(top === banner.image ? '' : banner.image)}>
+                        {top === banner.image ? 'Take away from the top' : 'Put at the top'}
+                      </button>
+                    </Cell>
                     <Cell>
                       <div className="flex gap-1">
                         <IconButton icon={ArrowUp} label={`Move ${name} up`} disabled={busy || i === 0} onClick={() => move(i, i - 1)} />

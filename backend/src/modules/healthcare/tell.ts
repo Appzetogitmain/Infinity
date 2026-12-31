@@ -36,6 +36,12 @@ export async function tellCustomer(orderId: string) {
   if (text) await pushNotice([row.order.customerId], { key: `healthcare:${orderId}`, title: 'Your appointment', body: `Your appointment on ${when.format(row.startAt)} ${text}.` })
 }
 
+/** Says only that there is something: a phone shows it on its locked screen. */
+export async function tellNews(orderId: string) {
+  const row = await load(orderId).catch(() => null)
+  if (row) await pushNotice([row.order.customerId], { key: `healthcare:${orderId}`, title: 'Your appointment', body: 'There is something new from the clinic. Open the app to see it.' })
+}
+
 /** The clinic is in the call, or wrote in the chat, of an online consultation. */
 export async function tellStarted(orderId: string) {
   const row = await load(orderId).catch(() => null)

@@ -14,6 +14,34 @@ test('offers only the steps the server takes', () => {
   assert.deepEqual(m.stepsFor({ status: 'completed', startAt }, 0), [])
 })
 
+test('knows the days of a period in the history', () => {
+  assert.deepEqual(m.historyDays('today', '2027-01-03'), { from: '2027-01-03', to: '2027-01-03' })
+  assert.deepEqual(m.historyDays('week', '2027-01-03'), { from: '2026-12-28', to: '2027-01-03' })
+  assert.deepEqual(m.historyDays('month', '2027-01-03'), { from: '2027-01-01', to: '2027-01-03' })
+  assert.deepEqual(m.historyDays('lastMonth', '2027-01-03'), { from: '2026-12-01', to: '2026-12-31' })
+  assert.deepEqual(m.historyDays('all', '2027-01-03'), {})
+  assert.equal(m.showDate('2026-12-31'), '31 Dec 2026')
+})
+
+test('puts every booking of the first page in its group', () => {
+  const now = at('2026-12-28T06:00:00Z')
+  const one = (id, status, startAt) => ({ id, startAt, status })
+  const list = [
+    one('later', 'confirmed', '2026-12-30T05:00:00Z'), one('soon', 'confirmed', '2026-12-29T05:00:00Z'), one('new', 'requested', '2026-12-29T05:00:00Z'),
+    one('today', 'confirmed', '2026-12-28T08:00:00Z'), one('open', 'arrived', '2026-12-27T05:00:00Z'), one('old', 'completed', '2026-12-20T05:00:00Z'),
+    one('changed', 'confirmed', '2026-12-28T05:00:00Z'),
+  ]
+  const groups = m.groupBookings(list, [one('changed', 'completed', '2026-12-28T05:00:00Z')], now)
+  assert.deepEqual(groups.map(([name, found]) => [name, found.map(({ id }) => id)]), [
+    ['Today', ['today']], ['Earlier, not finished', ['open']], ['Upcoming', ['soon', 'later']], ['Past', ['changed', 'old']],
+  ])
+})
+
+test('tells the clinic about whoever booked', () => {
+  assert.equal(m.customerNote({ missed: 0, visits: 0 }), 'New customer here')
+  assert.equal(m.customerNote({ missed: 2, visits: 1 }), '1 earlier visit here, did not come 2 times in a year')
+})
+
 test('reads rupees as whole paise', () => {
   assert.equal(m.toPaise('500'), 50000)
   assert.equal(m.toPaise('499.50'), 49950)

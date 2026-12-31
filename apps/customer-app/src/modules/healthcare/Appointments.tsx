@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
-import { appointmentSchema, isOnline, modeNames } from '@shared/contracts/healthcare'
+import { appointmentSchema, genderNames, isOnline, modeNames } from '@shared/contracts/healthcare'
 import { z } from 'zod'
 import { api } from '../../api'
 import { rupees } from '../../kit/format'
@@ -69,7 +69,7 @@ export function AppointmentPage({ id, isInFront, problem = '' }: { id: string; i
           <View style={box.row}><StatusPill label={describe(status, mode)} tone={toneOf(status)} /></View>
           <Words style={text.strong}>{showWhen(data.startAt, today)}</Words>
           <Words>{modeNames[mode]}: {[data.title, doctor?.qualification].filter(Boolean).join(', ')}</Words>
-          <Words>For {patient.name}, {patient.age} years</Words>
+          <Words>For {[patient.name, `${patient.age} years`, patient.gender && genderNames[patient.gender]].filter(Boolean).join(', ')}{data.isFollowUp ? ' (follow-up)' : ''}</Words>
           {data.reason !== '' && <Words>{data.reason}</Words>}
         </View>
         <View style={box.card}>
@@ -82,6 +82,17 @@ export function AppointmentPage({ id, isInFront, problem = '' }: { id: string; i
             </>
           )}
         </View>
+        {error !== '' && !mustPay && <Words style={text.error}>{error}</Words>}
+        {data.arrivalCode !== '' && (
+          <View style={box.card}>
+            <Words style={text.strong}>Your code: {data.arrivalCode}</Words>
+            <Words style={text.small}>{address ? 'Tell it to the person who comes to you.' : 'Tell it at the desk when you arrive.'} Do not give it to anybody before.</Words>
+          </View>
+        )}
+        {features.records && data.hasPrescription && <Button label="See the prescription" onPress={() => open({ appointment: data, name: 'prescription' })} />}
+        {features.records && isOpen(status) && (
+          <Button label={data.hasIntake ? 'Change what you told the doctor' : 'Tell the doctor about the problem'} onPress={() => open({ appointment: data, name: 'intake' })} tone="plain" />
+        )}
         {joining && (
           <View style={box.card}>
             <Words>{joining.note}</Words>

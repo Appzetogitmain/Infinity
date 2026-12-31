@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import { appointmentSchema, bookSchema, isCall, isOnline, modeNames } from '@shared/contracts/healthcare'
+import { appointmentSchema, bookSchema, bookedForKinds, bookedForNames, genderNames, genders, isCall, isOnline, modeNames, patientSchema } from '@shared/contracts/healthcare'
+import type { BookedFor, Gender, Patient } from '@shared/contracts/healthcare'
+import { z } from 'zod'
 import { api } from '../../api'
 import { newId, rupees } from '../../kit/format'
 import { allowedWay, fetchWallet, payFromBalance, usePaymentModes } from '../../kit/pay'
 import { useLoad } from '../../kit/useLoad'
 import { CouponCard, couponOn, useCouponState } from './Coupon'
+import { IntakeFields, checkIntake, isEmptyIntake, noIntake, sendIntake } from './Medical'
 import { dateOf, payAt, showWhen } from './model'
-import { BillCard, Button, Field, Footer, Header, Option, TextLink, Words, box, reasonOf, text, useAction } from './parts'
+import { BillCard, Button, Chip, Chips, Field, Footer, Header, Option, TextLink, Words, box, reasonOf, text, useAction } from './parts'
 import { payOnline } from './pay'
 import { useHealthcare } from './store'
 import type { Item } from './store'
@@ -15,14 +18,38 @@ import type { Item } from './store'
 type Way = 'clinic' | 'online' | 'wallet'
 const ways = ['clinic', 'online', 'wallet'] as const
 
-/** Who comes and how to pay. Only what the desk needs: the app never asks for symptoms. */
+const fetchPatients = () => api('/healthcare/patients', z.array(patientSchema))
+
+/** Who comes and how to pay. The problem is asked only while the server keeps medical data, and only if the customer agrees. */
 export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
-  const { back, book: addresses, open, reset, user } = useHealthcare()
+  const { back, book: addresses, features, open, reset, user } = useHealthcare()
   const { busy, error, run } = useAction()
   const [today] = useState(() => dateOf(Date.now()))
   const [name, setName] = useState(user.name)
   const [age, setAge] = useState('')
   const [phone, setPhone] = useState(user.phone)
+  const [gender, setGender] = useState<Gender>()
+  const [bookedFor, setBookedFor] = useState<BookedFor>('self')
+  const [isFollowUp, setFollowUp] = useState(false)
+  const [intake, setIntake] = useState(noIntake)
+  const [mayRead, setMayRead] = useState(false)
+  // Only a help: without an answer everything is typed.
+  const patients = useLoad(fetchPatients).data ?? []
+  const pick = (one: Patient) => {
+    setName(one.name)
+    setAge(String(one.age))
+    setPhone(one.phone)
+    setGender(one.gender ?? undefined)
+    setBookedFor(one.bookedFor ?? 'other')
+  }
+  const chooseFor = (next: BookedFor) => {
+    setBookedFor(next)
+    if (next === bookedFor) return
+    // The details of one person must not go out under another.
+    setName(next === 'self' ? user.name : '')
+    setAge('')
+    setGender(undefined)
+  }
   const [agrees, setAgrees] = useState(false)
   const [chosen, setChosen] = useState<Way>('clinic')
   const modes = usePaymentModes()
@@ -45,10 +72,12 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
   const book = () =>
     run(async () => {
       if (mode === 'home' && !address) throw new Error('Choose the address of the visit first.')
+      if (!gender) throw new Error('Choose if the patient is female, male or other.')
+      const told = features.records && !isEmptyIntake(intake) ? checkIntake(intake, mayRead) : undefined
       const checked = bookSchema.safeParse({
         couponCode: coupon.code, expectedFeePaise: feePaise, mode, startAt, ...(mode === 'chat' ? { consent: agrees ? 'yes' : 'no' } : {}),
         ...('doctor' in item ? { doctorId: item.doctor.id } : { offerId: item.offer.id }), ...(address ? { address } : {}),
-        patient: { age: age === '' ? undefined : Number(age), name, phone },
+        isFollowUp: 'doctor' in item && isFollowUp, patient: { age: age === '' ? undefined : Number(age), bookedFor, gender, name, phone },
         payBy: way === 'clinic' || feePaise === 0 ? 'clinic' : 'online',
       })
       if (!checked.success) {
@@ -59,9 +88,11 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
       if (sent.current.body !== body) sent.current = { body, key: newId() }
       const made = await api('/healthcare/appointments', appointmentSchema, { body: checked.data, headers: { 'Idempotency-Key': sent.current.key }, method: 'POST' })
       let problem: string | undefined
+      // The appointment is made. What did not arrive can be written again on its page.
+      if (told) await sendIntake(made.id, told).catch(() => { problem = 'Booked, but the details for the doctor were not saved. Please write them again below.' })
       // The time is held. A payment that is not finished can be tried again on the page of the appointment.
       if (made.status === 'awaiting_payment') {
-        await (way === 'wallet' ? payFromBalance(made.id) : payOnline(made.id, user.phone)).catch((e: unknown) => { problem = reasonOf(e) })
+        await (way === 'wallet' ? payFromBalance(made.id) : payOnline(made.id, user.phone)).catch((e: unknown) => { problem = [reasonOf(e), problem].filter(Boolean).join(' ') })
       }
       reset({ id: made.id, name: 'appointment', problem })
     })
@@ -89,11 +120,28 @@ export function BookPage({ item, startAt }: { item: Item; startAt: string }) {
         )}
         <View style={box.card}>
           <Words style={text.strong}>Who is the patient?</Words>
+          {patients.length > 0 && <Chips>{patients.map((one) => <Chip key={one.name} label={one.name} on={one.name === name} onPress={() => pick(one)} />)}</Chips>}
+          <Words style={text.small}>I book for</Words>
+          <Chips>{bookedForKinds.map((one) => <Chip key={one} label={bookedForNames[one]} on={one === bookedFor} onPress={() => chooseFor(one)} />)}</Chips>
           <Field label="Name" maxLength={80} onChangeText={setName} value={name} />
           <Field keyboardType="number-pad" label="Age" maxLength={3} onChangeText={(typed) => setAge(typed.replace(/\D/g, ''))} value={age} />
+          <Chips>{genders.map((one) => <Chip key={one} label={genderNames[one]} on={one === gender} onPress={() => setGender(one)} />)}</Chips>
           <Field keyboardType="phone-pad" label="Phone" maxLength={10} onChangeText={setPhone} value={phone} />
-          <Words style={text.small}>The clinic sees only these details. Please do not write about the illness here.</Words>
+          <Words style={text.small}>The clinic sees these details{features.records ? '' : '. Please do not write about the illness here'}.</Words>
         </View>
+        {'doctor' in item && (
+          <View accessibilityRole="radiogroup" style={box.card}>
+            <Words style={text.strong}>Was the patient with this doctor before?</Words>
+            <Option label="No, this is the first visit" on={!isFollowUp} onPress={() => setFollowUp(false)} role="radio" />
+            <Option label="Yes, this is a follow-up" on={isFollowUp} onPress={() => setFollowUp(true)} role="radio" />
+          </View>
+        )}
+        {features.records && (
+          <View style={box.card}>
+            <Words style={text.strong}>Tell the doctor (optional)</Words>
+            <IntakeFields agrees={mayRead} onAgree={setMayRead} onChange={setIntake} value={intake} />
+          </View>
+        )}
         {mode === 'chat' && <Option label="I agree that Infinity keeps the messages of this chat, encrypted. Only the clinic and I can read them." on={agrees} onPress={() => setAgrees(!agrees)} role="checkbox" />}
         {pricePaise > 0 && <CouponCard amountPaise={pricePaise} coupon={coupon} placeId={place.id} usedFor={'doctor' in item ? 'doctor' : 'care'} />}
         {feePaise > 0 && (

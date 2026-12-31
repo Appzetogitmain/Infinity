@@ -46,6 +46,7 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
 - [x] Are prescriptions and records stored by us or only linked from partner systems?
   - 2026-12-29: neither in the first release. No prescription or record is stored. To be decided again after compliance is clear. Told by the healthcare developer.
   - 2026-12-29, later: the customer can store their own records with us, encrypted. It is built but switched off on the server, and stays off until the compliance is signed off. Told by the healthcare developer.
+  - 2026-12-31: Shubham asked for details from the patient and prescriptions of the doctor. Both are built with the same switch, and stay off until the compliance is signed off.
 - [x] Which medical features are in scope for MVP? (Suggest discovery + appointment booking only)
   - 2026-12-29: discovery and appointment booking, with checked doctor registrations and emergency numbers. Told by the healthcare developer. The PM still has to confirm it.
   - 2026-12-29, later: also online consultation (video and audio with Agora), care at home, check-up packages and medical records. Told by the healthcare developer. The PM still has to confirm it.

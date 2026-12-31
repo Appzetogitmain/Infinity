@@ -114,9 +114,11 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
   const { data: doctor, error, reload } = useLoad(useCallback(() => api(`/healthcare/doctors/${id}`, doctorSchema), [id]))
   if (!doctor) return <><Header onBack={back} title="Doctor" />{error ? <Failed error={error} onRetry={() => void reload()} /> : <Loading />}</>
 
-  const modes = ['clinic', ...doctor.onlineModes.filter((one) => (isCall(one) ? features.onlineConsultation : features.chat))] as const
+  const modes = ['clinic', ...doctor.onlineModes.filter((one) => isCall(one) || features.chat)] as const
   const mode = chosen ?? (startOnline ? modes.find(isOnline) : undefined) ?? 'clinic'
   const fee = isOnline(mode) ? doctor.onlineFeePaise : doctor.feePaise
+  /** Shown, but it cannot be booked yet: this server has no calls. */
+  const isSoon = mode !== 'clinic' && isCall(mode) && !features.onlineConsultation
   return (
     <>
       <Top
@@ -137,13 +139,13 @@ export function DoctorPage({ id, startOnline }: { id: string; startOnline: boole
             <Chips>{modes.map((one) => <Chip key={one} label={modeNames[one]} on={one === mode} onPress={() => setChosen(one)} />)}</Chips>
           </>
         )}
-        {picker}
+        {isSoon ? <View style={box.card}><Words style={text.strong}>{modeNames[mode]}: coming soon</Words><Words>It cannot be booked yet. You can book a visit at the clinic now.</Words></View> : picker}
         <Feedback path={`/healthcare/doctors/${id}`} />
       </Top>
       <Footer problem="">
         <Button
-          disabled={!startAt}
-          label={startAt ? `Continue: ${showWhen(startAt, today)}` : `Choose a time${fee ? ` · ${rupees(fee)}` : ''}`}
+          disabled={isSoon || !startAt}
+          label={isSoon ? 'Coming soon' : startAt ? `Continue: ${showWhen(startAt, today)}` : `Choose a time${fee ? ` · ${rupees(fee)}` : ''}`}
           onPress={() => open({ item: { doctor, mode }, name: 'book', startAt })}
         />
       </Footer>

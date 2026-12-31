@@ -26,3 +26,10 @@ Date: 2026-12-29. Status: proposed, needs the head's approval and the compliance
 **Ambulances: a phone number, no booking (2026-12-30)**
 
 - Emergency care must not depend on the app, so a customer calls the ambulance directly. An admin checks each number, and again when it changes.
+
+**What the patient tells, and prescriptions: our own server, switched off with the records (2026-12-31)**
+
+- Both are encrypted with `ENCRYPTION_KEY`. The customer agrees before the details are kept, and can delete them. Admins have no way to read either.
+- The login of the Vendor app belongs to the clinic, not to the doctor. So whoever writes a prescription confirms that the doctor approved it, and the page says that it has no signature.
+- A prescription cannot be changed after 24 hours, because the patient acts on it.
+- The PDF is made by the browser of the customer from a page of ours. A library for PDFs was not needed. The link works for two minutes without a login.

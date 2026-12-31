@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
-import { appointmentSchema, healthcareStates, isOnline, modeNames, type AppointmentDto, type HealthcareState } from '@shared/contracts/healthcare'
+import { appointmentSchema, genderNames, healthcareStates, isOnline, modeNames, type AppointmentDto, type HealthcareState } from '@shared/contracts/healthcare'
 import { adminHealthWithdrawalSchema, healthReportSchema } from '@shared/contracts/healthcare/admin'
 import { rupees, words } from '../../../admin/kit'
 import { ActionError, box, Cell, control, Field, Pill, plainButton, SearchBox, smallButton, StatCards, TableCard, Toolbar, useAction, usePager, Window } from '../../../admin/look'
@@ -117,7 +117,7 @@ function Details({ one, onClose, onDone }: { one: AppointmentDto; onClose: () =>
     >
       <p><Pill tone={stateTone(one.status)}>{words(one.status)}</Pill> {one.reason}</p>
       <p>{one.title} · {modeNames[one.mode]}</p>
-      <p>Patient {one.patient.name}, {one.patient.age} years, {one.patient.phone}</p>
+      <p>Patient {one.patient.name}, {one.patient.age} years{one.patient.gender && `, ${genderNames[one.patient.gender]}`}, {one.patient.phone}</p>
       <p>Fee {rupees(one.feePaise)}{one.couponPaise > 0 && ` after coupon ${one.couponCode} (${rupees(one.couponPaise)})`} · Paid {rupees(one.paidPaise)} · Refunded {rupees(one.refundPaise)} · {one.payBy === 'online' ? 'Pays online' : 'Pays at the clinic'}</p>
       {one.address && <p>Comes to {[one.address.line, one.address.landmark, one.address.city, one.address.pincode].filter(Boolean).join(', ')}</p>}
       {isOnline(one.mode) && one.call && <p>{one.call.isClinicIn ? 'The clinic has joined.' : 'The clinic has not joined yet.'}</p>}

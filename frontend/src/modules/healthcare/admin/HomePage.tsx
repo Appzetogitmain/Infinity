@@ -47,7 +47,7 @@ function Form({ saved, onSaved }: { saved: HealthcareHome; onSaved: (home: Healt
           <Field label="Headline (its last word is blue)"><input maxLength={80} value={home.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className={box} /></Field>
           <Field label="Line over the headline"><input maxLength={30} placeholder="Good morning, by the time of the day" value={home.greeting} onChange={(e) => set({ greeting: e.target.value })} className={box} /></Field>
           <div className="space-y-4">
-            <ImageField label="Wide banner" wide folder="healthcare/home" value={home.banner} onChange={(banner) => set({ banner })} note="Twice as wide as high, such as 1200 × 600. It takes the place of the round picture. Without one the page shows the headline with the round picture." />
+            <ImageField label="Wide banner" wide folder="healthcare/home" value={home.banner} onChange={(banner) => set({ banner })} note="At least 1200 wide, and two to three times as wide as high. Press Save at the end of this page. It takes the place of the round picture. Without one the page shows the headline with the round picture." />
             {home.banner !== '' && (
               <div className="flex items-center gap-3 text-sm">
                 <Switch on={home.bannerHasWords} label="Show the greeting and the headline on the banner" onChange={(bannerHasWords) => set({ bannerHasWords })} />
@@ -70,7 +70,7 @@ function Form({ saved, onSaved }: { saved: HealthcareHome; onSaved: (home: Healt
       </Panel>
 
       {([
-        ['services', 'Services', 'The cards of the page: the first four show, the others behind View All. Online consult and My records show only while they are switched on in the developer panel.'],
+        ['services', 'Services', 'The cards of the page: the first four show, the others behind View All. Online says "coming soon" until the Agora keys are in the developer panel. My records shows only while it is switched on there.'],
         ['specialties', 'Specialties', 'The names show on doctors and in the filters too. Without a picture the app draws an icon.'],
       ] as const).map(([part, title, note]) => (
         <Panel key={part} title={title} note={note}>

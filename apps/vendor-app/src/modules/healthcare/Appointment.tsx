@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Linking } from 'react-native'
-import { appointmentSchema, isOnline, modeNames } from '@shared/contracts/healthcare'
+import { appointmentSchema, bookedForNames, genderNames, isOnline, modeNames } from '@shared/contracts/healthcare'
 import type { AppointmentDto, PartnerStep } from '@shared/contracts/healthcare'
 import { api } from '../../api'
 import { Box, Button, Choices, Fill, Input, Link, Row, Sheet, Strong, Tag, Text } from '../../ui'
-import { canJoin, dateOf, rupees, showDay, showTime, statusNames, stepsFor, toneOf } from './model'
+import { canJoin, customerNote, dateOf, rupees, showDay, showTime, statusNames, stepsFor, toneOf } from './model'
 import { Avatar, useAct } from './parts'
 import { SharedRecords } from './SharedRecords'
 
@@ -14,7 +14,7 @@ const labels: Record<PartnerStep['to'], string> = {
 const payments = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']] as const
 
 /** One appointment with its next steps. `ask` opens a sheet, which belongs to the page and not to the card. */
-export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, onStep, onAsk }: {
+export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, onPatient, onStep, onAsk }: {
   one: AppointmentDto
   now: number
   busy: boolean
@@ -24,13 +24,17 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
   hasChat: boolean
   /** Opens the call or the chat. */
   onCall: (one: AppointmentDto) => void
+  /** Opens what the patient told, and the prescription. */
+  onPatient: (one: AppointmentDto) => void
   onStep: (one: AppointmentDto, step: PartnerStep) => void
   onAsk: (one: AppointmentDto, to: Asked['to']) => void
 }) {
   const steps = stepsFor(one, now)
+  const marks = [one.isFollowUp ? 'Follow-up' : '', one.patient.bookedFor && one.patient.bookedFor !== 'self' ? `Booked for: ${bookedForNames[one.patient.bookedFor].toLowerCase()}` : '', one.isArrivalChecked ? 'Code checked' : ''].filter(Boolean).join(', ')
   const press = (to: PartnerStep['to']) => {
     if (to === 'declined' || to === 'cancelled' || (to === 'completed' && one.duePaise > 0)) return onAsk(one, to)
     if (to === 'completed') return onStep(one, { paidBy: null, to })
+    if (to === 'arrived' && one.hasArrivalCode) return onAsk(one, to)
     onStep(one, { to })
   }
   return (
@@ -38,7 +42,7 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
       <Row>
         <Avatar name={one.patient.name} size={46} />
         <Fill>
-          <Strong>{one.patient.name}, {one.patient.age}</Strong>
+          <Strong>{one.patient.name}, {one.patient.age}{one.patient.gender ? `, ${genderNames[one.patient.gender]}` : ''}</Strong>
           <Text size="caption" tone="muted">{showDay(dateOf(one.startAt), dateOf(now))}, {showTime(one.startAt)}</Text>
         </Fill>
         <Tag label={statusNames[one.status]} tone={toneOf(one.status)} />
@@ -47,6 +51,8 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
         <Fill>
           <Text>{one.title}</Text>
           <Text size="caption" tone="muted">{modeNames[one.mode]}, #{one.number}</Text>
+          {marks ? <Text size="caption" tone="muted">{marks}</Text> : null}
+          {one.customer ? <Text size="caption" tone={one.customer.missed ? 'danger' : 'muted'}>{customerNote(one.customer)}</Text> : null}
         </Fill>
         <Link label="Call" onPress={() => void Linking.openURL(`tel:+91${one.patient.phone}`).catch(() => {})} />
       </Row>
@@ -62,7 +68,12 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
         canJoin(one.call, now) ? <Button label={one.mode === 'chat' ? 'Open the chat' : 'Join the call'} onPress={() => onCall(one)} /> : <Text tone="muted">You can join 10 minutes before the start.</Text>
       ) : null}
       {hasChat && one.mode === 'chat' && one.status === 'completed' ? <Link label="Read the chat" onPress={() => onCall(one)} /> : null}
-      {hasRecords && ['requested', 'confirmed', 'arrived', 'completed'].includes(one.status) ? <SharedRecords one={one} /> : null}
+      {hasRecords && ['requested', 'confirmed', 'arrived', 'completed'].includes(one.status) ? (
+        <>
+          <Link label={one.hasPrescription ? 'Patient details and prescription' : one.hasIntake ? 'Patient details (written by the patient)' : 'Patient details, write a prescription'} onPress={() => onPatient(one)} />
+          <SharedRecords one={one} />
+        </>
+      ) : null}
       {steps.length > 0 && (
         <Row>
           {steps.map((to, i) => (
@@ -74,11 +85,22 @@ export function AppointmentCard({ one, now, busy, hasRecords, hasChat, onCall, o
   )
 }
 
-export type Asked = { one: AppointmentDto; to: 'declined' | 'cancelled' | 'completed' }
-/** Asks why, or how the patient paid. */
+export type Asked = { one: AppointmentDto; to: 'declined' | 'cancelled' | 'completed' | 'arrived' }
+/** Asks why, how the patient paid, or for the code of the patient. */
 export function StepSheet({ asked: { one, to }, busy, onClose, onStep }: { asked: Asked; busy: boolean; onClose: () => void; onStep: (one: AppointmentDto, step: PartnerStep) => void }) {
   const [reason, setReason] = useState('')
   const [paidBy, setPaidBy] = useState<(typeof payments)[number][0]>()
+  const [code, setCode] = useState('')
+  if (to === 'arrived') {
+    return (
+      <Sheet onClose={onClose} title="Code of the patient">
+        <Text tone="muted">The patient finds 4 digits in the app, on the page of this appointment. The right code shows that the real patient is here.</Text>
+        <Input keyboardType="number-pad" label="Code" maxLength={4} onChangeText={(typed) => setCode(typed.replace(/\D/g, ''))} value={code} />
+        <Button busy={busy} disabled={code.length !== 4} label="Check and start" onPress={() => onStep(one, { code, to })} />
+        <Link disabled={busy} label="The patient has no code" onPress={() => onStep(one, { to })} />
+      </Sheet>
+    )
+  }
   if (to === 'completed') {
     return (
       <Sheet onClose={onClose} title={`Collect ${rupees(one.duePaise)}`}>

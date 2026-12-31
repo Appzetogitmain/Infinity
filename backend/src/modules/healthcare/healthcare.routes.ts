@@ -4,6 +4,8 @@ import { decisionSchema } from '@contracts/accounts'
 import * as c from '@contracts/healthcare'
 import * as a from '@contracts/healthcare/admin'
 import * as cp from '@contracts/healthcare/coupons'
+import { listHistorySchema } from '@contracts/healthcare/history'
+import { intakeInputSchema, prescriptionInputSchema } from '@contracts/healthcare/medical'
 import { recordAudit } from '@/core/audit/audit'
 import { accountOf, requireAccount } from '@/core/auth/accounts'
 import { requireStaff, staffOf } from '@/core/auth/auth.routes'
@@ -13,11 +15,13 @@ import { ApiError } from '@/utils/ApiError'
 import { parse } from '@/utils/parse'
 import * as ambulances from './ambulances.service'
 import * as appointments from './appointments.service'
-import { anyAppointment, get, incoming, list, ofCustomer, ofPlace } from './appointments.view'
+import { anyAppointment, getForPlace, incoming, list, listForPlace, listOwn, ofCustomer, ofPlace } from './appointments.view'
 import { joinCall } from './calls.service'
 import { readChat, sendMessage, whileChatIsOn } from './chat.service'
 import * as coupons from './coupons.service'
 import { getFeatures } from './features'
+import { placeHistory } from './history.service'
+import * as medical from './medical.service'
 import * as offers from './offers.service'
 import { savePhoto } from './photos'
 import * as places from './places.service'
@@ -78,7 +82,16 @@ const customerRoutes = Router()
   .get('/doctors/:id/reviews', send((req) => places.reviews(id(req))))
   .get('/places', send((req) => places.browsePlaces(parse(c.browseSchema, req.query))))
   .get('/places/:id', send((req) => places.placePage(id(req))))
-  .use(['/appointments', '/coupons'], requireAccount('customer'))
+  // Before the login check: the browser of the phone opens it.
+  .get('/prescriptions/:token', records.whileRecordsAreOn, (req, res) => medical.sendPrescription(res, parse(z.object({ token: z.string().max(1000) }), req.params).token))
+  .use(['/appointments', '/coupons', '/patients'], requireAccount('customer'))
+  .get('/patients', send((_req, res) => medical.earlierPatients(me(res))))
+  .use(['/appointments/:id/intake', '/appointments/:id/prescription'], records.whileRecordsAreOn)
+  .get('/appointments/:id/intake', send((req, res) => medical.ownIntake(me(res), id(req))))
+  .put('/appointments/:id/intake', send((req, res) => medical.saveIntake(me(res), id(req), parse(intakeInputSchema, req.body))))
+  .delete('/appointments/:id/intake', send((req, res) => medical.deleteIntake(me(res), id(req))))
+  .get('/appointments/:id/prescription', send((req, res) => medical.ownPrescription(me(res), id(req))))
+  .post('/appointments/:id/prescription/link', send((req, res) => medical.linkToPrescription(me(res), id(req)), 201))
   .get(
     '/coupons',
     send((req) => {
@@ -88,7 +101,7 @@ const customerRoutes = Router()
   )
   .post('/coupons/check', send((req, res) => coupons.checkCoupon(me(res), parse(cp.checkCouponSchema, req.body))))
   .post('/appointments', send((req, res) => appointments.book(me(res), parse(c.bookSchema, req.body), key(req)), 201))
-  .get('/appointments', send((req, res) => list(ofCustomer(me(res)), parse(c.listAppointmentsSchema, req.query))))
+  .get('/appointments', send((req, res) => listOwn(me(res), parse(c.listAppointmentsSchema, req.query))))
   .get('/appointments/:id', send((req, res) => appointments.customerAppointment(me(res), id(req))))
   .post('/appointments/:id/cancel', send((req, res) => appointments.cancelAsCustomer(me(res), id(req), parse(c.cancelSchema, req.body ?? {}).reason)))
   .post('/appointments/:id/call', send((req, res) => joinCall(ofCustomer(me(res)), 'customer', id(req))))
@@ -117,11 +130,14 @@ const placeRoutes = Router({ mergeParams: true })
   .get('/ambulances', send((req) => ambulances.listAmbulances(place(req))))
   .post('/ambulances', send((req) => ambulances.saveAmbulance(place(req), parse(c.ambulanceInputSchema, req.body)), 201))
   .put('/ambulances/:id', send((req) => ambulances.saveAmbulance(place(req), parse(c.ambulanceInputSchema, req.body), id(req))))
-  .get('/appointments', send((req) => list(ofPlace(place(req)), parse(c.listAppointmentsSchema, req.query))))
-  .get('/appointments/:id', send((req) => get(ofPlace(place(req)), id(req))))
+  .get('/appointments', send((req) => listForPlace(place(req), parse(c.listAppointmentsSchema, req.query))))
+  .get('/history', send((req) => placeHistory(place(req), parse(listHistorySchema, req.query))))
+  .get('/appointments/:id', send((req) => getForPlace(place(req), id(req))))
   .post('/appointments/:id/call', send((req) => joinCall(ofPlace(place(req)), 'clinic', id(req))))
   .get('/appointments/:id/messages', whileChatIsOn, send((req) => readChat(ofPlace(place(req)), 'clinic', id(req))))
   .post('/appointments/:id/messages', whileChatIsOn, send((req) => sendMessage(ofPlace(place(req)), 'clinic', id(req), parse(c.chatInputSchema, req.body)), 201))
+  .get('/appointments/:id/patient', records.whileRecordsAreOn, send((req, res) => medical.patientFile(me(res), place(req), id(req))))
+  .put('/appointments/:id/prescription', records.whileRecordsAreOn, send((req, res) => medical.savePrescription(me(res), place(req), id(req), parse(prescriptionInputSchema, req.body))))
   .get('/appointments/:id/records', records.whileRecordsAreOn, send((req) => records.sharedRecords(place(req), id(req))))
   .post(
     '/appointments/:id/records/:recordId/link',

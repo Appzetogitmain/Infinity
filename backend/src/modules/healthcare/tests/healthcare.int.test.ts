@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { weekdays } from '@contracts/booking'
 import { ambulanceSchema, appointmentSchema, callSchema, chatSchema, doctorSchema, healthcareHomePageSchema, offerSchema, ownRecordSchema, slotListSchema } from '@contracts/healthcare'
 import { adminHealthWithdrawalSchema, healthPaymentSchema, healthReportSchema, ownerMoneySchema, settlementSchema } from '@contracts/healthcare/admin'
+import { historySchema } from '@contracts/healthcare/history'
+import { patientFileSchema, prescriptionSchema } from '@contracts/healthcare/medical'
 import { app } from '@/app'
 import { db } from '@/config/database'
 import { redis } from '@/config/redis'
@@ -167,6 +169,14 @@ describe('Healthcare appointments', () => {
     const done = appointmentSchema.parse((await step(id, { to: 'completed', paidBy: 'cash' }).expect(200)).body.data)
     expect(done).toMatchObject({ status: 'completed', paidPaise: FEE, duePaise: 0 })
     expect(await balanceOf(owner.id)).toBe(0)
+    const history = `/healthcare/partner/places/${placeId}/history`
+    await call('get', history, stranger.auth).expect(404)
+    const past = historySchema.parse((await call('get', `${history}?view=completed`, owner.auth).expect(200)).body.data)
+    expect(past.totals).toMatchObject({ completed: 1, feesPaise: FEE, commissionPaise: 0, earnedPaise: FEE, collectedPaise: FEE, balancePaise: 0 })
+    expect(past.items).toMatchObject([{ id, collectedBy: 'cash', earnedPaise: FEE }])
+    const missed = historySchema.parse((await call('get', `${history}?view=missed`, owner.auth).expect(200)).body.data)
+    expect(missed.items.map((one) => one.id)).not.toContain(id)
+    expect(missed.totals).toEqual(past.totals)
     await call('post', `/healthcare/appointments/${id}/review`, customer.auth, { rating: 4 }).expect(201)
     await call('post', `/healthcare/appointments/${id}/review`, customer.auth, { rating: 4 }).expect(409)
     expect((await call('get', `/healthcare/doctors/${doctorId}`).expect(200)).body.data).toMatchObject({ rating: 4, ratingCount: 1 })
@@ -406,6 +416,79 @@ describe('Medical records', () => {
     expect(ownRecordSchema.array().parse((await call('get', '/healthcare/records', patient.auth).expect(200)).body.data)[0]!.shares).toEqual([])
     await call('delete', `/healthcare/records/${id}`, patient.auth).expect(200)
     await call('get', link).expect(404)
+  })
+})
+
+describe('The patient, the code at the desk and the prescription', () => {
+  afterAll(() => saveAppSettings({ HEALTHCARE_RECORDS_ENABLED: '' }, adminId))
+  const today = (orderId: string) => db.healthAppointment.update({ where: { orderId }, data: { startAt: new Date(), endAt: new Date(Date.now() + 1_800_000) } })
+
+  it('gives the code to the customer only, and tells the clinic who did not come before', async () => {
+    const patient = await login('customer')
+    const [first, second] = await freeTimes()
+    const missed = (await book(patient.auth, second!).expect(201)).body.data.id as string
+    await step(missed, { to: 'confirmed' }).expect(200)
+    await today(missed)
+    await step(missed, { to: 'no_show' }).expect(200)
+
+    const child = { name: 'Mina', age: 6, phone: '9000000001', gender: 'female', bookedFor: 'child' }
+    const id = (await book(patient.auth, first!, { patient: child, isFollowUp: true }).expect(201)).body.data.id as string
+    await step(id, { to: 'confirmed' }).expect(200)
+    const mine = appointmentSchema.parse((await call('get', `/healthcare/appointments/${id}`, patient.auth).expect(200)).body.data)
+    expect(mine).toMatchObject({ patient: child, isFollowUp: true, customer: null })
+    expect(mine.arrivalCode).toMatch(/^\d{4}$/)
+    const theirs = appointmentSchema.parse((await call('get', `/healthcare/partner/places/${placeId}/appointments/${id}`, owner.auth).expect(200)).body.data)
+    expect(theirs).toMatchObject({ arrivalCode: '', hasArrivalCode: true, customer: { visits: 0, missed: 1 } })
+    expect((await call('get', '/healthcare/patients', patient.auth).expect(200)).body.data).toMatchObject([child, { name: 'Ravi' }])
+
+    await today(id)
+    await step(id, { to: 'arrived', code: mine.arrivalCode === '0000' ? '0001' : '0000' }).expect(422)
+    const arrived = appointmentSchema.parse((await step(id, { to: 'arrived', code: mine.arrivalCode }).expect(200)).body.data)
+    expect(arrived).toMatchObject({ status: 'arrived', isArrivalChecked: true })
+    await step(id, { to: 'completed', paidBy: 'cash' }).expect(200)
+  })
+
+  it('needs the switch and consent, is encrypted, and only the two sides read it', async () => {
+    const patient = await login('customer')
+    const [first] = await freeTimes()
+    const id = (await book(patient.auth, first!).expect(201)).body.data.id as string
+    const mine = `/healthcare/appointments/${id}`
+    const theirs = `/healthcare/partner/places/${placeId}/appointments/${id}`
+    const intake = { problem: 'A private problem', since: '3 days', consent: 'yes' }
+    const written = { diagnosis: 'A private diagnosis', medicines: [{ name: 'Paracetamol', dose: '500 mg', times: ['morning'], food: 'after', days: 3 }], followUpDays: 7, approved: 'yes' }
+    await call('put', `${mine}/intake`, patient.auth, intake).expect(404)
+    await call('put', `${theirs}/prescription`, owner.auth, written).expect(404)
+    await saveAppSettings({ HEALTHCARE_RECORDS_ENABLED: 'true' }, adminId)
+
+    await call('put', `${mine}/intake`, patient.auth, { ...intake, consent: 'no' }).expect(422)
+    await call('put', `${mine}/intake`, customer.auth, intake).expect(404)
+    await call('put', `${mine}/intake`, patient.auth, intake).expect(200)
+    expect((await db.healthIntake.findUniqueOrThrow({ where: { appointmentId: id } })).details).not.toContain('private')
+    await call('get', `${theirs}/patient`, (await login('partner')).auth).expect(404)
+    const file = patientFileSchema.parse((await call('get', `${theirs}/patient`, owner.auth).expect(200)).body.data)
+    expect(file).toMatchObject({ intake: { problem: intake.problem }, prescription: null, past: [] })
+    expect(file.blocked).not.toBeNull()
+
+    await call('put', `${theirs}/prescription`, owner.auth, written).expect(409)
+    await step(id, { to: 'confirmed' }).expect(200)
+    await today(id)
+    await step(id, { to: 'arrived' }).expect(200)
+    await call('put', `${theirs}/prescription`, owner.auth, { ...written, approved: 'no' }).expect(422)
+    await call('put', `${theirs}/prescription`, owner.auth, written).expect(200)
+    expect((await db.healthPrescription.findUniqueOrThrow({ where: { appointmentId: id } })).details).not.toContain('private')
+    const own = prescriptionSchema.parse((await call('get', `${mine}/prescription`, patient.auth).expect(200)).body.data)
+    expect(own).toMatchObject({ diagnosis: written.diagnosis, doctor: { name: doctor.name, registrationNumber: doctor.registrationNumber }, patient: { name: 'Ravi' } })
+    await call('get', `${mine}/prescription`, customer.auth).expect(404)
+    const link = (await call('post', `${mine}/prescription/link`, patient.auth).expect(201)).body.data.path as string
+    const page = await call('get', link).expect(200)
+    expect(page.headers['cache-control']).toBe('private, no-store')
+    expect(page.text).toContain(written.diagnosis)
+    await call('get', `${link}x`).expect(404)
+
+    await call('delete', `${mine}/intake`, patient.auth).expect(200)
+    expect((await call('get', `${mine}/intake`, patient.auth).expect(200)).body.data).toBeNull()
+    expect((await db.healthMedicalLog.findMany({ where: { appointmentId: id, actorId: owner.id } })).map(({ action }) => action)).toContain('file.read')
+    await step(id, { to: 'completed', paidBy: 'cash' }).expect(200)
   })
 })
 

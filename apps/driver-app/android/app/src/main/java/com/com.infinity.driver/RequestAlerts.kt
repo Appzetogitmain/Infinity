@@ -22,6 +22,10 @@ data class Request(
     val acceptBody: String,
     val lastsMs: Long,
 ) {
+  /** The half of the app it belongs to, as in src/mode.ts: a parcel of the taxi module is a delivery too. */
+  val mode: String
+    get() = if (acceptPath.startsWith("/mobility/") && title != "New parcel") "rides" else "delivery"
+
   companion object {
     fun from(data: Map<String, String>): Request? {
       val key = data["key"] ?: return null
@@ -67,6 +71,11 @@ object RequestAlerts {
     }
   }
 
+  /** Rides or Delivery, as chosen in the app. */
+  fun setMode(context: Context, mode: String) {
+    prefs(context).edit().putString("mode", mode).apply()
+  }
+
   /** What "Accept" on the card asks the app to do. Only the card writes this, never another app. */
   fun keepAccept(context: Context, request: Request) {
     val accept = JSONObject()
@@ -87,6 +96,7 @@ object RequestAlerts {
   fun show(context: Context, request: Request, isTest: Boolean = false) {
     val app = context.applicationContext
     if (!isTest && (appVisible || !prefs(app).getBoolean("signed_in", false))) return
+    if (!isTest && prefs(app).getString("mode", request.mode) != request.mode) return
     wakeScreen(app)
     RequestRinger.start(app, request.lastsMs)
     val isLocked = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked

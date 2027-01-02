@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/config/database'
 import { assertTransition } from '@/core/orders/order-flow'
+import { claimDriver, isBusy, overStates } from '@/core/dispatch/busy'
 import { changeOrderStatus } from '@/core/orders/orders.service'
-import { releaseFlow, waitingForDriver } from '../food.flow'
+import { finalStates, releaseFlow, waitingForDriver } from '../food.flow'
 import { accept, changeStatus, driverScope, follow, offers, release, resend, restaurantScope } from '../orders.service'
 import { askPartners, closePartners } from '../push'
 
 vi.mock('../push', () => ({ askPartners: vi.fn(), closePartners: vi.fn(), closeRestaurant: vi.fn(), tellRestaurant: vi.fn() }))
 vi.mock('@/config/logger', () => ({ logger: { info: vi.fn() } }))
 vi.mock('@/core/location/route', () => ({ cityMinutes: () => 7, measureRoute: vi.fn(async () => ({ meters: 1, minutes: 9, polyline: '' })) }))
+vi.mock('@/core/dispatch/busy', async (original) => ({ ...(await original<object>()), claimDriver: vi.fn(), isBusy: vi.fn() }))
 vi.mock('@/core/orders/orders.service', () => ({ changeOrderStatus: vi.fn(), createOrder: vi.fn() }))
 vi.mock('@/core/partners-kyc/drivers', () => ({
   readyDriver: async () => ({ vehicleType: 'scooter', latitude: 22.72, longitude: 75.86, locatedAt: new Date() }),
@@ -54,13 +56,19 @@ const restaurant = restaurantScope('shop', 'owner')
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(db.foodOrder.count).mockResolvedValue(0)
+  vi.mocked(isBusy).mockResolvedValue(false)
+  vi.mocked(claimDriver).mockResolvedValue(true)
   vi.mocked(db.foodOrder.updateMany).mockResolvedValue({ count: 1 })
 })
 
 describe('one food order at a time', () => {
+  it('is over for core in the same statuses as here', () => {
+    expect([...overStates].sort()).toEqual([...finalStates].sort())
+  })
+
   it('offers nothing and accepts nothing while the driver holds one', async () => {
-    vi.mocked(db.foodOrder.count).mockResolvedValue(1)
+    vi.mocked(isBusy).mockResolvedValue(true)
+    vi.mocked(claimDriver).mockResolvedValue(false)
     await expect(offers('busy')).resolves.toEqual([])
     await expect(accept('busy', 'o1')).rejects.toMatchObject({ code: 'HAS_ORDER' })
     expect(db.foodOrder.updateMany).not.toHaveBeenCalled()

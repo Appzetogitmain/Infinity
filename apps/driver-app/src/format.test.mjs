@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { distance, rupees, showDate, sumUp, toPaise } from './format.ts'
+import { distance, rupees, showDate, sumUp, toPaise, placeParts } from './format.ts'
 
 test('prices', () => {
   assert.equal(rupees(123_450), '₹1,234.50')
@@ -29,4 +29,14 @@ test('earnings of today and the last 7 days', () => {
     today: { count: 1, paise: 100 },
     week: { count: 3, paise: 123 },
   })
+})
+
+test('an address starts with the part a driver looks for', () => {
+  assert.deepEqual(placeParts('Vijay Nagar Square, Indore, 452010'), { name: 'Vijay Nagar Square', rest: 'Indore, 452010' })
+  assert.deepEqual(placeParts('12, MG Road, Indore'), { name: '12, MG Road', rest: 'Indore' })
+  assert.deepEqual(placeParts('Flat 402, Shree Residency, Indore'), { name: 'Flat 402, Shree Residency', rest: 'Indore' })
+  assert.deepEqual(placeParts('Plot 9B, Scheme 54, Indore'), { name: 'Plot 9B, Scheme 54', rest: 'Indore' })
+  assert.deepEqual(placeParts('House of Pizza, Indore'), { name: 'House of Pizza', rest: 'Indore' })
+  assert.deepEqual(placeParts('Palasia'), { name: 'Palasia', rest: '' })
+  assert.deepEqual(placeParts(''), { name: '', rest: '' })
 })

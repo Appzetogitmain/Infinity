@@ -1,24 +1,14 @@
 import { useState } from 'react'
-import { Alert, Linking, StyleSheet, View } from 'react-native'
+import { Alert, Linking, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StreetMap } from '../StreetMap'
 import type { Marker } from '../StreetMap'
 import { rupees } from '../format'
 import { JourneyPage } from '../modules/laundry/JourneyPage'
 import { icons } from '../modules/mobility/icons'
-import {
-  Chip,
-  Chips,
-  Page,
-  Problem,
-  Progress,
-  Sheet,
-  SmallButton,
-  Stop,
-  Words,
-  styles as shared,
-} from '../parts'
-import { Button, Card, Field, Label, color } from '../ui'
+import { Act, CodeBoxes, JobSheet, Line, Money, Person, QuietAct, RoundAct, RouteLine } from '../jobParts'
+import { Chip, Chips, Problem, Sheet, Words } from '../parts'
+import { Button } from '../ui'
 import { useAction } from '../useLoad'
 import { Items } from './Items'
 import {
@@ -31,6 +21,7 @@ import {
   goesToStore,
   isCancelled,
   isOver,
+  itemCount,
   names,
   nextStep,
   partsDone,
@@ -78,6 +69,7 @@ function StoreDelivery({ delivery, deliveries, place, onOpen, onSafety }: Delive
   const [code, setCode] = useState('')
   const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set())
   const [isLeaving, setIsLeaving] = useState(false)
+  const [smallFor, setSmallFor] = useState('')
   const isChecking = delivery.status === 'reached_pickup'
 
   const markers: Marker[] = []
@@ -132,152 +124,82 @@ function StoreDelivery({ delivery, deliveries, place, onOpen, onSafety }: Delive
       return next
     })
 
+  const toStore = goesToStore(delivery)
+  const part = `${delivery.key} ${delivery.status}`
+  const isSmall = step !== null && smallFor === part
+  const address = toStore ? delivery.store.address : delivery.dropAddress
+  const phone = toStore ? delivery.store.phone : delivery.customer.phone
+  const who = toStore ? delivery.store.name : delivery.customer.name || 'Customer'
+  const count = itemCount(delivery)
+  const isDone = isOver(delivery)
+
   return (
-    <Page
-      map={
-        <StreetMap covered={insets.top} fit={fit} isFixed markers={markers} style={styles.map} />
-      }
-      onRefresh={deliveries.refresh}
-      subtitle={body}
-      title={title}
-    >
-      <Label style={styles.kind}>
-        {label} delivery {delivery.number}
-      </Label>
-      <Problem text={deliveries.error} />
-      {step && <Progress done={partsDone(delivery)} parts={deliveryParts} />}
-
-      {!isCancelled(delivery) && (
-        <Card>
-          <View style={shared.line}>
-            <View style={shared.fill}>
-              <Label style={shared.muted}>
-                {delivery.status === 'delivered' ? 'You earned' : 'You earn'}
-              </Label>
-              <Label style={shared.big}>{rupees(delivery.payPaise)}</Label>
-            </View>
-            <View style={styles.pay}>
-              <Label style={shared.muted}>
-                {cash ? 'Cash to collect' : cashTaken(delivery) ? 'Cash collected' : 'Paid online'}
-              </Label>
-              <Label style={shared.strong}>{rupees(delivery.totalPaise)}</Label>
-            </View>
-          </View>
-          {delivery.tipPaise > 0 && (
-            <Words>With a tip of {rupees(delivery.tipPaise)} for you.</Words>
-          )}
-          {!cash && !isOver(delivery) && <Words>Do not take money from the customer.</Words>}
-        </Card>
-      )}
-
-      {step && (
-        <Card>
-          <SmallButton
-            icon={icons.navigate}
-            label="Show the way"
-            onPress={() =>
-              openLink(
-                directions(
-                  target,
-                  goesToStore(delivery) ? delivery.store.address : delivery.dropAddress
-                )
-              )
-            }
-          />
-          {step.needsCode && cash > 0 && (
-            <Words style={shared.strong}>
-              Collect {rupees(cash)} in cash before you hand over.
-            </Words>
-          )}
-          {step.needsCode && (
-            <Field
-              keyboardType="number-pad"
-              label="Delivery code"
-              maxLength={4}
-              onChangeText={(text) => setCode(text.replace(/\D/g, ''))}
-              placeholder="4 digits from the customer"
-              valid={code.length === 4}
-              value={code}
+    <>
+      <JobSheet
+        details={
+          step && (
+            <>
+              <Line />
+              <RouteLine
+                stops={[
+                  { address: delivery.store.address, name: delivery.store.name, ...callTo(`the ${store}`, toStore ? null : delivery.store.phone) },
+                  { address: delivery.dropAddress, name: delivery.customer.name || 'Customer', ...callTo('the customer', toStore ? delivery.customer.phone : null) },
+                ]}
+              />
+              {!isChecking && <Items delivery={delivery} />}
+              {delivery.tipPaise > 0 && <Words>With a tip of {rupees(delivery.tipPaise)} for you</Words>}
+              {canRelease(delivery) && <Act label="Can't take this order" onPress={() => setIsLeaving(true)} />}
+            </>
+          )
+        }
+        isSmall={isSmall}
+        main={step ? <Act busy={busy} kind="main" label={step.label} onPress={go} /> : <Act kind="main" label="Done" onPress={deliveries.done} />}
+        map={<StreetMap covered={insets.top} fit={fit} isFixed={!isSmall} markers={markers} style={styles.map} />}
+        onRefresh={deliveries.refresh}
+        onSmall={(next) => setSmallFor(next ? part : '')}
+        {...(step && !isChecking ? { onWay: () => openLink(directions(target, address)) } : {})}
+        part={part}
+        quiet={
+          <>
+            {step && <QuietAct icon={icons.shield} label="Safety" onPress={onSafety} />}
+            <QuietAct
+              icon={icons.headset}
+              label="Help"
+              onPress={() => onOpen({ about: { business: delivery.business, id: delivery.id, number: delivery.number }, name: 'deliveryHelp' })}
             />
-          )}
-          <Problem text={error} />
-          <Button busy={busy} label={step.label} onPress={go} />
-        </Card>
-      )}
-      {isOver(delivery) && (
-        <>
-          {isCancelled(delivery) && (
-            <Card title="Do not deliver this order">
-              <Words>If you have it with you, ask our team what to do with it.</Words>
-            </Card>
-          )}
-          <Button label="Done" onPress={deliveries.done} />
-        </>
-      )}
-
-      {isChecking && (
-        <Card title="Check the items">
-          <Items delivery={delivery} onToggle={toggle} ticked={ticked} />
-        </Card>
-      )}
-
-      <Card>
-        <Stop hasNext label={delivery.store.name} place={delivery.store.address} />
-        <Stop isDrop label={delivery.customer.name || 'Customer'} place={delivery.dropAddress} />
-        {delivery.note !== '' && <Words>Note of the customer: {delivery.note}</Words>}
-        {!isOver(delivery) && (
-          <View style={styles.buttons}>
-            {delivery.store.phone !== '' && (
-              <SmallButton
-                icon={icons.phone}
-                label={`Call the ${store}`}
-                onPress={() => openLink(phoneLink(delivery.store.phone))}
-              />
-            )}
-            {delivery.customer.phone !== null && (
-              <SmallButton
-                icon={icons.phone}
-                label="Call the customer"
-                onPress={() => openLink(phoneLink(delivery.customer.phone!))}
-              />
-            )}
-          </View>
+          </>
+        }
+        {...(step ? { steps: { done: partsDone(delivery), of: deliveryParts } } : {})}
+        subtitle={step && !isChecking ? address : body}
+        title={title}
+      >
+        <Problem text={deliveries.error} />
+        {step?.needsCode && <CodeBoxes label="Delivery code" onChange={setCode} onDone={go} value={code} />}
+        {step && (
+          <Person name={who} what={`${label} ${delivery.number}, ${count} ${count === 1 ? 'item' : 'items'}`}>
+            {phone !== null && phone !== '' && <RoundAct icon={icons.phone} label={toStore ? `Call the ${store}` : 'Call the customer'} onPress={() => openLink(phoneLink(phone))} />}
+          </Person>
         )}
-      </Card>
-
-      {!isChecking && (
-        <Card title="Items">
-          <Items delivery={delivery} />
-        </Card>
-      )}
-
-      <View style={styles.buttons}>
-        <SmallButton
-          icon={icons.headset}
-          label="Get help"
-          onPress={() =>
-            onOpen({
-              about: { business: delivery.business, id: delivery.id, number: delivery.number },
-              name: 'deliveryHelp',
-            })
-          }
-        />
-        {!isOver(delivery) && <SmallButton icon={icons.shield} label="Safety" onPress={onSafety} />}
-        {canRelease(delivery) && (
-          <SmallButton
-            icon={icons.x}
-            label="Can't take this order"
-            onPress={() => setIsLeaving(true)}
-            tone="danger"
+        {!toStore && !isDone && delivery.note !== '' && <Words>Note: {delivery.note}</Words>}
+        {isCancelled(delivery) ? (
+          <Words>If you have it with you, ask our team what to do with it.</Words>
+        ) : (
+          <Money
+            left={{ label: cash ? 'Collect in cash' : cashTaken(delivery) ? 'Cash collected' : 'Paid online, take no cash', value: rupees(delivery.totalPaise) }}
+            right={{ label: isDone ? 'You earned' : 'You earn', value: rupees(delivery.payPaise) }}
           />
         )}
-      </View>
-      {isLeaving && canRelease(delivery) && (
-        <Release deliveries={deliveries} onClose={() => setIsLeaving(false)} />
-      )}
-    </Page>
+        {isChecking && <Items delivery={delivery} onToggle={toggle} ticked={ticked} />}
+        <Problem text={error} />
+      </JobSheet>
+      {isLeaving && canRelease(delivery) && <Release deliveries={deliveries} onClose={() => setIsLeaving(false)} />}
+    </>
   )
 }
+
+/** A call button at the end of a place, when there is a number to add. */
+const callTo = (who: string, phone: string | null) =>
+  phone ? { side: <RoundAct icon={icons.phone} label={`Call ${who}`} onPress={() => openLink(phoneLink(phone))} /> } : {}
 
 function Release({ deliveries, onClose }: { deliveries: Deliveries; onClose: () => void }) {
   const { busy, error, run } = useAction()
@@ -300,15 +222,4 @@ function Release({ deliveries, onClose }: { deliveries: Deliveries; onClose: () 
   )
 }
 
-const styles = StyleSheet.create({
-  map: { flex: 1 },
-  kind: { color: color.amber, fontSize: 14, fontWeight: '600' },
-  pay: {
-    alignItems: 'flex-end',
-    backgroundColor: color.tint,
-    borderRadius: 14,
-    flexShrink: 1,
-    padding: 11,
-  },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-})
+const styles = StyleSheet.create({ map: { flex: 1 } })

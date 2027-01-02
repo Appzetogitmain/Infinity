@@ -6,6 +6,8 @@ export const icons = {
   clock: require('./images/clock.png') as number,
   gift: require('./images/gift.png') as number,
   headset: require('./images/headset.png') as number,
+  list: require('../../images/clipboard.png') as number,
+  minus: require('./images/minus.png') as number,
   money: require('./images/banknote.png') as number,
   navigate: require('./images/navigation.png') as number,
   package: require('./images/package.png') as number,

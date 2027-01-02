@@ -53,6 +53,9 @@ class RequestCardModule(private val context: ReactApplicationContext) :
   }
 
   @ReactMethod
+  fun setMode(mode: String) = RequestAlerts.setMode(context, mode)
+
+  @ReactMethod
   fun consume(promise: Promise) {
     promise.resolve(RequestAlerts.takeAccept(context))
   }

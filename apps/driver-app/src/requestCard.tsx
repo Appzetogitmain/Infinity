@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, AppState, NativeModules, PermissionsAndroid, Platform, StyleSheet, Text, View } from 'react-native'
 import { z } from 'zod'
 import { API_BASE, api } from './api'
+import type { Mode } from './mode'
 import { SmallButton } from './parts'
 import { Button, color } from './ui'
 import { messageOf } from './useLoad'
@@ -15,6 +16,7 @@ const card = NativeModules.RequestCard as
       setSignedIn: (on: boolean) => void
       consume: () => Promise<string | null>
       showTest: () => void
+      setMode: (mode: Mode) => void
       startSharing: (url: string, token: string) => void
       /** Ends when no position is on its way any more. */
       stopSharing: () => Promise<null>
@@ -40,6 +42,11 @@ async function acceptFromCard() {
 
 /** A phone that is logged out stops ringing. */
 export const forgetRequestCard = () => card?.setSignedIn(false)
+
+/** The card over other apps shows only requests of the half the driver chose, like the app itself. */
+export function useCardMode(mode: Mode) {
+  useEffect(() => card?.setMode(mode), [mode])
+}
 
 let startAgain = () => {}
 

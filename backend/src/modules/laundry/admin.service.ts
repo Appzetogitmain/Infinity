@@ -5,6 +5,7 @@ import type { Address } from '@contracts/addresses'
 import type { LaundryState } from '@contracts/laundry/states'
 import { db } from '@/config/database'
 import { recordAudit } from '@/core/audit/audit'
+import { claimDriver } from '@/core/dispatch/busy'
 import { metersBetween } from '@/core/location/geo'
 import { changeOrderStatus } from '@/core/orders/orders.service'
 import type { Prisma } from '@/generated/prisma/client'
@@ -112,8 +113,7 @@ export async function assignTask(staffId: string, taskId: string, driverId: stri
   const driver = await db.driver.findFirst({ where: { accountId: driverId, status: 'approved' } })
   if (!driver) throw ApiError.notFound('Captain')
   await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`laundry_driver|${driverId}`}))`
-    if (await tx.laundryTask.count({ where: { driverId, status: { in: ['assigned', 'arrived', 'carrying'] }, id: { not: taskId } } })) throw refuse('This captain has another laundry journey now.', 'HAS_ORDER')
+    if (!(await claimDriver(tx, driverId, taskId))) throw refuse('This captain has another job now.', 'HAS_ORDER')
     const { count } = await tx.laundryTask.updateMany({ where: { id: taskId, by: 'infinity', status: { in: ['open', 'assigned', 'arrived'] } }, data: { driverId, status: 'assigned', assignedAt: new Date(), arrivedAt: null } })
     if (!count) throw refuse('The rider carries the bags already. Confirm a handover first.', 'HOLDS_BAGS')
   })

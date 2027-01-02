@@ -1,6 +1,7 @@
 import type { Place, RideDto, RideOfferDto, RideService, TaxiSettings } from '@contracts/mobility'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
+import { busyDrivers, claimDriver, isBusy } from '@/core/dispatch/busy'
 import { nearbyDrivers } from '@/core/dispatch/nearby'
 import { pushClosed, pushRequest } from '@/core/notifications/push'
 import { changeOrderStatus } from '@/core/orders/orders.service'
@@ -67,7 +68,9 @@ export async function askDrivers(orderId: string) {
     include: { vehicleType: true, offers: true },
   })
   if (!ride?.searchStartedAt) return 0
-  if (ride.offers.some((offer) => open.in.includes(offer.status) && offer.expiresAt > now)) return 0
+  const asked = ride.offers.filter((offer) => open.in.includes(offer.status) && offer.expiresAt > now).map((offer) => offer.driverId)
+  // Nobody waits for a driver who took another job meanwhile, such as a food order.
+  if (asked.length && (await busyDrivers(asked)).size < asked.length) return 0
   const round = ride.searchRound + 1
   const { count } = await db.taxiRide.updateMany({
     where: { orderId, searchRound: ride.searchRound },
@@ -82,13 +85,8 @@ export async function askDrivers(orderId: string) {
     around: { latitude: ride.pickupLatitude, longitude: ride.pickupLongitude },
     radiusKm: radiusAt(now.getTime() - ride.searchStartedAt.getTime(), settings),
   })
-  const ids = near.map((driver) => driver.accountId)
-  const busy = await db.taxiRide.findMany({ where: { liveDriverId: { in: ids } }, select: { liveDriverId: true } })
-  const unavailable = new Set<string | null>([
-    ...busy.map((other) => other.liveDriverId),
-    // Someone who refused or gave the ride back is never asked again. Someone who did not answer in time may be.
-    ...ride.offers.filter((offer) => offer.status === 'rejected').map((offer) => offer.driverId),
-  ])
+  // Someone who refused or gave the ride back is never asked again. Someone who did not answer in time may be.
+  const unavailable = new Set(ride.offers.filter((offer) => offer.status === 'rejected').map((offer) => offer.driverId))
   const missed = new Set(ride.offers.map((offer) => offer.driverId))
   const chosen = near
     .filter((driver) => !unavailable.has(driver.accountId))
@@ -136,9 +134,10 @@ function parcelOf(saved: unknown): RideOfferDto['parcel'] {
   return { goods, weight, payer }
 }
 
-/** Rides this driver can answer now. The customer's name and number are not shown yet. */
+/** Rides this driver can answer now. None while they have a job. The customer's name and number are not shown yet. */
 export async function offersFor(driverId: string): Promise<RideOfferDto[]> {
   await readyDriver(driverId)
+  if (await isBusy(driverId)) return []
   const rows = await db.taxiOffer.findMany({
     where: { driverId, status: open, expiresAt: { gt: new Date() }, ride: { order: { status: 'searching' } } },
     include: { ride: { include: { vehicleType: true } } },
@@ -170,11 +169,14 @@ export async function offersFor(driverId: string): Promise<RideOfferDto[]> {
   })
 }
 
+const driverBusy = () => ApiError.conflict('Finish the job you have first.', 'DRIVER_BUSY')
+
 /** The driver wants more for this ride. The customer decides; until then nothing changes. */
 export async function bid(driverId: string, orderId: string, extraPaise: number) {
   const ride = await db.taxiRide.findUnique({ where: { orderId }, include: { vehicleType: true } })
   if (!ride) throw ApiError.notFound('Ride')
   await readyDriver(driverId, ride.service as RideService)
+  if (await isBusy(driverId)) throw driverBusy()
   if (!bidChoices(ride.vehicleType).includes(extraPaise)) throw ApiError.validation({ extraPaise: 'Choose one of the prices.' })
   const { count } = await db.taxiOffer.updateMany({
     where: { orderId, driverId, status: 'offered', expiresAt: { gt: new Date() }, ride: { order: { status: 'searching' } } },
@@ -224,6 +226,7 @@ async function assign(driverId: string, orderId: string, actorId: string, from: 
     await changeOrderStatus({
       module, flow, id: orderId, to: 'accepted', actorId,
       alsoSave: async (tx) => {
+        if (!(await claimDriver(tx, driverId, orderId))) throw isBid ? taken() : driverBusy()
         const now = new Date()
         const { count } = await tx.taxiOffer.updateMany({
           where: { orderId, driverId, status: from, expiresAt: { gt: now } },
@@ -243,11 +246,33 @@ async function assign(driverId: string, orderId: string, actorId: string, from: 
       },
     })
   } catch (error) {
-    if (isUniqueError(error)) throw isBid ? taken() : ApiError.conflict('Finish your current ride first.', 'DRIVER_BUSY')
+    if (isUniqueError(error)) throw isBid ? taken() : driverBusy()
     if (error instanceof ApiError && ['ORDER_CHANGED', 'INVALID_TRANSITION'].includes(error.code)) throw taken()
     throw error
   }
   void closeCards(orderId, driverId)
+  // The driver has the ride. If this fails, the other offers run out by themselves.
+  await freeOtherOffers(driverId, orderId).catch((error: Error) =>
+    logger.error({ orderId, error: error.message }, 'Could not free the other offers of a driver')
+  )
+}
+
+/**
+ * This driver took one ride and cannot answer the others any more, so their customers do not wait for the answer.
+ * Outside the transaction of the accept: two drivers who take each other's rides would otherwise lock each other out.
+ */
+async function freeOtherOffers(driverId: string, acceptedId: string) {
+  const freed = await db.taxiOffer.updateManyAndReturn({
+    where: { driverId, status: open, orderId: { not: acceptedId } },
+    data: { status: 'closed' },
+    select: { orderId: true },
+  })
+  await Promise.all(
+    freed.map(({ orderId }) => {
+      void pushClosed(orderId, () => Promise.resolve([driverId]))
+      return askDrivers(orderId) // does nothing while another driver can still answer
+    })
+  )
 }
 
 export async function refuse(driverId: string, orderId: string) {

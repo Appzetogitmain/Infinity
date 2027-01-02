@@ -12,16 +12,11 @@ export const FRESH_LOCATION = 10 * 60_000
 export const calls = riderCalls()
 
 /** Has the order now and is not done with it. One at a time. */
-export const unfinished = (driverId: string | { in: string[] }) => ({ driverId, order: { status: { in: ['ready', ...deliveryStates] } } })
+export const unfinished = (driverId: string) => ({ driverId, order: { status: { in: ['ready', ...deliveryStates] } } })
 
 const load = (orderId: string) => db.beautySale.findUniqueOrThrow({ where: { orderId }, include: { order: true, salon: true } })
 
-async function ridersFor({ salon }: Awaited<ReturnType<typeof load>>) {
-  const near = await onlineDriversNear(salon, OFFER_KM, 'beauty', FRESH_LOCATION)
-  const busy = await db.beautySale.findMany({ where: unfinished({ in: near }), select: { driverId: true } })
-  const taken = new Set(busy.map(({ driverId }) => driverId))
-  return near.filter((id) => !taken.has(id))
-}
+const ridersFor = ({ salon }: Awaited<ReturnType<typeof load>>) => onlineDriversNear(salon, OFFER_KM, 'beauty', FRESH_LOCATION)
 
 export const askRiders = (orderId: string) =>
   pushRequest(async () => {

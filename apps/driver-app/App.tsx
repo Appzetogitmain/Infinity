@@ -7,6 +7,7 @@ import { HomeScreen } from './src/HomeScreen'
 import { LoginScreen } from './src/LoginScreen'
 import { ProfileScreen } from './src/ProfileScreen'
 import { RequestBar } from './src/RequestBar'
+import { RequestsScreen } from './src/RequestsScreen'
 import { ReviewScreen } from './src/ReviewScreen'
 import { FirstJobsScreen, ServicesScreen } from './src/ServicesScreen'
 import { SignUpScreen } from './src/SignUpScreen'
@@ -20,7 +21,6 @@ import type { Driver, Session } from './src/auth'
 import { DeliveryPage } from './src/delivery/DeliveryPage'
 import { DeliveryHelp, DeliveryTicket } from './src/delivery/Help'
 import { DeliveryDetail, DeliveryHistory } from './src/delivery/History'
-import { DeliveryOffers } from './src/delivery/Offers'
 import { addSums, describe as describeDelivery, isOver as isDeliveryOver, names, ringKey } from './src/delivery/model'
 import type { DeliveryRoute } from './src/delivery/model'
 import { useDelivery } from './src/delivery/useDelivery'
@@ -28,7 +28,6 @@ import { useDeliveryMoney } from './src/delivery/useDeliveryMoney'
 import { Chat } from './src/modules/mobility/Chat'
 import { Help, Invite, Safety, Ticket } from './src/modules/mobility/Support'
 import { CurrentTrip, TripPage } from './src/modules/mobility/Trip'
-import { Offers } from './src/modules/mobility/Offers'
 import { Trips } from './src/modules/mobility/Trips'
 import { describe as describeTrip, isOver, isUnpaid } from './src/modules/mobility/model'
 import { TaxiProvider } from './src/modules/mobility/store'
@@ -37,8 +36,9 @@ import { useRides } from './src/modules/mobility/useRides'
 import { modeOfService } from './src/mode'
 import type { Mode } from './src/mode'
 import { useOrderRing } from './src/orderSound'
-import { RequestCardPrompt, forgetRequestCard, useOnlineService } from './src/requestCard'
-import { Page, Sheet, State } from './src/parts'
+import { RequestCardPrompt, forgetRequestCard, useCardMode, useOnlineService } from './src/requestCard'
+import { keepOrder } from './src/requests'
+import { Page, State } from './src/parts'
 import { color, useBack } from './src/ui'
 import { useAlerts } from './src/useAlerts'
 import { useDuty } from './src/useDuty'
@@ -192,6 +192,7 @@ function Approved({
   const isOnRide = ride !== null && !isOver(ride)
   // Rides or Delivery. Only the chosen half shows requests and rings.
   const [mode, setMode] = useMode()
+  useCardMode(mode)
   const deliveries = useDelivery(duty.isOnline, rides.isReady && !isOnRide && mode === 'delivery')
   const delivery = deliveries.current
   const hasDelivery = delivery !== null && !isDeliveryOver(delivery)
@@ -221,14 +222,12 @@ function Approved({
   const { data: config } = useLoad(fetchConfig)
   const [tab, setTab] = useState<Tab>('home')
   const insets = useSafeAreaInsets()
-  const goHome = useCallback(() => setTab('home'), [])
   const [routes, setRoutes] = useState<(Route | DeliveryRoute | { name: 'services' })[]>([])
   const back = useCallback(() => setRoutes((now) => now.slice(0, -1)), [])
   const open = useCallback((route: Route | DeliveryRoute | { name: 'services' }) => setRoutes((now) => [...now, route]), [])
   const route = routes.at(-1)
-  useBack(route || tab === 'home' ? undefined : goHome)
 
-  // A new trip or delivery opens at once. An offer stands over the open page, so nothing typed there is lost.
+  // A new trip or delivery opens at once.
   const tripId = ride?.id
   const deliveryKey = delivery?.key
   const [seen, setSeen] = useState({ deliveryKey, tripId })
@@ -240,18 +239,29 @@ function Approved({
     }
   }
 
-  // Requests the driver made small. They stay in a bar and do not ring again. A new one opens at full size.
-  const [small, setSmall] = useState<ReadonlySet<string>>(() => new Set())
+  // Requests wait on their own page. A new one opens it from the map. On any other page only the bar tells of it, so
+  // nothing typed there is lost.
+  const [waiting, setWaiting] = useState<readonly string[]>([])
   const [quiet, setQuiet] = useState<ReadonlySet<string>>(() => new Set())
-  const waiting = [...offers.map((offer) => offer.rideId), ...deliveries.offers.map(ringKey)]
-  const isAway = route !== undefined || tab !== 'home' || ride !== null
-  const isSmall = waiting.every((key) => small.has(key))
-  const makeSmall = (next: boolean) => {
-    setSmall(new Set(next ? waiting : []))
-    if (!next) return
-    setQuiet((now) => new Set([...now, ...waiting]))
-    deliveries.silence(deliveries.offers)
+  const arrived = keepOrder(waiting, [...offers.map((offer) => offer.rideId), ...deliveries.offers.map(ringKey)])
+  if (arrived !== waiting) {
+    setWaiting(arrived)
+    // One that is sent again later rings again.
+    setQuiet((now) => new Set(arrived.filter((key) => now.has(key))))
+    const isNew = arrived.some((key) => !waiting.includes(key))
+    if (isNew && tab === 'home' && !route && !ride && !delivery) setTab('requests')
   }
+  /** Leaving the requests says that the driver saw them, so they stop ringing. The bar still shows them. */
+  const goTo = (next: Tab) => {
+    // React would keep this change and apply it after a new job opened the map, which leaves the driver on this page.
+    if (next === tab) return
+    if (tab === 'requests') {
+      setQuiet(new Set(waiting))
+      deliveries.silence(deliveries.offers)
+    }
+    setTab(next)
+  }
+  useBack(route || tab === 'home' ? undefined : () => goTo('home'))
 
   useEffect(() => {
     if (tripId) Vibration.vibrate(RING)
@@ -293,6 +303,11 @@ function Approved({
     setMode(next)
   }
 
+  const openRequests = () => {
+    setRoutes([])
+    goTo('requests')
+  }
+
   /** The job of now, for the top of the order list. */
   const running = () => {
     const toHome = () => setTab('home')
@@ -326,18 +341,16 @@ function Approved({
         driver={driver}
         duty={duty}
         earnings={earnings}
-        isSmall={isSmall}
         mode={mode}
         onDuty={changeDuty}
-        onSmall={makeSmall}
         rides={{ ...rides, offers }}
       />
     )
   }
 
-  const bar = isAway && isSmall && waiting.length > 0 && (
+  const bar = (route !== undefined || tab !== 'requests') && waiting.length > 0 && (
     <View style={[styles.bar, { paddingBottom: route ? insets.bottom + 10 : 32 }]}>
-      <RequestBar deliveries={deliveries.offers} offers={offers} onOpen={() => makeSmall(false)} />
+      <RequestBar deliveries={deliveries.offers} offers={offers} onOpen={openRequests} />
     </View>
   )
 
@@ -372,7 +385,7 @@ function Approved({
               name={driver.name}
               onDuty={changeDuty}
               onMode={changeMode}
-              onProfile={() => setTab('profile')}
+              onProfile={() => goTo('profile')}
               isAlerting={isAlerting}
               onAlerts={toggleAlerts}
               showProblem={tab !== 'home' || showsDelivery || showsTrip}
@@ -381,7 +394,7 @@ function Approved({
             <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
               <View style={styles.tabPage}>{tabPage()}</View>
               {bar}
-              <TabBar mode={mode} onChange={setTab} tab={tab} />
+              <TabBar mode={mode} onChange={goTo} tab={tab} waiting={waiting.length} />
             </SafeAreaInsetsContext.Provider>
           </>
         )
@@ -389,6 +402,17 @@ function Approved({
   }
   const tabPage = () => {
     switch (tab) {
+      case 'requests':
+        return (
+          <RequestsScreen
+            deliveries={deliveries}
+            from={duty.place}
+            isOnline={duty.isOnline}
+            mode={mode}
+            order={waiting}
+            rides={{ ...rides, offers }}
+          />
+        )
       case 'trips':
         return mode === 'rides' ? <Trips /> : <DeliveryHistory now={running()} onOpen={open} />
       case 'earnings':
@@ -412,12 +436,6 @@ function Approved({
     <TaxiProvider value={taxi}>
       {page()}
       {route && bar}
-      {isAway && !isSmall && (
-        <Sheet isFold onClose={() => makeSmall(true)} title={mode === 'rides' ? 'New ride for you' : 'New delivery for you'}>
-          {offers.length > 0 && <Offers offers={offers} onAccepted={show} onChanged={rides.refresh} />}
-          <DeliveryOffers deliveries={deliveries} from={duty.place} />
-        </Sheet>
-      )}
       <RequestCardPrompt />
     </TaxiProvider>
   )

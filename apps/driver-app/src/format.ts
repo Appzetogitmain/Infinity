@@ -11,6 +11,16 @@ export const toPaise = (text: string) => Math.max(0, Math.round(Number(text) * 1
 export const distance = (meters: number) =>
   meters < 1000 ? `${Math.round(meters / 10) * 10} m` : `${(meters / 1000).toFixed(1)} km`
 
+const isDoor = /^(flat|house|h\.? ?no|plot|shop|room|floor|door)\b[^a-z]*[a-z]?[^a-z]*$/i
+
+/** The part of an address a driver looks for, and the rest. A house or flat number alone says too little, so it keeps what follows. */
+export function placeParts(address: string) {
+  const parts = address.split(',').map((part) => part.trim()).filter(Boolean)
+  let count = 1
+  while (count < parts.length && (parts.slice(0, count).join(', ').length < 6 || isDoor.test(parts[count - 1]!))) count++
+  return { name: parts.slice(0, count).join(', '), rest: parts.slice(count).join(', ') }
+}
+
 const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
 const days = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')
 const DAY = 86_400_000

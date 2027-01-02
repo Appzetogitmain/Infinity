@@ -1,138 +1,65 @@
-import { StyleSheet, View } from 'react-native'
 import type { RideDto, RideOfferDto } from '@shared/contracts/mobility'
+import { JobCard } from '../../JobCard'
 import { distance, rupees, showDate } from '../../format'
-import { Chip, Chips, Problem, SmallButton, Stop, Words, styles as shared, useNow } from '../../parts'
-import { Appear, Button, Card, Label, color } from '../../ui'
+import { useSettled } from '../../parts'
 import { useAction } from '../../useLoad'
-import { icons } from './icons'
 import { secondsLeft, serviceNames, specialsOf } from './model'
 import { acceptOffer, askMore, refuseOffer } from './useRides'
 
-/** Rides the driver can take now, the nearest first. */
-export function Offers({
-  offers,
-  onAccepted,
-  onChanged,
-}: {
-  offers: RideOfferDto[]
-  onAccepted: (ride: RideDto) => void
-  onChanged: () => Promise<void>
-}) {
-  const now = useNow()
-  const open = offers.filter(({ expiresAt }) => secondsLeft(expiresAt, now) > 0)
-  if (open.length === 0) return <Words>This ride is taken or its time is over.</Words>
-  return open.map((offer) => (
-    <Appear key={offer.rideId}>
-      <Offer now={now} offer={offer} onAccepted={onAccepted} onChanged={onChanged} />
-    </Appear>
-  ))
-}
-
-function Offer({
+/** A ride or parcel the driver can take now. */
+export function RideOffer({
   offer,
   now,
+  above,
+  isSmall,
+  onSmall,
   onAccepted,
   onChanged,
 }: {
   offer: RideOfferDto
   now: number
+  /** The cards above this one. When one of them goes, this one moves. */
+  above: string
+  isSmall: boolean
+  onSmall: (isSmall: boolean) => void
   onAccepted: (ride: RideDto) => void
   onChanged: () => Promise<void>
 }) {
   const { askedPaise, bidChoicesPaise, rideId } = offer
   const { busy, error, run } = useAction()
-  const specials = specialsOf(offer)
-  const change = (action: () => Promise<unknown>) =>
-    run(async () => {
+  const isSettled = useSettled(above)
+  const change = (action: () => Promise<unknown>) => {
+    if (!isSettled) return
+    void run(async () => {
       await action()
       await onChanged()
     })
+  }
+  const notes = specialsOf(offer)
+  if (offer.scheduledFor !== null) notes.unshift(`Pickup ${showDate(offer.scheduledFor)}`)
+  if (askedPaise !== null) notes.push(`You asked for ${rupees(askedPaise)} more. The customer decides now`)
+  const isCash = offer.paymentMethod === 'cash'
 
   return (
-    <Card>
-      <View style={shared.line}>
-        <Label style={styles.service}>
-          {serviceNames[offer.service]} • {offer.vehicle}
-        </Label>
-        <View style={styles.time}>
-          <Label style={styles.timeText}>{secondsLeft(offer.expiresAt, now)} s</Label>
-        </View>
-      </View>
-      <View>
-        <Label style={shared.big}>{rupees(offer.driverPaise)}</Label>
-        <Label style={shared.muted}>
-          You earn this. The customer pays {rupees(offer.totalPaise)}{' '}
-          {offer.paymentMethod === 'cash' ? 'in cash' : 'online'}.
-        </Label>
-      </View>
-      <View>
-        {offer.scheduledFor !== null && (
-          <View style={styles.when}>
-            <Label style={shared.strong}>Pickup {showDate(offer.scheduledFor)}</Label>
-          </View>
-        )}
-        <Stop hasNext label={`Pickup, ${distance(offer.metersToPickup)} away`} place={offer.pickup.address} />
-        {offer.stops.map((stop, i) => (
-          <Stop hasNext key={i} label={`Stop ${i + 1}`} place={stop.address} />
-        ))}
-        <Stop
-          isDrop
-          label={`Drop, trip of ${distance(offer.distanceMeters)}${offer.durationMinutes ? `, about ${offer.durationMinutes} min` : ''}`}
-          place={offer.drop.address}
-        />
-      </View>
-      {specials.length > 0 && (
-        <View style={styles.specials}>
-          {specials.map((one) => (
-            <View key={one} style={styles.special}>
-              <Label style={styles.specialText}>{one}</Label>
-            </View>
-          ))}
-        </View>
-      )}
-      <Problem text={error} />
-      {askedPaise === null ? (
-        <>
-          <Button
-            busy={busy}
-            label="Accept"
-            onPress={() => void run(async () => onAccepted(await acceptOffer(rideId)))}
-          />
-          {bidChoicesPaise.length > 0 && (
-            <>
-              <Label style={shared.muted}>Or ask the customer for more</Label>
-              <Chips>
-                {bidChoicesPaise.map((paise) => (
-                  <Chip
-                    disabled={busy}
-                    key={paise}
-                    label={`+${rupees(paise)}`}
-                    onPress={() => void change(() => askMore(rideId, paise))}
-                  />
-                ))}
-              </Chips>
-            </>
-          )}
-        </>
-      ) : (
-        <Words>You asked for {rupees(askedPaise)} more. The customer decides now.</Words>
-      )}
-      <SmallButton
-        disabled={busy}
-        icon={icons.x}
-        label="Not this one"
-        onPress={() => void change(() => refuseOffer(rideId))}
-      />
-    </Card>
+    <JobCard
+      busy={busy}
+      error={error}
+      isSmall={isSmall}
+      kind={`${serviceNames[offer.service]}, ${offer.vehicle}`}
+      left={secondsLeft(offer.expiresAt, now)}
+      more={askedPaise === null ? { choices: bidChoicesPaise, onAsk: (paise) => change(() => askMore(rideId, paise)) } : undefined}
+      note={notes.join(' · ')}
+      onAccept={askedPaise === null ? () => isSettled && void run(async () => onAccepted(await acceptOffer(rideId))) : undefined}
+      onReject={() => change(() => refuseOffer(rideId))}
+      onSmall={onSmall}
+      payPaise={offer.driverPaise}
+      pays={isCash ? `Collect ${rupees(offer.totalPaise)} cash` : `${rupees(offer.totalPaise)} paid online`}
+      stops={[
+        { address: offer.pickup.address, far: distance(offer.metersToPickup) },
+        ...offer.stops.map(({ address }) => ({ address })),
+        { address: offer.drop.address, far: distance(offer.distanceMeters) },
+      ]}
+      trip={`${distance(offer.distanceMeters)}${offer.durationMinutes ? `, ${offer.durationMinutes} min` : ''}`}
+    />
   )
 }
-
-const styles = StyleSheet.create({
-  service: { color: color.amber, flexShrink: 1, fontSize: 14, fontWeight: '600' },
-  time: { backgroundColor: color.night, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 5 },
-  timeText: { color: color.yellow, fontSize: 14, fontVariant: ['tabular-nums'], fontWeight: '600' },
-  when: { alignSelf: 'flex-start', backgroundColor: color.tint, borderRadius: 12, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  specials: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  special: { backgroundColor: color.field, borderColor: color.line, borderRadius: 12, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 6 },
-  specialText: { color: color.text, fontSize: 13, fontWeight: '600' },
-})

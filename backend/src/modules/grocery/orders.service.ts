@@ -16,6 +16,7 @@ import type {
 } from '@contracts/grocery'
 import { db } from '@/config/database'
 import { logger } from '@/config/logger'
+import { claimDriver, isBusy } from '@/core/dispatch/busy'
 import { riderCalls } from '@/core/dispatch/calls'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import { readyDriver } from '@/core/partners-kyc/drivers'
@@ -445,12 +446,6 @@ async function lockOrder(tx: Prisma.TransactionClient, orderId: string) {
 
 /* ---------- Delivery partners ---------- */
 
-/** What this delivery partner holds and has not finished. One at a time. */
-const unfinished = (accountId: string): Prisma.GroceryOrderWhereInput => ({
-  driverId: accountId,
-  order: { status: { notIn: finalStates } },
-})
-
 /** Someone who does not hold the order does not need the customer's number, and can change nothing. */
 const notHeld = (order: GroceryOrderDto): GroceryOrderDto => ({
   ...order,
@@ -464,7 +459,7 @@ export async function offers(accountId: string) {
   if (latitude === null || longitude === null || !locatedAt || Date.now() - locatedAt.getTime() > FRESH_LOCATION) {
     throw ApiError.conflict('Turn on location to see orders near you.', 'LOCATION_NEEDED')
   }
-  if (await db.groceryOrder.count({ where: unfinished(accountId) })) return []
+  if (await isBusy(accountId)) return []
   const rows = await db.groceryOrder.findMany({
     where: { driverId: null, order: { status: { in: waitingForDriver } } },
     include: parts,
@@ -485,9 +480,7 @@ export async function accept(accountId: string, id: string) {
   await readyDriver(accountId, 'grocery')
   const taken = () => ApiError.conflict('This order is no longer available.', 'ORDER_TAKEN')
   await db.$transaction(async (tx) => {
-    // Two accepts by one partner wait for each other, so they cannot end up holding two orders.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`grocery_driver|${accountId}`}))`
-    if (await tx.groceryOrder.count({ where: { ...unfinished(accountId), orderId: { not: id } } })) {
+    if (!(await claimDriver(tx, accountId, id))) {
       throw ApiError.conflict('Finish the order you have before you take another.', 'HAS_ORDER')
     }
     if ((await lockOrder(tx, id)).driverId) throw taken()

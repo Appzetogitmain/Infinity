@@ -235,11 +235,10 @@ function MoveSheet({ orderId, today, onMove, onClose }: { orderId: string; today
 
 /** One of the saved addresses. The server says when the shop does not go there. */
 function AddressSheet({ leg, now, onSave, onClose }: { leg: 'pickup' | 'return'; now: string; onSave: (address: object) => Promise<void>; onClose: () => void }) {
-  const { book, open } = useLaundry()
+  const { addresses, openLocation } = useLaundry()
   const { busy, error, run } = useAction()
-  const all = book ? [...(book.here ? [book.here] : []), ...book.addresses] : []
   const [id, setId] = useState<string>()
-  const chosen = all.find((one) => one.id === id)
+  const chosen = addresses.find((one) => one.id === id)
   const save = () => {
     if (!chosen) return
     const { city, label, landmark, line, location, pincode } = chosen
@@ -247,8 +246,8 @@ function AddressSheet({ leg, now, onSave, onClose }: { leg: 'pickup' | 'return';
   }
   return (
     <Sheet footer={<Button busy={busy} disabled={!chosen} label="Save the address" onPress={save} />} onClose={onClose} title={leg === 'pickup' ? 'Where should we come?' : 'Where should we bring it?'}>
-      <View accessibilityRole="radiogroup">{all.map((one) => <Option key={one.id} label={[one.label, one.line, one.city].filter(Boolean).join(', ')} on={one.id === id || (!id && one.line === now)} onPress={() => setId(one.id)} role="radio" />)}</View>
-      <TextLink label="Add another address" onPress={() => { onClose(); open({ name: 'new-address' }) }} />
+      <View accessibilityRole="radiogroup">{addresses.map((one) => <Option key={one.id} label={[one.label, one.line, one.city].filter(Boolean).join(', ')} on={one.id === id || (!id && one.line === now)} onPress={() => setId(one.id)} role="radio" />)}</View>
+      <TextLink label="Add another address" onPress={() => { onClose(); openLocation() }} />
       <Words style={text.small}>Your price stays the same. The shop and the rider are told.</Words>
       {error !== '' && <Words style={text.error}>{error}</Words>}
     </Sheet>

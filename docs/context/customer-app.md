@@ -43,6 +43,7 @@
 
 ## Log
 
+- 2027-01-02, ratneshranve: `LaundryModule` takes `onLocation`, which opens "Select a location" above it, as in Food.
 - 2026-12-30, ajaypanchal761: the History tab of the home page shows "Orders & bookings", as in the profile, with the tab bar below it. Its lists follow the theme of the app (`appLook()` and `Look` in `modules/food/parts.tsx`); an open order keeps the red of Food and covers the bar. `src/HistoryScreen.tsx` is gone. "Coupons & offers" in the profile no longer says "View all".
 - 2026-12-30, for shubhamjamliya: `makeLook` takes `headerTop`, the space over the title of a page. Beauty and Healthcare use 18, the others keep 8.
 - 2026-12-30, for shubhamjamliya: Healthcare has the `TabBar` of the kit at the bottom of its main pages, uses the letters of Figtree like Grocery, and takes `onLocation` and `onNotifications` from `App.tsx`.

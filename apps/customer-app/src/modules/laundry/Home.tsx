@@ -19,7 +19,7 @@ const shopsSchema = z.array(shopCardSchema)
 const pricedBy: readonly (readonly [Unit, string])[] = [['kg', 'Per kg'], ['piece', 'Per cloth'], ['bag', 'Per bag']]
 
 export function Home({ isInFront }: { isInFront: boolean }) {
-  const { book, cart, onClose, open } = useLaundry()
+  const { address, cart, onClose, open, openLocation } = useLaundry()
   const [width, setWidth] = useState(0)
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')
@@ -31,7 +31,7 @@ export function Home({ isInFront }: { isInFront: boolean }) {
     return () => clearTimeout(timer)
   }, [typed])
   const home = useLoad(fetchHome, isInFront ? 20_000 : 0, 'laundry-home')
-  const at = book?.address?.location
+  const at = address?.location
   // Whoever searches wants every match, whatever its price is counted in.
   const path = at && `/laundry/shops?latitude=${at.latitude}&longitude=${at.longitude}&sort=${filter.sort}&only=${filter.only.join(',')}${search ? `&search=${encodeURIComponent(search)}` : `&unit=${unit}`}`
   const load = useCallback(async () => (path ? api(path, shopsSchema) : []), [path])
@@ -110,13 +110,13 @@ export function Home({ isInFront }: { isInFront: boolean }) {
             </View>
           )}
           {!at ? (
-            <Notice action={{ label: 'Choose an address', onPress: () => open({ name: 'addresses' }) }} body="Then we show the shops that come to you." icon={icons.pin} title="Where should we collect it?" />
+            <Notice action={{ label: 'Choose an address', onPress: openLocation }} body="Then we show the shops that come to you." icon={icons.pin} title="Where should we collect it?" />
           ) : shops.isLoading && !shops.data ? <SkeletonList heights={[112, 112]} /> : shops.error && !shops.data ? <Failed error={shops.error} onRetry={() => void shops.reload()} /> : shops.data?.length ? (
             <View style={styles.shops}>{shops.data.slice(0, 10).map((shop) => <View key={shop.id} style={[styles.shop, { width: `${100 / across}%` }]}><ShopRow onPress={() => open({ id: shop.id, name: 'shop' })} shop={shop} /></View>)}</View>
           ) : search || isFiltered || every.data?.length ? (
             <Notice body={search ? 'Try another word.' : 'Look at the other prices, or change the filter.'} icon={icons.store} title="No shop found" />
           ) : (
-            <Notice action={{ label: 'Change the address', onPress: () => open({ name: 'addresses' }) }} body="No laundry shop comes to this address yet." icon={icons.store} title="Not here yet" />
+            <Notice action={{ label: 'Change the address', onPress: openLocation }} body="No laundry shop comes to this address yet." icon={icons.store} title="Not here yet" />
           )}
           {(shops.data?.length ?? 0) > 10 && <TextLink label="See all shops" onPress={() => open({ name: 'shops', title: 'Shops near you' })} />}
         </View>
@@ -130,13 +130,12 @@ export function Home({ isInFront }: { isInFront: boolean }) {
 
 /** Back, where we collect, the notifications and the cart. */
 function Top({ onClose, cartCount }: { onClose: () => void; cartCount: number }) {
-  const { book, onNotifications, open } = useLaundry()
+  const { address, onNotifications, open, openLocation } = useLaundry()
   const { top } = useSafeAreaInsets()
-  const address = book?.address
   return (
     <View style={[styles.top, { paddingTop: top + 8 }]}>
       <Press accessibilityLabel="Back to home" hitSlop={12} onPress={onClose}><Icon size={26} source={icons.back} tint={v.text} /></Press>
-      <Press accessibilityLabel={`Collect at ${address?.line ?? 'no address yet'}. Change`} onPress={() => open({ name: 'addresses' })} style={[box.fill, styles.where]}>
+      <Press accessibilityLabel={`Collect at ${address?.line ?? 'no address yet'}. Change`} onPress={openLocation} style={[box.fill, styles.where]}>
         <Icon size={24} source={icons.pin} tint={v.blue} />
         <View style={styles.shrink}>
           <View style={styles.place}><Label adjustsFontSizeToFit={false} style={styles.placeName}>{address ? address.label || address.line : 'Add your address'}</Label><Icon size={15} source={icons.chevron} tint={v.text} /></View>

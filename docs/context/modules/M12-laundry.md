@@ -27,6 +27,7 @@ Owner: Dev 2 · Folder: `laundry` · [Spec](../../modules/M12-laundry.md) · [St
 
 ## Log
 
+- 2027-01-02, ratneshranve: every address button of Laundry in the Customer app opens "Select a location" of the app, as in Fitness and Food. Laundry collects at the place picked there, and its choices are the addresses saved there. It no longer uses "Your addresses" (`src/kit/Addresses.tsx`), so an address saved only there has to be added again. A place without a pincode cannot be used. Not tried on a phone yet.
 - 2026-12-31, aman kuril: the captain's page of a running journey has the new look of the Captain app ([driver-app](../driver-app.md)). The steps and the rules are the same. Seen in the browser preview with made-up answers; not tried on a phone. Needs a new build of the Captain app.
 - 2026-12-31, aman kuril: a captain with a job of any other module gets no request here and cannot accept one; core checks it ([core](../core.md)). No migration. Needs a deploy.
 - 2026-12-31, ratneshranve: Laundry has one page for joining, **Joining Requests** (`admin/Joining.tsx`): the papers of the owner and the shop are in one window with one approval. Vendor App Sign-ups is gone from its menu and leads there. The server approves a shop only after every paper that was sent has its own answer (`papersFirst`).

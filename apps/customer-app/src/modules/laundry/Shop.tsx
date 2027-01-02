@@ -16,8 +16,8 @@ import { useAction, useLaundry } from './store'
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export function ShopPage({ id, service }: { id: string; service?: ServiceId | undefined }) {
-  const { back, book } = useLaundry()
-  const at = book?.address?.location
+  const { address, back } = useLaundry()
+  const at = address?.location
   const path = `/laundry/shops/${id}${at ? `?latitude=${at.latitude}&longitude=${at.longitude}` : ''}`
   const load = useCallback(() => api(path, shopPageSchema), [path])
   const { data, error, reload } = useLoad(load, 0, path)

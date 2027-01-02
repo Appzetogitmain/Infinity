@@ -1,6 +1,5 @@
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Addresses, NewAddress } from '../../kit/Addresses'
 import { Stack } from '../../kit/pages'
 import { AccountPage } from './Account'
 import { CartPage } from './Cart'
@@ -14,7 +13,7 @@ import { QuickPage } from './Quick'
 import { ClaimsPage } from './Report'
 import { ShopPage } from './Shop'
 import { ServicesPage, ShopsPage } from './Shops'
-import { box, Loading, Page } from './look'
+import { box, Page } from './look'
 import { LaundryProvider, useLaundry } from './store'
 import type { Props, Route } from './store'
 
@@ -30,7 +29,7 @@ export function LaundryModule(props: Props) {
 }
 
 function Pages() {
-  const { back, book, onClose, open, pages } = useLaundry()
+  const { back, onClose, pages } = useLaundry()
   const { bottom } = useSafeAreaInsets()
   const bar = useBarHeight()
   const show = (page: Route, isInFront: boolean) => {
@@ -59,10 +58,6 @@ function Pages() {
         return <ClaimsPage />
       case 'measurements':
         return <MeasurementsPage />
-      case 'addresses':
-        return book ? <Addresses back={back} book={book} onNew={() => open({ name: 'new-address' })} /> : <Loading />
-      case 'new-address':
-        return book ? <NewAddress back={back} book={book} /> : <Loading />
     }
   }
   return (

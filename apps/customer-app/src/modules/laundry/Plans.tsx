@@ -57,7 +57,7 @@ export function PlanPage({ id }: { id: string }) {
 }
 
 function Loaded({ plan, reload }: { plan: SubscriptionDto; reload: () => Promise<void> }) {
-  const { back, book, open, user } = useLaundry()
+  const { address, back, open, openLocation, user } = useLaundry()
   const { busy, error, run } = useAction()
   const { data: wallet } = useLoad(fetchWallet)
   const [today] = useState(() => dayOf(Date.now()))
@@ -66,7 +66,6 @@ function Loaded({ plan, reload }: { plan: SubscriptionDto; reload: () => Promise
   const [isCancelling, setCancelling] = useState(false)
   const isActive = plan.status === 'active'
   const next = plan.nextPickup
-  const address = book?.address
   const send = async (path: string, body: object = {}, method: 'POST' | 'PUT' = 'POST') => {
     await api(`/laundry/subscriptions/${plan.id}${path}`, subscriptionSchema, { body, method })
     await reload()
@@ -104,7 +103,7 @@ function Loaded({ plan, reload }: { plan: SubscriptionDto; reload: () => Promise
             <Chips>{weekdays.map((name, day) => <Chip key={name} label={name} on={days.includes(day)} onPress={() => setDays((now) => (now.includes(day) ? now.filter((one) => one !== day) : [...now, day].sort()))} />)}</Chips>
             <Chips>{windows.map((one) => <Chip key={one} label={hoursText(one)} on={hour === one} onPress={() => setHour(one)} />)}</Chips>
             <Words style={text.small}>{address ? `Collected at ${address.line}, ${address.city}` : 'Choose an address first.'}</Words>
-            <TextLink label="Change the address" onPress={() => open({ name: 'addresses' })} />
+            <TextLink label="Change the address" onPress={openLocation} />
             <Button busy={busy} disabled={days.length > 0 && !address} label={days.length ? 'Save the days' : 'Stop repeating'} onPress={() => void run(() => send('/schedule', { address: address ?? null, hour, weekdays: days }, 'PUT'))} />
             <Words style={text.small}>We book each pickup one day before. If your plan is used up or the time is full, we ask you first. Nothing is charged by itself.</Words>
           </View>

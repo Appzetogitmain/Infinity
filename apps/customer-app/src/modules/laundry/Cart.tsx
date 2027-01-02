@@ -46,7 +46,7 @@ type Form = {
 const blank: Form = { bags: 1, coupon: '', isExpress: false, isSelfCollect: false, isSelfDrop: false, limit: '', noPlan: false, note: '', payBy: 'online', photos: [], typed: '', wishes: [] }
 
 function Checkout({ cart }: { cart: Cart }) {
-  const { back, book, carts, dropCart, open, pickCart, reset, step } = useLaundry()
+  const { address: here, addresses, back, carts, dropCart, open, openLocation, pickCart, reset, step } = useLaundry()
   const loadShop = useCallback(() => api(`/laundry/shops/${cart.shopId}`, shopPageSchema), [cart.shopId])
   const { data: shop } = useLoad(loadShop, 0, `laundry-shop-${cart.shopId}`)
   const plans = useLoad(fetchPlans, 0, 'laundry-plans')
@@ -63,8 +63,6 @@ function Checkout({ cart }: { cart: Cart }) {
   }
 
   const isVisit = cart.kind === 'visit'
-  const here = book?.address
-  const addresses = book ? [...(book.here ? [book.here] : []), ...book.addresses] : []
   const returnTo = addresses.find(({ id }) => id === form.returnId) ?? here
   const plan = plans.data?.find((one) => one.shop.id === cart.shopId && one.status === 'active' && !one.isPaused)
   const isInPlan = cart.lines.some(({ rate }) => (rate.service === 'wash_fold' && rate.unit === 'kg') || (rate.service === 'steam_ironing' && rate.unit === 'piece'))
@@ -155,9 +153,9 @@ function Checkout({ cart }: { cart: Cart }) {
         <View style={box.card}>
           <Words style={text.strong}>{isVisit ? 'Where should we come?' : 'Pickup and return'}</Words>
           {!isVisit && shop?.takesSelfDrop && <Option label="I bring it to the shop" on={form.isSelfDrop} onPress={() => set({ isSelfDrop: !form.isSelfDrop })} role="checkbox" />}
-          {!form.isSelfDrop && <Place address={here} label={isVisit ? 'Visit at' : 'Collect from'} onChange={() => open({ name: 'addresses' })} />}
+          {!form.isSelfDrop && <Place address={here} label={isVisit ? 'Visit at' : 'Collect from'} onChange={openLocation} />}
           {!isVisit && shop?.takesSelfDrop && <Option label="I fetch it at the shop" on={form.isSelfCollect} onPress={() => set({ isSelfCollect: !form.isSelfCollect })} role="checkbox" />}
-          {!isVisit && !form.isSelfCollect && <Place address={returnTo} label="Bring back to" onChange={() => (addresses.length ? setChoosing(true) : open({ name: 'addresses' }))} />}
+          {!isVisit && !form.isSelfCollect && <Place address={returnTo} label="Bring back to" onChange={() => (addresses.length ? setChoosing(true) : openLocation())} />}
         </View>
 
         {!needsAddress && (
@@ -235,13 +233,13 @@ function Checkout({ cart }: { cart: Cart }) {
           : `Cancelling is free${seen.data?.tripFeePaise ? ` until a rider is on the way. Then the trip costs ${rupees(seen.data.tripFeePaise)}` : ' until your things are collected'}. If you say no to the final price, everything comes back as it was.`}</Words>
       </ScrollView>
       <Footer problem={needsAddress ? 'Choose an address first.' : problem}>
-        {needsAddress ? <Button icon={icons.pin} label="Choose an address" onPress={() => open({ name: 'addresses' })} />
+        {needsAddress ? <Button icon={icons.pin} label="Choose an address" onPress={openLocation} />
           : <Button busy={busy || (seen.isLoading && !seen.data)} disabled={!isFresh || !bill || !start || Boolean(seen.data?.problem) || !cart.lines.length} label={isVisit ? 'Book the visit' : form.isSelfDrop ? 'Place the order' : 'Schedule the pickup'} onPress={place} />}
       </Footer>
       {isChoosing && (
         <Sheet onClose={() => setChoosing(false)} title="Bring it back to">
           {addresses.map((address) => <Option key={address.id} label={[address.label, address.line, address.city].filter(Boolean).join(', ')} on={address.id === returnTo?.id} onPress={() => { set({ returnId: address.id }); setChoosing(false) }} role="radio" />)}
-          <TextLink label="Add another address" onPress={() => { setChoosing(false); open({ name: 'new-address' }) }} />
+          <TextLink label="Add another address" onPress={() => { setChoosing(false); openLocation() }} />
         </Sheet>
       )}
     </View>

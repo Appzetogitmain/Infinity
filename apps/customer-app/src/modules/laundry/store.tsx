@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { GestureResponderEvent } from 'react-native'
+import { addressSchema } from '@shared/contracts/addresses'
 import { ApiRequestError } from '@shared/contracts/http'
 import type { RateDto, ServiceId } from '@shared/contracts/laundry'
 import type { User } from '../../auth'
-import { useAddressBook } from '../../kit/addressBook'
 import { usePages } from '../../kit/pages'
 import { messageOf } from '../../kit/useLoad'
+import { toDelivery } from '../../places'
+import type { Address, Place } from '../../places'
 import { readSaved, storage } from '../../storage'
-import {  } from './look'
 import { changeLine } from './model'
 import type { Cart, Line } from './model'
 
@@ -17,7 +18,6 @@ export type Route =
   | { name: 'shops'; service?: ServiceId; only?: string; title: string }
   | { name: 'cart' | 'orders' | 'plans' | 'measurements' | 'services' | 'claims' | 'quick' | 'account' }
   | { name: 'order' | 'plan'; id: string }
-  | { name: 'addresses' | 'new-address' }
 
 /** The reason of a wrong field says more than "correct the fields". */
 export const reasonOf = (error: unknown) =>
@@ -43,14 +43,39 @@ export function useAction() {
   return { busy, error, run, setError }
 }
 
-export type Props = { user: User; onClose: () => void; onNotifications: (event: GestureResponderEvent) => void }
+export type Props = {
+  user: User
+  onClose: () => void
+  /** Opens "Select a location" of the app from this point. The place picked there is the address here too. */
+  onLocation: (from: { x: number; y: number }) => void
+  onNotifications: (event: GestureResponderEvent) => void
+}
+
+/** A place of the location page as an address of an order. None without a pincode: nobody can be sent there. */
+function addressesOf(place: Place | Address) {
+  const checked = addressSchema.safeParse(toDelivery(place))
+  return checked.success ? [{ ...checked.data, id: 'id' in place ? place.id : 'here' }] : []
+}
 const KEY = 'laundry-carts'
 type Shop = { id: string; name: string }
 
 /** The open pages, the addresses and the carts. A cart is kept on this phone, one for each shop. */
-function useLaundryState({ onClose, onNotifications, user }: Props) {
+function useLaundryState({ onClose, onLocation, onNotifications, user }: Props) {
   const pages = usePages<Route>()
-  const book = useAddressBook(user.place)
+  const { addresses: saved, place } = user
+  const places = useMemo(() => {
+    const [address] = place ? addressesOf(place) : []
+    return {
+      /** The place picked in the app, where we collect. */
+      address,
+      /** That place and the saved addresses, to choose from. */
+      addresses: [...(address ? [address] : []), ...(saved ?? []).flatMap(addressesOf).filter(({ id }) => id !== address?.id)],
+    }
+  }, [place, saved])
+  const openLocation = useCallback(
+    (event?: GestureResponderEvent) => onLocation({ x: event?.nativeEvent?.pageX ?? 0, y: event?.nativeEvent?.pageY ?? 0 }),
+    [onLocation]
+  )
   const [carts, setCarts] = useState<Cart[]>()
   useEffect(() => {
     void readSaved<Cart[]>(KEY).catch(() => undefined).then((saved) => setCarts((now) => now ?? saved ?? []))
@@ -81,7 +106,7 @@ function useLaundryState({ onClose, onNotifications, user }: Props) {
       dropCart: (shopId: string) => setCarts((now = []) => now.filter((cart) => cart.shopId !== shopId)),
     }
   }, [])
-  return useMemo(() => ({ ...pages, ...actions, book, carts: carts ?? [], cart: carts?.[0], onClose, onNotifications, user }), [pages, actions, book, carts, onClose, onNotifications, user])
+  return useMemo(() => ({ ...pages, ...actions, ...places, carts: carts ?? [], cart: carts?.[0], onClose, onNotifications, openLocation, user }), [pages, actions, places, carts, onClose, onNotifications, openLocation, user])
 }
 
 const LaundryContext = createContext<ReturnType<typeof useLaundryState> | undefined>(undefined)

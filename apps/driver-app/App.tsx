@@ -29,7 +29,7 @@ import { Chat } from './src/modules/mobility/Chat'
 import { Help, Invite, Safety, Ticket } from './src/modules/mobility/Support'
 import { CurrentTrip, TripPage } from './src/modules/mobility/Trip'
 import { Trips } from './src/modules/mobility/Trips'
-import { describe as describeTrip, isOver, isUnpaid } from './src/modules/mobility/model'
+import { describe as describeTrip, isOver } from './src/modules/mobility/model'
 import { TaxiProvider } from './src/modules/mobility/store'
 import type { Route } from './src/modules/mobility/store'
 import { useRides } from './src/modules/mobility/useRides'
@@ -200,13 +200,7 @@ function Approved({
   const offers = isDelivering ? [] : rides.offers.filter((offer) => modeOfService(offer.service) === mode)
   const tripMode = ride ? modeOfService(ride.service) : undefined
   // A running trip or delivery keeps its half chosen, also when it is found after a restart.
-  const jobMode: Mode | undefined = isOnRide
-    ? tripMode
-    : hasDelivery
-      ? 'delivery'
-      : ride && isUnpaid(ride)
-        ? tripMode
-        : undefined
+  const jobMode: Mode | undefined = isOnRide ? tripMode : hasDelivery ? 'delivery' : undefined
   if (jobMode && jobMode !== mode) setMode(jobMode)
 
   const trips = useEarnings(ride?.status === 'completed' ? ride.id : undefined)

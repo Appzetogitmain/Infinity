@@ -114,7 +114,9 @@ export async function priceTrip(trip: Omit<QuoteRide, 'promoCode'>, goodsPaise =
     db.taxiSurgeSlot.findMany({ where: { isActive: true, zoneIds: { has: zone.id } } }),
   ])
 
+  const people = (isOutstation && trip.outstation?.passengers) || 0
   const price = (vehicle: TaxiVehicleType): Priced[] => {
+    if (vehicle.seats && vehicle.seats < people) return []
     const own = fares.filter((fare) => fare.vehicleTypeId === vehicle.id)
     const saved = own.find((fare) => fare.zoneId) ?? own[0]
     if (!saved) return [] // A vehicle without a fare here is not offered.

@@ -97,7 +97,7 @@ function StayWindow({ stay: s, onClose, onChanged }: { stay: StayDto; onClose: (
       {['requested', 'accepted', 'confirmed'].includes(s.status) && (
         <CancelBox path={`/stays/${s.id}/cancel`} schema={staySchema} money={{ paidOnlinePaise: s.paidPaise, visitFeePaise: Math.round(s.totalPaise / s.nights) }} feeName={s.kind === 'daycare' ? 'the day' : 'one night'} onDone={onChanged} />
       )}
-      {['in_care', 'emergency', 'ready_for_pickup'].includes(s.status) && (
+      {['checked_in', 'in_care', 'emergency', 'ready_for_pickup'].includes(s.status) && (
         <EndBox
           path={`/stays/${s.id}/end`} schema={staySchema} title="End this stay without the code" button="End the stay" onDone={onChanged}
           note="Only when you are sure that the pet is with its owner. The stay counts as finished."

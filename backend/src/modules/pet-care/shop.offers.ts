@@ -131,10 +131,13 @@ export async function changeBatch(providerId: string, id: string, { seenStock, .
 
 /** The parcel is with the customer, or on its way. */
 const withCustomer = ['shipped', 'delivered', 'return_requested', 'completed']
+/** After a return some pieces may have stayed with the customer. One that was never delivered has no such day. */
+const hasPieces = ({ order, deliveredAt }: { order: { status: string }; deliveredAt: Date | null }) =>
+  withCustomer.includes(order.status) || (order.status === 'returned' && deliveredAt !== null)
 /** Everyone who got pieces of a batch that was stopped, from any seller. */
 async function warn(batch: { variantId: string; code: string }) {
   const sold = await db.petShopLineBatch.findMany({ where: { batch }, include: { line: { include: { shopOrder: { include: { order: true } } } } } })
-  const orders = new Map(sold.filter(({ line }) => withCustomer.includes(line.shopOrder.order.status)).map(({ line: { shopOrder } }) => [shopOrder.orderId, shopOrder.order.customerId]))
+  const orders = new Map(sold.filter(({ line: { shopOrder } }) => hasPieces(shopOrder)).map(({ line: { shopOrder } }) => [shopOrder.orderId, shopOrder.order.customerId]))
   for (const [id, customerId] of orders) tellCustomer(customerId, id, 'Please stop using a product', 'Our team has stopped a product you bought. Open the app to see which one.')
 }
 

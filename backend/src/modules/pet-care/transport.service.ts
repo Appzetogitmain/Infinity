@@ -146,6 +146,7 @@ export async function arrive(providerId: string, id: string, location: Point) {
 export async function receive(actorId: string, providerId: string, id: string, { code, photo }: LoadPet) {
   const row = await find(id, { providerId })
   mustBe(row, 'assigned')
+  if (isTooEarly(row.startsAt)) throw conflict('It is too early. Come at the time that was agreed.', 'TOO_EARLY')
   await checkCode(id, 'start', code)
   await move({
     id, to: 'pet_received', actor: 'partner', actorId, holder: providerId,

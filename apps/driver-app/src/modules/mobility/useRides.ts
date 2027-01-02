@@ -27,8 +27,10 @@ export const giveBack = (id: string, reason: string) =>
 /**
  * What the driver sees now. A trip that is over makes room for one accepted since, on the card over other apps.
  * `ride` stays undefined when the one on the screen is still right.
+ * A trip that only waits for the online payment does not hold up new offers: the server has freed the driver.
  */
 async function fetchNow(id: string | undefined, { isOnline, isDone, isSettled }: { isOnline: boolean; isDone: boolean; isSettled: boolean }) {
+  const loadOffers = () => (isOnline ? api(`${root}/offers`, z.array(rideOfferSchema)) : Promise.resolve([]))
   const current = !id || isDone ? await api(`${root}/rides/current`, rideSchema.nullable()) : null
   if (current) return { offers: [], ride: current }
   if (id && !isSettled) {
@@ -37,10 +39,9 @@ async function fetchNow(id: string | undefined, { isOnline, isDone, isSettled }:
       if (e instanceof ApiRequestError && e.status === 404) return null
       throw e
     })
-    return { offers: [], ride }
+    return { offers: isDone ? await loadOffers() : [], ride }
   }
-  const offers = isOnline ? await api(`${root}/offers`, z.array(rideOfferSchema)) : []
-  return { offers, ride: id ? undefined : null }
+  return { offers: await loadOffers(), ride: id ? undefined : null }
 }
 
 /** The trip on the screen and, unless one runs, the rides offered to an online driver. */

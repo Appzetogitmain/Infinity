@@ -198,9 +198,12 @@ export async function end(warehouseId: string, actorId: string, id: string, { du
     id, to: 'ended', actorId, reason: note || undefined,
     save: async (tx, contract) => {
       const { sellerId, paidPaise } = contract
-      // With a second contract in the same building the goods may belong to that one.
-      const others = await tx.warehouseContract.count({ where: { sellerId, warehouseId, orderId: { not: id }, order: { status: { in: ['active', 'suspended', 'notice_given'] } } } })
+      // With a second storage contract in the same building the goods may belong to that one. Rented space holds no stock.
+      const others = await tx.warehouseContract.count({ where: { sellerId, warehouseId, zone: { kind: 'storage' }, orderId: { not: id }, order: { status: { in: ['active', 'suspended', 'notice_given'] } } } })
       if (!others && (await tx.warehouseStock.count({ where: { warehouseId, quantity: { gt: 0 }, product: { sellerId } } }))) throw ApiError.conflict('Goods of this seller are still in the bins.', 'GOODS_REMAIN')
+      // Taken out of the bins for an order that did not leave, or that comes back.
+      const taken = others ? [] : await tx.warehouseAllocation.findMany({ where: { order: { sellerId, warehouseId, order: { status: { in: ['on_hold', 'cancelled', 'returning'] } } } } })
+      if (taken.some(({ picked, returned }) => picked > returned)) throw ApiError.conflict('Picked goods of this seller are not back in the bins yet.', 'GOODS_REMAIN')
       if (await tx.warehouseInbound.count({ where: { contractId: id, order: { status: { in: ['planned', 'arrived', 'checking', 'difference_found', 'put_away'] } } } })) throw ApiError.conflict('An arrival of this contract is still open.', 'ARRIVAL_OPEN')
       if (zone.kind !== 'storage' && contract.entryReport && !contract.exitReport) throw ApiError.conflict('Write the report of the exit first. The deposit follows it.', 'REPORT_MISSING')
       if (!others && (await tx.warehouseLoad.count({ where: { sellerId, OR: [{ warehouseId }, { toWarehouseId: warehouseId }], status: { in: ['requested', 'loading', 'in_transit', 'arrived'] } } }))) throw ApiError.conflict('A vehicle with goods of this seller is still on its way.', 'LOADS_OPEN')

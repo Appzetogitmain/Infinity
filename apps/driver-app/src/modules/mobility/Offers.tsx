@@ -53,7 +53,7 @@ export function RideOffer({
       onReject={() => change(() => refuseOffer(rideId))}
       onSmall={onSmall}
       payPaise={offer.driverPaise}
-      pays={isCash ? `Collect ${rupees(offer.totalPaise)} cash` : `${rupees(offer.totalPaise)} paid online`}
+      pays={isCash ? `Collect ${rupees(offer.totalPaise)} cash` : `${rupees(offer.totalPaise)} online after the trip`}
       stops={[
         { address: offer.pickup.address, far: distance(offer.metersToPickup) },
         ...offer.stops.map(({ address }) => ({ address })),

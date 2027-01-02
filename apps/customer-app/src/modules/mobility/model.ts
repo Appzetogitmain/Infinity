@@ -57,8 +57,8 @@ export const isLive = (status: RideState) => live.includes(status)
 export const mustPay = (ride: RideDto) =>
   ride.status === 'completed' && ride.paymentMethod === 'online' && ride.paymentStatus === 'pending'
 
-/** Nobody took the ride in time. */
-export const isBusy = (ride: RideDto) => ride.status === 'cancelled' && ride.cancelledBy === 'system'
+/** Nobody took the ride in time. One that a driver took and never started is not meant. */
+export const isBusy = (ride: RideDto) => ride.status === 'cancelled' && ride.cancelledBy === 'system' && ride.driver === null
 
 /** What the customer reads at the top of a ride. `minutes`: until the driver, or the drop, is reached. */
 export function describe(ride: RideDto, minutes = 0): { title: string; body: string } {
@@ -158,4 +158,8 @@ export function recentPlaces(places: Place[], max = 6) {
   const seen = new Set<string>()
   return places.filter(({ address }) => !seen.has(address) && seen.add(address)).slice(0, max)
 }
-export const shortName = (address: string) => address.split(',')[0]!.trim()
+/** A house number alone says nothing, so it keeps the part after it. */
+export const shortName = (address: string) => {
+  const first = address.split(',')[0]!.trim()
+  return first.length < 6 ? mapName(address) : first
+}

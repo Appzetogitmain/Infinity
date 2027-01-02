@@ -60,7 +60,7 @@ function TaskCard({ task, warehouse, onDone }: WarehouseProps & { task: CountTas
 type Kind = 'move' | 'damage' | 'correct'
 function StockCard({ row, isOpen, warehouse, onOpen, onDone }: WarehouseProps & { row: StockDto; isOpen: boolean; onOpen: () => void; onDone: () => Promise<unknown> }) {
   const { act, busy } = useAct()
-  const [scanId] = useState(newId)
+  const [scanId, setScanId] = useState(newId)
   const [kind, setKind] = useState<Kind>('move')
   const [count, setCount] = useState('')
   const [text, setText] = useState('')
@@ -69,6 +69,9 @@ function StockCard({ row, isOpen, warehouse, onOpen, onDone }: WarehouseProps & 
   const isReady = count.trim() !== '' && (kind === 'correct' || toCount(count) > 0) && text.trim().length >= (kind === 'move' ? 1 : 3)
   const save = () => void act(async () => {
     await api(`${pathOf(warehouse)}/stock/${kind}`, z.array(stockSchema), { body: { quantity: toCount(count), scanId, stockId: row.id, ...(kind === 'move' ? { toBin: text } : { reason: text }) }, method: 'POST' })
+    // The next change is a new one. With the old id the server would answer without doing anything.
+    setScanId(newId())
+    setCount('')
     await onDone()
   }, 'Saved.')
   return (

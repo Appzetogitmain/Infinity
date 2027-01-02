@@ -350,7 +350,12 @@ describe('mobility', () => {
     await sweep()
     expect((await seenBy(customer, later.id)).status).toBe('searching')
 
+    // It looks ahead of its time, so a long search alone does not end it.
     await db.taxiRide.update({ where: { orderId: later.id }, data: { searchStartedAt: new Date(Date.now() - 3_600_000) } })
+    await sweep()
+    expect((await seenBy(customer, later.id)).status).toBe('searching')
+
+    await db.taxiRide.update({ where: { orderId: later.id }, data: { scheduledFor: new Date(Date.now() - 3_600_000) } })
     await sweep()
     expect(await seenBy(customer, later.id)).toMatchObject({ status: 'cancelled', cancelledBy: 'system' })
     expect((await call('get', '/rides/current', customer).expect(200)).body.data).toBeNull()

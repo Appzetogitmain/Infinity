@@ -90,3 +90,7 @@ export async function walkDtos(rows: WalkRow[], isOwner: boolean): Promise<WalkD
     }
   })
 }
+
+/** For the walker. The phone number of the owner goes with a cancellation. */
+export const walkerDtos = async (rows: WalkRow[]): Promise<WalkDto[]> =>
+  (await walkDtos(rows, false)).map((walk) => (walk.status === 'cancelled' ? { ...walk, customer: { ...walk.customer, phone: '' } } : walk))

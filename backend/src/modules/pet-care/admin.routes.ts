@@ -46,6 +46,7 @@ export const adminRoutes = Router()
 
   .get('/bookings', send((req) => bookings.listForAdmin(parse(a.listBookingsSchema, req.query).status)))
   .post('/bookings/:id/cancel', send((req, res) => bookings.cancelForAdmin(staff(res), param(req, 'id'), parse(a.cancelForSchema, req.body))))
+  .post('/bookings/:id/end', send((req, res) => bookings.endForAdmin(staff(res), param(req, 'id'), parse(a.endWalkSchema, req.body).note)))
   .get('/walks', send((req) => walks.listForAdmin(parse(a.listWalksSchema, req.query).status)))
   .post('/walks/:id/cancel', send((req, res) => walks.cancelForAdmin(staff(res), param(req, 'id'), parse(a.cancelForSchema, req.body))))
   .post('/walks/:id/end', send((req, res) => walks.endForAdmin(staff(res), param(req, 'id'), parse(a.endWalkSchema, req.body).note)))

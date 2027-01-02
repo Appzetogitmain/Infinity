@@ -83,8 +83,8 @@ const admin = featureRouter()
 /* ---------- The first pages ---------- */
 
 const words: Record<c.ShopOrderState, string> = {
-  awaiting_payment: 'Waiting for the payment', placed: 'Ordered', packed: 'Packed', shipped: 'On the way', delivered: 'Delivered', return_requested: 'Return asked for', returned: 'Returned',
-  completed: 'Finished', rejected: 'Rejected', cancelled: 'Cancelled',
+  awaiting_payment: 'Waiting for the payment', placed: 'Paid', packed: 'Packed', shipped: 'On the way', delivered: 'Delivered', return_requested: 'Return asked', returned: 'Returned',
+  completed: 'Finished', rejected: 'Seller could not send it', cancelled: 'Cancelled',
 }
 const date = (at: Date) => at.toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`

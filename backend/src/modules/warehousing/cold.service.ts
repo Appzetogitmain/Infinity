@@ -6,7 +6,7 @@ import { hashToken, newToken } from '@/core/auth/tokens'
 import type { Prisma, WarehouseZone } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { hoursAgo, later, tellSeller, tellWarehouse } from './common'
-import { hold, retryHeld } from './orders.service'
+import { allocate, holdOrdersOf, retryHeld } from './orders.service'
 import { lockProducts } from './stock'
 
 /** Cold rooms: readings by a person or a sensor. Outside its range the goods inside are blocked until somebody checked them. */
@@ -39,6 +39,9 @@ export async function rooms(scope: Scope): Promise<RoomDto[]> {
 
 const isOutside = ({ minTenths, maxTenths }: WarehouseZone, tenths: number) => tenths < minTenths! || tenths > maxTenths!
 
+/** How the reason of an order begins that waits for this room. */
+const heldBy = ({ name }: Pick<WarehouseZone, 'name'>) => `The cold room ${name} was at`
+
 /** Blocks what is in the room. An alarm that is still open takes in what came later. */
 async function raise(zone: WarehouseZone, tenths: number) {
   const inRoom = { quantity: { gt: 0 }, bin: { zoneId: zone.id } }
@@ -53,16 +56,13 @@ async function raise(zone: WarehouseZone, tenths: number) {
     if (!open) await tx.warehouseAlarm.create({ data: { warehouseId: zone.warehouseId, zoneId: zone.id, kind: 'temperature', tenths, batchIds } })
     return { isNew: !open, batchIds }
   })
-  const reason = `The cold room ${zone.name} was at ${tenths / 10} °C.`
+  const reason = `${heldBy(zone)} ${tenths / 10} °C.`
   if (isNew) {
     tellWarehouse(zone.warehouseId, `alarm:${zone.id}:${Date.now()}`, 'Alarm in a cold room', reason)
     for (const { sellerId } of await db.warehouseContract.findMany({ where: { zoneId: zone.id, order: { status: { in: ['active', 'suspended', 'notice_given'] } } } })) tellSeller(sellerId, `alarm:${zone.id}:${Date.now()}`, 'Alarm in your cold room', `${reason} Your goods there are blocked until they are checked.`)
   }
   // Orders that already had these goods wait, and get others when they are tried again.
-  later('holding the orders of a cold room', async () => {
-    const promised = await db.warehouseAllocation.findMany({ where: { batchId: { in: batchIds }, isOpen: true, order: { warehouseId: zone.warehouseId, order: { status: { in: ['allocated', 'picking'] } } } } })
-    for (const orderId of new Set(promised.map((one) => one.orderId))) await hold(orderId, reason, 'warehouse')
-  })
+  later('holding the orders of a cold room', () => holdOrdersOf(batchIds, reason, zone.warehouseId))
 }
 
 async function read(zone: WarehouseZone, tenths: number, actorId?: string) {
@@ -113,13 +113,32 @@ export async function close(warehouseId: string, actorId: string, id: string, { 
     await lockProducts(tx, batches.map(({ productId }) => productId))
     const { count } = await tx.warehouseAlarm.updateMany({ where: { id, closedAt: null }, data: { closedAt: new Date(), action, isSafe } })
     if (!count) throw ApiError.conflict('This alarm is already closed.', 'ALREADY_ANSWERED')
-    if (isSafe) await tx.warehouseBatch.updateMany({ where: { id: { in: alarm.batchIds } }, data: { isBlocked: false } })
+    if (isSafe) {
+      // The same batch can lie in another room whose alarm is still open. It stays blocked, and that alarm takes it over.
+      const open = await tx.warehouseAlarm.findMany({ where: { kind: 'temperature', closedAt: null, id: { not: id } } })
+      const there = await tx.warehouseStock.findMany({
+        where: { batchId: { in: alarm.batchIds }, quantity: { gt: 0 }, bin: { zoneId: { in: open.map(({ zoneId }) => zoneId) } } }, include: { bin: true },
+      })
+      for (const other of open) {
+        const taken = there.filter(({ bin }) => bin.zoneId === other.zoneId).map(({ batchId }) => batchId)
+        if (taken.length) await tx.warehouseAlarm.update({ where: { id: other.id }, data: { batchIds: [...new Set([...other.batchIds, ...taken])] } })
+      }
+      const isStillBlocked = new Set(there.map(({ batchId }) => batchId))
+      await tx.warehouseBatch.updateMany({ where: { id: { in: alarm.batchIds.filter((one) => !isStillBlocked.has(one)) } }, data: { isBlocked: false } })
+    }
     return [...new Set(batches.map(({ product }) => product.sellerId))]
   })
   await recordAudit(actorId, 'warehousing.alarm.close', 'warehouse_alarm', id, { action, isSafe })
   for (const sellerId of sellers) {
     tellSeller(sellerId, `${id}:closed`, isSafe ? 'Your cold goods are free again' : 'Your cold goods stay blocked', action)
     if (isSafe) later('trying the held orders again', () => retryHeld(sellerId))
+  }
+  // These waited for the warehouse, so nobody else tries them again.
+  if (isSafe && alarm.kind === 'temperature') {
+    later('trying the orders of a cold room again', async () => {
+      const waiting = await db.warehouseOrder.findMany({ where: { warehouseId, heldFor: 'warehouse', holdReason: { startsWith: heldBy(alarm.zone) }, order: { status: 'on_hold' } }, orderBy: { createdAt: 'asc' }, take: 100 })
+      for (const { orderId } of waiting) await allocate(orderId)
+    })
   }
   return rooms({ warehouseId })
 }

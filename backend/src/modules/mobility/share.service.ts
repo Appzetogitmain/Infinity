@@ -26,7 +26,8 @@ export async function routeOf(scope: Scope, id: string): Promise<RideRoute> {
     const { polyline } = await roadThrough([pickup, ...stops, drop])
     return { polyline, minutes: durationMinutes }
   }
-  const key = `taxi:route:${id}:${status}`
+  // The next driver after a give-back gets a road of their own.
+  const key = `taxi:route:${id}:${status}:${driver?.vehicleNumber}`
   const saved = await redis.get(key).catch(() => null)
   if (saved) return JSON.parse(saved) as RideRoute
   const { polyline, minutes } = await roadThrough(points)

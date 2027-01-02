@@ -154,8 +154,8 @@ export function BookingPage({ path, id, onBack, onChanged }: { path: string; id:
         )}
       </Box>
       {isTraining && <VisitPlan booking={booking} onWrite={() => setOpen('plan')} path={path} />}
-      <Customer address={booking.address} customer={booking.customer} />
-      {booking.area !== '' && !booking.address && <Text size="caption" tone="muted">At home in {booking.area}. You see the address after you accept.</Text>}
+      <Customer address={booking.address} customer={booking.customer} isNew={status === 'requested'} />
+      {status === 'requested' && booking.area !== '' && !booking.address && <Text size="caption" tone="muted">At home in {booking.area}. You see the address after you accept.</Text>}
 
       <Heading>Bill</Heading>
       <Box>

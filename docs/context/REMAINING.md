@@ -20,6 +20,14 @@ Before it goes live:
 - [ ] The server team deploys the server **with its worker**. Without the worker no storage day is counted and no monthly invoice is written. Release the Vendor app after it
 - [ ] Put the Google Play address of the Vendor app in `vendorAppLink` (`apps/customer-app/src/modules/warehousing/index.tsx`) once it is published, then build a new Customer app
 
+Found while testing on 2027-01-02, to decide or fix:
+
+- [ ] The seller can release an order that the warehouse put on hold
+- [ ] Goods that were refused at a transfer and got lost on the way back have no ending, and a return stays open when its damaged stock was corrected away
+- [ ] An arrival can be announced for a zone that is too warm for the product. It is only noticed when the goods are put away
+- [ ] A stock count cannot be cancelled, and its bins stay locked until it is finished
+- [ ] Decide whether the notice period of a contract is enforced, and how damaged goods leave the building
+
 Not tested:
 
 - [ ] The app on a real phone: camera, Bluetooth scanner, and a real loss of connection
@@ -50,6 +58,25 @@ Known problem:
 - [ ] Ankit looks at the shared files Pet Care changed. They are listed in [its file](modules/M08-pet-care.md)
 - [ ] An insurance contact shows as ₹0 in the push to the partner
 - [ ] Notes of a farm vet that were not sent are lost when the login ends
+
+Found while testing on 2027-01-02, to decide or fix:
+
+- [ ] Before going live: the 32 "(Demo)" partners and "TEST Paws" are approved on the live site. Switch them off in the admin panel
+- [ ] A confirmed booking or stay whose day has passed stays "Confirmed" for ever when nobody acts
+- [ ] The cancel limit is not saved with an order, so changing it in Prices & Rules changes orders already made (needs a column)
+- [ ] The Vendor app refuses amounts of ₹1,00,000 and more
+- [ ] A photo session stays open when the owner never chooses, and the stock does not come back when an admin ends a return
+
+## Taxi (M01)
+
+Found while testing on 2027-01-02, to decide or fix:
+
+- [ ] Before going live: real prices for Indore, and the test rental vehicles off
+- [ ] Five wrong delivery codes lock a parcel for good, and only support can help
+- [ ] A confirmed rental without an advance is never released when nobody comes
+- [ ] Decide whether the captain may end a trip far from the drop, and whether the captain's share is also taken from tax and platform fee
+- [ ] The boosted prices in the Customer app do not know the maximum that the admin set (shared)
+- [ ] Not tested: the admin pages, a second captain taking over on two phones, and a real online payment
 
 ## Healthcare (M06)
 

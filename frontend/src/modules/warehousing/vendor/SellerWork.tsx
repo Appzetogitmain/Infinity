@@ -58,7 +58,7 @@ export function SellerReturnsPage() {
               rows={items.filter((one) => isOpen(one) === (tab === 'open'))} label="Item or order" empty={tab === 'open' ? 'Nothing waits for you' : 'Nothing came back yet'} words={(row) => `${row.sku} ${row.name} ${row.externalId} ${row.code}`} columns={['Photo', 'Item', 'Warehouse', 'Grade', tab === 'open' ? 'Decide until' : 'What happens', '']}
               cells={(row) => [
                 row.photos[0] ? <img src={photoUrl(row.photos[0])} alt="" className="size-12 rounded-xl border border-slate-200 bg-slate-100 object-cover" /> : '', <Two top={`${row.quantity} × ${row.sku}`} bottom={`Order ${row.externalId}`} />, row.warehouse.name, <GradePill value={row.grade} />,
-                tab === 'open' ? day(row.decideBy.slice(0, 10)) : row.result || (row.decision && decisionNames[row.decision]), openButton(tab === 'open' ? 'Decide' : 'Open', () => setOpenId(row.id)),
+                tab === 'open' ? dateTime(row.decideBy) : row.result || (row.decision && decisionNames[row.decision]), openButton(tab === 'open' ? 'Decide' : 'Open', () => setOpenId(row.id)),
               ]}
             />
             {open && (

@@ -276,7 +276,7 @@ export async function driverStep(driverId: string, id: string, step: DriverStep)
       const save = (data: Prisma.TaxiRideUpdateInput) => tx.taxiRide.update({ where: { orderId: id }, data })
       if (step.to === 'arriving') await save({ arrivedAt: now })
       if (step.to === 'started') {
-        await save({ startedAt: now, waitingPaise: waitingCharge(ruleOf(ride), ride.arrivedAt, now) })
+        await save({ startedAt: now, waitingPaise: waitingCharge(ruleOf(ride), ride.arrivedAt, now, ride.scheduledFor) })
       }
       if (step.to === 'completed') await complete(tx, ride, row.order.customerId, now)
     },
@@ -287,7 +287,11 @@ export async function driverStep(driverId: string, id: string, step: DriverStep)
 /** The final bill, with old cancellation fees. A cash ride is paid and settled at once. */
 async function complete(tx: Prisma.TransactionClient, ride: TaxiRide, customerId: string, now: Date) {
   const { orderId } = ride
-  await tx.taxiDue.updateMany({ where: { customerId, recoveredByOrderId: null }, data: { recoveredByOrderId: orderId } })
+  // The receiver of a parcel does not pay the old fees of its sender. Those wait for the next ride.
+  const isPaidByReceiver = (ride.parcel as RideDto['parcel'])?.payer === 'receiver'
+  if (!isPaidByReceiver) {
+    await tx.taxiDue.updateMany({ where: { customerId, recoveredByOrderId: null }, data: { recoveredByOrderId: orderId } })
+  }
   const { _sum } = await tx.taxiDue.aggregate({ where: { recoveredByOrderId: orderId }, _sum: { amountPaise: true } })
   const isCash = ride.paymentMethod === 'cash'
   const done = await tx.taxiRide.update({

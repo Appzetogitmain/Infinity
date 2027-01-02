@@ -93,6 +93,7 @@ export async function book(customer: Account, providerId: string, input: BookSer
       await tx.$queryRaw`SELECT id FROM pet_providers WHERE id = ${provider.id}::uuid FOR UPDATE`
       const free = await slotsOn(tx, provider.id, { day, place: input.place, minutes: quote.minutes })
       if (!free.some((at) => at.getTime() === startsAt.getTime())) throw ApiError.conflict('This time is no longer free. Please choose another one.', 'NOT_FREE')
+      await mustBeFree(tx, pet, startsAt, plusMinutes(startsAt, quote.minutes))
       if (packId) await reserveLesson(tx, packId, { customerId, petId: pet.id, providerId: provider.id, serviceId: service.id, day })
       await tx.petBooking.create({
         data: {
@@ -110,6 +111,16 @@ export async function book(customer: Account, providerId: string, input: BookSer
   })
   void tellBooking(order.id)
   return getBooking(customerId, order.id)
+}
+
+/** A pet is in one place at a time, so a second tap or a second clinic for the same time is refused. */
+async function mustBeFree(tx: Tx, pet: { id: string; name: string }, from: Date, until: Date) {
+  await tx.$queryRaw`SELECT id FROM pet_profiles WHERE id = ${pet.id}::uuid FOR UPDATE`
+  const other = await tx.petBooking.findFirst({
+    where: { petId: pet.id, startsAt: { lt: until }, endsAt: { gt: from }, order: { status: { in: ['requested', 'confirmed', 'checked_in', 'in_service'] } } },
+    select: { orderId: true },
+  })
+  if (other) throw ApiError.conflict(`${pet.name} already has a booking at this time. Cancel that one first, or choose another time.`, 'PET_BUSY')
 }
 
 /* ---------- Changing the status ---------- */
@@ -174,6 +185,23 @@ export async function cancelForAdmin(staffId: string, id: string, { reason, keep
   await find(id, null)
   await cancel(id, 'admin', staffId, reason, keepFee)
   await recordAudit(staffId, 'pet-care.booking.cancel', 'order', id, { reason, keepFee })
+  return getForAdmin(id)
+}
+
+/** The partner began and never finished, so the money stays with nobody. It counts as done; what the owner did not agree to is not charged. */
+export async function endForAdmin(staffId: string, id: string, note: string) {
+  const { endsAt, packId, startsAt } = await find(id, null)
+  if (endsAt > new Date()) throw ApiError.conflict('The time of this booking is not over yet.', 'TOO_EARLY')
+  await move({
+    id, to: 'completed', actor: 'admin', actorId: staffId, reason: note,
+    save: async (tx, row) => {
+      if (packId) await useLesson(tx, packId, { bookingId: id, day: today(startsAt) })
+      await tx.petBillLine.updateMany({ where: { orderId: id, status: 'proposed' }, data: { status: 'rejected' } })
+      return { completedAt: new Date(), refundPaise: settle(billOf(row).totalPaise, heldOf(row)).refundPaise }
+    },
+  })
+  if (packId) await finishUsed(packId)
+  await recordAudit(staffId, 'pet-care.booking.end', 'order', id, { note })
   return getForAdmin(id)
 }
 

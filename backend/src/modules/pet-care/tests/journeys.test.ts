@@ -136,6 +136,14 @@ describe('booking', () => {
     expect(await slots()).toHaveLength(1)
   })
 
+  it('is refused for a pet that is already booked at that time, until that one is cancelled', async () => {
+    setTime('petProvider', { capacity: 2 })
+    const first = (await book()).data
+    expect((await book()).code).toBe('PET_BUSY')
+    await call('asha', 'post', `/bookings/${first.id}/cancel`, { reason: 'Other plans' })
+    expect((await book()).status).toBe(201)
+  })
+
   it('is made once when the phone sends it twice', async () => {
     const [first, again] = [await book({}, 'asha', 'the-same-key'), await book({}, 'asha', 'the-same-key')]
     expect(again.data.id).toBe(first.data.id)
@@ -274,6 +282,21 @@ describe('a visit', () => {
     expect((await partner(id, 'no-show')).data.status).toBe('no_show')
   })
 
+  it('that the partner never finished is ended by our team, only when its time is over', async () => {
+    const id = await confirmed()
+    await payOnline(id, 50_000)
+    await arrive(id, checkIn)
+    const end = () => call('admin', 'post', `/admin/bookings/${id}/end`, { note: 'The clinic says that it is done' })
+    await partner(id, 'start')
+    await partner(id, 'extras', { name: 'Bandage', amountPaise: 7_000 })
+    expect((await end()).code).toBe('TOO_EARLY')
+    setTime('petBooking', { endsAt: new Date(Date.now() - 1) })
+    // The extra that the owner never agreed to is not charged.
+    expect((await end()).data).toMatchObject({ status: 'completed', totalPaise: 50_000, duePaise: 0, refundPaise: 0 })
+    expect((await end()).code).toBe('INVALID_TRANSITION')
+    expect(table('auditLog').filter(({ action }) => action === 'pet-care.booking.end')).toHaveLength(1)
+  })
+
   it('of a groomer needs the skin check, and a groomer writes no prescription', async () => {
     setTime('petService', { serviceType: 'bathing' })
     const id = await confirmed()
@@ -360,6 +383,33 @@ describe('a walk', () => {
     await keepTimeLimits()
     expect(table('petWalkPoint')).toEqual([])
     expect((await mine(id)).summary?.meters).toBe(22)
+  })
+
+  it('is refused for a dog that is already walked at that time', async () => {
+    const at = startsAt()
+    const first = (await ask({ startsAt: at })).data
+    expect((await ask({ startsAt: at })).code).toBe('PET_BUSY')
+    expect((await ask({ startsAt: new Date(Date.parse(at) + 30 * 60_000).toISOString() })).status).toBe(201)
+    await call('asha', 'post', `/walks/${first.id}/cancel`, { reason: 'Rain' })
+    expect((await ask({ startsAt: at })).status).toBe(201)
+  })
+
+  it('keeps the visit fee when nobody was there, and hides the phone of the owner afterwards', async () => {
+    const { id } = (await ask()).data
+    await act(id, 'accept')
+    await db.$transaction((tx) => onWalkPaid(tx, id, 20_000))
+    expect((await act(id, 'no-show')).code).toBe('TOO_EARLY')
+    setTime('petWalk', { startsAt: new Date(Date.now() - 1) })
+    expect((await act(id, 'no-show')).data).toMatchObject({ status: 'cancelled', refundPaise: 15_000, customer: { phone: '' } })
+    expect((await mine(id)).customer.phone).not.toBe('')
+  })
+
+  it('can be ended by our team when the walker took the dog and never started', async () => {
+    const { id } = (await ask()).data
+    await act(id, 'accept')
+    soon()
+    await act(id, 'receive', { code: (await mine(id)).startCode, photo, isLeashChecked: true })
+    expect((await call('admin', 'post', `/admin/walks/${id}/end`, { note: 'Owner has the dog' })).data.status).toBe('returned')
   })
 
   it('gets a new code after too many wrong ones', async () => {

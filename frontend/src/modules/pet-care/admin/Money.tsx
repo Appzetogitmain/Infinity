@@ -114,7 +114,7 @@ export function PetCareCancellation() {
       {(s) => (
         <CancelNumbers
           title="Pet Care"
-          note="A change applies to new bookings only. Clinics and groomers set their own late fee."
+          note="A change also counts for bookings that were already made. Clinics and groomers set their own late fee."
           rules={[
             { name: 'hours', label: 'Visits, walks and trips: free until (hours before)', value: s.freeCancelHours, max: 168 },
             { name: 'walkFee', label: 'Kept from a late walk (₹)', value: inForm(s.walkVisitFeePaise), max: 100_000, step: 0.01 },
@@ -179,7 +179,7 @@ export function SettingsPage() {
     <LoadState {...state}>
       {(s) => (
         <form className="space-y-6" onSubmit={(e) => void submit(e)} onChange={() => setIsSaved(false)}>
-          <Toolbar note="A change applies to new bookings and walks only.">
+          <Toolbar note="New prices count for new bookings and walks. New cancel times also count for those already made.">
             {isSaved && <span role="status" className="text-sm font-medium text-emerald-700">Saved.</span>}
             <button type="submit" disabled={busy} className={button}>{busy ? 'Saving…' : 'Save Settings'}</button>
           </Toolbar>

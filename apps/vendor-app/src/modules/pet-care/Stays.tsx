@@ -133,7 +133,7 @@ export function StayPage({ path, id, onBack, onChanged }: { path: string; id: st
         {stay.note ? <Text>{stay.note}</Text> : null}
         {!['completed', 'declined', 'cancelled'].includes(status) && <Button icon={FileHeart} label="See the health records" onPress={() => setOpen('health')} tone="soft" />}
       </Box>
-      <Customer address={null} customer={stay.customer} />
+      <Customer address={null} customer={stay.customer} isNew={stay.status === 'requested'} />
       <Box alert={status === 'emergency'}>
         <Strong>In an emergency</Strong>
         <Text>{emergency.vetName}</Text>

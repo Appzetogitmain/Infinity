@@ -83,8 +83,14 @@ function Details({ ride, onClose, onChanged }: { ride: RideDto; onClose: () => v
           {billOf(ride).filter(([, paise]) => paise !== 0).map(([label, paise]) => (
             <div key={label} className="flex justify-between gap-4"><dt>{label}</dt><dd>{rupees(paise)}</dd></div>
           ))}
-          <div className="flex justify-between gap-4 border-t pt-1 font-bold"><dt>Total ({ride.paymentMethod}, {ride.paymentStatus})</dt><dd>{rupees(ride.totalPaise)}</dd></div>
-          <div className="flex justify-between gap-4"><dt>Driver earns</dt><dd>{rupees(ride.driverPaise ?? 0)}</dd></div>
+          {ride.status === 'cancelled' ? (
+            <div className="flex justify-between gap-4 border-t pt-1 font-bold"><dt>Cancelled. Fee for the customer</dt><dd>{rupees(ride.cancelFeePaise)}</dd></div>
+          ) : (
+            <>
+              <div className="flex justify-between gap-4 border-t pt-1 font-bold"><dt>Total ({ride.paymentMethod}, {ride.paymentStatus})</dt><dd>{rupees(ride.totalPaise)}</dd></div>
+              <div className="flex justify-between gap-4"><dt>Driver earns</dt><dd>{rupees(ride.driverPaise ?? 0)}</dd></div>
+            </>
+          )}
         </dl>
       </div>
       {showsChat && <Chat rideId={ride.id} />}

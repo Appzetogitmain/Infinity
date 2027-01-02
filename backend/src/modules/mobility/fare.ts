@@ -130,10 +130,11 @@ export function surgeFor(farePaise: number, rule: FareRule, slot: SurgeSlot | un
 
 /* ---------- After booking ---------- */
 
-/** Every started minute at the pickup after the free ones. */
-export function waitingCharge(rule: FareRule, arrivedAt: Date | null, startedAt: Date) {
+/** Every started minute at the pickup after the free ones. A driver who comes before the booked time waits for free until then. */
+export function waitingCharge(rule: FareRule, arrivedAt: Date | null, startedAt: Date, bookedFor = arrivedAt) {
   if (!arrivedAt) return 0
-  const waited = Math.max(0, Math.ceil((startedAt.getTime() - arrivedAt.getTime()) / MINUTE))
+  const since = Math.max(arrivedAt.getTime(), bookedFor?.getTime() ?? 0)
+  const waited = Math.max(0, Math.ceil((startedAt.getTime() - since) / MINUTE))
   return Math.max(0, waited - rule.freeWaitingMinutes) * rule.waitingPerMinutePaise
 }
 

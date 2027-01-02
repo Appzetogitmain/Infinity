@@ -64,6 +64,7 @@ const providerRoutes = Router({ mergeParams: true })
   .get('/walks/:id', send((req) => walks.getForWalker(provider(req), param(req, 'id'))))
   .post('/walks/:id/accept', send((req, res) => walks.accept(me(res), provider(req), param(req, 'id'))))
   .post('/walks/:id/give-back', send((req, res) => walks.giveBack(me(res), provider(req), param(req, 'id'))))
+  .post('/walks/:id/no-show', send((req, res) => walks.noShow(me(res), provider(req), param(req, 'id'))))
   .post('/walks/:id/receive', send((req, res) => walks.receive(me(res), provider(req), param(req, 'id'), parse(p.receivePetSchema, req.body))))
   /** Also goes on after an incident. */
   .post('/walks/:id/start', send((req, res) => walks.begin(me(res), provider(req), param(req, 'id'))))

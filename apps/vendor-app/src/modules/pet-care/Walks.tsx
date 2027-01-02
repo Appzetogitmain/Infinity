@@ -76,7 +76,7 @@ export function WalkPage({ path, id, onBack, onChanged }: { path: string; id: st
   const at = `${path}/walks/${id}`
   const load = useCallback(() => api(at, walkSchema), [at])
   const { data: walk, error, reload } = useLoad(load, 15_000)
-  const [open, setOpen] = useState<'receive' | 'return' | 'event' | 'problem' | 'giveBack' | 'cash'>()
+  const [open, setOpen] = useState<'receive' | 'return' | 'event' | 'problem' | 'giveBack' | 'noShow' | 'cash'>()
   const [busy, run] = useBusy()
   const say = useSay()
   const now = useNow()
@@ -138,6 +138,11 @@ export function WalkPage({ path, id, onBack, onChanged }: { path: string; id: st
             <Text tone="muted">We look for another walker. Do this as early as you can.</Text>
             <Button busy={busy} label="I cannot come" onPress={giveBack} tone="danger" />
           </Sheet>
+        ) : open === 'noShow' ? (
+          <Sheet onClose={close} title="Nobody is there?">
+            <Text tone="muted">Call the owner first. The walk is cancelled, and the owner pays the fee for your visit.</Text>
+            <Button busy={busy} label="Yes, nobody is there" onPress={() => { close(); tap('no-show') }} tone="danger" />
+          </Sheet>
         ) : open === 'cash' ? (
           <Sheet onClose={close} title={`Did you get ${rupees(walk.duePaise)}?`}>
             <Text tone="muted">Say yes only when the money is in your hand.</Text>
@@ -171,7 +176,7 @@ export function WalkPage({ path, id, onBack, onChanged }: { path: string; id: st
         <Text>{walk.handlingNote || 'The owner wrote no special notes.'}</Text>
         <Text size="caption" tone="muted">Keep the dog on the leash all the time.</Text>
       </Box>
-      <Customer address={walk.address} customer={walk.customer} />
+      <Customer address={walk.address} customer={walk.customer} isNew={walk.status === 'requested'} />
       {walk.summary && (
         <Box>
           <Strong>{walk.summary.minutes} min, {(walk.summary.meters / 1000).toFixed(1)} km</Strong>
@@ -185,6 +190,7 @@ export function WalkPage({ path, id, onBack, onChanged }: { path: string; id: st
         <Line name={walk.duePaise > 0 ? 'Still to pay' : 'Payment'} value={walk.duePaise > 0 ? rupees(walk.duePaise) : walk.paymentStatus === 'paid' ? 'Paid' : 'Nothing to pay'} />
       </Box>
       {walk.review && <Box><Strong>{walk.review.rating} of 5 stars</Strong>{walk.review.comment ? <Text>{walk.review.comment}</Text> : null}</Box>}
+      {status === 'assigned' && now >= Date.parse(walk.startsAt) && <Link danger label="Nobody is there" onPress={() => setOpen('noShow')} />}
       {status === 'assigned' && <Link danger label="I cannot come" onPress={() => setOpen('giveBack')} />}
       {!['requested', 'assigned', 'cancelled', 'unfilled'].includes(status) && <Button icon={TriangleAlert} label="Report a problem" onPress={() => setOpen('problem')} tone="danger" />}
     </Page>

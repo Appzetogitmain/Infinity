@@ -43,6 +43,7 @@
 
 ## Log
 
+- 2027-01-02, aman kuril: a finished ride that is not paid yet, place names in the ride list, and the order of "Going on" in Pet Care changed inside their modules. Nothing shared changed. The Customer APK v13 in `releases` was built before this.
 - 2027-01-02, ratneshranve: `LaundryModule` takes `onLocation`, which opens "Select a location" above it, as in Food.
 - 2026-12-30, ajaypanchal761: the History tab of the home page shows "Orders & bookings", as in the profile, with the tab bar below it. Its lists follow the theme of the app (`appLook()` and `Look` in `modules/food/parts.tsx`); an open order keeps the red of Food and covers the bar. `src/HistoryScreen.tsx` is gone. "Coupons & offers" in the profile no longer says "View all".
 - 2026-12-30, for shubhamjamliya: `makeLook` takes `headerTop`, the space over the title of a page. Beauty and Healthcare use 18, the others keep 8.

@@ -25,8 +25,10 @@ const everything = (going: Going | undefined): One[] => [...(going?.bookings ?? 
 const dayOf = (one: One) => ('feature' in one ? one.at : 'nights' in one ? one.firstDay : one.startsAt)
 const isNow = (one: One) => ('feature' in one ? one.isCurrent : isCurrent(one))
 const asks = (one: One) => ('feature' in one ? one.ask !== '' : one.duePaise > 0)
-/** First what waits for the owner, then by day. */
-const currentOf = (all: One[]) => all.filter(isNow).sort((a, b) => Number(asks(b)) - Number(asks(a)) || dayOf(a).localeCompare(dayOf(b)))
+/** A pack or a training plan runs for weeks. It must not hide the walk of today. */
+const isLong = (one: One) => 'feature' in one && ['packs', 'training'].includes(one.feature)
+/** First what waits for the owner, then by day, with what runs for weeks at the end. */
+const currentOf = (all: One[]) => all.filter(isNow).sort((a, b) => Number(asks(b)) - Number(asks(a)) || Number(isLong(a)) - Number(isLong(b)) || dayOf(a).localeCompare(dayOf(b)))
 /** More of them would push away what can be booked. The others are under Bookings. */
 const SHOWN = 2
 const OneRow = ({ one, onBooking, onOpenWalk, onStay, onFeature }: Openers & { one: One }) =>

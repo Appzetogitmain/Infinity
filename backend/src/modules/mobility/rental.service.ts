@@ -185,8 +185,10 @@ export async function endRental(customerId: string, id: string) {
 async function cancel(id: string, by: { id: string; isStaff: boolean } | null, reason: string) {
   await changeOrderStatus({
     module, flow, id, to: 'cancelled', reason, ...(by ? { actorId: by.id } : {}),
-    alsoSave: async (tx, { customerId }) => {
+    alsoSave: async (tx, { customerId, status }) => {
       const rental = await lock(tx, id)
+      // The advance was paid, or the store confirmed, since the worker listed this booking.
+      if (!by && (status !== 'pending' || rental.paidPaise > 0)) throw ApiError.conflict('This rental was just updated.', 'ORDER_CHANGED')
       const refundPaise = by && !by.isStaff ? cancelRefund(rental.paidPaise, rental.pickupAt, rental.vehicle, new Date()) : rental.paidPaise
       await tx.taxiRental.update({ where: { orderId: id }, data: { refundPaise, cancelReason: reason } })
       await postEntry(tx, { accountId: customerId, amountPaise: refundPaise, kind: 'refund', reference: `rental-refund:${id}` })

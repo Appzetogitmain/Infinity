@@ -186,10 +186,10 @@ async function savePaymentStatus(tx: Tx, id: string) {
   return { duePaise, payBy: row.payBy }
 }
 
-type Move = { id: string; to: StayState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: StayRow) => Promise<Prisma.PetStayUncheckedUpdateInput> }
+type Move = { id: string; to: StayState; actor: Actor; actorId?: string; reason?: string; save?: (tx: Tx, row: StayRow) => Promise<Prisma.PetStayUncheckedUpdateInput>; isOwnersFault?: boolean }
 
 /** Changes the status when this person may do so, together with what belongs to it. */
-async function move({ id, to, actor, actorId, reason, save }: Move) {
+async function move({ id, to, actor, actorId, reason, save, isOwnersFault = false }: Move) {
   const notice = stepNotice('stay', { id, to, actor })
   await changeOrderStatus({
     module, flow, id, to, ...(actorId ? { actorId } : {}), ...(reason ? { reason } : {}),
@@ -201,7 +201,7 @@ async function move({ id, to, actor, actorId, reason, save }: Move) {
       const refundPaise = (data.refundPaise as number | undefined) ?? 0
       if (refundPaise) await postEntry(tx, { accountId: before.customerId, amountPaise: refundPaise, kind: 'refund', reference: `pet-refund:${id}` })
       const { packId } = await tx.petStay.update({ where: { orderId: id }, data })
-      if (packId && (to === 'declined' || (to === 'cancelled' && actor === 'partner'))) await packs.giveTime(tx, packId)
+      if (packId && (to === 'declined' || (to === 'cancelled' && actor === 'partner' && !isOwnersFault))) await packs.giveTime(tx, packId)
       const { duePaise, payBy } = await savePaymentStatus(tx, id)
       notice.saved(before, { payBy, isDue: duePaise > 0, isRefunded: refundPaise > 0 })
     },
@@ -366,7 +366,7 @@ export async function notTaken(actorId: string, providerId: string, id: string, 
   if (from > new Date()) throw ApiError.conflict('It is too early for this.', 'TOO_EARLY')
   const reason = `${why === 'no_show' ? 'The owner did not come' : 'The pet could not be taken safely'}: ${note}`
   await move({
-    id, to: 'cancelled', actor: 'partner', actorId, reason,
+    id, to: 'cancelled', actor: 'partner', actorId, reason, isOwnersFault: true,
     save: async (_tx, { paidOnlinePaise, refundPaise, nightPaise }) => ({ cancelReason: reason, refundPaise: Math.max(0, paidOnlinePaise - refundPaise - nightPaise) }),
   })
   return getForPartner(providerId, id)
@@ -490,7 +490,8 @@ export async function confirmReturn(customerId: string, id: string) {
 /** Our team ends a stay when the code cannot be used. The pet is with its owner then. */
 export async function endForAdmin(staffId: string, id: string, note: string) {
   const row = await find(id, null)
-  mustBe(row, 'in_care', 'emergency', 'ready_for_pickup')
+  mustBe(row, 'checked_in', 'in_care', 'emergency', 'ready_for_pickup')
+  if (stayStatus(row) === 'checked_in') await move({ id, to: 'in_care', actor: 'admin', actorId: staffId, reason: note })
   if (stayStatus(row) !== 'ready_for_pickup') await move({ id, to: 'ready_for_pickup', actor: 'admin', actorId: staffId, reason: note })
   await move({
     id, to: 'completed', actor: 'admin', actorId: staffId, reason: note,

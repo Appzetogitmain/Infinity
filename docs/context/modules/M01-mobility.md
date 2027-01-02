@@ -39,6 +39,7 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 
 ## Log
 
+- 2027-01-02, aman kuril: tested customer and captain in the browser and through the API before going live, and fixed what was found; not deployed yet. A scheduled ride is not given up before its time, and its waiting charge counts from the booked time. A receiver-paid parcel no longer collects old dues of the sender. A new captain does not see the chat of the one before, and a share link shows the new vehicle. Outstation respects the seats. A finished ride that waits for an online payment no longer blocks the captain's next job. The admin sees the cancellation fee. Admin pages and a real online payment were not tested.
 - 2026-12-31, aman kuril: when a driver takes a ride, the other rides offered to them go to the next driver at once, instead of after the 30 seconds run out (`freeOtherOffers`). A driver with a job of Food, Grocery, Beauty or Laundry gets no rides, and the other way round ([core](../core.md)). The new integration tests have not run yet. Needs a deploy.
 - 2026-12-30, shubhamjamliya: the admin maps load Google through `shell/googleMaps.ts`, shared with Food. Nothing else changed.
 - 2026-12-29, shubhamjamliya: the Taxi admin menu has one heading **Finance & Settlements** (User Side Ride, Parcel and Outstation Fares, Admin Earnings) as buttons, and **Ride Commission** moved into it from Global > Captain Commission. "Rider Fee Management", "Finance & Payments" and "Reports & Analytics" (its one page was Admin Earnings again) are gone. Same addresses.
@@ -58,5 +59,3 @@ Owner: Dev 2 · Folder: `mobility` · [Spec](../../modules/M01-mobility.md#what-
 - 2026-12-24, Aman: merged `main` into the branch, with the Food and Grocery work. `20261224160000_mobility_and_payments` also applies after the newer migrations that the development database already has. Booking a ride from the new home page works in the browser preview. Run `npm install` in `apps/customer-app` and rebuild.
 - 2026-12-24, Aman: tried the whole Driver app and built both Android apps. The taxi tests no longer switch off the drivers of other test files.
 - 2026-12-24, Aman: built the taxi module for the backend, both apps and the admin panel, following the team's existing taxi product. It needs a review and a migration before anyone else can use it.
-- 2026-12-23, Ankit: the first version covers Mini Cab, Bike and Auto. Our team checks driver documents by hand. Driver sign-up is in the Driver app.
-- 2026-12-23, Ankit: created this file from the state of the code.

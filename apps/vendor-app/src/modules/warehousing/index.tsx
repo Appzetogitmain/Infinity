@@ -36,7 +36,12 @@ export function WarehousePartner(props: PartnerModuleProps) {
   return <Toasts><WithScans {...props} /></Toasts>
 }
 function WithScans(props: PartnerModuleProps) {
-  return <ScansProvider value={useScanQueue()}><Start {...props} /></ScansProvider>
+  const say = useSay()
+  const scans = useScanQueue()
+  const waiting = scans.queue.length
+  // Leaving clears what is saved on the phone, and with it scans that were not sent.
+  const logOut = () => (waiting ? say(`${waiting} scans are not sent yet. Connect to the internet first.`) : props.onLogout())
+  return <ScansProvider value={scans}><Start {...props} onLogout={logOut} /></ScansProvider>
 }
 
 /** Finds the warehouses and shows what fits: an invitation, the form, the answer of the admin, or the work. */
@@ -158,8 +163,6 @@ function Building({ warehouse, me, props, reload, places, onSeller, onAdd, onEdi
   const isApproved = warehouse.approvalStatus === 'approved'
   const mayOwn = can(warehouse.role, 'own')
   const tabs = allTabs.filter(([, , , needs]) => can(warehouse.role, needs)).map(([id, label, icon]) => [id, label, icon] as const)
-  // Leaving clears what is saved on the phone, and with it scans that were not sent.
-  const logOut = () => (queue.length ? say(`${queue.length} scans are not sent yet. Connect to the internet first.`) : props.onLogout())
   const more = (
     <>
       {places}
@@ -168,7 +171,7 @@ function Building({ warehouse, me, props, reload, places, onSeller, onAdd, onEdi
       <MenuRow icon={Plus} onPress={onAdd} title="Add a warehouse" />
       {!me.seller && <MenuRow icon={Store} onPress={onSeller} sub="Rent space at any warehouse" title="Store and ship my goods" />}
       <MenuRow icon={ArrowLeftRight} onPress={props.onServices} title="My services" />
-      <MenuRow danger icon={LogOut} onPress={logOut} sub={`+91 ${props.user.phone}`} title="Log out" />
+      <MenuRow danger icon={LogOut} onPress={props.onLogout} sub={`+91 ${props.user.phone}`} title="Log out" />
       {can(warehouse.role, 'manage') && <Text tone="muted">{`Zones, bins, labels, staff, quotes and contracts are on the web: ${WEB}`}</Text>}
     </>
   )

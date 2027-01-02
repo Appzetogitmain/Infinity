@@ -5,6 +5,7 @@ import { recordAudit } from '@/core/audit/audit'
 import type { Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { dateOf, dayOf, tellSeller, today, type Tx } from './common'
+import { holdOrdersOf } from './orders.service'
 import { binFor, isNewScan, isSellable, lockProducts, post } from './stock'
 
 /** Products, what is where, and the changes people make by hand. */
@@ -143,7 +144,7 @@ export async function correct(warehouseId: string, actorId: string, { scanId, st
   return rows
 }
 
-/** A blocked batch cannot be promised from the same moment. Orders that already have it are listed for the manager by their hold. */
+/** A blocked batch cannot be promised from the same moment. Orders that already have it, in any warehouse, are put on hold. */
 export async function blockBatch(warehouseId: string, actorId: string, batchId: string, isBlocked: boolean, reason: string) {
   const inside = await db.warehouseStock.findFirst({ where: { batchId, warehouseId } })
   if (!inside) throw ApiError.notFound('Batch')
@@ -152,6 +153,7 @@ export async function blockBatch(warehouseId: string, actorId: string, batchId: 
     await tx.warehouseBatch.update({ where: { id: batchId }, data: { isBlocked } })
   })
   await recordAudit(actorId, 'warehousing.batch.block', 'warehouse_batch', batchId, { isBlocked, reason })
+  if (isBlocked) await holdOrdersOf([batchId], `A batch of this order was blocked: ${reason}`)
   return stock({ warehouseId })
 }
 

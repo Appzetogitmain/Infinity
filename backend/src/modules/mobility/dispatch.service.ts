@@ -306,10 +306,13 @@ export async function giveBack(driverId: string, orderId: string, reason: string
   await askDrivers(orderId)
 }
 
-async function cancelBySystem(id: string, reason: string) {
+/** `isStillDue` is asked again inside the transaction: a driver may have taken the ride since the sweep listed it. */
+async function cancelBySystem(id: string, reason: string, isStillDue: (status: string, ride: TaxiRide) => boolean) {
   await changeOrderStatus({
     module, flow, id, to: 'cancelled', reason,
-    alsoSave: async (tx) => {
+    alsoSave: async (tx, before) => {
+      const ride = await tx.taxiRide.findUniqueOrThrow({ where: { orderId: id } })
+      if (!isStillDue(before.status, ride)) throw ApiError.conflict('This ride was just updated.', 'ORDER_CHANGED')
       await tx.taxiRide.update({
         where: { orderId: id },
         data: { liveCustomerId: null, liveDriverId: null, cancelledBy: 'system', cancelReason: reason },
@@ -342,9 +345,16 @@ export async function sweep() {
   const scheduled = { order: { status: 'scheduled' } }
   const pick = { select: { orderId: true }, take: 200 } as const
 
+  // A ride for later starts looking before its time, and is not given up before it.
+  const gaveUp = ago(seconds(maxSearchSeconds))
   await each(
-    await db.taxiRide.findMany({ where: { ...searching, searchStartedAt: { lte: ago(seconds(maxSearchSeconds)) } }, ...pick }),
-    (id) => cancelBySystem(id, 'No driver was found.')
+    await db.taxiRide.findMany({
+      where: { ...searching, searchStartedAt: { lte: gaveUp }, scheduledFor: { lte: gaveUp } }, ...pick,
+    }),
+    (id) =>
+      cancelBySystem(id, 'No driver was found.', (status, { searchStartedAt }) =>
+        status === 'searching' && searchStartedAt !== null && searchStartedAt <= gaveUp
+      )
   )
   await each(
     await db.taxiRide.findMany({
@@ -356,11 +366,11 @@ export async function sweep() {
     await db.taxiRide.findMany({
       where: { order: { status: { in: ['accepted', 'arriving'] } }, acceptedAt: { lte: ago(STUCK_AFTER) } }, ...pick,
     }),
-    (id) => cancelBySystem(id, 'The trip was never started.')
+    (id) => cancelBySystem(id, 'The trip was never started.', (status) => ['accepted', 'arriving'].includes(status))
   )
   await each(
     await db.taxiRide.findMany({ where: { ...scheduled, scheduledFor: { lte: ago(GIVE_UP_AFTER) } }, ...pick }),
-    (id) => cancelBySystem(id, 'The ride could not start at its time.')
+    (id) => cancelBySystem(id, 'The ride could not start at its time.', (status) => status === 'scheduled')
   )
   await each(
     await db.taxiRide.findMany({ where: { ...scheduled, scheduledFor: { lte: ago(-RELEASE_AHEAD) } }, ...pick }),

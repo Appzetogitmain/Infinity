@@ -101,7 +101,13 @@ function BookingWindow({ booking: b, onClose, onChanged }: { booking: BookingDto
           ...moneyFacts(b),
         ]}
       />
-      {['requested', 'confirmed'].includes(b.status) && <CancelBox path={`/bookings/${b.id}/cancel`} schema={bookingSchema} money={b} onDone={onChanged} />}
+      {['requested', 'confirmed', 'checked_in'].includes(b.status) && <CancelBox path={`/bookings/${b.id}/cancel`} schema={bookingSchema} money={b} onDone={onChanged} />}
+      {b.status === 'in_service' && (
+        <EndBox
+          path={`/bookings/${b.id}/end`} schema={bookingSchema} title="End this booking for the partner" button="End the booking" onDone={onChanged}
+          note="Only when its time is over. Call the partner and the owner first. It counts as done, and the partner earns it."
+        />
+      )}
     </Window>
   )
 }
@@ -150,7 +156,7 @@ export function WalksPage() {
                 ]}
               />
               {['requested', 'assigned'].includes(opened.status) && <CancelBox path={`/walks/${opened.id}/cancel`} schema={walkSchema} money={opened} onDone={state.reload} />}
-              {['in_progress', 'incident'].includes(opened.status) && <EndBox
+              {['pet_received', 'in_progress', 'incident'].includes(opened.status) && <EndBox
                   path={`/walks/${opened.id}/end`} schema={walkSchema} title="End this walk without the code" button="End the walk" onDone={state.reload}
                   note="Only when you are sure where the dog is. The map stops, and the walk counts as finished."
                 />}

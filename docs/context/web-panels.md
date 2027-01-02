@@ -30,6 +30,7 @@
 
 ## Log
 
+- 2027-01-02, aman kuril: Pet Care admins can end a booking or stay that was never finished, Taxi trips show the cancellation fee, and Warehousing shows the right last day to decide on a return.
 - 2026-12-31, ratneshranve: `admin/partners/Review.tsx` also exports `PaperList`, the papers with an answer for each, for a module that shows them in its own window. `ReviewWindow` is as before.
 - 2026-12-31, ratneshranve: Global > Captain Management has a **Laundry** tab in Order Assignments, Delivery History, Order Help and Performance & Ratings. A tab can be linked: `?tab=Laundry` (`admin/tabbed.tsx`).
 - 2026-12-31, ratneshranve: the general chart and list parts of Food are in `src/admin/board` now, for every module: `charts`, `columns`, `tiles`, `bars` and `lists` came from Food, which imports them from there and looks the same. New beside them: `panels.tsx` (the tiles of a module dashboard), `summary.tsx` (overview pages) and `periods.ts`. Laundry uses them; Fitness is next.

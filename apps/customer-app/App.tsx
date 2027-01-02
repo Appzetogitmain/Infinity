@@ -37,8 +37,8 @@ import { applyTheme } from './src/ui'
 
 type Point = { x: number; y: number }
 
-/** Modules whose card opens. Healthcare opens only in a development build: nobody has signed off its compliance yet. */
-const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care', 'home-services', 'laundry', 'b2b', 'warehousing', ...(__DEV__ ? (['healthcare'] as const) : [])]
+/** Modules whose card opens. */
+const built: readonly ModuleId[] = ['mobility', 'food', 'grocery', 'fitness', 'beauty', 'pet-care', 'home-services', 'laundry', 'b2b', 'warehousing', 'healthcare']
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)

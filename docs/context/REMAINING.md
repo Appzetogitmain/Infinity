@@ -88,7 +88,7 @@ Before it goes live:
 - [ ] Open History & Earnings in the Vendor app on a phone, also with a commission above 0
 - [ ] Try a coupon and a withdrawal with the test phones. The admin pages were only opened with stand-in answers
 - [ ] GST is not calculated, so there is no tax page. The PM decides if it is needed
-- [ ] Name who signs off the compliance, also for online consultation and medical records. Until then the card stays hidden and `HEALTHCARE_RECORDS_ENABLED` stays off
+- [ ] Name who signs off the compliance, also for online consultation and medical records. Until then `HEALTHCARE_RECORDS_ENABLED` stays off. The card itself is shown from the next Customer app build, as Ankit decided on 2027-01-02
 - [ ] The head reviews the contracts, `healthcare.prisma`, the relation on `Order`, `CallRoom.tsx`, `ChatRoom.tsx`, the camera change in both photo pickers and the job `healthcare.sweep`
 - [ ] The PM confirms the scope, the ways to pay and the refund rules
 - [ ] Push, and read the result of `tests/healthcare.int.test.ts` on GitHub. It has never run

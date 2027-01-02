@@ -54,6 +54,7 @@ The first version is built with temporary answers. See [M02](M02-food.md#open-qu
   - 2026-12-30: not decided. They are kept, encrypted. The chat is switched off until the compliance is signed off.
 - [ ] Compliance sign-off owner and timeline?
   - 2026-12-29: not decided. The module stays hidden from customers until somebody signs off.
+  - 2027-01-02, Ankit: show the module to customers now. Who signs off is still not decided, and medical records stay off.
 
 ## M07: Fitness & Sports
 

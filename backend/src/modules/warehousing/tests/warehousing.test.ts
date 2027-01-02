@@ -244,7 +244,11 @@ describe('arrivals and stock', () => {
     expect((await call('pia', 'post', `${at}/lines`, { ...scan(), code: 'CUP', good: 0, damaged: 1 })).status).toBe(422) // no photo
     expect((await ok('pia', 'post', `${at}/finish`))).toMatchObject({ status: 'difference_found', products: [{ good: 8, difference: -2 }] })
     expect(await code('mona', 'post', `${at}/go-on`)).toBe('SELLER_FIRST')
+    // A second phone still shows the button to start: nothing is counted on top.
+    expect(await code('pia', 'post', `${at}/check`)).toBe('ORDER_CHANGED')
     expect((await ok('asha', 'post', `${S}/inbounds/${id}/answer`, { answer: 'recount' })).counted).toEqual([])
+    // An old page of the seller still shows "Accept": the arrival does not close without goods.
+    expect(await code('asha', 'post', `${S}/inbounds/${id}/answer`, { answer: 'accept' })).toBe('ORDER_CHANGED')
     await ok('pia', 'post', `${at}/lines`, { ...scan(), code: 'CUP', good: 8, damaged: 1, photos: ['/files/public/warehousing/damage/a.jpg'] })
     await ok('pia', 'post', `${at}/finish`)
     const { counted } = await ok('asha', 'post', `${S}/inbounds/${id}/answer`, { answer: 'accept' })
@@ -331,6 +335,23 @@ describe('orders', () => {
     for (const { allocationId, bin, quantity } of back.toPutBack) await ok('pia', 'post', `${W}/orders/${id}/grade`, { ...scan(), allocationId, bin, quantity, grade: 'scrap', photos })
     expect((await read(id)).status).toBe('return_closed')
     expect(await productOf('asha', 'TEA')).toMatchObject({ onHand: 12, blocked: 7, available: 5 })
+  })
+  it('holds the orders of a blocked batch, and never packs what was picked from it', async () => {
+    await stocked()
+    const open = await ok('asha', 'post', `${S}/orders`, order('H1', [{ sku: 'CUP', quantity: 2 }]))
+    const taken = await ok('asha', 'post', `${S}/orders`, order('H2', [{ sku: 'CUP', quantity: 3 }]))
+    await pickAll(await startPicking(taken.id))
+    const [cup] = c.stockSchema.array().parse(await ok('pia', 'get', `${W}/stock`)).filter(({ sku }) => sku === 'CUP')
+    const block = (isBlocked: boolean) => ok('mona', 'post', `${W}/batches/${cup!.batchId}/block`, { isBlocked, reason: 'Recall' })
+    await block(true)
+    for (const { id } of [open, taken]) expect(await read(id)).toMatchObject({ status: 'on_hold', heldFor: 'warehouse', holdReason: 'A batch of this order was blocked: Recall' })
+    // Everything was picked, so nothing has to be reserved again. It still cannot be sent.
+    await ok('asha', 'post', `${S}/orders/${taken.id}/allocate`)
+    await startPicking(taken.id)
+    const parcel = { parcels: [{ box: 'M', grams: 900, items: [{ code: 'CUP', quantity: 3 }] }], isWeightChecked: true }
+    expect(await code('pia', 'post', `${W}/orders/${taken.id}/pack`, parcel)).toBe('BATCH_BLOCKED')
+    await block(false)
+    expect((await ok('pia', 'post', `${W}/orders/${taken.id}/pack`, parcel)).status).toBe('packed')
   })
   it('never promises more than there is, when many orders come at once', async () => {
     await stocked()

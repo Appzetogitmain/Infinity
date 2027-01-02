@@ -69,10 +69,12 @@ export async function get(scope: Scope, id: string) {
   return dto(row, 'warehouseId' in scope && row.order.status === 'put_away')
 }
 
-const move = (id: string, to: InboundState, actorId?: string, reason?: string, save?: (tx: Tx) => Promise<Prisma.WarehouseInboundUpdateInput | void>) =>
+const move = (id: string, to: InboundState, actorId?: string, reason?: string, save?: (tx: Tx) => Promise<Prisma.WarehouseInboundUpdateInput | void>, from?: InboundState) =>
   changeOrderStatus({
     module, flow, id, to, actorId, reason,
-    alsoSave: async (tx) => {
+    alsoSave: async (tx, before) => {
+      // The flow also allows this step from elsewhere. A page that was not refreshed must not count twice, or close an arrival without goods.
+      if (from && before.status !== from) throw ApiError.conflict('This arrival was just updated. Please refresh.', 'ORDER_CHANGED')
       const data = await save?.(tx)
       if (data) await tx.warehouseInbound.update({ where: { orderId: id }, data })
     },
@@ -117,7 +119,7 @@ export async function answer(sellerId: string, actorId: string, id: string, isAg
   await move(id, isAgreed ? 'put_away' : 'checking', actorId, note || undefined, async (tx) => {
     if (!isAgreed) await recount(tx, id)
     return { answerNote: note, ...(isAgreed ? {} : { checkedAt: null }) }
-  })
+  }, 'difference_found')
   tellWarehouse(warehouseId, id, isAgreed ? 'The seller agrees with the count' : 'The seller wants a recount', note || shortCode('IN', id))
   if (isAgreed) await closeWhenPlaced(id)
   return get({ sellerId }, id)
@@ -132,7 +134,7 @@ export async function arrive(warehouseId: string, actorId: string, id: string) {
 }
 export async function startCheck(warehouseId: string, actorId: string, id: string) {
   await find({ warehouseId }, id)
-  await move(id, 'checking', actorId)
+  await move(id, 'checking', actorId, undefined, undefined, 'arrived')
   return get({ warehouseId }, id)
 }
 

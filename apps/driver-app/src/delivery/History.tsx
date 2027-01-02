@@ -6,7 +6,7 @@ import { rideSchema } from '@shared/contracts/mobility'
 import { StreetMap } from '../StreetMap'
 import type { Marker } from '../StreetMap'
 import { api } from '../api'
-import { rupees, showDate } from '../format'
+import { placeParts, rupees, showDate } from '../format'
 import { icons } from '../modules/mobility/icons'
 import {
   Chip,
@@ -50,7 +50,7 @@ type Row = {
 }
 type TripRoute = { name: 'trip'; id: string }
 
-const place = (address: string) => address.split(',')[0]!.trim()
+const place = (address: string) => placeParts(address).name
 
 async function loadFood(kind: Kind, business: Business): Promise<Row[]> {
   const orders = await loadOrders(business, kind === 'Delivered' ? 'status=delivered' : '')

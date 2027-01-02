@@ -118,6 +118,12 @@ export function CurrentTrip({
             right={{ label: step ? 'You earn' : 'You earned', value: rupees(ride.driverPaise ?? 0) }}
           />
         )}
+        {isUnpaid(ride) && (
+          <>
+            <Words>Your share comes to your balance when the customer pays. You can still confirm cash later, under Trips.</Words>
+            <Act label="Close and take new jobs" onPress={() => onRide(null)} />
+          </>
+        )}
         {!step && ride.tipPaise > 0 && <Words>With a tip of {rupees(ride.tipPaise)} for you</Words>}
         <Problem text={error} />
       </JobSheet>

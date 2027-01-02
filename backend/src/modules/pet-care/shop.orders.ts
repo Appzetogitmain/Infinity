@@ -151,7 +151,8 @@ export async function cancelForAdmin(staffId: string, id: string, { note: reason
       ...by, to: 'returned',
       save: async (tx, row) => {
         const refundPaise = pieceRefund(row)
-        await endReturn(tx, row, { status: 'received', answer: reason, refundPaise })
+        // An exchange ends with the money: no other size is sent.
+        await endReturn(tx, row, { status: 'received', answer: reason, refundPaise, kind: 'return', offerId: null, wanted: '' })
         return { cancelReason: reason, refundPaise }
       },
     })

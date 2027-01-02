@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { IMPORT_ROWS, type ImportResult, type OrderDto, type OrderInput, type OrderState, type putBackSchema, type ShipTo } from '@contracts/warehousing'
 import { db } from '@/config/database'
+import { logger } from '@/config/logger'
 import { changeOrderStatus, createOrder } from '@/core/orders/orders.service'
 import type { Prisma, WarehouseSeller } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
@@ -45,8 +46,10 @@ export const dto = (row: Row): OrderDto => {
 export const get = async (scope: Scope, id: string) => dto(await find(scope, id))
 export async function list(scope: Scope, status?: OrderState) {
   const rows = await db.warehouseOrder.findMany({ where: { ...scope, ...(status ? { order: { status } } : {}) }, include: parts, orderBy: { createdAt: 'desc' }, take: 500 })
-  return rows.map(dto).sort((a, b) => Number(b.isUrgent) - Number(a.isUrgent))
+  return rows.map(dto).sort((a, b) => Number(isPressing(b)) - Number(isPressing(a)))
 }
+/** An urgent order is first in the list until it has left the warehouse. */
+const isPressing = ({ isUrgent, status }: OrderDto) => isUrgent && ['received', 'on_hold', 'allocated', 'picking', 'packed'].includes(status)
 
 type Move = { id: string; to: OrderState; actorId?: string; reason?: string; save?: (tx: Tx, row: Row) => Promise<Prisma.WarehouseOrderUncheckedUpdateInput | void> }
 /** Changes the status. `save` sees the order as it is at that moment, throws to refuse, and returns what else changes. */
@@ -172,7 +175,7 @@ const SHORT = 'NOT_ENOUGH_STOCK'
 export async function allocate(id: string, actorId?: string) {
   const row = await db.warehouseOrder.findUniqueOrThrow({ where: { orderId: id }, include: parts })
   if (!['received', 'on_hold'].includes(row.order.status)) return
-  const contracts = await db.warehouseContract.findMany({ where: { sellerId: row.sellerId, order: { status: { in: ['active', 'suspended', 'notice_given'] } } }, include: { warehouse: true } })
+  const contracts = await db.warehouseContract.findMany({ where: { sellerId: row.sellerId, zone: { kind: 'storage' }, order: { status: { in: ['active', 'suspended', 'notice_given'] } } }, include: { warehouse: true } })
   // Items that were picked already are on a table there, so the rest comes from the same building.
   const pinned = out(row.allocations) ? row.warehouseId : null
   const to = { pincode: row.shipPincode, city: row.shipCity, state: row.shipState }
@@ -239,13 +242,24 @@ export async function tryAgain(scope: Scope, actorId: string, id: string) {
   await allocate(id, actorId)
   return get(scope, id)
 }
+/** Holds every order that was promised these batches and is not packed yet. They get other goods when they are tried again. */
+export async function holdOrdersOf(batchIds: string[], reason: string, warehouseId?: string) {
+  const promised = await db.warehouseAllocation.findMany({
+    where: { batchId: { in: batchIds }, order: { ...(warehouseId ? { warehouseId } : {}), order: { status: { in: ['allocated', 'picking'] } } } },
+  })
+  const held = promised.filter(({ isOpen, picked, returned }) => isOpen || picked > returned)
+  for (const orderId of new Set(held.map((one) => one.orderId))) await hold(orderId, reason, 'warehouse')
+}
 /** New goods came in: the oldest held orders are tried first. */
 export async function retryHeld(sellerId: string) {
   for (const { orderId } of await db.warehouseOrder.findMany({ where: { sellerId, heldFor: 'seller', order: { status: 'on_hold' } }, orderBy: { createdAt: 'asc' }, take: 100 })) await allocate(orderId)
 }
 /** Orders that nothing was reserved for yet, for example because the server stopped during an import. */
 export async function allocateWaiting() {
-  for (const { orderId } of await db.warehouseOrder.findMany({ where: { order: { status: 'received' } }, orderBy: { createdAt: 'asc' }, take: 100 })) await allocate(orderId)
+  for (const { orderId } of await db.warehouseOrder.findMany({ where: { order: { status: 'received' } }, orderBy: { createdAt: 'asc' }, take: 100 })) {
+    // One order that fails must not stop the others.
+    await allocate(orderId).catch((error: unknown) => logger.error({ orderId, error }, 'Warehousing: an order could not be reserved'))
+  }
 }
 
 /* ---------- Changes ---------- */

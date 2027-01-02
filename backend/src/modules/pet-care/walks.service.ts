@@ -12,14 +12,14 @@ import { lockWallet, postEntry } from '@/core/payments/wallet'
 import type { Account, Prisma } from '@/generated/prisma/client'
 import { ApiError } from '@/utils/ApiError'
 import { addDays, EARLY_MINUTES, isTooEarly, plusMinutes, today } from './days'
-import { cancelRefund, heldOf, walkTotal } from './money'
+import { cancelRefund, heldOf, refundWithoutService, walkTotal } from './money'
 import { stepNotice } from './notices'
 import { isLive, nextWalkStates, payableWalk, walkFlow as flow, type Actor } from './pet-care.flow'
 import { visible } from './providers.service'
 import { closeWalk, tellWalk } from './push'
 import { getSettings } from './settings.service'
 import { isLost, mayJoin, offered, walkedMeters } from './walks.rules'
-import { dogCard, eventDto, feeOf, walkBill, walkDtos, walkParts, walkStatus, type WalkRow } from './walks.view'
+import { dogCard, eventDto, feeOf, walkBill, walkDtos, walkerDtos, walkParts, walkStatus, type WalkRow } from './walks.view'
 
 const module = 'pet-care'
 /** A walker needs at least this long to come. */
@@ -42,14 +42,14 @@ async function find(id: string, whose: { customerId: string } | { providerId: st
   return row
 }
 export const getWalk = async (customerId: string, id: string) => (await walkDtos([await find(id, { customerId })], true))[0]!
-export const getForWalker = async (providerId: string, id: string) => (await walkDtos([await find(id, { providerId })], false))[0]!
+export const getForWalker = async (providerId: string, id: string) => (await walkerDtos([await find(id, { providerId })]))[0]!
 const getForAdmin = async (id: string) => (await walkDtos([await find(id, null)], false))[0]!
 
 export const listWalks = async (customerId: string) =>
   walkDtos(await db.petWalk.findMany({ where: { order: { customerId } }, include: walkParts, orderBy: { startsAt: 'desc' }, take: 200 }), true)
 /** The walks this walker took, the newest first. */
 export const listForWalker = async (providerId: string) =>
-  walkDtos(await db.petWalk.findMany({ where: { providerId }, include: walkParts, orderBy: { startsAt: 'desc' }, take: 200 }), false)
+  walkerDtos(await db.petWalk.findMany({ where: { providerId }, include: walkParts, orderBy: { startsAt: 'desc' }, take: 200 }))
 export const listForAdmin = async (status?: WalkState) =>
   walkDtos(await db.petWalk.findMany({ where: status ? { order: { status } } : {}, include: walkParts, orderBy: { createdAt: 'desc' }, take: 500 }), false)
 
@@ -79,6 +79,7 @@ export async function request(customer: Account, input: RequestWalk, idempotency
   const order = await createOrder({
     module, flow, customerId, totalPaise, idempotencyKey,
     alsoSave: async (tx, { id }) => {
+      await mustBeFree(tx, dogs, startsAt, input.minutes)
       await tx.petWalk.create({
         data: {
           orderId: id, customerName: customer.name, customerPhone: customer.phone, minutes: input.minutes, startsAt, address, ...address.location,
@@ -91,6 +92,19 @@ export async function request(customer: Account, input: RequestWalk, idempotency
   })
   void askWalkers(order.id)
   return getWalk(customerId, order.id)
+}
+/** A dog is on one walk at a time. Walks differ in length, so the end of each is worked out here. */
+async function mustBeFree(tx: Tx, dogs: { id: string; name: string }[], from: Date, minutes: number) {
+  for (const { id } of [...dogs].sort((a, b) => a.id.localeCompare(b.id))) await tx.$queryRaw`SELECT id FROM pet_profiles WHERE id = ${id}::uuid FOR UPDATE`
+  const until = plusMinutes(from, minutes)
+  const others = await tx.petWalkPet.findMany({
+    where: { petId: { in: dogs.map(({ id }) => id) }, walk: { startsAt: { lt: until, gt: plusMinutes(from, -24 * 60) } } },
+    include: { walk: { include: { order: true } } },
+  })
+  const other = others.find(({ walk }) => ['requested', 'assigned', 'pet_received', 'in_progress'].includes(walk.order.status) && plusMinutes(walk.startsAt, walk.minutes) > from)
+  if (!other) return
+  const name = dogs.find(({ id }) => id === other.petId)?.name ?? 'This dog'
+  throw ApiError.conflict(`${name} already has a walk at this time. Cancel that one first, or choose another time.`, 'PET_BUSY')
 }
 const searchEnd = (minutes: number, startsAt: Date) => new Date(Math.min(plusMinutes(new Date(), minutes).getTime(), startsAt.getTime()))
 
@@ -229,6 +243,18 @@ export async function giveBack(actorId: string, providerId: string, id: string) 
   quietly(askWalkers(id))
 }
 
+/** The walker came, and nobody was there. The owner loses the visit fee, as for a late cancel. */
+export async function noShow(actorId: string, providerId: string, id: string) {
+  const { startsAt } = await find(id, { providerId })
+  if (startsAt > new Date()) throw ApiError.conflict('The time of this walk has not come yet.', 'TOO_EARLY')
+  const reason = 'The walker came, and nobody was there.'
+  await move({
+    id, to: 'cancelled', actor: 'partner', actorId, reason,
+    save: async (_tx, row) => ({ cancelReason: reason, refundPaise: refundWithoutService(heldOf(row), feeOf(row)) }),
+  })
+  return getForWalker(providerId, id)
+}
+
 const codes = { start: ['startCode', 'startCodeAttempts'], return: ['returnCode', 'returnCodeAttempts'] } as const
 /** Checks what the owner read to the walker. A wrong one is counted, also when the rest is refused. */
 async function checkCode(row: WalkRow, which: keyof typeof codes, given: string) {
@@ -301,7 +327,8 @@ export async function markIncident(actorId: string, id: string) {
 
 /** Our team ends a walk when the owner cannot read the code, such as after an accident. */
 export async function endForAdmin(staffId: string, id: string, note: string) {
-  await find(id, null)
+  // The flow knows no way from "with the walker" to the end, so it passes "on the way".
+  if (walkStatus(await find(id, null)) === 'pet_received') await move({ id, to: 'in_progress', actor: 'admin', actorId: staffId, reason: note })
   await move({ id, to: 'returned', actor: 'admin', actorId: staffId, reason: note, save: async (tx) => ({ ...(await ended(tx, id)), returnNote: note }) })
   await recordAudit(staffId, 'pet-care.walk.end', 'order', id, { note })
   return getForAdmin(id)

@@ -4,7 +4,7 @@ import { rideSchema } from '@shared/contracts/mobility'
 import type { RideDto } from '@shared/contracts/mobility'
 import { EmptyTab } from '../../EmptyTab'
 import { api } from '../../api'
-import { rupees, showDate } from '../../format'
+import { placeParts, rupees, showDate } from '../../format'
 import { Chip, Chips, Entry, Page, Problem, SmallButton, State, Words } from '../../parts'
 import { useAction, useLoad } from '../../useLoad'
 import { icons } from './icons'
@@ -18,7 +18,7 @@ type Kind = keyof typeof kinds
 const fetchTrips = (kind: Kind, before = '') =>
   api(`/mobility/driver/rides?limit=${PAGE}${kinds[kind] && `&status=${kinds[kind]}`}${before && `&before=${encodeURIComponent(before)}`}`, listSchema)
 
-const place = (address: string) => address.split(',')[0]!.trim()
+const place = (address: string) => placeParts(address).name
 const outcome = (ride: RideDto) =>
   ride.status === 'cancelled' ? `Cancelled, ${showDate(ride.scheduledFor)}` : isUnpaid(ride) ? 'Not paid yet' : showDate(ride.scheduledFor)
 

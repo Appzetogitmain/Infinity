@@ -90,6 +90,10 @@ describe('after booking', () => {
     expect(waitingCharge(rule, arrived, at('2026-12-24T10:03:00Z'))).toBe(0)
     expect(waitingCharge(rule, arrived, at('2026-12-24T10:05:10Z'))).toBe(600)
     expect(waitingCharge(rule, null, at('2026-12-24T10:05:10Z'))).toBe(0)
+    // Booked for 10:10, and the driver was early.
+    expect(waitingCharge(rule, arrived, at('2026-12-24T10:12:00Z'), at('2026-12-24T10:10:00Z'))).toBe(0)
+    // A ride for now: the driver comes after the booking.
+    expect(waitingCharge(rule, arrived, at('2026-12-24T10:05:10Z'), at('2026-12-24T09:55:00Z'))).toBe(600)
   })
 
   it('charges for cancelling only after the free minutes, up to the limit', () => {

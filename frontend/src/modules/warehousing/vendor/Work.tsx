@@ -43,7 +43,7 @@ export function ReturnsPage({ warehouse }: WarehouseProps) {
             <PillTabs value={tab} onChange={setTab} tabs={[{ value: 'open', label: 'Open', count: rows.filter(({ doneAt }) => !doneAt).length }, { value: 'done', label: 'Finished' }]} />
             <List
               rows={rows.filter(({ doneAt }) => Boolean(doneAt) === (tab === 'done'))} label="Item, order or number" empty={tab === 'open' ? 'Nothing is waiting' : 'Nothing finished yet'} words={(row) => `${row.code} ${row.sku} ${row.name} ${row.externalId} ${row.sellerName}`}
-              note="Grade what comes back under Orders, with the status Returning. The seller then decides what happens with it." tools={<AddButton label="A parcel nobody knows" onClick={() => setAdding(true)} />} columns={['Photo', 'Item', 'Seller', 'Grade', 'Next step', 'Since', '']}
+              note="Grade what comes back under Orders, with the status Coming back. The seller then decides what happens with it." tools={<AddButton label="A parcel nobody knows" onClick={() => setAdding(true)} />} columns={['Photo', 'Item', 'Seller', 'Grade', 'Next step', 'Since', '']}
               cells={(row) => [
                 row.photos[0] ? <img src={photoUrl(row.photos[0])} alt="" className="size-12 rounded-xl border border-slate-200 bg-slate-100 object-cover" /> : '', <Two top={row.sku ? `${row.quantity} × ${row.sku}` : row.code} bottom={row.sku ? `Order ${row.externalId}${row.bin ? `, bin ${row.bin}` : ''}` : row.note} />,
                 row.sellerName || '—', <GradePill value={row.grade} />, stepOf(row), dateTime(row.createdAt), openButton('Open', () => setOpenId(row.id)),

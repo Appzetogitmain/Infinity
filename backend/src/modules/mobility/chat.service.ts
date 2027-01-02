@@ -24,14 +24,19 @@ async function readAt(rideId: string, accountId: string | null | undefined) {
   return new Date(saved ? Number(saved) : 0)
 }
 
+/** A driver who took over a ride does not read what was written to the driver before. */
+const since = (ride: TaxiRide, readerId: string | undefined) =>
+  readerId && readerId === ride.driverId && ride.acceptedAt ? ride.acceptedAt : new Date(0)
+
 /** How many messages the reader of each live ride has not opened yet. */
 export async function unreadOf(rows: (TaxiRide & { order: { customerId: string } })[], viewer: 'customer' | 'driver') {
   const live = rows.filter((row) => row.liveDriverId)
   const counts = await Promise.all(
     live.map(async (row): Promise<[string, number]> => {
       const reader = viewer === 'customer' ? row.order.customerId : row.driverId!
-      const since = await readAt(row.orderId, reader)
-      return [row.orderId, await db.taxiMessage.count({ where: { orderId: row.orderId, senderId: { not: reader }, createdAt: { gt: since } } })]
+      const read = await readAt(row.orderId, reader)
+      const from = since(row, reader)
+      return [row.orderId, await db.taxiMessage.count({ where: { orderId: row.orderId, senderId: { not: reader }, createdAt: { gt: read > from ? read : from } } })]
     })
   )
   return new Map(counts)
@@ -43,7 +48,9 @@ export async function messagesOf(rideId: string, viewer: Person | null): Promise
     where: { orderId: rideId, ...(viewer ? isPartOf(viewer.id) : {}) }, include: { order: { select: { customerId: true } } },
   })
   if (!ride) throw ApiError.notFound('Ride')
-  const rows = await db.taxiMessage.findMany({ where: { orderId: rideId }, orderBy: { createdAt: 'desc' }, take: 200 })
+  const rows = await db.taxiMessage.findMany({
+    where: { orderId: rideId, createdAt: { gte: since(ride, viewer?.id) } }, orderBy: { createdAt: 'desc' }, take: 200,
+  })
   const people = await db.account.findMany({ where: { id: { in: rows.map((row) => row.senderId) } }, select: { id: true, name: true } })
   const nameOf = new Map(people.map(({ id, name }) => [id, name]))
 

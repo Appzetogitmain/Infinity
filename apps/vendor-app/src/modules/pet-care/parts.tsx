@@ -62,14 +62,14 @@ export const Check = ({ label, value, onChange }: { label: string; value: boolea
   </Row>
 )
 
-/** The person to meet: call them, or find the way to them. */
-export function Customer({ customer, address }: { customer: { name: string; phone: string }; address: Address | null }) {
+/** The person to meet: call them, or find the way to them. `isNew`: not answered yet, so the phone number comes later. */
+export function Customer({ customer, address, isNew = true }: { customer: { name: string; phone: string }; address: Address | null; isNew?: boolean }) {
   const say = useSay()
   const open = (url: string) => void Linking.openURL(url).catch(() => say('This phone cannot open it.'))
   return (
     <Box>
       <Strong>{customer.name || 'Customer'}</Strong>
-      {customer.phone ? <Button icon={Phone} label={`Call ${customer.phone}`} onPress={() => open(`tel:+91${customer.phone}`)} tone="soft" /> : <Text size="caption" tone="muted">You see the phone number after you accept.</Text>}
+      {customer.phone ? <Button icon={Phone} label={`Call ${customer.phone}`} onPress={() => open(`tel:+91${customer.phone}`)} tone="soft" /> : isNew && <Text size="caption" tone="muted">You see the phone number after you accept.</Text>}
       {address && (
         <>
           <Text>{[address.line, address.landmark, `${address.city} ${address.pincode}`].filter(Boolean).join(', ')}</Text>

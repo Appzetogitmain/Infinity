@@ -58,6 +58,7 @@
 
 ## Log
 
+- 2027-01-02, aman kuril: fixes inside Pet Care (a walker can say that nobody is there) and Warehousing (stock changes, logout with waiting scans, return dates). Nothing shared changed. The Vendor APK v8 in `releases` was built before this.
 - 2026-12-30, aman kuril: new look for the login, the details, the form of each service and the documents, and Android's own permission popup in place of the card. The old login photos are removed. Tried in the browser preview with stand-in answers; the permissions, the calendar and the photo preview were not tried on a phone.
 - 2026-12-30, for shubhamjamliya: `makeSkin` takes `headerTop`, the space over the title of a page. Beauty and Healthcare use 18, the others keep 8.
 - 2026-12-30, for shubhamjamliya: Healthcare has a popup for new bookings and a home page like those of Beauty, in blue. Nothing outside its module changed.

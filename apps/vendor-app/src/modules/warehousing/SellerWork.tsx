@@ -42,7 +42,7 @@ export function SellerReturns({ onBack }: PageProps) {
       {open.map((one) => (
         <ReturnCard key={one.id} one={one}>
           {choices(one).map((decision, i) => <Button busy={busy} key={decision} label={decisionNames[decision]} onPress={() => send(`${one.id}/decide`, { decision })} tone={i ? 'soft' : 'primary'} />)}
-          <Text size="caption" tone="muted">{`Until ${niceDay(one.decideBy.slice(0, 10))}. After that your rule below is used.`}</Text>
+          <Text size="caption" tone="muted">{`Until ${niceTime(one.decideBy)}. After that your rule below is used.`}</Text>
         </ReturnCard>
       ))}
       {data && <Card title="When I do not answer"><Choices label="After 7 days" onPress={(rule) => send('rule', { rule }, 'PUT')} options={rules} value={data.rule} /></Card>}

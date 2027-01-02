@@ -112,6 +112,9 @@ export async function pack(warehouseId: string, actorId: string, id: string, { p
     id, to: 'packed', actorId,
     save: async (tx, row) => {
       if (!isPicked(row)) throw ApiError.conflict('Not everything is picked yet.', 'NOT_PICKED')
+      // Picked before its batch was blocked. Cancelling is the way to put it back.
+      const blocked = row.allocations.find(({ batch, picked, returned }) => batch.isBlocked && picked > returned)
+      if (blocked) throw ApiError.conflict(`Batch ${blocked.batch.code} is blocked. Do not send it. Cancel this order and put its items back.`, 'BATCH_BLOCKED')
       const packed = new Map<string, number>()
       const boxes = parcels.map(({ box, grams, items }) => ({
         orderId: id, code: newCode('P'), box, grams,

@@ -15,7 +15,7 @@ const listSchema = z.array(shopCardSchema)
 
 /** Shops that come to the chosen address. */
 export function ShopsPage({ service: start, only = '', title }: { service?: ServiceId | undefined; only?: string | undefined; title: string }) {
-  const { back, book, open } = useLaundry()
+  const { address, back, open, openLocation } = useLaundry()
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')
   const [service, setService] = useState(start)
@@ -25,7 +25,7 @@ export function ShopsPage({ service: start, only = '', title }: { service?: Serv
     const timer = setTimeout(() => setSearch(typed.trim()), 400)
     return () => clearTimeout(timer)
   }, [typed])
-  const at = book?.address?.location
+  const at = address?.location
   const path = at && `/laundry/shops?latitude=${at.latitude}&longitude=${at.longitude}&sort=${sort}&only=${on.join(',')}&search=${encodeURIComponent(search)}${service ? `&service=${service}` : ''}`
   const load = useCallback(async () => (path ? api(path, listSchema) : []), [path])
   const { data, error, isLoading, reload } = useLoad(load, 0, path ?? '')
@@ -42,11 +42,11 @@ export function ShopsPage({ service: start, only = '', title }: { service?: Serv
           {sorts.map(([id, label]) => <Chip key={id} label={label} on={sort === id} onPress={() => setSort(id)} />)}
           {filters.map(([id, label]) => <Chip key={id} label={label} on={on.includes(id)} onPress={() => setOn((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]))} />)}
         </Chips>
-        {!at ? <Notice action={{ label: 'Choose an address', onPress: () => open({ name: 'addresses' }) }} icon={icons.pin} title="Where should we collect it?" />
+        {!at ? <Notice action={{ label: 'Choose an address', onPress: openLocation }} icon={icons.pin} title="Where should we collect it?" />
           : isLoading ? <SkeletonList heights={[120, 120, 120]} />
             : error && !data ? <Failed error={error} onRetry={() => void reload()} />
               : data?.length ? data.map((shop) => <ShopRow hasTags key={shop.id} onPress={() => open({ id: shop.id, name: 'shop', ...(service ? { service } : {}) })} shop={shop} />)
-                : <Notice action={{ label: 'Change the address', onPress: () => open({ name: 'addresses' }) }} body="Try without filters, or another address." icon={icons.store} title="No shop found" />}
+                : <Notice action={{ label: 'Change the address', onPress: openLocation }} body="Try without filters, or another address." icon={icons.store} title="No shop found" />}
       </ScrollView>
     </View>
   )

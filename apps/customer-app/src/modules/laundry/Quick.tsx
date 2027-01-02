@@ -13,13 +13,13 @@ const quick: ServiceId[] = ['wash_fold', 'steam_ironing', 'dry_cleaning', 'shoe_
 
 /** A pickup in a few taps: what it is, and the shop that can come first. The customer sees the shop before anything is booked. */
 export function QuickPage() {
-  const { back, book, open, pickCart } = useLaundry()
+  const { address, back, open, openLocation, pickCart } = useLaundry()
   const { busy, error, run } = useAction()
   const [service, setService] = useState<ServiceId>('wash_fold')
   const [found, setFound] = useState<{ match: Match; page: ShopPage } | null>()
   const [rateId, setRateId] = useState('')
   const [today] = useState(() => dayOf(Date.now()))
-  const at = book?.address?.location
+  const at = address?.location
   const rates = found ? found.page.rates.filter((rate) => rate.service === service) : []
   const rate = rates.find(({ id }) => id === rateId) ?? rates.find(({ unit }) => unit === 'kg') ?? rates[0]
 
@@ -46,7 +46,7 @@ export function QuickPage() {
           <View style={styles.tags}>{quick.map((id) => <Chip key={id} label={serviceName(id)} on={service === id} onPress={() => { setService(id); setFound(undefined); setRateId('') }} />)}</View>
           <Words>You do not have to weigh or count. The shop checks everything and sends you the final price. Nothing starts before you say yes.</Words>
         </View>
-        {!at ? <Notice action={{ label: 'Choose an address', onPress: () => open({ name: 'addresses' }) }} icon={icons.pin} title="Where should we collect it?" /> : (
+        {!at ? <Notice action={{ label: 'Choose an address', onPress: openLocation }} icon={icons.pin} title="Where should we collect it?" /> : (
           <>
             {error !== '' && <Words style={text.error}>{error}</Words>}
             {!found && <Button busy={busy} icon={icons.search} label="Find a shop for me" onPress={search} />}

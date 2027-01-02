@@ -4,14 +4,14 @@ import { box, Icon, icons, Label, letters, Press, text, v } from './look'
 import { useLaundry } from './store'
 import type { Route } from './store'
 
-const links: [icon: number, title: string, body: string, page: Route][] = [
-  [icons.heart, 'Saved shops', 'The laundries you like', { name: 'shops', only: 'saved', title: 'Saved shops' }], [icons.pin, 'Addresses', 'Where we collect and bring back', { name: 'addresses' }], [icons.person, 'Measurements', 'For tailoring, shared only when you say so', { name: 'measurements' }],
+const links: [icon: number, title: string, body: string, page?: Route][] = [
+  [icons.heart, 'Saved shops', 'The laundries you like', { name: 'shops', only: 'saved', title: 'Saved shops' }], [icons.pin, 'Addresses', 'Where we collect and bring back'], [icons.person, 'Measurements', 'For tailoring, shared only when you say so', { name: 'measurements' }],
   [icons.receipt, 'Reports and complaints', 'What you told us, and our answers', { name: 'claims' }], [icons.calendar, 'Subscriptions', 'Monthly plans and repeating pickups', { name: 'plans' }],
 ]
 
 /** Everything of the customer that belongs to Laundry. The profile itself is in the app around it. */
 export function AccountPage() {
-  const { open, user } = useLaundry()
+  const { open, openLocation, user } = useLaundry()
   const { top } = useSafeAreaInsets()
   return (
     <View style={box.page}>
@@ -22,7 +22,7 @@ export function AccountPage() {
           <View style={box.fill}><Label style={text.strong}>{user.name || 'Your account'}</Label><Label style={text.small}>{`+91 ${user.phone}`}</Label></View>
         </View>
         {links.map(([icon, title, body, page]) => (
-          <Press accessibilityLabel={title} key={title} onPress={() => open(page)} style={[box.card, box.row]}>
+          <Press accessibilityLabel={title} key={title} onPress={page ? () => open(page) : openLocation} style={[box.card, box.row]}>
             <View style={styles.icon}><Icon size={20} source={icon} tint={v.blue} /></View>
             <View style={box.fill}><Label style={text.strong}>{title}</Label><Label style={text.small}>{body}</Label></View>
             <Icon size={18} source={icons.arrow} tint={v.blue} />
